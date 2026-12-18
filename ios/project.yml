@@ -15,9 +15,20 @@ targets:
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # 下の鮮度チェックが Sources/ などの一覧を讀むため（宣言外の讀み取りを許す）
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
         # App Store Connect のアプリレコード（SKU: BungoRag_Yatate）に合はせる。
         # バンドル ID は利用者に見えない。見えるのは CFBundleDisplayName＝矢立。
         PRODUCT_BUNDLE_IDENTIFIER: com.bungo.BungoRag
+    # 生成済みの .xcodeproj（git 管理外）が古いままビルドされるのを止める。
+    # 生成後にファイルを足し引きしたり project.yml を変へたりしてゐたら、
+    # 「xcodegen generate をやり直せ」と言つてビルドを失敗させる（ios/scripts/check-xcodeproj.sh）。
+    preBuildScripts:
+      - name: Check generated project is fresh
+        script: |
+          "${SRCROOT}/scripts/check-xcodeproj.sh" "${PROJECT_FILE_PATH}"
+        basedOnDependencyAnalysis: false
+        showEnvVarsInLog: false
     dependencies:
       - target: YatateKeyboard   # 拡張を .app に同梱（app-extension は既定で embed）
       - package: YatateCore
@@ -87,6 +98,15 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.bungo.Yatate.Mac
         ASSETCATALOG_COMPILER_APPICON_NAME: ""
         ENABLE_HARDENED_RUNTIME: YES
+        # 鮮度チェック（下）が一覧を讀むため
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    # iOS 版と同じ鮮度チェック。../macos も丸ごと拾ふので、同じ事故が起き得る。
+    preBuildScripts:
+      - name: Check generated project is fresh
+        script: |
+          "${SRCROOT}/scripts/check-xcodeproj.sh" "${PROJECT_FILE_PATH}"
+        basedOnDependencyAnalysis: false
+        showEnvVarsInLog: false
     info:
       path: ../macos/Info.plist
       properties:
