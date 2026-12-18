@@ -8,5 +8,5 @@
 #
 # 埋め込み・索引のやうな非テキストの成果物が入つたときも、守り方はこの一枚で足りる。
 # バイナリの差分は読めないが、ハッシュの一行なら読める。
-eb1e2dd7af976a42fa378e1a6b975a34b67338a4c88ba733cedc659997c93eaf  core/data/jisho.tsv
+0c143e3df779397bae3dc26a84ccc2c02d78c03e54c01d683f7ed57b540eda0f  core/data/jisho.tsv
 0ad9586e98e95a23da0880a4ba7d1f41fff5230dece5eb5777a30bf374c71fa7  core/data/kana_bigram.txt
