@@ -60,7 +60,13 @@ for t in "${ALL_TARGETS[@]}"; do
 done
 if ((${#missing[@]})); then
   echo "▸ 足りない target を入れる: ${missing[*]}"
-  rustup target add "${missing[@]}"
+  # brew 版の rustup は入れ終へた後でも 0 以外で終はることがあるので、
+  # 終了コードではなく、入つたかどうかを数へ直して確かめる。
+  rustup target add "${missing[@]}" || true
+  installed=$(rustup target list --installed)
+  for t in "${missing[@]}"; do
+    grep -qx "$t" <<<"$installed" || { echo "target が入らない: $t" >&2; exit 1; }
+  done
 fi
 
 # ⚠ 変数の直後に全角の括弧が来るときは **必ず波括弧で囲む**。
