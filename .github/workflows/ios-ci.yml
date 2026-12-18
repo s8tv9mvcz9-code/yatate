@@ -36,7 +36,9 @@ permissions:
   contents: read
 jobs:
   core:
-    runs-on: macos-14
+    # macos-14 の像は廃止され「configuration is not supported」で即座に取り消される
+    # （2026-12 に main で確認）。リリース（ios-release.yml）と同じ macos-latest に揃へる。
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - name: Select latest available Xcode
@@ -49,12 +51,27 @@ jobs:
       # Apple の五つのターゲットは build-apple-ffi.sh が足りない分だけ入れる。
       - name: Rust ツールチェーン
         run: |
-          rustup toolchain install stable --profile minimal || \
+          set -x
+          # brew 版の rustup（自己更新を止めた版）が像に入つてゐると、
+          # 「self-update is disabled」と告げた後に 0 以外で終はることがある
+          # （2026-12 の macos-latest で、更新が無いのに exit 1 になつた）。
+          # rustup の終了コードには頼らず、最後に cargo が動くかで成否を見る。
+          if ! command -v rustup >/dev/null 2>&1; then
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
               | sh -s -- -y --profile minimal --default-toolchain stable
-          source "$HOME/.cargo/env" 2>/dev/null || true
+          fi
+          # ~/.cargo/env は読み込まない。今の像ではこれを source した所で
+          # シェルごと exit 1 になつた（`|| true` も効かない）。PATH を直に足せば足りる。
+          export PATH="$HOME/.cargo/bin:$PATH"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          rustup default stable
+          if command -v brew >/dev/null 2>&1 && [ -d "$(brew --prefix)/opt/rustup/bin" ]; then
+            echo "$(brew --prefix)/opt/rustup/bin" >> "$GITHUB_PATH"
+            export PATH="$(brew --prefix)/opt/rustup/bin:$PATH"
+          fi
+          rustup toolchain install stable --profile minimal || true
+          rustup default stable || true
+          rustc --version
+          cargo --version
 
       # **これを忘れると SPM が「artifact が無い」で止まる。** Package.swift は
       # YatateFFI.xcframework を binaryTarget として指してをり、それは生成物である。
@@ -69,7 +86,7 @@ jobs:
         run: python3 ssot/test_kyuji.py
 
   build:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - name: Select latest available Xcode
@@ -82,12 +99,27 @@ jobs:
       # Apple の五つのターゲットは build-apple-ffi.sh が足りない分だけ入れる。
       - name: Rust ツールチェーン
         run: |
-          rustup toolchain install stable --profile minimal || \
+          set -x
+          # brew 版の rustup（自己更新を止めた版）が像に入つてゐると、
+          # 「self-update is disabled」と告げた後に 0 以外で終はることがある
+          # （2026-12 の macos-latest で、更新が無いのに exit 1 になつた）。
+          # rustup の終了コードには頼らず、最後に cargo が動くかで成否を見る。
+          if ! command -v rustup >/dev/null 2>&1; then
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
               | sh -s -- -y --profile minimal --default-toolchain stable
-          source "$HOME/.cargo/env" 2>/dev/null || true
+          fi
+          # ~/.cargo/env は読み込まない。今の像ではこれを source した所で
+          # シェルごと exit 1 になつた（`|| true` も効かない）。PATH を直に足せば足りる。
+          export PATH="$HOME/.cargo/bin:$PATH"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          rustup default stable
+          if command -v brew >/dev/null 2>&1 && [ -d "$(brew --prefix)/opt/rustup/bin" ]; then
+            echo "$(brew --prefix)/opt/rustup/bin" >> "$GITHUB_PATH"
+            export PATH="$(brew --prefix)/opt/rustup/bin:$PATH"
+          fi
+          rustup toolchain install stable --profile minimal || true
+          rustup default stable || true
+          rustc --version
+          cargo --version
 
       - name: 核を Apple の静的ライブラリへ組む
         run: ./scripts/build-apple-ffi.sh --release
