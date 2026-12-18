@@ -46,7 +46,11 @@ impl ModuleLock {
 
     pub fn release() {
         // 0 を下回らせない（下回ると「まだ使つてゐるのに外される」になる）
-        let _ = LOCK_COUNT.try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+        // fetch_update は rustc 1.100 で try_update へ改名され非推奨になつたが、
+        // try_update は 1.95 からなので MSRV（Cargo.toml の rust-version）では使へない。
+        // MSRV を上げるまでは旧名のまま非推奨の警告だけを黙らせる。
+        #[allow(deprecated)]
+        let _ = LOCK_COUNT.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
             Some(n.saturating_sub(1))
         });
     }
