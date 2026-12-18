@@ -36,7 +36,9 @@ permissions:
   contents: read
 jobs:
   core:
-    runs-on: macos-14
+    # macos-14 の像は廃止され「configuration is not supported」で即座に取り消される
+    # （2026-12 に main で確認）。リリース（ios-release.yml）と同じ macos-latest に揃へる。
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - name: Select latest available Xcode
@@ -69,7 +71,7 @@ jobs:
         run: python3 ssot/test_kyuji.py
 
   build:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - name: Select latest available Xcode
