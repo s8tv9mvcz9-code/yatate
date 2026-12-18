@@ -116,7 +116,9 @@ jobs:
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
               | sh -s -- -y --profile minimal --default-toolchain stable
           fi
-          source "$HOME/.cargo/env" 2>/dev/null || true
+          # ~/.cargo/env は読み込まない。今の像ではこれを source した所で
+          # シェルごと exit 1 になつた（`|| true` も効かない）。PATH を直に足せば足りる。
+          export PATH="$HOME/.cargo/bin:$PATH"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           if command -v brew >/dev/null 2>&1 && [ -d "$(brew --prefix)/opt/rustup/bin" ]; then
             echo "$(brew --prefix)/opt/rustup/bin" >> "$GITHUB_PATH"
