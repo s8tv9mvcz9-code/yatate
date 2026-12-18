@@ -1,7 +1,7 @@
 {
  "_comment": "自動生成（cargo run --bin gen-vectors）— 手で編集しないこと。核（core/src/bunsetsu.rs・core/src/jisho.rs）がロジックの SSOT である。",
  "source": "core/src/bunsetsu.rs",
- "jisho_entries": 232, "max_yomi_chars": 5,
+ "jisho_entries": 289, "max_yomi_chars": 6,
  "queries": [
   {"query": "けふはよきてんきなり",
    "yomi_list": ["けふは", "よき", "てんきなり"],
@@ -23,7 +23,7 @@
     {"yomi": "うへに", "chosen": 0,
      "candidates": [{"surface": "上に", "cost": 3736, "in_jisho": true}, {"surface": "うへに", "cost": 14000, "in_jisho": false}]},
     {"yomi": "くも", "chosen": 0,
-     "candidates": [{"surface": "雲", "cost": 3894, "in_jisho": true}, {"surface": "くも", "cost": 14000, "in_jisho": false}]},
+     "candidates": [{"surface": "雲", "cost": 3894, "in_jisho": true}, {"surface": "蜘蛛", "cost": 4382, "in_jisho": true}, {"surface": "くも", "cost": 14000, "in_jisho": false}]},
     {"yomi": "あり", "chosen": 0,
      "candidates": [{"surface": "有り", "cost": 3325, "in_jisho": true}, {"surface": "あり", "cost": 14000, "in_jisho": false}]}
    ]},

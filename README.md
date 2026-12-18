@@ -51,7 +51,13 @@ cd ios && xcodegen generate      # Yatate.xcodeproj が出来る
 ```bash
 cd ios/YatateCore && swift test  # 核へ載せた Swift の検証（シミュレータ不要）
 cd ios && ./build-device.sh      # 実機へ署名ビルド＋導入
+cd ios && ./open-xcode.sh        # 核を組み、生成し直してから Xcode で開く
 ```
+
+**Xcode では `ios/open-xcode.sh` で開く。** `Yatate.xcodeproj` は git に入れてゐない生成物なので、
+`Yatate.xcodeproj` を直に開くと、生成した後に足し引きしたファイルが食ひ違つたまま組まれることがある。
+さういふ古いプロジェクトは、ビルド前の検査（`ios/scripts/check-xcodeproj.sh`）が
+「xcodegen generate をやり直せ」と言つて止める。
 
 xcframework を組む前に `swift test` を叩くと、SPM が「artifact が無い」と言つて止まる。
 壊れてゐるのではなく、**上の一行を先に走らせよ**といふ意味である。

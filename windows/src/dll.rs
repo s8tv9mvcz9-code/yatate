@@ -46,7 +46,7 @@ impl ModuleLock {
 
     pub fn release() {
         // 0 を下回らせない（下回ると「まだ使つてゐるのに外される」になる）
-        let _ = LOCK_COUNT.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+        let _ = LOCK_COUNT.try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
             Some(n.saturating_sub(1))
         });
     }

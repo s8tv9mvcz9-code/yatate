@@ -629,4 +629,59 @@ mod tests {
         let segs = segment(&input);
         assert_eq!(coverage_error(&input, &segs), None);
     }
+
+    fn cands(yomi: &str) -> Vec<String> {
+        let segs = segment(yomi);
+        assert_eq!(
+            segs.len(),
+            1,
+            "{yomi} が一つの文節にならない: {:?}",
+            yomi_list(&segs)
+        );
+        segs[0]
+            .candidates
+            .iter()
+            .map(|c| c.surface.clone())
+            .collect()
+    }
+
+    #[test]
+    fn 動詞は送り仮名を全部付けて出る() {
+        // 辞書に無かつた頃は「ゑま日」「音し」「うけたま春」と、語の途中で切れてゐた。
+        // 活用は核で生やさず、形ごとに辞書へ載せてある（core/data/jisho.tsv）。
+        for (yomi, want) in [
+            ("ゑまひ", "笑まひ"),
+            ("ゑみ", "笑み"),
+            ("わらふ", "笑ふ"),
+            ("おとし", "落とし"),
+            ("おとす", "落とす"),
+            ("おちたる", "落ちたる"),
+            ("たまはる", "賜はる"),
+            ("うけたまはる", "承はる"),
+            ("いひたまふ", "言ひ給ふ"),
+        ] {
+            let segs = segment(yomi);
+            assert_eq!(compose(&segs), want, "{yomi}");
+            assert_eq!(coverage_error(yomi, &segs), None, "{yomi}");
+        }
+        assert_eq!(compose(&segment("ゑまひを")), "笑まひを");
+    }
+
+    #[test]
+    fn 同音の語が候補に並ぶ() {
+        let c = cands("あめ");
+        assert_eq!(c[0], "雨", "いちばん多い表記が先頭: {c:?}");
+        assert!(c.contains(&"飴".to_string()), "{c:?}");
+        assert_eq!(
+            c.last().map(String::as_str),
+            Some("あめ"),
+            "仮名の控へが最後尾: {c:?}"
+        );
+
+        let c = cands("はし");
+        for w in ["橋", "端", "箸"] {
+            assert!(c.contains(&w.to_string()), "{w} が無い: {c:?}");
+        }
+        assert_eq!(c.last().map(String::as_str), Some("はし"), "{c:?}");
+    }
 }
