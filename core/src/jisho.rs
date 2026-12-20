@@ -476,7 +476,12 @@ mod tests {
         // 品詞 ID を借りた語は ID ごとに一語として出るので、表記で数へる
         let mut surfaces: Vec<&str> = ws.iter().map(|w| w.surface).collect();
         surfaces.dedup();
-        assert_eq!(surfaces, ["者", "物"], "度数の高い方が先");
+        // 青空文庫の収穫で「所有《もの》」のやうなルビ由来の表記も後ろに付く
+        assert_eq!(
+            &surfaces[..2],
+            ["者", "物"],
+            "度数の高い方が先: {surfaces:?}"
+        );
     }
 
     #[test]
