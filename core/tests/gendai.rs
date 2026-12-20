@@ -156,3 +156,33 @@ fn 長い入力でも軽い() {
     assert_eq!(coverage_error(&q, &segs), None);
     assert!(t.elapsed().as_secs() < 2, "{:?}", t.elapsed());
 }
+
+#[test]
+fn 綴りの誤りから語を立てない() {
+    // 「今」の歴史的仮名遣ひは「いま」。「ゐま」も現代仮名遣ひでは「いま」に直るが、
+    // それで「今」を立てると、文語の IME が綴りの誤りを黙つて通してしまふ（TestFlight 1.0 (6)）。
+    for (yomi, wrong) in [("ゐま", "今"), ("ゐまから", "今から"), ("まゐる", "マイル")]
+    {
+        let segs = segment(yomi);
+        assert!(
+            segs.iter()
+                .all(|s| s.candidates.iter().all(|c| c.surface != wrong)),
+            "{yomi} で {wrong} が立つ"
+        );
+    }
+    // 正しい綴りでは今まで通り立つ
+    assert_eq!(compose(&segment("いま")), "今");
+    assert_eq!(compose(&segment("いまから")), "今から");
+    // ゐ が正しい語は、読みを直して引く道を残す
+    for (yomi, want) in [
+        ("ゐる", "居る"),
+        ("ゐなか", "田舎"),
+        ("ゐど", "井戸"),
+        ("まゐる", "参る"),
+    ] {
+        assert_eq!(compose(&segment(yomi)), want, "{yomi}");
+    }
+    // 文語の辞書が別の読みで知つてゐる表記でも、読みが違へば誤りではない
+    // （「居室」は「ゐま」で知られてゐるが、「きよしつ」もその読みである）
+    assert_eq!(compose(&segment("きよしつ")), "居室");
+}
