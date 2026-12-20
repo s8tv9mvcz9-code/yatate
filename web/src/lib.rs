@@ -270,7 +270,7 @@ pub unsafe extern "C" fn yatate_kyuji(h: *mut Shell, ptr: *const u8, len: usize)
 
 /// 読みで辞書を引く。**打つてゐる最中の提案**に使ふ。
 ///
-/// 一行一候補の TSV（`表記\t度数`）。当たらなければ空を返す
+/// 一行一候補の TSV（`表記\t費用`・費用の昇順）。当たらなければ空を返す
 /// ——覚えが無ければ何も出さない（空の候補窓を出さない）。
 ///
 /// # Safety
@@ -287,7 +287,7 @@ pub unsafe extern "C" fn yatate_suggest(h: *mut Shell, ptr: *const u8, len: usiz
     for w in jisho::lookup(yomi) {
         out.push_str(w.surface);
         out.push('\t');
-        out.push_str(&w.freq.to_string());
+        out.push_str(&w.cost().to_string());
         out.push('\n');
     }
     shell.put(out)
@@ -583,7 +583,7 @@ mod tests {
         let h = shell();
         let y = "けふ";
         unsafe { yatate_suggest(h, y.as_ptr(), y.len()) };
-        assert_eq!(out(h), "今日\t900\n");
+        assert_eq!(out(h), "今日\t3488\n"); // 度数 900 → 費用 6000 - log2(900)×256
 
         // 覚えが無ければ何も出さない（空の候補窓を出さない）
         let y = "ぷりん";

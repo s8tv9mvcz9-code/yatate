@@ -95,6 +95,25 @@ targets:
 
 ### T1 — 端末内辞書層
 
+!!! success "**実体は azooKey の辞書データ ＋ 矢立の核（Rust）になつた**（2026-12-20）"
+    エンジン（AzooKeyKanaKanjiConverter・Swift）は入れず、**辞書データだけ**を取り込んで
+    核の格子に載せた。核が全 OS で一つになつた（T0 の囲み）ので、Swift のエンジンを足すと
+    iOS だけ別の変換器を持つことになるからである。
+
+    - `core/data/azookey/jisho.tsv` — 現代語の見出し約 24 万（読み・表記・費用・二分の品詞・品詞 ID）。
+      `scripts/import_azookey_dict.py` が azooKey の LOUDS 辞書（loudstxt3）を読んで起こす。
+    - `core/data/azookey/connection.bin` — 品詞 ID 1,319 × 1,319 の連接の費用（u16）。
+    - 核（`core/src/jisho.rs` の `gendai`）は両方を**埋め込んだまま**引く。表は行頭の読みで
+      二分探索し、実行時に展開しないので、汚れるメモリはほとんど増えない
+      （Linux で 40 文を三巡変換して匿名メモリ +0.2MB。辞書の 13MB は読み出し専用の頁のまま。
+      iOS 実機の上限に数へられるかは未確認）。
+    - 格子（`core/src/bunsetsu.rs`）は、両隣が品詞 ID を持てば連接表で、さうでなければ
+      自立語／付属語の素朴な規則で繋ぐ。文語の語は同じ表記の現代語から品詞 ID を借りる
+      （`scripts/gen_jisho_tables.py` の `azookey_cids`）。
+    - 採点表 `core/tests/data/gendai_cases.tsv`（普段の文 40）で 36 問正解。文語の例は崩れない。
+
+以下は当初の設計（エンジンごと入れる案）の記録である。
+
 **エンジンは AzooKeyKanaKanjiConverter（MIT・iOS 16+・Swift Package）を採用**する。
 理由: LOUDS 簡潔データ構造で辞書を頭文字ごとに遅延ロードし、キーボード拡張の
 メモリ予算内で長年動いてきた実績（azooKey 本体が同構成）。公開 API は
@@ -119,6 +138,9 @@ Zenzai（ニューラル変換。GPT-2 系 90M・GGUF・llama.cpp 同梱・拡�
 稽古場（本体アプリ）での実験として [roadmap.md](./roadmap.md) M4 に置く。
 
 ### T2 — サーバ校合（既存 `/convert`）
+
+差し込み口（核の `offer`・Swift の `Kouai`）は出来てゐる。いまの状況と、繋ぐために決めることは
+[kouai.md](./kouai.md)。
 
 - 拡張から呼べるのは**フルアクセス許可時のみ**（ネットワーク解禁のため）。
   既存 `BungoAPI` をそのまま使ふ（`timeoutIntervalForRequest=200` は scale-to-zero の

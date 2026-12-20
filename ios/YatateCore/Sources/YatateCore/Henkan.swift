@@ -164,6 +164,25 @@ public final class Henkan {
     @discardableResult
     public func convert() -> Act { act(yatate_henkan_convert(handle)) }
 
+    // MARK: - 遠くの候補（T2・サーバ校合）
+
+    /// 遠くの変換器の候補を足す。足した数を返す（0 なら描き直さなくてよい）。
+    ///
+    /// `yomi` は**要求を出したときの読み**。応答が届くまでに打ち足したり確定したりしてゐたら、
+    /// 核は何もしない。足すのは読みの一致する文節の末尾だけで、並び・選択・注目は
+    /// 動かさない（core/src/bunsetsu.rs の `offer`）——指の下で候補を動かさないためである。
+    @discardableResult
+    public func offer(yomi: String, segments: [KouaiSegment]) -> Int {
+        let clean = { (s: String) in !s.isEmpty && !s.contains("\t") && !s.contains("\n") }
+        let tsv = segments
+            .filter { clean($0.yomi) }
+            .map { ([$0.yomi] + $0.surfaces.filter(clean)).joined(separator: "\t") }
+            .joined(separator: "\n")
+        return yomi.withCore { y in
+            tsv.withCore { t in Int(yatate_henkan_offer(handle, y, t)) }
+        }
+    }
+
     @discardableResult
     public func nextCandidate() -> Act { act(yatate_henkan_next_candidate(handle)) }
 

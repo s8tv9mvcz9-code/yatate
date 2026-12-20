@@ -20,6 +20,9 @@ final class KeyboardViewController: UIInputViewController {
         state.onGlobe = { [weak self] in
             self?.advanceToNextInputMode()
         }
+        // 校合（T2）の条件の一つ。いまは遠くの変換器を差してゐないので問ひ合はせは起きない
+        // （RequestsOpenAccess も false のまま。YatateCore/Kouai.swift）。
+        state.hasFullAccess = { [weak self] in self?.hasFullAccess ?? false }
 
         let host = UIHostingController(rootView: FutakudariView(state: state))
         addChild(host)

@@ -14,7 +14,7 @@
 | `kehai` | 墨の氣配 — bigram を鍵の墨・段の墨・筆脈の峰へ | **核**（データは `core/data/`） |
 | `composer` | 作業帯（確定前の假名バッファ） | **核** |
 | `session` | 打鍵 → 未確定文字列の状態機械。**殻はこれを呼ぶ** | **核** |
-| `jisho` | 辞書引き — 読み → 表記・費用（整数の対数） | **核**（表は `core/data/jisho.tsv`） |
+| `jisho` | 辞書引き — 読み → 表記・費用（整数の対数）。文語の収穫辞書と、普段の言葉の辞書（`gendai`・azooKey 由来・品詞の連接つき）を合はせて引く | **核**（表は `core/data/jisho.tsv` と `core/data/azookey/`） |
 | `bunsetsu` | 格子探索・文節分割・区切り修正・読みの被覆検査 | **核**（設計は `docs/ime/artifacts.md`） |
 | `generated/` | 機械生成の表。**手で編集しない** | — |
 
@@ -60,6 +60,18 @@ python3 scripts/gen_bigram_tables.py    # core/data/kana_bigram.txt → Swift �
 python3 scripts/gen_jisho_tables.py     # core/data/jisho.tsv       → src/generated/jisho_table.rs
 python3 scripts/check_artifacts.py      # data/ の成果物が目録どほりか
 ```
+
+普段の言葉の辞書（`data/azookey/`）は azooKey の辞書から**一回だけ**起こす（取つてくるのに通信する）:
+
+```bash
+git clone --depth 1 https://github.com/azooKey/azooKey_dictionary_storage /tmp/azd
+python3 scripts/import_azookey_dict.py /tmp/azd/Dictionary --commit $(git -C /tmp/azd rev-parse HEAD)
+python3 scripts/gen_jisho_tables.py && python3 scripts/check_artifacts.py --update
+cargo run --release --example henkan_eval -- tests/data/gendai_cases.tsv   # 採点表の一覧
+```
+
+機能 `gendai`（既定で有効）を外すと（`--no-default-features`）普段の言葉の辞書が入らず、
+以前の文語だけの変換に戻る。web の見本は wasm の大きさを優先してさうしてゐる。
 
 CI（`core-ci.yml`）は再生成して `git diff --exit-code` する。
 「SSOT を変へたのに写しが古い」は人が気をつけて防ぐものではない。

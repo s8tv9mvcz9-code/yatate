@@ -222,6 +222,19 @@ impl Henkan {
         }
     }
 
+    /// 遠くの変換器（T2・サーバ校合）の候補を足す。足した数を返す。
+    ///
+    /// `yomi` は**要求を出したときの読み**である。応答が届くまでに打ち手が打ち足したり
+    /// 確定したりしてゐたら、その答へはもう今の入力のものではないので何もしない。
+    /// 足すのは読みの一致する文節の末尾だけで、並び・選択・注目は動かさない
+    /// （[`bunsetsu::offer`]）。殻は 1 以上が返つたときだけ描き直せばよい。
+    pub fn offer(&mut self, yomi: &str, remote: &[(&str, Vec<&str>)]) -> usize {
+        if self.phase != Phase::Henkan || self.yomi() != yomi {
+            return 0;
+        }
+        bunsetsu::offer(&mut self.segs, remote)
+    }
+
     /// 次の候補へ（一巡する）。
     pub fn next_candidate(&mut self) -> Act {
         self.step_candidate(1)
@@ -651,5 +664,35 @@ mod tests {
         assert_eq!(h.phase(), Phase::Kana);
         assert!(!h.is_composing());
         assert!(h.segments().is_empty());
+    }
+
+    #[test]
+    fn 遠くの候補は今の入力にだけ足す() {
+        let mut h = Henkan::new();
+        h.insert_kana("けふはよきてんきなり");
+        // 変換前（Kana 段）には足さない
+        assert_eq!(
+            h.offer("けふはよきてんきなり", &[("けふは", vec!["京は"])]),
+            0
+        );
+        h.convert();
+        let focus = h.focus();
+        let chosen = h.chosen();
+        let preedit = h.preedit();
+        // 要求を出した後に入力が変はつてゐたら足さない
+        assert_eq!(h.offer("けふは", &[("けふは", vec!["京は"])]), 0);
+        assert_eq!(
+            h.offer("けふはよきてんきなり", &[("けふは", vec!["京は"])]),
+            1
+        );
+        assert_eq!(h.candidates().last().unwrap().surface, "京は");
+        assert_eq!(
+            (h.focus(), h.chosen(), h.preedit()),
+            (focus, chosen, preedit)
+        );
+        // 足した候補も選べて、確定で旧字が定まる
+        let last = h.candidates().len() - 1;
+        h.choose(last);
+        assert_eq!(h.commit(), Act::Commit("京は良き天氣なり".into()));
     }
 }

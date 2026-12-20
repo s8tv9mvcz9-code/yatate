@@ -64,6 +64,9 @@ void yatate_henkan_free(YatateHenkanHandle *h);
 
 int32_t yatate_henkan_key(YatateHenkanHandle *h, uint32_t genki);
 int32_t yatate_henkan_insert_kana(YatateHenkanHandle *h, const char *kana);
+/** 遠くの変換器（T2・サーバ校合）の候補を足す。tsv は一行一文節「読み\t候補1\t候補2…」。
+ *  yomi は要求を出したときの読み（今と違へば何もしない）。足した数を返す。 */
+size_t yatate_henkan_offer(YatateHenkanHandle *h, const char *yomi, const char *tsv);
 int32_t yatate_henkan_convert(YatateHenkanHandle *h);
 int32_t yatate_henkan_next_candidate(YatateHenkanHandle *h);
 int32_t yatate_henkan_prev_candidate(YatateHenkanHandle *h);
