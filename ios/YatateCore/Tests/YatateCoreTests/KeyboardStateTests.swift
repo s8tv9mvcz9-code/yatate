@@ -19,19 +19,19 @@ final class KeyboardStateTests: XCTestCase {
         var markedCalls: [String] = []
 
         func attach(_ s: KeyboardState) {
-            s.onInsert = { [unowned self] t in
+            s.onInsert = { t in
                 self.marked = ""  // 印付きの文は確定文で置き換はる
                 self.text += t
                 self.inserts.append(t)
             }
-            s.onMarked = { [unowned self] p in
+            s.onMarked = { p in
                 self.marked = p
                 self.markedCalls.append(p)
             }
-            s.onDeleteBackward = { [unowned self] in
+            s.onDeleteBackward = {
                 if !self.text.isEmpty { self.text.removeLast() }
             }
-            s.contextBefore = { [unowned self] in self.text }
+            s.contextBefore = { self.text }
         }
     }
 
@@ -98,7 +98,7 @@ final class KeyboardStateTests: XCTestCase {
     }
 
     func testShrinkAndGrowMoveTheBoundary() {
-        let (s, _) = typed()
+        let (s, f) = typed()
         let ref = Henkan()
         ref.insertKana(yomi)
         s.convert()
@@ -128,6 +128,7 @@ final class KeyboardStateTests: XCTestCase {
         XCTAssertEqual(s.preedit, ref.preedit)
         XCTAssertEqual(s.focusStart, ref.focusRange.start)
         XCTAssertEqual(s.focusLength, ref.focusRange.length)
+        XCTAssertEqual(f.marked, s.preedit, "区切りを動かしても欄の印付きの文が追ふ")
     }
 
     func testUndoCommitRestoresTheReading() {
