@@ -45,6 +45,8 @@ targets:
         # 無いと App Store が ITMS-90713 で弾く。
         CFBundleIconName: AppIcon
         UILaunchScreen: {}
+        # 暗号は使はない（通信もしない）。宣言が無いと TestFlight の度に輸出コンプライアンスを訊かれる。
+        ITSAppUsesNonExemptEncryption: false
         # 未宣言だと App Store が弾く（Invalid bundle. No orientations were specified）。
         # 文机は横でも使へるので四方向すべて許す。
         UISupportedInterfaceOrientations:
