@@ -8,7 +8,7 @@
    "compose": "今日は良き天気なり", "commit": "今日は良き天氣なり",
    "segments": [
     {"yomi": "けふは", "chosen": 0,
-     "candidates": [{"surface": "今日は", "cost": 3488, "in_jisho": true}, {"surface": "けふは", "cost": 14000, "in_jisho": false}]},
+     "candidates": [{"surface": "今日は", "cost": 3488, "in_jisho": true}, {"surface": "強は", "cost": 6242, "in_jisho": true}, {"surface": "橋は", "cost": 6458, "in_jisho": true}, {"surface": "鏡は", "cost": 6670, "in_jisho": true}, {"surface": "協は", "cost": 6714, "in_jisho": true}, {"surface": "共は", "cost": 6729, "in_jisho": true}, {"surface": "境は", "cost": 6834, "in_jisho": true}, {"surface": "教は", "cost": 6877, "in_jisho": true}, {"surface": "狂は", "cost": 6911, "in_jisho": true}, {"surface": "稀有は", "cost": 6949, "in_jisho": true}, {"surface": "供は", "cost": 6958, "in_jisho": true}, {"surface": "卿は", "cost": 7098, "in_jisho": true}, {"surface": "経は", "cost": 7143, "in_jisho": true}, {"surface": "興は", "cost": 7290, "in_jisho": true}, {"surface": "凶は", "cost": 7524, "in_jisho": true}, {"surface": "響は", "cost": 7562, "in_jisho": true}, {"surface": "希有は", "cost": 7676, "in_jisho": true}, {"surface": "峡は", "cost": 8001, "in_jisho": true}, {"surface": "杏は", "cost": 8010, "in_jisho": true}, {"surface": "香は", "cost": 8047, "in_jisho": true}, {"surface": "饗は", "cost": 8070, "in_jisho": true}, {"surface": "挟は", "cost": 8254, "in_jisho": true}, {"surface": "けふは", "cost": 14000, "in_jisho": false}]},
     {"yomi": "よき", "chosen": 0,
      "candidates": [{"surface": "良き", "cost": 3581, "in_jisho": true}, {"surface": "よき", "cost": 4114, "in_jisho": true}, {"surface": "善き", "cost": 6063, "in_jisho": true}, {"surface": "佳き", "cost": 6193, "in_jisho": true}, {"surface": "予期", "cost": 6315, "in_jisho": true}, {"surface": "好き", "cost": 6668, "in_jisho": true}, {"surface": "ヨキ", "cost": 7489, "in_jisho": true}]},
     {"yomi": "てんきなり", "chosen": 0,
@@ -145,7 +145,7 @@
  ],
  "edits": [
   {"query": "けふはよきてんきなり", "op": "merge", "at": 0,
-   "yomi_list": ["けふはよき", "てんきなり"], "compose": "今日は世木天気なり"},
+   "yomi_list": ["けふはよき", "てんきなり"], "compose": "今日は良き天気なり"},
   {"query": "けふはよきてんきなり", "op": "merge", "at": 1,
    "yomi_list": ["けふは", "よきてんきなり"], "compose": "今日は良き天気なり"},
   {"query": "けふはよきてんきなり", "op": "split", "at": 2,
