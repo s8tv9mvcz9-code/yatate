@@ -1,0 +1,199 @@
+// 硝子の鍵盤の状態（KeyboardState）— 画面の鍵と同じ道を通して、核の何が呼ばれ、
+// 入力欄に何が送られるかを縛る。
+//
+// 1.0 (6) では文節を移す鍵も区切りを動かす鍵も無く、変換すると先頭の文節しか選べなかつた。
+// 鍵の配線は拡張の画面に在り、`swift test` から触れなかつたので、状態をここ（YatateCore）へ
+// 出して試験する。期待値は**同じ操作を素の Henkan に施した結果**で、語の並びは書かない
+// （辞書が育つても壊れない試験にするため）。
+
+import XCTest
+
+@testable import YatateCore
+
+final class KeyboardStateTests: XCTestCase {
+    /// 入力欄の代はり — 送られた文・消された字数・印付きの未確定を記録する。
+    final class Field {
+        var text = ""
+        var marked = ""
+        var inserts: [String] = []
+        var markedCalls: [String] = []
+
+        func attach(_ s: KeyboardState) {
+            s.onInsert = { t in
+                self.marked = ""  // 印付きの文は確定文で置き換はる
+                self.text += t
+                self.inserts.append(t)
+            }
+            s.onMarked = { p in
+                self.marked = p
+                self.markedCalls.append(p)
+            }
+            s.onDeleteBackward = {
+                if !self.text.isEmpty { self.text.removeLast() }
+            }
+            s.contextBefore = { self.text }
+        }
+    }
+
+    private let yomi = "けふはよきてんきなり"
+
+    private func typed() -> (KeyboardState, Field) {
+        let s = KeyboardState()
+        let f = Field()
+        f.attach(s)
+        for ch in yomi { s.tap(String(ch), from: .gyo("あ")) }
+        return (s, f)
+    }
+
+    func testTypingShowsMarkedTextInTheField() {
+        let (s, f) = typed()
+        XCTAssertEqual(s.preedit, yomi)
+        XCTAssertEqual(f.marked, yomi, "未確定が欄にも印付きで出る")
+        XCTAssertEqual(f.text, "", "確定までは欄へ送らない")
+    }
+
+    func testSecondSegmentCanBeFocusedAndChosen() throws {
+        let (s, f) = typed()
+        let ref = Henkan()
+        ref.insertKana(yomi)
+
+        s.convert()
+        ref.convert()
+        XCTAssertTrue(s.converting)
+        XCTAssertGreaterThan(ref.segments.count, 1, "試験の前提: 文節が二つ以上")
+        XCTAssertTrue(s.multiSegment, "◀▶ が出る条件")
+        XCTAssertEqual(s.focusStart, 0)
+
+        // ▶ — 二文節目へ
+        s.focusNext()
+        ref.focusNext()
+        XCTAssertEqual(ref.focus, 1)
+        XCTAssertEqual(s.focusStart, ref.focusRange.start, "注目が二文節目へ移る")
+        XCTAssertGreaterThan(s.focusStart, 0)
+        XCTAssertEqual(s.candidates, ref.candidates.map(\.surface), "二文節目の候補が並ぶ")
+
+        // 二文節目の別の候補を選ぶ
+        let other = try XCTUnwrap(
+            s.candidates.indices.first { s.candidates[$0] != s.candidates[s.chosen] },
+            "二文節目に別の候補が無い")
+        let before = s.preedit
+        s.choose(other)
+        ref.choose(other)
+        XCTAssertEqual(s.chosen, other)
+        XCTAssertEqual(s.preedit, ref.preedit)
+        XCTAssertNotEqual(s.preedit, before, "選んだ候補が未確定に出る")
+        XCTAssertEqual(f.marked, s.preedit, "欄の印付きの文も替はる")
+        XCTAssertTrue(
+            s.preedit.hasPrefix(ref.segments[0].surface), "一文節目はそのまま")
+
+        // ◀ — 一文節目へ戻れる
+        s.focusPrev()
+        XCTAssertEqual(s.focusStart, 0)
+
+        // 確定 — 選んだ形で、旧字が定まつて欄へ
+        s.commit()
+        XCTAssertEqual(f.inserts.last, ref.commit().committed)
+        XCTAssertEqual(f.marked, "")
+        XCTAssertTrue(s.isEmpty)
+    }
+
+    func testShrinkAndGrowMoveTheBoundary() {
+        let (s, f) = typed()
+        let ref = Henkan()
+        ref.insertKana(yomi)
+        s.convert()
+        ref.convert()
+        let firstYomi = ref.segments[0].yomi
+
+        // 縮 — 一文節目が一字短くなり、溢れた字は次の文節へ
+        s.shrinkFocus()
+        ref.shrinkFocus()
+        XCTAssertEqual(ref.segments[0].yomi.count, firstYomi.count - 1)
+        XCTAssertEqual(ref.segments.map(\.yomi).joined(), yomi, "読みは失はれない")
+        XCTAssertEqual(s.preedit, ref.preedit)
+        XCTAssertEqual(s.focusLength, ref.focusRange.length)
+        XCTAssertEqual(s.candidates, ref.candidates.map(\.surface), "縮めた文節の候補")
+
+        // 伸 — 元の長さへ
+        s.growFocus()
+        ref.growFocus()
+        XCTAssertEqual(ref.segments[0].yomi, firstYomi)
+        XCTAssertEqual(s.preedit, ref.preedit)
+
+        // 二文節目でも区切りを動かせる
+        s.focusNext()
+        ref.focusNext()
+        s.growFocus()
+        ref.growFocus()
+        XCTAssertEqual(s.preedit, ref.preedit)
+        XCTAssertEqual(s.focusStart, ref.focusRange.start)
+        XCTAssertEqual(s.focusLength, ref.focusRange.length)
+        XCTAssertEqual(f.marked, s.preedit, "区切りを動かしても欄の印付きの文が追ふ")
+    }
+
+    func testUndoCommitRestoresTheReading() {
+        let (s, f) = typed()
+        s.convert()
+        s.commit()
+        let committed = f.text
+        XCTAssertFalse(committed.isEmpty)
+        XCTAssertTrue(s.canUndo, "確定の直後は取り消せる")
+
+        s.undoCommit()
+        XCTAssertEqual(f.text, "", "確定した文が欄から消える")
+        XCTAssertTrue(s.converting, "読みへ戻して変換し直す")
+        XCTAssertEqual(f.marked, s.preedit)
+        XCTAssertFalse(s.canUndo)
+    }
+
+    func testUndoDoesNothingWhenTheTextMoved() {
+        let (s, f) = typed()
+        s.convert()
+        s.commit()
+        f.text += "x"  // 打ち手が後から書き足した
+        s.undoCommit()
+        XCTAssertTrue(f.text.hasSuffix("x"), "別の文を消さない")
+        XCTAssertTrue(s.isEmpty)
+    }
+
+    func testReturnAndSpace() {
+        let s = KeyboardState()
+        let f = Field()
+        f.attach(s)
+        s.space()
+        s.returnKey()
+        XCTAssertEqual(f.text, "　\n", "未確定が無ければ全角空白と改行がそのまま欄へ")
+
+        s.tap("か", from: .gyo("か"))
+        s.space()
+        XCTAssertTrue(s.converting, "未確定があれば空白で変換")
+        s.returnKey()
+        XCTAssertTrue(s.isEmpty, "改行で確定")
+        XCTAssertFalse(f.text.hasSuffix("\n"), "確定した時は改行を足さない")
+    }
+
+    func testEisuCommitsPendingThenTypes() {
+        let s = KeyboardState()
+        let f = Field()
+        f.attach(s)
+        s.tap("か", from: .gyo("か"))
+        s.switchMen()
+        XCTAssertEqual(s.men, .eisu)
+        s.shift = true
+        s.typeChar("a")
+        XCTAssertEqual(f.text, "かA", "未確定を確定してから、⇧ の一字だけ大文字")
+        s.typeChar("b")
+        XCTAssertEqual(f.text, "かAb")
+        s.space()
+        XCTAssertEqual(f.text, "かAb ", "英数の面の空白は半角")
+    }
+
+    func testLeavingTheFieldDropsThePreeditWithoutTouchingTheNewField() {
+        let (s, f) = typed()
+        let calls = f.markedCalls.count
+        s.documentChanged()
+        XCTAssertTrue(s.isEmpty)
+        XCTAssertEqual(f.markedCalls.count, calls, "新しい欄へは何も送らない")
+        XCTAssertEqual(f.inserts, [])
+    }
+}
