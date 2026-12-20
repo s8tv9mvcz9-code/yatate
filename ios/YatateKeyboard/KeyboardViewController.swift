@@ -68,8 +68,9 @@ final class KeyboardViewController: UIInputViewController {
         ])
         host.didMove(toParent: self)
 
-        // キーボードの高さ（作業帯 + 5 段の行キー + 空白・改行の段）
-        let height = view.heightAnchor.constraint(equalToConstant: 345)
+        // キーボードの高さ（作業帯 30 + 候補の列 40 + 5 段の行キー + 空白・改行の段 40）。
+        // 候補の列は常に置くので、変換の前後で行キーの高さが変はらない（一段およそ 40pt）。
+        let height = view.heightAnchor.constraint(equalToConstant: 365)
         height.priority = UILayoutPriority(999)
         height.isActive = true
     }
