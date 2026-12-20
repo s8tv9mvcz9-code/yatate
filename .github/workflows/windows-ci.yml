@@ -16,11 +16,13 @@ on:
     paths:
       - "windows/**"
       - "core/**"
+      - "scripts/pe_exports.py"
       - ".github/workflows/windows-ci.yml"
   pull_request:
     paths:
       - "windows/**"
       - "core/**"
+      - "scripts/pe_exports.py"
       - ".github/workflows/windows-ci.yml"
   workflow_dispatch: # 実機検証用に手で回せるやうにしておく
 
@@ -93,9 +95,13 @@ jobs:
         run: |
           set -euo pipefail
           DLL=target/x86_64-pc-windows-gnu/release/yatate_windows.dll
-          x86_64-w64-mingw32-objdump -p "$DLL" > exports.txt
+          # objdump の表示ではなく PE の構造を直に読む。runner の binutils が 2.45 に上がつてから、
+          # 出口が有るのに「無い」と落ちるやうになつた（手元の 2.41 では同じ DLL で通る）——
+          # 2026-12-18 から main が赤だつた原因。表示の書式は版で変はるが、PE の構造は変はらない。
+          python3 ../scripts/pe_exports.py "$DLL" > exports.txt
+          echo "エクスポート表:"; sed 's/^/    /' exports.txt
           for sym in DllGetClassObject DllCanUnloadNow DllRegisterServer DllUnregisterServer DllMain; do
-            if grep -qE "^[[:space:]]*\[[[:space:]]*[0-9]+\][[:space:]]+$sym$" exports.txt; then
+            if grep -qx "$sym" exports.txt; then
               echo "  ✓ $sym"
             else
               echo "::error::$sym がエクスポートされてゐない（#[no_mangle] extern \"system\" を確かめよ）"
