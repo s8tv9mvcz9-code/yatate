@@ -7,12 +7,43 @@ import YatateCore
 
 final class KeyboardViewController: UIInputViewController {
     private let state = KeyboardState()
+    /// 入力欄に印付きの未確定を出してゐるか。
+    private var marking = false
+    /// いま書いてゐる入力欄（替はれば未確定を捨てる）。
+    private var documentID: UUID? = nil
 
     override func viewDidLoad() {
         super.viewDidLoad()
 
+        // 未確定は入力欄にも印付き（marked text）で出す。確定はその印付きの文を
+        // 確定した文で**置き換へて**印を外す——さうしないと仮名と確定文が二重に残る。
         state.onInsert = { [weak self] text in
-            self?.textDocumentProxy.insertText(text)
+            guard let self else { return }
+            let proxy = self.textDocumentProxy
+            if self.marking {
+                proxy.setMarkedText(text, selectedRange: NSRange(location: text.utf16.count, length: 0))
+                proxy.unmarkText()
+                self.marking = false
+            } else {
+                proxy.insertText(text)
+            }
+        }
+        state.onMarked = { [weak self] preedit in
+            guard let self else { return }
+            let proxy = self.textDocumentProxy
+            if preedit.isEmpty {
+                guard self.marking else { return }
+                proxy.setMarkedText("", selectedRange: NSRange(location: 0, length: 0))
+                proxy.unmarkText()
+                self.marking = false
+            } else {
+                proxy.setMarkedText(
+                    preedit, selectedRange: NSRange(location: preedit.utf16.count, length: 0))
+                self.marking = true
+            }
+        }
+        state.contextBefore = { [weak self] in
+            self?.textDocumentProxy.documentContextBeforeInput
         }
         state.onDeleteBackward = { [weak self] in
             self?.textDocumentProxy.deleteBackward()
@@ -48,12 +79,30 @@ final class KeyboardViewController: UIInputViewController {
         // 地球儀キーは必要なときだけ出す（審査 4.4.1「次のキーボードへ進む手段」）
         state.needsGlobe = needsInputModeSwitchKey
         state.returnName = Self.returnName(textDocumentProxy.returnKeyType)
+        documentID = textDocumentProxy.documentIdentifier
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        // 鍵盤が隠れると OS が印を外し、未確定は仮名のまま欄に残る。こちらも手放す。
+        leaveDocument()
     }
 
     override func textDidChange(_ textInput: (any UITextInput)?) {
         super.textDidChange(textInput)
         // 入力欄が替はれば改行キーの名も替はる（検索欄なら「検索」）
         state.returnName = Self.returnName(textDocumentProxy.returnKeyType)
+        // 別の欄へ移つた — 前の欄の未確定を新しい欄へ持ち込まない
+        let id = textDocumentProxy.documentIdentifier
+        if id != documentID {
+            leaveDocument()
+            documentID = id
+        }
+    }
+
+    private func leaveDocument() {
+        marking = false
+        state.documentChanged()
     }
 
     /// 入力欄の求める改行キーの名。
