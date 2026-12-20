@@ -1,0 +1,254 @@
+// 硝子の鍵盤（iOS のキーボード拡張）の状態 — 打鍵を核（Henkan）へ渡し、返つた指示を描く値へ写す。
+//
+// 拡張の画面（ios/YatateKeyboard/FutakudariView.swift）から**ここへ出した**のは、試験のため。
+// 拡張の中に置くと `swift test` から触れず、「鍵を押したら核の何が呼ばれ、欄に何が送られるか」を
+// 実機でしか確かめられなかつた（1.0 (6) で文節の鍵が無いまま出た）。ここなら macOS の CI で、
+// 画面と同じ道（tap → convert → focusNext → choose → shrink/grow → commit）を通して縛れる
+// （Tests/YatateCoreTests/KeyboardStateTests.swift）。
+
+import Combine
+import Foundation
+
+/// 鍵盤の面 — 仮名（二行配列）・英数・記号。
+public enum Men: Sendable {
+    case kana, eisu, kigou
+
+    /// 面を替へる鍵に書く名（**次に**出る面）。
+    public var nextLabel: String {
+        switch self {
+        case .kana: return "英数"
+        case .eisu: return "記号"
+        case .kigou: return "かな"
+        }
+    }
+
+    public var next: Men {
+        switch self {
+        case .kana: return .eisu
+        case .eisu: return .kigou
+        case .kigou: return .kana
+        }
+    }
+}
+
+public final class KeyboardState: ObservableObject {
+    public init() {}
+
+    /// 仮名と変換を通した状態機械。**頭脳はここに無く、核に在る。**
+    private let henkan = Henkan()
+
+    @Published public var preedit = ""
+    @Published public var converting = false
+    @Published public var candidates: [String] = []
+    @Published public var chosen = 0
+    @Published public var needsGlobe = false
+    @Published public var field: ActionField = Kehai.field(after: nil)
+    @Published public var lastKey: KeyID? = nil
+    /// 入力欄が求める改行キーの名（「検索」「送信」など。既定は「改行」）。
+    @Published public var returnName = "改行"
+    /// いまの面。
+    @Published public var men: Men = .kana
+    /// 英数の面の大文字（一打で降りる）。
+    @Published public var shift = false
+    /// 注目してゐる文節が、未確定文字列の何文字目から何文字か（作業帯で印を付ける）。
+    @Published public var focusStart = 0
+    @Published public var focusLength = 0
+    /// 文節が二つ以上あるか（文節を移す・伸び縮みさせる鍵を出すか）。
+    @Published public var multiSegment = false
+    /// 直前の確定を取り消せるか。
+    @Published public var canUndo = false
+
+    /// 入力欄へ文字を送る（未確定の印が付いてゐれば、それと**置き換へて**確定する）。
+    public var onInsert: (String) -> Void = { _ in }
+    public var onDeleteBackward: () -> Void = {}
+    public var onGlobe: () -> Void = {}
+    /// 未確定文字列を入力欄に印付きで出す（空なら印を外す）。
+    public var onMarked: (String) -> Void = { _ in }
+    /// 入力欄のカーソルより前の文（取り消しの前に、確定した文がそこに在るかを確かめる）。
+    public var contextBefore: () -> String? = { nil }
+
+    /// 遠くの変換器（T2）。**既定は無し**＝端末の中だけで変換する。
+    public var kouai: (any KouaiProvider)? = nil
+    /// 打ち手が設定で校合を入れたか（既定は切）。
+    public var kouaiSettings = KouaiSettings()
+    /// フルアクセスが許されてゐるか（拡張の `hasFullAccess`）。許されなければ問ひ合はせない。
+    public var hasFullAccess: () -> Bool = { false }
+    private var kouaiTask: Task<Void, Never>?
+
+    /// 入力欄に印付きで出してゐる未確定文字列。
+    private var shownMarked = ""
+    /// 直前の確定（取り消し用）— 確定した文と、その読み。
+    private var lastCommit: (text: String, yomi: String)? = nil
+
+    public var isEmpty: Bool { preedit.isEmpty }
+
+    public func tap(_ kana: String, from key: KeyID) {
+        lastKey = key
+        run { $0.insertKana(kana) }
+    }
+
+    /// 改行キー — 未確定があれば**確定**、無ければ入力欄へ改行を送る
+    /// （検索欄・送信欄では、改行がその欄の動作＝検索・送信になる）。
+    public func returnKey() {
+        if henkan.isComposing {
+            commit()
+        } else {
+            insertDirect("\n")
+        }
+    }
+
+    /// 空白キー — 未確定があれば**変換**（変換中なら次の候補へ）、無ければ空白を
+    /// そのまま入力欄へ送る（仮名の面は全角、英数の面は半角）。
+    public func space() {
+        if henkan.isComposing {
+            convert()
+        } else {
+            insertDirect(men == .eisu ? " " : "　")
+        }
+    }
+
+    /// 英数・記号の面の一打。未確定があれば先に確定してから、字を入力欄へ直に送る。
+    public func typeChar(_ text: String) {
+        insertDirect(shift ? text.uppercased() : text)
+        shift = false
+    }
+
+    public func switchMen() {
+        men = men.next
+        shift = false
+    }
+
+    private func insertDirect(_ text: String) {
+        if henkan.isComposing { commit() }
+        forgetCommit()
+        onInsert(text)
+    }
+
+    public func delete() {
+        guard henkan.isComposing else {
+            forgetCommit()
+            onDeleteBackward()
+            return
+        }
+        run { $0.backspace() }
+    }
+
+    /// 変換 — 未変換なら文節へ分け、変換中なら次の候補へ（macOS・Windows の Space）。
+    public func convert() {
+        let wasConverting = henkan.phase == .henkan
+        run { $0.convert() }
+        if !wasConverting && henkan.phase == .henkan { askKouai() }
+    }
+
+    // 文節 — 注目を移す・注目文節を伸び縮みさせる（macOS・Windows の ←→・Shift+←→）。
+    public func focusPrev() { run { $0.focusPrev() } }
+    public func focusNext() { run { $0.focusNext() } }
+    public func shrinkFocus() { run { $0.shrinkFocus() } }
+    public func growFocus() { run { $0.growFocus() } }
+
+    /// 遠くの変換器へ問ひ合はせる（許されてゐれば）。答へは候補の末尾へ足すだけで、
+    /// 打ち手を待たせない——端末の候補はもう出てゐる。失敗は黙つて捨てる。
+    private func askKouai() {
+        let yomi = henkan.yomi
+        guard
+            KouaiGate.shouldAsk(
+                yomi: yomi, enabled: kouaiSettings.enabled,
+                hasFullAccess: hasFullAccess(), hasProvider: kouai != nil),
+            let kouai
+        else { return }
+        let request = KouaiRequest(text: yomi, segmentation: henkan.segments.map(\.yomi))
+        kouaiTask?.cancel()
+        kouaiTask = Task { [weak self] in
+            guard let response = try? await kouai.convert(request), !Task.isCancelled else {
+                return
+            }
+            await MainActor.run {
+                guard let self else { return }
+                // 読みが変はつてゐれば核が捨てる（Henkan.offer）
+                if self.henkan.offer(yomi: yomi, segments: response.offered) > 0 {
+                    self.redraw()
+                }
+            }
+        }
+    }
+
+    /// 候補を番号で選ぶ（硝子には候補を指で突く道がある）。
+    public func choose(_ index: Int) {
+        run { $0.choose(index) }
+    }
+
+    public func commit() {
+        guard henkan.isComposing else { return }
+        lastKey = nil
+        run { $0.commit() }
+    }
+
+    /// 直前の確定を取り消し、読みへ戻して変換し直す。
+    ///
+    /// 確定した文がカーソルの直前に**そのまま在る時だけ**消す（打ち手が後から書き足したり
+    /// カーソルを動かしたりしてゐれば、別の文を消してしまふので何もしない）。
+    public func undoCommit() {
+        guard let last = lastCommit, !henkan.isComposing else { return }
+        forgetCommit()
+        guard let before = contextBefore(), before.hasSuffix(last.text) else { return }
+        for _ in 0..<last.text.count { onDeleteBackward() }
+        henkan.reset()
+        _ = henkan.insertKana(last.yomi)
+        _ = henkan.convert()
+        redraw()
+    }
+
+    /// 入力欄が替はつた（別の欄へ移つた・鍵盤が隠れた）。
+    ///
+    /// 未確定は**捨てる**。印付きで出してゐた文は、欄を離れた時点で OS が印を外して
+    /// 仮名のまま欄に残してゐるので、打つた字は失はれない。新しい欄へは何も送らない。
+    public func documentChanged() {
+        guard henkan.isComposing || !shownMarked.isEmpty || lastCommit != nil else { return }
+        henkan.reset()
+        shownMarked = ""
+        forgetCommit()
+        lastKey = nil
+        redraw()
+    }
+
+    private func forgetCommit() {
+        lastCommit = nil
+        canUndo = false
+    }
+
+    /// 核へ一手を渡し、返つた指示のとほりに描く。**判断はここでしない。**
+    private func run(_ op: (Henkan) -> Act) {
+        let yomi = henkan.yomi
+        let act = op(henkan)
+        if let text = act.committed, !text.isEmpty {
+            onInsert(text)
+            shownMarked = ""
+            if henkan.isComposing {
+                // 確定と同時に次の未確定が立つた（変換中に仮名を打つた）— 取り消しは出さない
+                forgetCommit()
+            } else {
+                lastCommit = (text, yomi)
+                canUndo = true
+            }
+        } else if henkan.isComposing {
+            forgetCommit()
+        }
+        redraw()
+    }
+
+    private func redraw() {
+        preedit = henkan.preedit
+        converting = henkan.phase == .henkan
+        candidates = henkan.candidates.map(\.surface)
+        chosen = henkan.chosen
+        field = henkan.field
+        let range = henkan.focusRange
+        focusStart = range.start
+        focusLength = range.length
+        multiSegment = henkan.segments.count > 1
+        if preedit != shownMarked {
+            onMarked(preedit)
+            shownMarked = preedit
+        }
+    }
+}
