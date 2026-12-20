@@ -91,7 +91,8 @@ jobs:
           chmod 600 "$RUNNER_TEMP/asc/AuthKey_${KEY_ID}.p8"
 
       # ビルド番号は App Store 内で一意でなければならない（重複はアップロード拒否）。
-      # run_number は単調増加するので、これをそのまま使ふ。
+      # run_number は単調増加するので、これをそのまま使ふ（書き出しで振り直させない——下の
+      # ExportOptions の manageAppVersionAndBuildNumber と、IPA の番号の確かめを見よ）。
       # Info.plist は xcodegen が project.yml の値から literal で書き出すため、
       # generate の**前**に差し替へる必要がある。
       - name: ビルド番号を採番して project.yml へ
@@ -165,6 +166,7 @@ jobs:
             <key>teamID</key><string>$TEAM_ID</string>
             <key>uploadSymbols</key><true/>
             <key>destination</key><string>export</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
           </dict></plist>
           PLIST
           xcodebuild -exportArchive \
@@ -176,6 +178,27 @@ jobs:
             -authenticationKeyID "${{ secrets.ASC_KEY_ID }}" \
             -authenticationKeyIssuerID "${{ secrets.ASC_ISSUER_ID }}"
           ls -la "$RUNNER_TEMP/export"
+
+      # **ビルド番号が書き出しで書き換へられてゐないか確かめる。**
+      # 2026-12-18 は run_number 4 で組んだのに App Store Connect には「1.0 (2)」で届いた。
+      # 書き出しの既定（manageAppVersionAndBuildNumber＝YES）では、Xcode が App Store Connect に
+      # 在るビルドを見て番号を振り直す（7 月の 1 本の次＝2）。上で NO にしたので、ここでは
+      # IPA の中の番号が採番どほりかを本体・キーボード拡張の両方で確かめ、違へば送らずに止める。
+      - name: IPA のビルド番号が採番どほりか
+        run: |
+          set -euo pipefail
+          WORK=$RUNNER_TEMP/ipa-check
+          rm -rf "$WORK" && mkdir -p "$WORK"
+          unzip -q "$RUNNER_TEMP/export/Yatate.ipa" -d "$WORK"
+          APP=$(ls -d "$WORK"/Payload/*.app)
+          for PLIST in "$APP/Info.plist" "$APP"/PlugIns/*.appex/Info.plist; do
+            GOT=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$PLIST")
+            echo "  ${PLIST#$WORK/}: CFBundleVersion=$GOT"
+            if [ "$GOT" != "$BUILD_NUMBER" ]; then
+              echo "::error::IPA のビルド番号 $GOT が採番 $BUILD_NUMBER と違ふ（${PLIST#$WORK/}）"
+              exit 1
+            fi
+          done
 
       # 提出前の機械検証。アイコン欠落・Info.plist 不備などはここで落ちる。
       - name: 検証（App Store の受け入れ条件）
@@ -193,7 +216,7 @@ jobs:
           xcrun altool --upload-app -f "$RUNNER_TEMP/export/Yatate.ipa" -t ios \
             --apiKey "${{ secrets.ASC_KEY_ID }}" --apiIssuer "${{ secrets.ASC_ISSUER_ID }}"
           echo "✓ build $BUILD_NUMBER を App Store Connect へ送りました。"
-          echo "  審査提出は App Store Connect の画面で行つてください（TestFlight は使ひません）。"
+          echo "  処理が終はると App Store Connect の TestFlight タブに 1.0 ($BUILD_NUMBER) が出ます。"
         env:
           API_PRIVATE_KEYS_DIR: ${{ runner.temp }}/asc
 
