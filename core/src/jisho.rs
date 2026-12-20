@@ -136,6 +136,7 @@ pub fn lookup(yomi: &str) -> Vec<Word> {
             extra.push(w);
         }
     });
+    extra.extend(katsuyo(yomi));
     for w in extra {
         if !out.iter().any(|e| {
             e.surface == w.surface && e.pos == w.pos && e.lcid == w.lcid && e.rcid == w.rcid
@@ -206,6 +207,18 @@ pub const MAX_PREFIX_CHARS: usize = if gendai::MAX_YOMI_CHARS > MAX_YOMI_CHARS {
 /// （[`kana_variants`]）。「しやうじや」で「精舎」、「かは」で「川」が立つ。
 pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
     let mut out = Vec::new();
+    // 文語の活用形（二段の動詞・ク／シク活用の形容詞）。辞書の前方一致とは別に、
+    // 読みの切れ目ごとに語尾の形を見て引く（[`katsuyo`]）。
+    for (i, _) in rest.char_indices().skip(1).take(MAX_PREFIX_CHARS) {
+        for w in katsuyo(&rest[..i]) {
+            out.push((i, w));
+        }
+    }
+    if rest.chars().count() <= MAX_PREFIX_CHARS {
+        for w in katsuyo(rest) {
+            out.push((rest.len(), w));
+        }
+    }
     let mut ends = rest
         .char_indices()
         .skip(1)
@@ -233,6 +246,189 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
             out.push((end, w));
         }
     });
+    out
+}
+
+// ── 文語の活用 ─────────────────────────────────────────
+
+/// 文語の活用形を普段の言葉の辞書から起こした語に足す費用。
+///
+/// 現代語の終止形の費用に足す。現代語に同じ形が在る（「受け」「高く」）ときはそちらが立つので、
+/// ここで起こすのは**文語にしか無い形**だけである。
+pub const KATSUYO_PENALTY: i32 = 600;
+
+/// 形容詞の終止形の品詞 ID（azooKey。19 は「高い」の類、43 は「美しい」の類）。
+const ADJ_CIDS: [u16; 2] = [19, 43];
+/// 一段動詞の終止形の品詞 ID（azooKey。「受ける」「起きる」の類）。
+const ICHIDAN_CID: u16 = 619;
+
+/// う段の仮名から、文語の二段動詞の語幹の末尾（現代語の い段・え段）への写し。
+///
+/// 「考ふ」は現代語で「考える」（は行 → あ行）、「老ゆ」は「老いる」（や行 → あ行）、
+/// 「恥づ」は「恥じる」、「出づ」は「出でる」。現代語の綴りでは行が畳まれてゐるので、
+/// 打ち手の書いた う段の字から、現代語の側で在りうる字を全部試す。
+fn nidan_rows(u: char) -> &'static [(char, char)] {
+    // (現代語の い段, え段)
+    match u {
+        'く' => &[('き', 'け')],
+        'ぐ' => &[('ぎ', 'げ')],
+        'す' => &[('し', 'せ')],
+        'ず' => &[('じ', 'ぜ')],
+        'つ' => &[('ち', 'て')],
+        'づ' => &[('じ', 'で')],
+        'ぬ' => &[('に', 'ね')],
+        'ふ' => &[('い', 'え')],
+        'ぶ' => &[('び', 'べ')],
+        'む' => &[('み', 'め')],
+        'ゆ' => &[('い', 'え')],
+        'る' => &[('り', 'れ')],
+        'う' => &[('い', 'え')],
+        _ => &[],
+    }
+}
+
+/// 文語の命令形の語尾の字（い段・え段）を、現代語の綴りの字へ。
+fn modern_kana(c: char) -> char {
+    match c {
+        'ひ' | 'ゐ' => 'い',
+        'へ' | 'ゑ' => 'え',
+        'ぢ' => 'じ',
+        _ => c,
+    }
+}
+
+/// 読み `yomi` を**文語の活用形**として引く。
+///
+/// 普段の言葉の辞書の終止形から、文語にしか無い形を起こす:
+///
+/// - 二段動詞（現代語の一段動詞）— 終止「受く」「起く」「考ふ」、連体「受くる」、
+///   已然「受くれ」、命令「受けよ」「考へよ」。
+/// - 形容詞 — 終止「高し」「美し」、連体「高き」「美しき」、「高から」「高かり」「高かる」。
+///
+/// 表記の送り仮名は**打ち手の書いた仮名**で書く（「考ふ」であつて「考う」ではない）。
+/// 漢字の語幹を持つ語だけを起こす（「見る」のやうに語幹が漢字一字で終はる上一段は、
+/// 文語でも同じ形なので起こさない）。
+pub fn katsuyo(yomi: &str) -> Vec<Word> {
+    let mut out = Vec::new();
+    if !gendai::enabled() {
+        return out;
+    }
+    let cs: Vec<char> = yomi.chars().collect();
+    let n = cs.len();
+    if n < 2 {
+        return out;
+    }
+    let s = |a: usize, b: usize| -> String { cs[a..b].iter().collect() };
+    let is_hira = |c: char| ('\u{3041}'..='\u{309F}').contains(&c);
+    let push = |w: Word, surface: String, out: &mut Vec<Word>| {
+        out.push(Word {
+            yomi: intern(yomi.to_string()),
+            surface: intern(surface),
+            cost: w.cost + KATSUYO_PENALTY,
+            pos: Pos::Jiritsu,
+            lcid: w.lcid,
+            rcid: w.rcid,
+            mid: w.mid,
+            bungo: true,
+        });
+    };
+
+    // 形容詞: 語幹＋語尾（現代語の「〜い」を語尾に替へる）
+    for ending in ["から", "かり", "かる", "き", "し"] {
+        let Some(stem) = yomi.strip_suffix(ending) else {
+            continue;
+        };
+        if stem.is_empty() {
+            continue;
+        }
+        // ク活用は「たか＋し」、シク活用は「うつくし（＋い）」——終止形の「し」は両方を試す
+        let mut modern = vec![(format!("{stem}い"), ending)];
+        if ending == "し" {
+            modern.push((format!("{yomi}い"), ""));
+        }
+        for (m, add) in modern {
+            for w in gendai::lookup(&m) {
+                if !ADJ_CIDS.contains(&w.lcid) || w.lcid != w.rcid {
+                    continue;
+                }
+                let Some(k) = w.surface.strip_suffix('い') else {
+                    continue;
+                };
+                if k.is_empty() || !k.chars().any(|c| !is_hira(c)) {
+                    continue;
+                }
+                // ク活用の終止「し」は、語幹が「し」で終はる語（シク活用）には付けない（「美しし」）
+                if ending == "し" && !add.is_empty() && k.ends_with('し') {
+                    continue;
+                }
+                // シク活用の終止は「美し」——現代語の語幹が「し」で終はる語だけ
+                if ending == "し" && add.is_empty() && !k.ends_with('し') {
+                    continue;
+                }
+                push(w, format!("{k}{add}"), &mut out);
+            }
+        }
+    }
+
+    // 二段動詞: 終止（う段）・連体（う段＋る）・已然（う段＋れ）
+    let forms: [(usize, &str); 3] = [(1, ""), (2, "る"), (2, "れ")];
+    for (back, tail) in forms {
+        if n <= back || !s(n - tail.chars().count(), n).eq(tail) {
+            continue;
+        }
+        let u = cs[n - back];
+        for &(i_kana, e_kana) in nidan_rows(u) {
+            for row in [i_kana, e_kana] {
+                let m = format!("{}{row}る", s(0, n - back));
+                for w in gendai::lookup(&m) {
+                    if w.lcid != ICHIDAN_CID || w.rcid != ICHIDAN_CID {
+                        continue;
+                    }
+                    let Some(k) = w.surface.strip_suffix(&format!("{row}る")) else {
+                        continue;
+                    };
+                    if k.is_empty() || is_hira(k.chars().last().unwrap_or('あ')) {
+                        continue;
+                    }
+                    // 可能動詞（「置ける」は五段「置く」の可能）は文語の二段ではない。
+                    // 同じ語幹の五段動詞が在れば起こさない（「置くる」を立てない）
+                    let godan = format!("{k}{u}");
+                    if row == e_kana
+                        && gendai::lookup(&format!("{}{u}", s(0, n - back)))
+                            .iter()
+                            .any(|g| {
+                                g.surface == godan && g.lcid != ICHIDAN_CID && g.pos == Pos::Jiritsu
+                            })
+                    {
+                        continue;
+                    }
+                    push(w, format!("{k}{u}{tail}"), &mut out);
+                }
+            }
+        }
+    }
+
+    // 二段動詞の命令（い段・え段＋よ）
+    if n >= 3 && cs[n - 1] == 'よ' {
+        let c = cs[n - 2];
+        let m = format!("{}{}る", s(0, n - 2), modern_kana(c));
+        for w in gendai::lookup(&m) {
+            if w.lcid != ICHIDAN_CID || w.rcid != ICHIDAN_CID {
+                continue;
+            }
+            let Some(k) = w.surface.strip_suffix(&format!("{}る", modern_kana(c))) else {
+                continue;
+            };
+            if k.is_empty() || is_hira(k.chars().last().unwrap_or('あ')) {
+                continue;
+            }
+            push(w, format!("{k}{c}よ"), &mut out);
+        }
+    }
+
+    // 同じ表記は一つに畳む（安い方）
+    out.sort_by(|a, b| a.surface.cmp(b.surface).then(a.cost.cmp(&b.cost)));
+    out.dedup_by(|a, b| a.surface == b.surface && a.lcid == b.lcid);
     out
 }
 
@@ -910,6 +1106,36 @@ mod tests {
         assert!(lookup("そんな読みは無い").is_empty());
         // 文語の辞書の語が先に立つ（読みを直して引いた語は重くしてある）
         assert_eq!(lookup("けふ")[0].surface, "今日");
+    }
+
+    #[test]
+    fn 文語の活用形を起こす() {
+        if !gendai::enabled() {
+            return;
+        }
+        let has = |yomi: &str, s: &str| katsuyo(yomi).iter().any(|w| w.surface == s);
+        // 二段動詞（現代語の一段）: 終止・連体・已然・命令
+        assert!(has("かんがふ", "考ふ"), "は行下二段の終止");
+        assert!(has("うくる", "受くる"), "連体");
+        assert!(has("うくれ", "受くれ"), "已然");
+        assert!(has("かんがへよ", "考へよ"), "命令は打ち手の仮名で");
+        assert!(has("おぼゆ", "覚ゆ"), "や行下二段");
+        assert!(has("はづ", "恥づ"), "だ行上二段");
+        // 形容詞: ク活用・シク活用
+        assert!(has("たかし", "高し"));
+        assert!(has("たかき", "高き"));
+        assert!(has("うつくし", "美し"));
+        assert!(has("うつくしき", "美しき"));
+        assert!(
+            !has("うつくしし", "美しし"),
+            "シク活用に終止の「し」を重ねない"
+        );
+        // 可能動詞（置ける）からは起こさない
+        assert!(!has("おくる", "置くる"));
+        // 打ち手の仮名で書く——「考う」にはしない
+        assert!(katsuyo("かんがふ")
+            .iter()
+            .all(|w| !w.surface.ends_with('う')));
     }
 
     #[test]

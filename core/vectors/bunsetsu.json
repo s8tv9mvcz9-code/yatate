@@ -134,7 +134,7 @@
     {"yomi": "でんしゃが", "chosen": 0,
      "candidates": [{"surface": "電車が", "cost": 5391, "in_jisho": true}, {"surface": "殿舎が", "cost": 7548, "in_jisho": true}, {"surface": "でんしゃが", "cost": 28000, "in_jisho": false}]},
     {"yomi": "おくれています", "chosen": 1,
-     "candidates": [{"surface": "送れています", "cost": 4862, "in_jisho": true}, {"surface": "遅れています", "cost": 5199, "in_jisho": true}, {"surface": "贈れています", "cost": 5531, "in_jisho": true}, {"surface": "おくれています", "cost": 6504, "in_jisho": true}, {"surface": "後れています", "cost": 7149, "in_jisho": true}]}
+     "candidates": [{"surface": "送れています", "cost": 4862, "in_jisho": true}, {"surface": "遅れています", "cost": 5199, "in_jisho": true}, {"surface": "起くれています", "cost": 5364, "in_jisho": true}, {"surface": "贈れています", "cost": 5531, "in_jisho": true}, {"surface": "おくれています", "cost": 6504, "in_jisho": true}, {"surface": "後れています", "cost": 7149, "in_jisho": true}]}
    ]},
   {"query": "",
    "yomi_list": [],
