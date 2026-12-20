@@ -23,6 +23,7 @@
 
 use crate::jisho::{self, gendai, Pos, Word, UNKNOWN_CHAR_COST};
 use crate::kyuji::to_kyuji;
+use crate::rensetsu;
 
 // ── 接続の費用 ──────────────────────────────────────────────
 //
@@ -79,6 +80,9 @@ struct State {
     /// 直前の**意味を持つ自立語**の意味 ID（無ければ [`gendai::NO_MID`]）。
     /// 助詞を挟んでも引き継ぐ——「雨**が**降る」の「降る」は「雨」と比べる。
     mid: u16,
+    /// 直前の自立語の二つ組の表の番号（無ければ [`rensetsu::NO_WORD`]）。意味 ID と同じく
+    /// 付属語（と仮名だけの自立語）を透かして引き継ぐ。状態を分ける鍵に入る（[`Slot`]）。
+    ctx: u32,
     cost: i32,
     /// 来た道: (前の位置, 前の状態の番号, 語, 語の開始位置)
     back: Option<(usize, usize, Option<Word>)>,
@@ -114,6 +118,26 @@ pub const SEED_FALLBACK: i32 = 500;
 /// 「熱い」「暑い」のやうに語の出やすさで決まるべき所まで意味の表が引つ張るので、半分に効かせる。
 /// 値は二つの採点表で測つて決めた（普段の文・文語の両方が最も良い所）。
 pub const MEANING_PERMILLE: i32 = 500;
+
+/// 語の二つ組の重み（千分率）。表の強さ（自己相互情報量・1/256 ビット）にこれを掛けて引く。
+/// 値は二つの採点表で測つて決めた。
+pub const RENSETSU_PERMILLE: i32 = 1000;
+
+/// 語の二つ組の加点の上限（1/256 ビット）。稀な組の自己相互情報量は大きく出るので、
+/// 一つの組が語の費用の差を幾らでも覆せないやうに頭を押さへる。
+pub const RENSETSU_CAP: i32 = 2048;
+
+/// 語 `w`（表の番号 `id`）を置くときの二つ組の費用（負＝加点）と、置いた後に引き継ぐ番号。
+fn pair(prev: &State, w: &Word, id: u32) -> (i32, u32) {
+    match w.pos {
+        Pos::Fuzoku => (0, prev.ctx),
+        Pos::Jiritsu if id == rensetsu::KANA_ONLY => (0, prev.ctx),
+        Pos::Jiritsu => {
+            let s = rensetsu::strength(prev.ctx, id) * RENSETSU_PERMILLE / 1000;
+            (-s.min(RENSETSU_CAP), id)
+        }
+    }
+}
 
 /// 語 `w` を置くときの意味の繋がりの費用と、置いた後に引き継ぐ意味 ID。
 fn meaning(prev: &State, w: &Word) -> (i32, u16) {
@@ -151,30 +175,53 @@ fn node_kind(w: &Option<Word>) -> Kind {
     }
 }
 
-/// 一つの位置の状態の集まり。同じ（種別・右ID）の状態は一つに畳む。
+/// 一つの位置の状態の集まり。同じ（種別・右ID）の状態は畳む。
 ///
 /// **意味 ID では分けない。** 分けると状態が右ID × 意味ID に膨れ、百字の入力で格子が
 /// 百ミリ秒を超える（一打ごとに組み直すキーボードには重い）。畳むときは安い方の道が
 /// 持つ意味 ID を引き継ぐ近似で、二つの採点表の点は分けた場合と変はらなかつた。
+///
+/// **二つ組の番号（`ctx`）では分けるが、同じ（種別・右ID）につき安い順に
+/// [`CTX_BEAM`] 本まで**に限る。分けないと「かぜを」の「風」と「風邪」が一つに畳まれ、
+/// 安い「風」の道しか「引い」へ届かないので、「風邪→引」の加点が効く道が消える。
+/// 限らないと状態が膨れ、百字で数百ミリ秒かかる。
 #[derive(Default, Clone)]
 struct Slot {
     states: Vec<State>,
-    index: std::collections::HashMap<(usize, u16), usize>,
+    /// （種別・右ID）→ その組の状態の番号（[`CTX_BEAM`] 本まで）。
+    groups: std::collections::HashMap<(usize, u16), Vec<usize>>,
 }
+
+/// 同じ（種別・右ID）で、二つ組の番号の違ふ状態を幾つまで持つか。
+/// 2 と 3 で二つの採点表の点は同じで、3 は百字で倍近く遅いので 2 にした。
+pub const CTX_BEAM: usize = 2;
 
 /// 状態の集まりへ、より安い道なら入れる。
 fn relax(slot: &mut Slot, cand: State) {
-    let key = (cand.kind, cand.cid);
-    match slot.index.get(&key) {
-        Some(&i) => {
-            if cand.cost < slot.states[i].cost {
-                slot.states[i] = cand;
-            }
+    let group = slot.groups.entry((cand.kind, cand.cid)).or_default();
+    if let Some(&i) = group.iter().find(|&&i| slot.states[i].ctx == cand.ctx) {
+        if cand.cost < slot.states[i].cost {
+            slot.states[i] = cand;
         }
-        None => {
-            slot.index.insert(key, slot.states.len());
-            slot.states.push(cand);
-        }
+        return;
+    }
+    if group.len() < CTX_BEAM {
+        group.push(slot.states.len());
+        slot.states.push(cand);
+        return;
+    }
+    // 組が満ちてゐれば、最も高い状態より安いときだけ入れ替へる
+    // （費用が同じなら番号の小さい方を残す——決定的にするため）
+    let worst = *group
+        .iter()
+        .max_by(|&&a, &&b| {
+            let (x, y) = (&slot.states[a], &slot.states[b]);
+            x.cost.cmp(&y.cost).then(x.ctx.cmp(&y.ctx))
+        })
+        .expect("組は空でない");
+    let w = &slot.states[worst];
+    if (cand.cost, cand.ctx) < (w.cost, w.ctx) {
+        slot.states[worst] = cand;
     }
 }
 
@@ -193,6 +240,7 @@ fn best_path(yomi: &str, fixed: bool) -> Vec<PathNode> {
             kind: BOS,
             cid: gendai::NO_CID,
             mid: gendai::NO_MID,
+            ctx: rensetsu::NO_WORD,
             cost: 0,
             back: None,
         },
@@ -204,6 +252,13 @@ fn best_path(yomi: &str, fixed: bool) -> Vec<PathNode> {
         }
         let rest = &yomi[pos..];
         let words = jisho::prefix_matches(rest);
+        let ids: Vec<u32> = words
+            .iter()
+            .map(|(_, w)| match w.pos {
+                Pos::Jiritsu => rensetsu::word_id(w.surface),
+                Pos::Fuzoku => rensetsu::NO_WORD,
+            })
+            .collect();
         let ch_len = rest.chars().next().map(|c| c.len_utf8()).unwrap_or(0);
         for si in 0..slots[pos].states.len() {
             let prev = slots[pos].states[si];
@@ -212,16 +267,19 @@ fn best_path(yomi: &str, fixed: bool) -> Vec<PathNode> {
             }
 
             // ① 辞書の前方一致
-            for (len, w) in &words {
+            for ((len, w), &id) in words.iter().zip(&ids) {
                 let kind = node_kind(&Some(*w));
                 let (mm, mid) = meaning(&prev, w);
-                let cost = prev.cost + link(&prev, w.lcid, kind, fixed, w.bungo) + w.cost() + mm;
+                let (pp, ctx) = pair(&prev, w, id);
+                let cost =
+                    prev.cost + link(&prev, w.lcid, kind, fixed, w.bungo) + w.cost() + mm + pp;
                 relax(
                     &mut slots[pos + len],
                     State {
                         kind: kind as usize,
                         cid: w.rcid,
                         mid,
+                        ctx,
                         cost,
                         back: Some((pos, si, Some(*w))),
                     },
@@ -238,6 +296,7 @@ fn best_path(yomi: &str, fixed: bool) -> Vec<PathNode> {
                         kind: kind as usize,
                         cid: gendai::NO_CID,
                         mid: prev.mid,
+                        ctx: rensetsu::NO_WORD,
                         cost,
                         back: Some((pos, si, None)),
                     },
@@ -258,6 +317,7 @@ fn best_path(yomi: &str, fixed: bool) -> Vec<PathNode> {
                 .then(a.kind.cmp(&b.kind))
                 .then(a.cid.cmp(&b.cid))
                 .then(a.mid.cmp(&b.mid))
+                .then(a.ctx.cmp(&b.ctx))
         })
         .map(|(i, _)| i)
     else {
@@ -296,6 +356,7 @@ pub mod debug {
             kind: BOS,
             cid: gendai::NO_CID,
             mid: gendai::NO_MID,
+            ctx: rensetsu::NO_WORD,
             cost: 0,
             back: None,
         };
@@ -303,14 +364,20 @@ pub mod debug {
         let mut rows = Vec::new();
         for (y, w) in nodes {
             let kind = node_kind(w);
-            let (l, c, cid, mid, s) = match w {
+            let (l, c, cid, mid, ctx, s) = match w {
                 Some(w) => {
                     let (mm, mid) = meaning(&prev, w);
+                    let id = match w.pos {
+                        Pos::Jiritsu => rensetsu::word_id(w.surface),
+                        Pos::Fuzoku => rensetsu::NO_WORD,
+                    };
+                    let (pp, ctx) = pair(&prev, w, id);
                     (
                         link(&prev, w.lcid, kind, false, w.bungo),
-                        w.cost() + mm,
+                        w.cost() + mm + pp,
                         w.rcid,
                         mid,
+                        ctx,
                         w.surface.to_string(),
                     )
                 }
@@ -319,6 +386,7 @@ pub mod debug {
                     UNKNOWN_CHAR_COST,
                     gendai::NO_CID,
                     prev.mid,
+                    rensetsu::NO_WORD,
                     y.clone(),
                 ),
             };
@@ -328,6 +396,7 @@ pub mod debug {
                 kind: kind as usize,
                 cid,
                 mid,
+                ctx,
                 cost: total,
                 back: None,
             };
