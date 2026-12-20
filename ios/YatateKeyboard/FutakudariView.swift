@@ -61,9 +61,7 @@ struct FutakudariView: View {
     var body: some View {
         VStack(spacing: 4) {
             workingStrip
-            if state.converting {
-                candidateStrip
-            }
+            candidateStrip  // 常に置く — 出たり消えたりすると鍵の高さが揺れて押し違へる
             Group {
                 switch state.men {
                 case .kana:
@@ -98,14 +96,14 @@ struct FutakudariView: View {
                 stripButton("取消", enabled: true, action: state.undoCommit)
             }
             preeditText
-                .font(.system(size: 18))
+                .font(.system(size: 16))
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            stripButton("変換", enabled: !state.isEmpty, action: state.convert)
-            stripButton("確定", enabled: !state.isEmpty, action: state.commit)
+            // 変換・確定は下の段の空白・改行が受け持つ（標準の鍵盤と同じ）。ここに同じ鍵を
+            // 重ねると、未確定を見る幅が削られるだけになる。
         }
         .padding(.horizontal, 8)
-        .frame(height: 40)
+        .frame(height: 30)
         .background(Sumi.slip(scheme), in: RoundedRectangle(cornerRadius: 8))
     }
 
@@ -131,32 +129,48 @@ struct FutakudariView: View {
         Button(action: action) {
             Text(label)
                 .font(.system(size: 15, weight: .semibold))
-                .padding(.horizontal, 12).padding(.vertical, 7)
+                .padding(.horizontal, 12).padding(.vertical, 4)
                 .background(Color.accentColor.opacity(enabled ? 0.15 : 0.05))
                 .clipShape(RoundedRectangle(cornerRadius: 7))
         }
         .disabled(!enabled)
     }
 
-    /// 候補の並び。**核が並べた順**（費用の昇順）をそのまま描く。
-    /// 文節が二つ以上なら、左に文節の鍵（◀▶ 注目を移す・縮伸 区切りを動かす）を置く。
+    /// 候補の列。**核が並べた順**（費用の昇順）をそのまま描く。
+    ///
+    /// - 打つてゐる間: 変換を押さずとも候補が並び、押せばその形で確定する。
+    /// - 変換中: 注目文節の候補。押せば選んで次の文節へ（最後の文節なら確定）。
+    ///   文節が二つ以上なら、左に文節の鍵（◀▶ 注目を移す・縮伸 区切りを動かす）を置く。
     private var candidateStrip: some View {
         HStack(spacing: 4) {
-            if state.multiSegment {
-                segmentKey("◀", action: state.focusPrev)
-                segmentKey("▶", action: state.focusNext)
+            if state.converting {
+                if state.multiSegment {
+                    segmentKey("◀", action: state.focusPrev)
+                    segmentKey("▶", action: state.focusNext)
+                }
+                segmentKey("縮", action: state.shrinkFocus)
+                segmentKey("伸", action: state.growFocus)
+                candidateList(state.candidates, chosen: state.chosen, pick: state.pickCandidate)
+            } else {
+                candidateList(state.suggestions, chosen: nil, pick: state.pickSuggestion)
             }
-            segmentKey("縮", action: state.shrinkFocus)
-            segmentKey("伸", action: state.growFocus)
+        }
+        .frame(height: 40)
+    }
+
+    private func candidateList(_ words: [String], chosen: Int?, pick: @escaping (Int) -> Void)
+        -> some View
+    {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    ForEach(Array(state.candidates.enumerated()), id: \.offset) { i, surface in
-                        Button { state.choose(i) } label: {
+                    ForEach(Array(words.enumerated()), id: \.offset) { i, surface in
+                        Button { pick(i) } label: {
                             Text(surface)
                                 .font(.system(size: 18))
                                 .padding(.horizontal, 10).padding(.vertical, 5)
+                                .frame(minWidth: 40, minHeight: 34)
                                 .background(
-                                    i == state.chosen
+                                    i == chosen
                                         ? Color.accentColor.opacity(0.28) : Sumi.key(scheme),
                                     in: RoundedRectangle(cornerRadius: 6))
                                 .foregroundStyle(.primary)
@@ -165,8 +179,6 @@ struct FutakudariView: View {
                 }
                 .padding(.horizontal, 4)
             }
-        }
-        .frame(height: 36)
     }
 
     private func segmentKey(_ label: String, action: @escaping () -> Void) -> some View {

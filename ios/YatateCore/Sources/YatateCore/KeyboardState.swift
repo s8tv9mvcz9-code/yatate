@@ -57,6 +57,8 @@ public final class KeyboardState: ObservableObject {
     @Published public var multiSegment = false
     /// 直前の確定を取り消せるか。
     @Published public var canUndo = false
+    /// 打つてゐる間の候補（変換を押す前から並ぶ。押せばその形で確定する）。
+    @Published public var suggestions: [String] = []
 
     /// 入力欄へ文字を送る（未確定の印が付いてゐれば、それと**置き換へて**確定する）。
     public var onInsert: (String) -> Void = { _ in }
@@ -79,6 +81,12 @@ public final class KeyboardState: ObservableObject {
     private var shownMarked = ""
     /// 直前の確定（取り消し用）— 確定した文と、その読み。
     private var lastCommit: (text: String, yomi: String)? = nil
+    /// 打つてゐる間の候補を作るための、もう一つの核。本物の状態には触れない。
+    private let scout = Henkan()
+    /// `suggestions` の各々を確定する手 — 先頭文節で選ぶ候補の番号（nil は仮名のまま）。
+    private var suggestionPicks: [Int?] = []
+    /// 打つてゐる間の候補の数の上限。
+    public static let maxSuggestions = 8
 
     public var isEmpty: Bool { preedit.isEmpty }
 
@@ -172,9 +180,73 @@ public final class KeyboardState: ObservableObject {
         }
     }
 
-    /// 候補を番号で選ぶ（硝子には候補を指で突く道がある）。
+    /// 候補を番号で選ぶ（硝子には候補を指で突く道がある）。選ぶだけで確定はしない。
     public func choose(_ index: Int) {
         run { $0.choose(index) }
+    }
+
+    /// 候補の列で候補を**押した**時 — 選んで先へ進む（標準の鍵盤と同じ手数）。
+    ///
+    /// 最後の文節なら全体を確定し、まだ後ろに文節があれば次の文節へ注目を移す。
+    public func pickCandidate(_ index: Int) {
+        run { $0.choose(index) }
+        guard henkan.phase == .henkan else { return }
+        if henkan.focus + 1 >= henkan.segments.count {
+            commit()
+        } else {
+            focusNext()
+        }
+    }
+
+    /// 打つてゐる間の候補を押した時 — その形で確定する。
+    public func pickSuggestion(_ index: Int) {
+        guard henkan.phase == .kana, suggestionPicks.indices.contains(index) else { return }
+        let pick = suggestionPicks[index]
+        lastKey = nil
+        run { h in
+            guard let pick else { return h.commit() }  // 仮名のまま
+            guard h.convert() == .update else { return h.commit() }
+            _ = h.choose(pick)
+            return h.commit()
+        }
+    }
+
+    /// 仮名の段の読みから、打つてゐる間の候補を作る。
+    ///
+    /// もう一つの核で同じ読みを変換し、先頭文節の候補ごとに「その候補＋後ろの文節の既定」を
+    /// 並べる（文節が一つなら候補そのもの）。先頭は変換を押した時の既定の形、あとは核の
+    /// 費用順、末尾に仮名のままを置く。
+    private func makeSuggestions() -> ([String], [Int?]) {
+        guard henkan.phase == .kana else { return ([], []) }
+        let yomi = henkan.yomi
+        guard !yomi.isEmpty else { return ([], []) }
+        scout.reset()
+        scout.insertKana(yomi)
+        var words: [String] = []
+        var picks: [Int?] = []
+        if scout.convert() == .update {
+            let segs = scout.segments
+            let rest = segs.dropFirst().map(\.surface).joined()
+            let cands = scout.candidates
+            // 既定（核が格子で選んだ形）を先頭に、あとは費用の順
+            let order = [scout.chosen] + cands.indices.filter { $0 != scout.chosen }
+            for i in order where cands.indices.contains(i) {
+                let w = cands[i].surface + rest
+                if !words.contains(w) {
+                    words.append(w)
+                    picks.append(i)
+                }
+                if words.count >= Self.maxSuggestions { break }
+            }
+        }
+        if !words.contains(yomi) {
+            words.append(yomi)
+            picks.append(nil)
+        } else if let i = words.firstIndex(of: yomi) {
+            picks[i] = nil  // 仮名のままの候補は仮名の確定で済ませる
+        }
+        scout.reset()
+        return (words, picks)
     }
 
     public func commit() {
@@ -246,6 +318,7 @@ public final class KeyboardState: ObservableObject {
         focusStart = range.start
         focusLength = range.length
         multiSegment = henkan.segments.count > 1
+        (suggestions, suggestionPicks) = makeSuggestions()
         if preedit != shownMarked {
             onMarked(preedit)
             shownMarked = preedit

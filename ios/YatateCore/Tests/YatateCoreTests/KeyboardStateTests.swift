@@ -196,4 +196,65 @@ final class KeyboardStateTests: XCTestCase {
         XCTAssertEqual(f.markedCalls.count, calls, "新しい欄へは何も送らない")
         XCTAssertEqual(f.inserts, [])
     }
+
+    // ── 使ひ勝手（標準の鍵盤に倣ふ） ─────────────────────────
+
+    func testSuggestionsAppearWhileTypingAndCommitInOneTap() throws {
+        let (s, f) = typed()
+        let ref = Henkan()
+        ref.insertKana(yomi)
+        ref.convert()
+        XCTAssertFalse(s.converting, "変換を押してゐない")
+        XCTAssertEqual(s.suggestions.first, ref.preedit, "先頭は変換した時の既定の形")
+        XCTAssertEqual(s.suggestions.last, yomi, "末尾は仮名のまま")
+        XCTAssertLessThanOrEqual(s.suggestions.count, KeyboardState.maxSuggestions + 1)
+
+        s.pickSuggestion(0)
+        XCTAssertEqual(f.inserts.last, ref.commit().committed, "一度押せば確定する（旧字も定まる）")
+        XCTAssertTrue(s.isEmpty)
+        XCTAssertEqual(s.suggestions, [], "確定すれば候補は消える")
+        XCTAssertTrue(s.canUndo, "押して確定したものも取り消せる")
+    }
+
+    func testOtherSuggestionChoosesTheFirstSegmentCandidate() throws {
+        let (s, f) = typed()
+        XCTAssertGreaterThan(s.suggestions.count, 2, "試験の前提: 先頭文節に別の候補がある")
+        let want = s.suggestions[1]
+        s.pickSuggestion(1)
+        let got = try XCTUnwrap(f.inserts.last)
+        XCTAssertEqual(got.count, want.count, "選んだ形で確定する")
+    }
+
+    func testKanaSuggestionCommitsTheKanaAsTyped() {
+        let (s, f) = typed()
+        s.pickSuggestion(s.suggestions.count - 1)
+        XCTAssertEqual(f.inserts.last, yomi)
+    }
+
+    func testPickingACandidateAdvancesThenCommits() {
+        let (s, f) = typed()
+        let ref = Henkan()
+        ref.insertKana(yomi)
+        s.convert()
+        ref.convert()
+        let n = ref.segments.count
+        XCTAssertGreaterThan(n, 1)
+        // 先頭の文節で候補を押す → 次の文節へ（まだ確定しない）
+        s.pickCandidate(s.chosen)
+        XCTAssertTrue(s.converting)
+        ref.focusNext()
+        XCTAssertEqual(s.focusStart, ref.focusRange.start, "次の文節へ進む")
+        XCTAssertEqual(f.inserts, [])
+        // 最後の文節まで押し進めると確定する
+        for _ in 1..<n { s.pickCandidate(s.chosen) }
+        XCTAssertTrue(s.isEmpty, "最後の文節で押せば確定")
+        XCTAssertEqual(f.inserts.last, ref.commit().committed)
+    }
+
+    func testCandidateRowNeverEmptiesWhileComposing() {
+        let (s, _) = typed()
+        XCTAssertFalse(s.suggestions.isEmpty, "仮名の段でも候補の列が埋まる")
+        s.convert()
+        XCTAssertFalse(s.candidates.isEmpty, "変換中は注目文節の候補")
+    }
 }
