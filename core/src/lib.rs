@@ -29,6 +29,7 @@ pub mod jisho;
 pub mod kagi;
 pub mod kehai;
 pub mod kyuji;
+pub mod rensetsu;
 pub mod session;
 
 pub use bunsetsu::{coverage_error, segment, Bunsetsu, Cand};

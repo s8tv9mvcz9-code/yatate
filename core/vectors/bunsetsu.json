@@ -25,7 +25,7 @@
     {"yomi": "くも", "chosen": 0,
      "candidates": [{"surface": "雲", "cost": 3894, "in_jisho": true}, {"surface": "蜘蛛", "cost": 4382, "in_jisho": true}, {"surface": "組も", "cost": 4654, "in_jisho": true}, {"surface": "汲も", "cost": 5361, "in_jisho": true}, {"surface": "くも", "cost": 5850, "in_jisho": true}, {"surface": "曇", "cost": 6021, "in_jisho": true}, {"surface": "クモ", "cost": 6525, "in_jisho": true}, {"surface": "酌も", "cost": 7123, "in_jisho": true}]},
     {"yomi": "あり", "chosen": 1,
-     "candidates": [{"surface": "あり", "cost": 3120, "in_jisho": true}, {"surface": "有り", "cost": 3325, "in_jisho": true}, {"surface": "アリ", "cost": 5366, "in_jisho": true}, {"surface": "蟻", "cost": 5406, "in_jisho": true}, {"surface": "在り", "cost": 5862, "in_jisho": true}, {"surface": "愛里", "cost": 6996, "in_jisho": true}]}
+     "candidates": [{"surface": "あり", "cost": 3120, "in_jisho": true}, {"surface": "有り", "cost": 4744, "in_jisho": true}, {"surface": "アリ", "cost": 5366, "in_jisho": true}, {"surface": "蟻", "cost": 5406, "in_jisho": true}, {"surface": "在り", "cost": 5862, "in_jisho": true}, {"surface": "愛里", "cost": 6996, "in_jisho": true}]}
    ]},
   {"query": "はなのいろはうつくしき",
    "yomi_list": ["はなの", "いろは", "うつくしき"],
@@ -40,9 +40,9 @@
    ]},
   {"query": "ものをおもふ",
    "yomi_list": ["ものを", "おもふ"],
-   "compose": "者を思ふ", "commit": "者を思ふ",
+   "compose": "物を思ふ", "commit": "物を思ふ",
    "segments": [
-    {"yomi": "ものを", "chosen": 0,
+    {"yomi": "ものを", "chosen": 1,
      "candidates": [{"surface": "者を", "cost": 3532, "in_jisho": true}, {"surface": "物を", "cost": 3581, "in_jisho": true}, {"surface": "ものを", "cost": 4108, "in_jisho": true}, {"surface": "モノを", "cost": 5542, "in_jisho": true}, {"surface": "所有を", "cost": 5595, "in_jisho": true}]},
     {"yomi": "おもふ", "chosen": 0,
      "candidates": [{"surface": "思ふ", "cost": 3488, "in_jisho": true}, {"surface": "おもふ", "cost": 21000, "in_jisho": false}]}
