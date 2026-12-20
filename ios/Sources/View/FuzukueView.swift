@@ -233,8 +233,10 @@ struct FuzukueView: View {
     // 書かれた文 — 紙面の右端に縦書きで立つ（確定表示は旧字化）
     private var verticalText: some View {
         VStack(spacing: 0) {
-            ForEach(Array(toKyuji(composed).suffix(14).enumerated()), id: \.offset) { _, ch in
-                Text(String(ch)).font(.system(size: 22))
+            // 句読点・括弧は縦書き用形へ、長音符は回し、小書きは右上へ（YatateCore の Tategaki）
+            ForEach(Array(Tategaki.glyphs(String(toKyuji(composed).suffix(14))).enumerated()),
+                    id: \.offset) { _, g in
+                tategakiCell(g)
             }
             Spacer(minLength: 0)
         }
@@ -242,6 +244,20 @@ struct FuzukueView: View {
         .padding(.vertical, 4)
         .background(Sumi.slip(scheme), in: RoundedRectangle(cornerRadius: 6))
         .allowsHitTesting(false)
+    }
+
+    /// 縦書きの一升。升目の大きさは字形に依らず揃へる（句読点で列が詰まらないやうに）。
+    @ViewBuilder
+    private func tategakiCell(_ g: TategakiGlyph) -> some View {
+        let cell = Text(g.text).font(.system(size: 22))
+        switch g.placement {
+        case .plain:
+            cell.frame(width: 28, height: 28)
+        case .rotated:
+            cell.rotationEffect(.degrees(90)).frame(width: 28, height: 28)
+        case .small:
+            cell.offset(x: 3, y: -3).frame(width: 28, height: 28)
+        }
     }
 }
 
