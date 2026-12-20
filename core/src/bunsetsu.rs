@@ -807,12 +807,13 @@ mod tests {
     #[test]
     fn 仮名のままの控へは辞書由来でない() {
         // 「もの」は普段の言葉の辞書に仮名の表記でも入つてゐるので、
-        // どちらの辞書にも仮名の形が無い「けふ」で見る。
-        let segs = segment("けふ");
+        // どちらの辞書にも仮名の形が無い「やまひ」で見る（「けふ」は普段の言葉の
+        // 「きょう」を打ち手の仮名遣ひで書いた形が辞書の語として立つ）。
+        let segs = segment("やまひ");
         let kana = segs[0]
             .candidates
             .iter()
-            .find(|c| c.surface == "けふ")
+            .find(|c| c.surface == "やまひ")
             .expect("控へ");
         assert!(!kana.in_jisho);
         assert!(segs[0].candidates.iter().any(|c| c.in_jisho));
