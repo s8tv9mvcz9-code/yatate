@@ -64,6 +64,50 @@ RUBY = re.compile(r"｜([^《｜\n]{1,16})《([ぁ-ゖ]{1,16})》|([一-龥々�
 # 収穫した語の外側にある送り仮名までは取らない。表記に仮名が混じるのは
 # ｜付きルビ（｜思ひ出《おもひで》）の場合だけである。
 JIRITSU, FUZOKU = "自", "付"
+AZOOKEY = os.path.join(ROOT, "core", "data", "azookey", "jisho.tsv")
+ONE_KANJI = re.compile(r"^[一-龥々]$")
+HIRAGANA = re.compile(r"^[ぁ-ゖ]+$")
+
+
+def load_stem_index(path: str = AZOOKEY):
+    """普段の言葉の辞書から、語幹かどうかを見分ける手掛かりを起こす。
+
+    返すのは (漢字一字 → [(読み, 表記)] の動詞・形容詞, 名詞として在る (読み, 表記) の集合)。
+    """
+    verbs: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    nouns: set[tuple[str, str]] = set()
+    if not os.path.exists(path):
+        return verbs, nouns
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if line.startswith("#") or not line.strip():
+                continue
+            yomi, surface, _cost, pos, cid = line.rstrip("\n").split("\t")[:5]
+            cid = int(cid)
+            if cid >= 1270 or pos == FUZOKU:
+                nouns.add((yomi, surface))
+            elif (pos == JIRITSU and len(surface) > 1
+                  and ONE_KANJI.match(surface[0]) and HIRAGANA.match(surface[1:])):
+                verbs[surface[0]].append((yomi, surface))
+    return verbs, nouns
+
+
+def is_stem(yomi: str, surface: str, index) -> bool:
+    """ルビの振られた漢字一字が、**用言の語幹**か。
+
+    ルビは漢字の部分にしか振られないので、「至《いた》る」からは「いた → 至」が、
+    「開《あ》ける」からは「あ → 開」が取れてしまふ。これは語ではなく語幹で、
+    一語として辞書に入れると「お腹がすいた」が「お腹瓦斯至」に化ける。
+    普段の言葉の辞書に、その字で始まり送り仮名の付く動詞・形容詞が在り、
+    その読みが収穫した読みで始まるなら語幹とみなす（至る＝いたる、開ける＝あける）。
+    ただし同じ読み・表記の名詞が在れば語として残す（秋・汗・板）。
+    """
+    if not ONE_KANJI.match(surface):
+        return False
+    verbs, nouns = index
+    if (yomi, surface) in nouns:
+        return False
+    return any(v_yomi.startswith(yomi) for v_yomi, _ in verbs.get(surface, []))
 
 
 def load_catalog(max_books: int) -> list[dict]:
@@ -148,7 +192,22 @@ def main() -> None:
     ap.add_argument("--top", type=int, default=8, help="読みごとに残す表記の数")
     ap.add_argument("--no-keep", action="store_true",
                     help="既存 TSV の語を引き継がない（既定は自立語も付属語も引き継ぐ）")
+    ap.add_argument("--refilter", action="store_true",
+                    help="通信せず、既存の TSV から用言の語幹（漢字一字）だけを除いて書き直す")
     args = ap.parse_args()
+    index = load_stem_index()
+
+    if args.refilter:
+        rows = load_existing(OUT)
+        kept = [r for r in rows if not (r[3] == JIRITSU and is_stem(r[0], r[1], index))]
+        print(f"[refilter] 用言の語幹 {len(rows) - len(kept)} 語を除いた（{len(kept)} 語が残る）")
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import gen_jisho_tables  # noqa: E402
+        _, meta = gen_jisho_tables.load()
+        gen_jisho_tables.write_tsv(kept, source=meta.get("source", "aozora"),
+                                   books=meta.get("books", 0))
+        gen_jisho_tables.main()
+        return
 
     counts: dict[str, Counter] = defaultdict(Counter)
     fetched = harvested = 0
@@ -165,7 +224,7 @@ def main() -> None:
     rows: list[tuple[str, str, int, str]] = []
     for yomi, surfaces in counts.items():
         for surface, freq in surfaces.most_common(args.top):
-            if freq < args.min_count:
+            if freq < args.min_count or is_stem(yomi, surface, index):
                 continue
             rows.append((yomi, surface, freq, JIRITSU))
 
