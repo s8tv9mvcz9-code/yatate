@@ -68,8 +68,16 @@ pub struct Word {
     /// **同じ物差し**へ写してある。
     pub cost: i32,
     pub pos: Pos,
-    /// 品詞 ID（azooKey の連接表の行・列）。文語の収穫辞書の語は ID を持たず [`gendai::NO_CID`]。
-    pub cid: u16,
+    /// 左の品詞 ID（azooKey の連接表の列＝前の語から**この語へ**入るときの番号）。
+    /// ID を持たない語は [`gendai::NO_CID`]。
+    pub lcid: u16,
+    /// 右の品詞 ID（連接表の行＝この語から**次の語へ**出るときの番号）。
+    /// 一語なら左と等しく、「来た」のやうな活用語＋付属語の一続きでは違ふ。
+    pub rcid: u16,
+    /// 意味 ID（azooKey の意味の繋がりの表の行・列）。持たない語は [`gendai::NO_MID`]。
+    pub mid: u16,
+    /// 文語の収穫辞書の語か（普段の言葉の辞書の語なら偽）。
+    pub bungo: bool,
 }
 
 impl Word {
@@ -88,18 +96,21 @@ pub fn lookup_bungo(yomi: &str) -> Vec<Word> {
     let (key, items) = JISHO[idx];
     let mut out = Vec::new();
     for (surface, freq, pos, cids) in items.iter() {
-        let word = |cid| Word {
+        let word = |(cid, mid): (u16, u16)| Word {
             yomi: key,
             surface,
             cost: word_cost(*freq),
             pos: *pos,
-            cid,
+            lcid: cid,
+            rcid: cid,
+            mid,
+            bungo: true,
         };
         // 品詞 ID を借りられた語は、借りた ID ごとに一語として出す
         // （格子が前後の繋がりで選ぶ）。普段の言葉の辞書を外した組み立てでは
         // 連接の表が無いので、ID 無しの一語だけを出す（以前と同じ格子になる）。
         if cids.is_empty() || !gendai::enabled() {
-            out.push(word(gendai::NO_CID));
+            out.push(word((gendai::NO_CID, gendai::NO_MID)));
         } else {
             out.extend(cids.iter().map(|&c| word(c)));
         }
@@ -114,28 +125,56 @@ pub fn lookup_bungo(yomi: &str) -> Vec<Word> {
 /// 「は」のやうに両方に有る語は二つとも残り、格子が前後の繋がりで選ぶ）。並びは費用の昇順・同点は表記の辞書順
 /// ——環境に依らない並びにするため（候補の並びはそのまま候補列の順になる）。
 pub fn lookup(yomi: &str) -> Vec<Word> {
+    let mut out = lookup_exact(yomi);
+    let mut extra = Vec::new();
+    kana_variants(yomi, true, &mut |_, modern| {
+        for mut w in gendai::lookup(modern)
+            .into_iter()
+            .filter(|w| variant_ok(w, yomi))
+        {
+            w.cost += KANAZUKAI_PENALTY;
+            extra.push(w);
+        }
+    });
+    for w in extra {
+        if !out.iter().any(|e| {
+            e.surface == w.surface && e.pos == w.pos && e.lcid == w.lcid && e.rcid == w.rcid
+        }) {
+            out.push(w);
+        }
+    }
+    sort_words(&mut out);
+    out
+}
+
+/// 読みちやうどで引く（書き換へをしない）。
+fn lookup_exact(yomi: &str) -> Vec<Word> {
     let mut out = lookup_bungo(yomi);
     for w in gendai::lookup(yomi) {
-        match out
-            .iter_mut()
-            .find(|e| e.surface == w.surface && e.pos == w.pos && e.cid == w.cid)
-        {
+        match out.iter_mut().find(|e| {
+            e.surface == w.surface && e.pos == w.pos && e.lcid == w.lcid && e.rcid == w.rcid
+        }) {
+            // 費用は安い方、意味 ID は持つ方（文語の語は持たない）を採る
             Some(e) => {
-                if w.cost < e.cost {
-                    *e = w;
-                }
+                e.cost = e.cost.min(w.cost);
+                e.mid = w.mid;
             }
             None => out.push(w),
         }
     }
+    sort_words(&mut out);
+    out
+}
+
+fn sort_words(out: &mut [Word]) {
     out.sort_by(|a, b| {
         a.cost
             .cmp(&b.cost)
             .then_with(|| a.surface.cmp(b.surface))
             .then_with(|| a.pos.tag().cmp(b.pos.tag()))
-            .then_with(|| a.cid.cmp(&b.cid))
+            .then_with(|| a.lcid.cmp(&b.lcid))
+            .then_with(|| a.rcid.cmp(&b.rcid))
     });
-    out
 }
 
 /// 読みが辞書にあるか。
@@ -162,6 +201,9 @@ pub const MAX_PREFIX_CHARS: usize = if gendai::MAX_YOMI_CHARS > MAX_YOMI_CHARS {
 /// 返すのは `(その読みのバイト長, 語)`。上限は [`MAX_PREFIX_CHARS`] 文字で、
 /// 辞書に無い長さを無駄に引かない。その長さの読みで**始まる**語が一つも無ければ、
 /// それより長い読みも無いので、そこで打ち切る（数十万語の辞書でも格子が軽いのはこのため）。
+///
+/// 加へて、普段の言葉の辞書は**歴史的仮名遣ひの読みを現代仮名遣ひに直して**も引く
+/// （[`kana_variants`]）。「しやうじや」で「精舎」、「かは」で「川」が立つ。
 pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
     let mut out = Vec::new();
     let mut ends = rest
@@ -177,11 +219,237 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
         if !any_with_prefix(prefix) {
             break;
         }
-        for w in lookup(prefix) {
+        for w in lookup_exact(prefix) {
             out.push((end, w));
         }
     }
+    kana_variants(rest, false, &mut |end, modern| {
+        let hist = &rest[..end];
+        for mut w in gendai::lookup(modern)
+            .into_iter()
+            .filter(|w| variant_ok(w, hist))
+        {
+            w.cost += KANAZUKAI_PENALTY;
+            out.push((end, w));
+        }
+    });
     out
+}
+
+// ── 歴史的仮名遣ひ → 現代仮名遣ひ ─────────────────────────
+
+/// 読みを直して引いた語のうち、採つてよいもの（`hist` は打ち手の書いた読み）。
+///
+/// - **表記の仮名が打ち手の仮名と食ひ違ふ語は採らない。** 「おもふ」を「おもう」と直せば
+///   「思う」が引けるが、表記の「う」は打ち手の書いた「ふ」ではない。文語の IME が
+///   打ち手の仮名遣ひを現代仮名遣ひへ書き換へてはならない（「思ふ」は文語の辞書に有る）。
+///   漢字だけの語（「精舎」「川」）と、送り仮名が同じ語（「夕暮れ」）だけが残る。
+/// - 人名・地名（品詞 ID 1288〜1293）は採らない——「やまのうへ」が「山の上」（地名）一語に化けるため。
+fn variant_ok(w: &Word, hist: &str) -> bool {
+    if (1288..=1293).contains(&w.lcid) {
+        return false;
+    }
+    let tail: Vec<char> = w
+        .surface
+        .chars()
+        .rev()
+        .take_while(|c| ('\u{3041}'..='\u{309F}').contains(c))
+        .collect();
+    let has_inner_kana = w
+        .surface
+        .chars()
+        .rev()
+        .skip(tail.len())
+        .any(|c| ('\u{3041}'..='\u{309F}').contains(&c));
+    !has_inner_kana && hist.chars().rev().take(tail.len()).eq(tail.iter().copied())
+}
+
+/// 読みを現代仮名遣ひへ直して普段の言葉の辞書を引いた語に足す費用。
+///
+/// 直した読みは打ち手の書いた読みそのものではないので、少しだけ重くする
+/// （現代仮名遣ひの入力「かう」は「買う」であつて、「かう」→「こう」で立つ「高」ではない）。
+pub const KANAZUKAI_PENALTY: i32 = 800;
+
+const I_DAN: [(char, &str); 13] = [
+    ('き', "き"),
+    ('し', "し"),
+    ('ち', "ち"),
+    ('に', "に"),
+    ('ひ', "ひ"),
+    ('み', "み"),
+    ('り', "り"),
+    ('ぎ', "ぎ"),
+    ('じ', "じ"),
+    ('ぢ', "じ"),
+    ('び', "び"),
+    ('ぴ', "ぴ"),
+    ('い', ""),
+];
+/// あ段 → お段（「かう」→「こう」）。
+const A_TO_O: [(char, char); 16] = [
+    ('あ', 'お'),
+    ('か', 'こ'),
+    ('さ', 'そ'),
+    ('た', 'と'),
+    ('な', 'の'),
+    ('は', 'ほ'),
+    ('ま', 'も'),
+    ('や', 'よ'),
+    ('ら', 'ろ'),
+    ('わ', 'お'),
+    ('が', 'ご'),
+    ('ざ', 'ぞ'),
+    ('だ', 'ど'),
+    ('ば', 'ぼ'),
+    ('ぱ', 'ぽ'),
+    ('こ', 'こ'),
+];
+/// え段 → い段＋ょ（「けう」→「きょう」）。
+const E_TO_YO: [(char, &str); 15] = [
+    ('え', "よ"),
+    ('け', "きょ"),
+    ('せ', "しょ"),
+    ('て', "ちょ"),
+    ('ね', "にょ"),
+    ('へ', "ひょ"),
+    ('め', "みょ"),
+    ('れ', "りょ"),
+    ('げ', "ぎょ"),
+    ('ぜ', "じょ"),
+    ('で', "じょ"),
+    ('べ', "びょ"),
+    ('ぺ', "ぴょ"),
+    ('ゑ', "よ"),
+    ('ゐ', ""),
+];
+
+/// 促音の後に立つ字（か・さ・た・ぱ行）か。
+fn sokuon_follows(c: char) -> bool {
+    "かきくけこさしすせそたちつてとぱぴぷぺぽがぎぐげござじずぜぞだぢづでどばびぶべぼ".contains(c)
+}
+
+fn small(c: char) -> Option<char> {
+    match c {
+        'や' => Some('ゃ'),
+        'ゆ' => Some('ゅ'),
+        'よ' => Some('ょ'),
+        _ => None,
+    }
+}
+
+/// 一歩の書き換への候補 — (消費する字数, 現代仮名遣ひの綴り)。`head` は語頭か。
+fn kana_steps(cs: &[char], head: bool, out: &mut Vec<(usize, String)>) {
+    let c = cs[0];
+    let n1 = cs.get(1).copied();
+    let n2 = cs.get(2).copied();
+    // 語中の「ふ」「う」（長音の後ろ半分）
+    let u_like = |x: Option<char>| matches!(x, Some('う')) || (matches!(x, Some('ふ')));
+    // 一字
+    let one = match c {
+        'ゐ' => Some("い"),
+        'ゑ' => Some("え"),
+        'を' => Some("お"),
+        'ぢ' => Some("じ"),
+        'づ' => Some("ず"),
+        // 促音の「つ」は、か・さ・た・ぱ行の前にしか立たない（「いつの」を「いっの」にしない）
+        'つ' if n1.is_some_and(sokuon_follows) => Some("っ"),
+        'は' if !head => Some("わ"),
+        'ひ' if !head => Some("い"),
+        'ふ' if !head => Some("う"),
+        'へ' if !head => Some("え"),
+        'ほ' if !head => Some("お"),
+        _ => None,
+    };
+    if let Some(m) = one {
+        out.push((1, m.to_string()));
+    }
+    // くわ・ぐわ（合拗音）、くわう・ぐわう
+    if matches!(c, 'く' | 'ぐ') && n1 == Some('わ') {
+        let k = if c == 'く' {
+            ('か', 'こ')
+        } else {
+            ('が', 'ご')
+        };
+        out.push((2, k.0.to_string()));
+        if u_like(n2) {
+            out.push((3, format!("{}う", k.1)));
+        }
+    }
+    // い段＋や・ゆ・よ（拗音を大書きした物）、い段＋やう（「しやう」→「しょう」）
+    if let Some(&(_, base)) = I_DAN.iter().find(|(k, _)| *k == c) {
+        if !base.is_empty() {
+            if let Some(sm) = n1.and_then(small) {
+                out.push((2, format!("{base}{sm}")));
+                if n1 == Some('や') && u_like(n2) {
+                    out.push((3, format!("{base}ょう")));
+                }
+            }
+        }
+        // い段＋う（「きう」→「きゅう」「いう」→「ゆう」）
+        if u_like(n1) {
+            let m = if base.is_empty() {
+                "ゆう".to_string()
+            } else {
+                format!("{base}ゅう")
+            };
+            out.push((2, m));
+        }
+    }
+    // あ段＋う（「かう」→「こう」）
+    if u_like(n1) {
+        if let Some(&(_, o)) = A_TO_O.iter().find(|(k, _)| *k == c && *k != 'こ') {
+            out.push((2, format!("{o}う")));
+        }
+        if let Some(&(_, yo)) = E_TO_YO.iter().find(|(k, _)| *k == c) {
+            if !yo.is_empty() {
+                out.push((2, format!("{yo}う")));
+            }
+        }
+    }
+}
+
+/// 歴史的仮名遣ひの読み `rest` の頭からの一続きを現代仮名遣ひへ直し、普段の言葉の辞書に
+/// **読みちやうどで有る**ものごとに `f(消費したバイト長, 現代仮名遣ひの読み)` を呼ぶ。
+///
+/// 書き換へを一つも含まない読み（そのままの読み）は呼ばない——それは普通の引き方で既に引いてある。
+/// `whole` が真なら `rest` 全体を消費したものだけを呼ぶ。辞書に**その綴りで始まる**読みが
+/// 無ければ枝を打ち切るので、書き換への組み合はせが増えても軽い。
+pub fn kana_variants(rest: &str, whole: bool, f: &mut dyn FnMut(usize, &str)) {
+    if !gendai::enabled() {
+        return;
+    }
+    let cs: Vec<(usize, char)> = rest.char_indices().take(MAX_PREFIX_CHARS).collect();
+    let chars: Vec<char> = cs.iter().map(|&(_, c)| c).collect();
+    let byte_at = |i: usize| cs.get(i).map(|&(b, _)| b).unwrap_or(rest.len());
+    let full = chars.len() == rest.chars().count();
+    let mut seen: Vec<(usize, String)> = Vec::new();
+    // (消費した字数, 現代の綴り, 書き換へたか)
+    let mut stack: Vec<(usize, String, bool)> = vec![(0, String::new(), false)];
+    let mut steps = Vec::new();
+    while let Some((i, modern, changed)) = stack.pop() {
+        if i > 0 && changed {
+            let done = i == chars.len() && full;
+            if (!whole || done) && gendai::contains(&modern) && !seen.contains(&(i, modern.clone()))
+            {
+                seen.push((i, modern.clone()));
+                f(byte_at(i), &modern);
+            }
+        }
+        if i >= chars.len() {
+            continue;
+        }
+        steps.clear();
+        steps.push((1, chars[i].to_string()));
+        kana_steps(&chars[i..], i == 0, &mut steps);
+        for (k, m) in steps.drain(..) {
+            let next = format!("{modern}{m}");
+            if !gendai::any_with_prefix(&next) {
+                continue;
+            }
+            let ch = changed || m != chars[i..i + k].iter().collect::<String>();
+            stack.push((i + k, next, ch));
+        }
+    }
 }
 
 // ── 普段の言葉の辞書（azooKey 由来） ─────────────────────────
@@ -238,6 +506,38 @@ pub mod gendai {
         }
         let at = (p * CID_COUNT + n) * 2;
         Some(u16::from_le_bytes([CONN[at], CONN[at + 1]]) as i32 - WORD_OFFSET)
+    }
+
+    /// 意味の繋がりの費用 — `[前の自立語の意味ID][次の自立語の意味ID]` の i16
+    /// （リトルエンディアン・行優先）。`scripts/import_azookey_dict.py` の `write_meaning`。
+    #[cfg(feature = "gendai")]
+    const MEANING: &[u8] = include_bytes!("../data/azookey/meaning.bin");
+    #[cfg(not(feature = "gendai"))]
+    const MEANING: &[u8] = &[];
+
+    /// 意味 ID の数（azooKey の mm.binary の一辺）。
+    pub const MID_COUNT: usize = 502;
+    /// 意味 ID を持たない語（文語の収穫辞書の語・文頭）。
+    pub const NO_MID: u16 = u16::MAX;
+    /// azooKey で「意味を持たない」とされる意味 ID（行が一様）。
+    pub const MID_NONE: u16 = 500;
+
+    #[cfg(feature = "gendai")]
+    const _: () = assert!(MEANING.len() == MID_COUNT * MID_COUNT * 2);
+
+    /// 前の自立語（意味 ID `prev`）の後に、次の自立語（意味 ID `next`）が来る費用。
+    /// 一緒に出やすい組は負、無縁の組は正。どちらかが意味を持たなければ 0。
+    pub fn meaning(prev: u16, next: u16) -> i32 {
+        if !is_meaningful(prev) || !is_meaningful(next) || MEANING.is_empty() {
+            return 0;
+        }
+        let at = (prev as usize * MID_COUNT + next as usize) * 2;
+        i16::from_le_bytes([MEANING[at], MEANING[at + 1]]) as i32
+    }
+
+    /// 意味の繋がりに数へる意味 ID か。
+    pub fn is_meaningful(mid: u16) -> bool {
+        (mid as usize) < MID_COUNT && mid != MID_NONE
     }
 
     /// 前方一致で引く読みの長さの上限（取り込みの `MAX_YOMI` と揃へる）。
@@ -318,7 +618,8 @@ pub mod gendai {
             let end = line_end(b, at);
             let line = &DATA[at..end];
             let mut cols = line.split('\t');
-            let (Some(k), Some(surface), Some(cost), Some(pos), Some(cid)) = (
+            let (Some(k), Some(surface), Some(cost), Some(pos), Some(cid), mid) = (
+                cols.next(),
                 cols.next(),
                 cols.next(),
                 cols.next(),
@@ -330,7 +631,11 @@ pub mod gendai {
             if k != yomi {
                 break;
             }
-            if let (Ok(cost), Ok(cid)) = (cost.parse::<i32>(), cid.parse::<u16>()) {
+            let (l, r) = cid.split_once(',').unwrap_or((cid, cid));
+            let mid = mid.and_then(|m| m.parse::<u16>().ok()).unwrap_or(NO_MID);
+            if let (Ok(cost), Ok(lcid), Ok(rcid)) =
+                (cost.parse::<i32>(), l.parse::<u16>(), r.parse::<u16>())
+            {
                 out.push(Word {
                     yomi: k,
                     surface,
@@ -340,7 +645,10 @@ pub mod gendai {
                     } else {
                         Pos::Jiritsu
                     },
-                    cid,
+                    lcid,
+                    rcid,
+                    mid,
+                    bungo: false,
                 });
             }
             at = end + 1;
@@ -463,11 +771,34 @@ mod tests {
 
     #[test]
     fn 引ける() {
-        let ws = lookup("けふ");
+        let ws = lookup_bungo("けふ");
         assert_eq!(ws.len(), 1);
         assert_eq!(ws[0].surface, "今日");
         assert_eq!(ws[0].pos, Pos::Jiritsu);
         assert!(lookup("そんな読みは無い").is_empty());
+        // 文語の辞書の語が先に立つ（読みを直して引いた語は重くしてある）
+        assert_eq!(lookup("けふ")[0].surface, "今日");
+    }
+
+    #[test]
+    fn 歴史的仮名遣ひの読みでも普段の言葉の辞書を引ける() {
+        if !gendai::enabled() {
+            return;
+        }
+        let has = |yomi: &str, s: &str| lookup(yomi).iter().any(|w| w.surface == s);
+        assert!(has("しやうじや", "精舎"), "しやう→しょう・じや→じゃ");
+        assert!(has("かは", "川"), "語中のは→わ");
+        assert!(has("ゆふぐれ", "夕暮れ"), "語中のふ→う");
+        assert!(has("くわかく", "価格"), "くわ→か");
+        assert!(has("けふ", "今日"));
+        // 促音の「つ」は、か・さ・た・ぱ行の前でしか「っ」にしない
+        let mut seen = Vec::new();
+        kana_variants("いつの", false, &mut |_, m| seen.push(m.to_string()));
+        assert!(!seen.iter().any(|m| m.starts_with("いっ")), "{seen:?}");
+        // 書き換へを含まない読みは呼ばない（普通の引き方で既に引いてある）
+        let mut same = Vec::new();
+        kana_variants("やま", false, &mut |_, m| same.push(m.to_string()));
+        assert!(!same.contains(&"やま".to_string()), "{same:?}");
     }
 
     #[test]

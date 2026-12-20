@@ -17,9 +17,11 @@
   Copyright azooKey Project. Licensed under the **Apache License, Version 2.0**
   （全文: [`core/data/azookey/LICENSE`](./core/data/azookey/LICENSE)）。
   commit `4d418525b090cf49c219819d05a7e3cc2a4346eb` の辞書から、**改変して**
-  `core/data/azookey/jisho.tsv`（読み・表記・費用・品詞）と `core/data/azookey/connection.bin`
-  （品詞の連接の費用）を起こした。改変の中身: 句の見出し・英数字の表記・長い読み・稀な語・
-  形容詞の語幹・仮名一字の名詞を除き、読みをひらがなへ、対数確率を矢立の費用の単位へ写した
+  `core/data/azookey/jisho.tsv`（読み・表記・費用・品詞・意味 ID）と `core/data/azookey/connection.bin`
+  （品詞の連接の費用）と `core/data/azookey/meaning.bin`（意味の繋がりの費用。`mm.binary` から
+  自己相互情報量へ直したもの）を起こした。改変の中身: 句の見出し（活用語＋付属語の一続きは残す）・
+  英数字の表記・長い読み・稀な語・形容詞の語幹・仮名一字の名詞を除き、読みをひらがなへ、
+  対数確率を矢立の費用の単位へ写した
   （手順は [`scripts/import_azookey_dict.py`](./scripts/import_azookey_dict.py)）。
   iOS・macOS・Windows の矢立はこの辞書を組み込んで配布する。
 

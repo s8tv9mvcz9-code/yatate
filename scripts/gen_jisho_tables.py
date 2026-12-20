@@ -136,27 +136,46 @@ KOGO_ANALOGUE = {
 }
 
 
+# 借りる品詞 ID の幅（費用の単位）。同じ表記の語のうち、最も出やすい ID からこれ以内のものだけを借りる。
+BORROW_MARGIN = 3000
+
+
 def azookey_cids(path: str = AZOOKEY) -> dict:
-    """文語の語へ azooKey の品詞 ID を貸す — (表記, 品詞) → その表記が持つ ID の並び。
+    """文語の語へ azooKey の品詞 ID と意味 ID を貸す — (表記, 品詞) → [(品詞ID, 意味ID)]。
 
     普段の言葉の辞書（`scripts/import_azookey_dict.py`）は品詞 ID ごとの連接の費用で
     格子を張る。文語の語が ID を持たないと、その前後だけ素朴な規則で数へられ、
     ID を持つ語の繋がりに負け続ける（「山の上」が「山のうへ」に崩れる）。
-    そこで**同じ表記・同じ二分の品詞**の語を azooKey の辞書から探し、その ID を**全部**借りる
-    （「良き」は ID 21 と 116 の二つを持つ。どちらで繋がるのが自然かは格子が前後で決める
-    ——一つに絞ると、前の語と繋がりにくい方を掴んで負けることがある）。
+    そこで**同じ表記・同じ二分の品詞**の一語（左右の ID が等しい語）を azooKey の辞書から探し、
+    その ID を借りる（「良き」は ID 21 と 116 の二つを持つ。どちらで繋がるのが自然かは
+    格子が前後で決める——一つに絞ると、前の語と繋がりにくい方を掴んで負けることがある）。
+    ただし**稀な用法の ID は借りない**: 最も出やすい ID より `BORROW_MARGIN` 以上重いものは捨てる。
+    文語の語の費用は度数から出るので azooKey の稀な ID より遙かに安く、借りると稀な用法が
+    文語の安さで通つてしまふ（助詞「や」が名詞の接尾「屋」の ID で「本や」になる）。
+    意味 ID はその ID の語の物を借りる（「雨が降る」の意味の繋がりが文語の語にも効く）。
     読みは見ない——「上」は文語で「うへ」、辞書では「うえ」だが、品詞は同じである。
     見つからない語（ごとし・べし・笑まひ など）は ID 無しのまま素朴な規則で繋ぐ。
     """
-    out: dict = {}
+    best: dict = {}
     if not os.path.exists(path):
-        return out
+        return {}
     with open(path, encoding="utf-8") as f:
         for line in f:
             if line.startswith("#") or not line.strip():
                 continue
-            _yomi, surface, _cost, pos, cid = line.rstrip("\n").split("\t")
-            out.setdefault((surface, pos), set()).add(int(cid))
+            cols = line.rstrip("\n").split("\t")
+            surface, cost, pos, cid = cols[1], int(cols[2]), cols[3], cols[4]
+            mid = int(cols[5]) if len(cols) > 5 else 0xFFFF
+            if "," in cid:
+                continue
+            d = best.setdefault((surface, pos), {})
+            c = int(cid)
+            if c not in d or cost < d[c][0]:
+                d[c] = (cost, mid)
+    out: dict = {}
+    for key, d in best.items():
+        floor = min(v[0] for v in d.values())
+        out[key] = {(c, m) for c, (cost, m) in d.items() if cost <= floor + BORROW_MARGIN}
     for kogo, modern in KOGO_ANALOGUE.items():
         lent = out.get((modern, "付"), set())
         out.setdefault((kogo, "付"), set()).update(lent)
@@ -183,14 +202,14 @@ def emit_rust(rows, meta: dict, cids: dict | None = None) -> str:
         "",
         "use crate::jisho::Pos;",
         "",
-        "/// 一つの表記（表記, 度数, 品詞, 品詞IDの並び）。品詞ID は azooKey の辞書から",
+        "/// 一つの表記（表記, 度数, 品詞, (品詞ID, 意味ID) の並び）。ID は azooKey の辞書から",
         "/// 同じ表記の語の物を借りたもの（無ければ空）——gen_jisho_tables.py の azookey_cids。",
-        "pub type Entry = (&'static str, u32, Pos, &'static [u16]);",
+        "pub type Entry = (&'static str, u32, Pos, &'static [(u16, u16)]);",
         "",
         "/// 一つの読みとその表記の並び。",
         "pub type Row = (&'static str, &'static [Entry]);",
         "",
-        "/// 読み → [(表記, 度数, 品詞, 品詞ID)]。**読み昇順**（二分探索の前提）で、",
+        "/// 読み → [(表記, 度数, 品詞, (品詞ID, 意味ID) の並び)]。**読み昇順**（二分探索の前提）で、",
         "/// 同じ読みの中は度数降順・表記昇順（候補の並びがここで決まる）。",
         "///",
         "/// rustfmt を止めてゐる — 1 行 1 読みの形が元データ（core/data/jisho.tsv）と",
@@ -200,7 +219,7 @@ def emit_rust(rows, meta: dict, cids: dict | None = None) -> str:
     ]
     for yomi, items in grouped:
         pairs = ", ".join(
-            '("%s", %d, %s, &[%s])' % (s, f, POS_RUST[p], ", ".join(map(str, c)))
+            '("%s", %d, %s, &[%s])' % (s, f, POS_RUST[p], ", ".join("(%d, %d)" % cm for cm in c))
             for s, f, p, c in items
         )
         lines.append('    ("%s", &[%s]),' % (yomi, pairs))

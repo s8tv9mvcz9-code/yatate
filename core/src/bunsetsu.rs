@@ -76,6 +76,9 @@ struct State {
     kind: usize,
     /// 直前の語の右ID（ID を持たない語・未知語・文頭は [`gendai::NO_CID`]）。
     cid: u16,
+    /// 直前の**意味を持つ自立語**の意味 ID（無ければ [`gendai::NO_MID`]）。
+    /// 助詞を挟んでも引き継ぐ——「雨**が**降る」の「降る」は「雨」と比べる。
+    mid: u16,
     cost: i32,
     /// 来た道: (前の位置, 前の状態の番号, 語, 語の開始位置)
     back: Option<(usize, usize, Option<Word>)>,
@@ -85,13 +88,43 @@ struct State {
 ///
 /// 両方が品詞 ID を持てば azooKey の連接表で、さうでなければ自立語／付属語の素朴な規則
 /// （[`conn`]）で数へる。文頭からの一歩は常に素朴な規則（文頭の助詞を重くする）。
-fn link(prev: &State, cid: u16, kind: Kind, fixed: bool) -> i32 {
+/// `bungo` は次の語が文語の収穫辞書の語か（[`SEED_FALLBACK`]）。
+fn link(prev: &State, cid: u16, kind: Kind, fixed: bool, bungo: bool) -> i32 {
     if prev.kind != BOS {
         if let Some(c) = gendai::connection(prev.cid, cid) {
+            if bungo {
+                return c.min(head(prev, kind, fixed) - SEED_FALLBACK);
+            }
             return c;
         }
     }
     head(prev, kind, fixed)
+}
+
+/// 文語の語へ渡るとき、素朴な規則から引く値。
+///
+/// 連接の表は**現代語**の統計なので、「の」の後の連体形（「山の上の**白き**雲」）や
+/// 文語の助動詞の前のやうな、現代語では稀な繋がりを重く見積もる。文語の収穫辞書の語へ
+/// 渡るときは、表の値と素朴な規則（から これだけ引いた値）の**安い方**を採り、
+/// 文語の繋がりが現代語の統計だけで潰されないやうにする。値は普段の文と文語の採点表
+/// （`tests/data/gendai_cases.tsv`・`tests/data/bungo_cases.tsv`）で測つて決めた。
+pub const SEED_FALLBACK: i32 = 500;
+
+/// 意味の繋がりの重み（千分率）。azooKey の表をそのまま足すと（1000）、
+/// 「熱い」「暑い」のやうに語の出やすさで決まるべき所まで意味の表が引つ張るので、半分に効かせる。
+/// 値は二つの採点表で測つて決めた（普段の文・文語の両方が最も良い所）。
+pub const MEANING_PERMILLE: i32 = 500;
+
+/// 語 `w` を置くときの意味の繋がりの費用と、置いた後に引き継ぐ意味 ID。
+fn meaning(prev: &State, w: &Word) -> (i32, u16) {
+    if w.pos == Pos::Jiritsu && gendai::is_meaningful(w.mid) {
+        (
+            gendai::meaning(prev.mid, w.mid) * MEANING_PERMILLE / 1000,
+            w.mid,
+        )
+    } else {
+        (0, prev.mid)
+    }
 }
 
 /// 素朴な規則での渡りの費用。`fixed`（人が区切りを決めた文節）なら、
@@ -118,18 +151,30 @@ fn node_kind(w: &Option<Word>) -> Kind {
     }
 }
 
-/// 状態の配列へ、より安い道なら入れる（同じ種別・同じ右ID の状態は一つに畳む）。
-fn relax(states: &mut Vec<State>, cand: State) {
-    match states
-        .iter_mut()
-        .find(|s| s.kind == cand.kind && s.cid == cand.cid)
-    {
-        Some(s) => {
-            if cand.cost < s.cost {
-                *s = cand;
+/// 一つの位置の状態の集まり。同じ（種別・右ID）の状態は一つに畳む。
+///
+/// **意味 ID では分けない。** 分けると状態が右ID × 意味ID に膨れ、百字の入力で格子が
+/// 百ミリ秒を超える（一打ごとに組み直すキーボードには重い）。畳むときは安い方の道が
+/// 持つ意味 ID を引き継ぐ近似で、二つの採点表の点は分けた場合と変はらなかつた。
+#[derive(Default, Clone)]
+struct Slot {
+    states: Vec<State>,
+    index: std::collections::HashMap<(usize, u16), usize>,
+}
+
+/// 状態の集まりへ、より安い道なら入れる。
+fn relax(slot: &mut Slot, cand: State) {
+    let key = (cand.kind, cand.cid);
+    match slot.index.get(&key) {
+        Some(&i) => {
+            if cand.cost < slot.states[i].cost {
+                slot.states[i] = cand;
             }
         }
-        None => states.push(cand),
+        None => {
+            slot.index.insert(key, slot.states.len());
+            slot.states.push(cand);
+        }
     }
 }
 
@@ -141,23 +186,27 @@ fn best_path(yomi: &str, fixed: bool) -> Vec<PathNode> {
         return Vec::new();
     }
     let n = yomi.len();
-    let mut states: Vec<Vec<State>> = vec![Vec::new(); n + 1];
-    states[0].push(State {
-        kind: BOS,
-        cid: gendai::NO_CID,
-        cost: 0,
-        back: None,
-    });
+    let mut slots: Vec<Slot> = vec![Slot::default(); n + 1];
+    relax(
+        &mut slots[0],
+        State {
+            kind: BOS,
+            cid: gendai::NO_CID,
+            mid: gendai::NO_MID,
+            cost: 0,
+            back: None,
+        },
+    );
 
     for pos in 0..n {
-        if !yomi.is_char_boundary(pos) || states[pos].is_empty() {
+        if !yomi.is_char_boundary(pos) || slots[pos].states.is_empty() {
             continue;
         }
         let rest = &yomi[pos..];
         let words = jisho::prefix_matches(rest);
         let ch_len = rest.chars().next().map(|c| c.len_utf8()).unwrap_or(0);
-        for si in 0..states[pos].len() {
-            let prev = states[pos][si];
+        for si in 0..slots[pos].states.len() {
+            let prev = slots[pos].states[si];
             if prev.cost >= INF {
                 continue;
             }
@@ -165,12 +214,14 @@ fn best_path(yomi: &str, fixed: bool) -> Vec<PathNode> {
             // ① 辞書の前方一致
             for (len, w) in &words {
                 let kind = node_kind(&Some(*w));
-                let cost = prev.cost + link(&prev, w.cid, kind, fixed) + w.cost();
+                let (mm, mid) = meaning(&prev, w);
+                let cost = prev.cost + link(&prev, w.lcid, kind, fixed, w.bungo) + w.cost() + mm;
                 relax(
-                    &mut states[pos + len],
+                    &mut slots[pos + len],
                     State {
                         kind: kind as usize,
-                        cid: w.cid,
+                        cid: w.rcid,
+                        mid,
                         cost,
                         back: Some((pos, si, Some(*w))),
                     },
@@ -182,10 +233,11 @@ fn best_path(yomi: &str, fixed: bool) -> Vec<PathNode> {
                 let kind = Kind::Unknown;
                 let cost = prev.cost + head(&prev, kind, fixed) + UNKNOWN_CHAR_COST;
                 relax(
-                    &mut states[pos + ch_len],
+                    &mut slots[pos + ch_len],
                     State {
                         kind: kind as usize,
                         cid: gendai::NO_CID,
+                        mid: prev.mid,
                         cost,
                         back: Some((pos, si, None)),
                     },
@@ -195,7 +247,8 @@ fn best_path(yomi: &str, fixed: bool) -> Vec<PathNode> {
     }
 
     // 終端で最も安い状態を採る。同点は種別の番号・右ID の順（決定的にするため）。
-    let Some(end) = states[n]
+    let Some(end) = slots[n]
+        .states
         .iter()
         .enumerate()
         .filter(|(_, s)| s.kind != BOS)
@@ -204,6 +257,7 @@ fn best_path(yomi: &str, fixed: bool) -> Vec<PathNode> {
                 .cmp(&b.cost)
                 .then(a.kind.cmp(&b.kind))
                 .then(a.cid.cmp(&b.cid))
+                .then(a.mid.cmp(&b.mid))
         })
         .map(|(i, _)| i)
     else {
@@ -213,7 +267,7 @@ fn best_path(yomi: &str, fixed: bool) -> Vec<PathNode> {
     let mut out: Vec<PathNode> = Vec::new();
     let (mut pos, mut si) = (n, end);
     while pos > 0 {
-        let Some((p, psi, word)) = states[pos][si].back else {
+        let Some((p, psi, word)) = slots[pos].states[si].back else {
             break;
         };
         out.push(PathNode {
@@ -226,6 +280,97 @@ fn best_path(yomi: &str, fixed: bool) -> Vec<PathNode> {
     }
     out.reverse();
     out
+}
+
+/// 調べ物用 — 最短路と、指定した語の並びの費用を内訳つきで出す。API ではない。
+#[doc(hidden)]
+pub mod debug {
+    use super::*;
+
+    /// 一節点の内訳: (読み, 表記, 品詞ID, 渡りの費用, 語の費用)
+    pub type Row = (String, String, u16, i32, i32);
+    type Partial = (i32, Vec<(String, Option<Word>)>);
+
+    fn rows_of(nodes: &[(String, Option<Word>)]) -> (i32, Vec<Row>) {
+        let mut prev = State {
+            kind: BOS,
+            cid: gendai::NO_CID,
+            mid: gendai::NO_MID,
+            cost: 0,
+            back: None,
+        };
+        let mut total = 0;
+        let mut rows = Vec::new();
+        for (y, w) in nodes {
+            let kind = node_kind(w);
+            let (l, c, cid, mid, s) = match w {
+                Some(w) => {
+                    let (mm, mid) = meaning(&prev, w);
+                    (
+                        link(&prev, w.lcid, kind, false, w.bungo),
+                        w.cost() + mm,
+                        w.rcid,
+                        mid,
+                        w.surface.to_string(),
+                    )
+                }
+                None => (
+                    head(&prev, kind, false),
+                    UNKNOWN_CHAR_COST,
+                    gendai::NO_CID,
+                    prev.mid,
+                    y.clone(),
+                ),
+            };
+            total += l + c;
+            rows.push((y.clone(), s, cid, l, c));
+            prev = State {
+                kind: kind as usize,
+                cid,
+                mid,
+                cost: total,
+                back: None,
+            };
+        }
+        (total, rows)
+    }
+
+    /// 格子が採る最短路。
+    pub fn best(yomi: &str) -> (i32, Vec<Row>) {
+        let nodes: Vec<_> = best_path(yomi, false)
+            .into_iter()
+            .map(|n| (n.yomi, n.word))
+            .collect();
+        rows_of(&nodes)
+    }
+
+    /// 指定した（読み, 表記）の並びのうち、品詞 ID の選び方で最も安いもの。
+    /// 表記が空なら付属語・自立語を問はず読みの合ふ語から選ぶ。
+    pub fn score(parts: &[(&str, &str)]) -> Option<(i32, Vec<Row>)> {
+        let mut best: Vec<Partial> = vec![(0, Vec::new())];
+        for (y, s) in parts {
+            let ws: Vec<Word> = jisho::lookup(y)
+                .into_iter()
+                .filter(|w| s.is_empty() || w.surface == *s)
+                .collect();
+            if ws.is_empty() {
+                return None;
+            }
+            let mut next = Vec::new();
+            for (_, path) in &best {
+                for w in &ws {
+                    let mut p = path.clone();
+                    p.push((y.to_string(), Some(*w)));
+                    let (c, _) = rows_of(&p);
+                    next.push((c, p));
+                }
+            }
+            next.sort_by_key(|x| x.0);
+            next.truncate(64);
+            best = next;
+        }
+        best.into_iter().next().map(|(_, p)| rows_of(&p))
+    }
 }
 
 // ── 文節と候補 ──────────────────────────────────────────────

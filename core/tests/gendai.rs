@@ -4,11 +4,13 @@
 //! ここではその**使ひ手から見た不具合**が戻らないことを確かめる。
 //! 個々の語は必ず当てる。文の採点表（`tests/data/gendai_cases.tsv`）は、
 //! 二分の品詞と連接表といふ素朴な模型では全問正解とはいかないので、**下限**で縛る
-//! （一覧は `cargo run --release --example henkan_eval -- tests/data/gendai_cases.tsv`）。
+//! （一覧は `cargo run --release --example henkan_eval -- tests/data/gendai_cases.tsv`、
+//! 文語は `cargo run --release --example bungo_eval -- tests/data/bungo_cases.tsv`）。
 #![cfg(feature = "gendai")]
 
 use yatate_core::bunsetsu::{commit, compose, coverage_error, segment};
 use yatate_core::jisho::{self, gendai};
+use yatate_core::kyuji::to_kyuji;
 
 #[test]
 fn 普段の言葉が変換される() {
@@ -62,9 +64,8 @@ fn 変換キーを押せば候補が複数立つ() {
     }
 }
 
-#[test]
-fn 採点表の正答率() {
-    let text = include_str!("data/gendai_cases.tsv");
+/// 採点表を回し、（当たり, 問数, 外れの一覧）を返す。確定は旧字体へ直すので、双方を旧字体へ直して比べる。
+fn score(text: &str) -> (usize, usize, Vec<String>) {
     let (mut ok, mut n) = (0, 0);
     let mut misses = Vec::new();
     for line in text
@@ -72,18 +73,32 @@ fn 採点表の正答率() {
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
     {
         let (q, want) = line.split_once('\t').expect("読み<TAB>期待");
-        let got = compose(&segment(q));
+        let got = commit(&segment(q));
         n += 1;
-        if want.split('|').any(|w| w == got) {
+        if want.split('|').any(|w| to_kyuji(w) == got) {
             ok += 1;
         } else {
             misses.push(format!("{q} → {got}（期待 {want}）"));
         }
     }
-    // 2026-12-20 の取り込みで 61/70（初めの 40 文で 36、後から足した 30 文で 25）。
-    // 下限は 58——辞書や費用を変へて三問より多く落ちたら、変へた人が理由を確かめること。
+    (ok, n, misses)
+}
+
+#[test]
+fn 採点表の正答率() {
+    let (ok, n, misses) = score(include_str!("data/gendai_cases.tsv"));
+    // 2026-12-20 の二度目の取り込み（意味の繋がり・活用語＋付属語の一続き）で 64/70。
+    // 下限は 61——辞書や費用を変へて三問より多く落ちたら、変へた人が理由を確かめること。
     // 外れの原因は core/README.md「普段の言葉の外れ」に書いてある。
-    assert!(ok >= 58, "{ok}/{n}\n{}", misses.join("\n"));
+    assert!(ok >= 61, "{ok}/{n}\n{}", misses.join("\n"));
+}
+
+#[test]
+fn 文語の採点表の正答率() {
+    let (ok, n, misses) = score(include_str!("data/bungo_cases.tsv"));
+    // 古典・近代の詩文 30 行。普段の言葉の辞書を入れる前（PR #12 の main）は 12/30、いまは 13/30。
+    // 下限は 12——普段の言葉の側を直して文語が崩れたら、ここで止まる。
+    assert!(ok >= 12, "{ok}/{n}\n{}", misses.join("\n"));
 }
 
 #[test]
