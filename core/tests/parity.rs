@@ -238,6 +238,11 @@ fn 氣配のベクトルが核と一致する() {
 fn 文節のベクトルが核と一致する() {
     use yatate_core::bunsetsu;
     use yatate_core::jisho;
+    // 黄金ベクトルは既定の組み立て（普段の言葉の辞書つき）で書いてある。
+    // 辞書を外した組み立て（--no-default-features）では候補が違ふので照合しない。
+    if !yatate_core::jisho::gendai::enabled() {
+        return;
+    }
 
     let v = load("bunsetsu.json");
     assert_eq!(
@@ -336,6 +341,11 @@ fn 文節のベクトルが核と一致する() {
 #[test]
 fn 区切り修正のベクトルが核と一致する() {
     use yatate_core::bunsetsu;
+    // 黄金ベクトルは既定の組み立て（普段の言葉の辞書つき）で書いてある。
+    // 辞書を外した組み立て（--no-default-features）では候補が違ふので照合しない。
+    if !yatate_core::jisho::gendai::enabled() {
+        return;
+    }
 
     let v = load("bunsetsu.json");
     let edits = v["edits"].as_array().expect("edits");

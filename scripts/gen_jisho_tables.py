@@ -28,6 +28,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "core", "data", "jisho.tsv")
 OUT_RUST = os.path.join(ROOT, "core", "src", "generated", "jisho_table.rs")
+AZOOKEY = os.path.join(ROOT, "core", "data", "azookey", "jisho.tsv")
 
 JIRITSU, FUZOKU = "自", "付"
 POS_RUST = {JIRITSU: "Pos::Jiritsu", FUZOKU: "Pos::Fuzoku"}
@@ -117,14 +118,59 @@ def write_tsv(rows, source: str, books: int, path: str = DATA) -> list:
     return rows
 
 
-def emit_rust(rows, meta: dict) -> str:
+# 文語の助動詞は現代語の辞書に同じ表記が無いか、有つても別の語である（「なり」は
+# 現代語では助詞の「なり」しか無い）。繋がり方（前に何形が来るか・後に何が来るか）が
+# 近い現代語の助動詞を**手で一つ選び**、その品詞 ID も貸す。意味の対応ではなく
+# 連接の対応であることに注意（「天気なり」の「なり」は「天気だ」の「だ」と同じ所に立つ）。
+KOGO_ANALOGUE = {
+    "なり": "だ",      # 断定 — 体言・連体形に付く
+    "べし": "らしい",  # 推量 — 終止形に付く
+    "らむ": "らしい",  # 現在推量 — 終止形に付く
+    "まじ": "まい",    # 打消推量 — 終止形に付く
+    "む": "う",        # 推量・意志 — 未然形に付く
+    "なむ": "う",      # 他への願望 — 未然形に付く
+    "しむ": "せる",    # 使役 — 未然形に付く
+    "らる": "られる",  # 受身・尊敬 — 未然形に付く
+}
+
+
+def azookey_cids(path: str = AZOOKEY) -> dict:
+    """文語の語へ azooKey の品詞 ID を貸す — (表記, 品詞) → その表記が持つ ID の並び。
+
+    普段の言葉の辞書（`scripts/import_azookey_dict.py`）は品詞 ID ごとの連接の費用で
+    格子を張る。文語の語が ID を持たないと、その前後だけ素朴な規則で数へられ、
+    ID を持つ語の繋がりに負け続ける（「山の上」が「山のうへ」に崩れる）。
+    そこで**同じ表記・同じ二分の品詞**の語を azooKey の辞書から探し、その ID を**全部**借りる
+    （「良き」は ID 21 と 116 の二つを持つ。どちらで繋がるのが自然かは格子が前後で決める
+    ——一つに絞ると、前の語と繋がりにくい方を掴んで負けることがある）。
+    読みは見ない——「上」は文語で「うへ」、辞書では「うえ」だが、品詞は同じである。
+    見つからない語（ごとし・べし・笑まひ など）は ID 無しのまま素朴な規則で繋ぐ。
+    """
+    out: dict = {}
+    if not os.path.exists(path):
+        return out
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if line.startswith("#") or not line.strip():
+                continue
+            _yomi, surface, _cost, pos, cid = line.rstrip("\n").split("\t")
+            out.setdefault((surface, pos), set()).add(int(cid))
+    for kogo, modern in KOGO_ANALOGUE.items():
+        lent = out.get((modern, "付"), set())
+        out.setdefault((kogo, "付"), set()).update(lent)
+    return {k: sorted(v) for k, v in out.items()}
+
+
+def emit_rust(rows, meta: dict, cids: dict | None = None) -> str:
     """読み単位に畳んだ静的配列。実行時パースをしない。"""
+    cids = cids or {}
     grouped: list[tuple[str, list]] = []
     for yomi, surface, freq, pos in rows:
+        cid = cids.get((surface, pos), [])
         if grouped and grouped[-1][0] == yomi:
-            grouped[-1][1].append((surface, freq, pos))
+            grouped[-1][1].append((surface, freq, pos, cid))
         else:
-            grouped.append((yomi, [(surface, freq, pos)]))
+            grouped.append((yomi, [(surface, freq, pos, cid)]))
 
     max_chars = max(len(y) for y, _ in grouped)
     lines = [
@@ -135,13 +181,14 @@ def emit_rust(rows, meta: dict) -> str:
         "",
         "use crate::jisho::Pos;",
         "",
-        "/// 一つの表記（表記, 度数, 品詞）。",
-        "pub type Entry = (&'static str, u32, Pos);",
+        "/// 一つの表記（表記, 度数, 品詞, 品詞IDの並び）。品詞ID は azooKey の辞書から",
+        "/// 同じ表記の語の物を借りたもの（無ければ空）——gen_jisho_tables.py の azookey_cids。",
+        "pub type Entry = (&'static str, u32, Pos, &'static [u16]);",
         "",
         "/// 一つの読みとその表記の並び。",
         "pub type Row = (&'static str, &'static [Entry]);",
         "",
-        "/// 読み → [(表記, 度数, 品詞)]。**読み昇順**（二分探索の前提）で、",
+        "/// 読み → [(表記, 度数, 品詞, 品詞ID)]。**読み昇順**（二分探索の前提）で、",
         "/// 同じ読みの中は度数降順・表記昇順（候補の並びがここで決まる）。",
         "///",
         "/// rustfmt を止めてゐる — 1 行 1 読みの形が元データ（core/data/jisho.tsv）と",
@@ -151,7 +198,8 @@ def emit_rust(rows, meta: dict) -> str:
     ]
     for yomi, items in grouped:
         pairs = ", ".join(
-            '("%s", %d, %s)' % (s, f, POS_RUST[p]) for s, f, p in items
+            '("%s", %d, %s, &[%s])' % (s, f, POS_RUST[p], ", ".join(map(str, c)))
+            for s, f, p, c in items
         )
         lines.append('    ("%s", &[%s]),' % (yomi, pairs))
     lines += [
@@ -176,7 +224,7 @@ def main() -> None:
 
     os.makedirs(os.path.dirname(OUT_RUST), exist_ok=True)
     with open(OUT_RUST, "w", encoding="utf-8") as f:
-        f.write(emit_rust(rows, meta))
+        f.write(emit_rust(rows, meta, azookey_cids()))
     print("wrote %s" % os.path.relpath(DATA, ROOT))
     print("wrote %s" % os.path.relpath(OUT_RUST, ROOT))
     print("（読み %d 種・語 %d・収穫 %s）"

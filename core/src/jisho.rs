@@ -61,65 +61,316 @@ impl Pos {
 pub struct Word {
     pub yomi: &'static str,
     pub surface: &'static str,
-    pub freq: u32,
+    /// この語を選ぶ費用（1/256 ビット単位の整数・小さいほど確からしい）。
+    ///
+    /// 文語の収穫辞書は度数から [`word_cost`] で、azooKey の辞書は
+    /// 対数確率から取り込みの時点で（`scripts/import_azookey_dict.py`）、
+    /// **同じ物差し**へ写してある。
+    pub cost: i32,
     pub pos: Pos,
+    /// 品詞 ID（azooKey の連接表の行・列）。文語の収穫辞書の語は ID を持たず [`gendai::NO_CID`]。
+    pub cid: u16,
 }
 
 impl Word {
     /// この語を選ぶ費用。度数が大きいほど安い。
     pub fn cost(&self) -> i32 {
-        word_cost(self.freq)
+        self.cost
     }
 }
 
-/// 読みちやうどで引く。無ければ空。
-pub fn lookup(yomi: &str) -> Vec<Word> {
+/// 文語の収穫辞書（`core/data/jisho.tsv`）だけを読みちやうどで引く。
+pub fn lookup_bungo(yomi: &str) -> Vec<Word> {
     let idx = match JISHO.binary_search_by(|(k, _)| (*k).cmp(yomi)) {
         Ok(i) => i,
         Err(_) => return Vec::new(),
     };
     let (key, items) = JISHO[idx];
-    items
-        .iter()
-        .map(|(surface, freq, pos)| Word {
+    let mut out = Vec::new();
+    for (surface, freq, pos, cids) in items.iter() {
+        let word = |cid| Word {
             yomi: key,
             surface,
-            freq: *freq,
+            cost: word_cost(*freq),
             pos: *pos,
-        })
-        .collect()
+            cid,
+        };
+        // 品詞 ID を借りられた語は、借りた ID ごとに一語として出す
+        // （格子が前後の繋がりで選ぶ）。普段の言葉の辞書を外した組み立てでは
+        // 連接の表が無いので、ID 無しの一語だけを出す（以前と同じ格子になる）。
+        if cids.is_empty() || !gendai::enabled() {
+            out.push(word(gendai::NO_CID));
+        } else {
+            out.extend(cids.iter().map(|&c| word(c)));
+        }
+    }
+    out
+}
+
+/// 読みちやうどで引く。無ければ空。
+///
+/// 文語の収穫辞書と、普段の言葉の辞書（azooKey 由来・[`gendai`]）を**合はせて**返す。
+/// 同じ表記・同じ品詞・同じ品詞 ID が重なれば安い方を採る（文語の語は ID を持たないので、
+/// 「は」のやうに両方に有る語は二つとも残り、格子が前後の繋がりで選ぶ）。並びは費用の昇順・同点は表記の辞書順
+/// ——環境に依らない並びにするため（候補の並びはそのまま候補列の順になる）。
+pub fn lookup(yomi: &str) -> Vec<Word> {
+    let mut out = lookup_bungo(yomi);
+    for w in gendai::lookup(yomi) {
+        match out
+            .iter_mut()
+            .find(|e| e.surface == w.surface && e.pos == w.pos && e.cid == w.cid)
+        {
+            Some(e) => {
+                if w.cost < e.cost {
+                    *e = w;
+                }
+            }
+            None => out.push(w),
+        }
+    }
+    out.sort_by(|a, b| {
+        a.cost
+            .cmp(&b.cost)
+            .then_with(|| a.surface.cmp(b.surface))
+            .then_with(|| a.pos.tag().cmp(b.pos.tag()))
+            .then_with(|| a.cid.cmp(&b.cid))
+    });
+    out
 }
 
 /// 読みが辞書にあるか。
 pub fn contains(yomi: &str) -> bool {
-    JISHO.binary_search_by(|(k, _)| (*k).cmp(yomi)).is_ok()
+    JISHO.binary_search_by(|(k, _)| (*k).cmp(yomi)).is_ok() || gendai::contains(yomi)
 }
+
+/// `prefix` で始まる読みが辞書のどこかに有るか（前方一致を伸ばすのを打ち切るのに使ふ）。
+fn any_with_prefix(prefix: &str) -> bool {
+    let i = JISHO.partition_point(|(k, _)| *k < prefix);
+    let bungo = JISHO.get(i).is_some_and(|(k, _)| k.starts_with(prefix));
+    bungo || gendai::any_with_prefix(prefix)
+}
+
+/// 前方一致で引く読みの長さの上限（文字数）。二つの辞書の長い方。
+pub const MAX_PREFIX_CHARS: usize = if gendai::MAX_YOMI_CHARS > MAX_YOMI_CHARS {
+    gendai::MAX_YOMI_CHARS
+} else {
+    MAX_YOMI_CHARS
+};
 
 /// `rest` の**前方一致**をすべて返す（短い順）。格子を張るのに使ふ。
 ///
-/// 返すのは `(その読みのバイト長, 語)`。上限は [`MAX_YOMI_CHARS`] 文字で、
-/// 辞書に無い長さを無駄に引かない。
+/// 返すのは `(その読みのバイト長, 語)`。上限は [`MAX_PREFIX_CHARS`] 文字で、
+/// 辞書に無い長さを無駄に引かない。その長さの読みで**始まる**語が一つも無ければ、
+/// それより長い読みも無いので、そこで打ち切る（数十万語の辞書でも格子が軽いのはこのため）。
 pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
     let mut out = Vec::new();
-    for (n, (byte_idx, _)) in rest.char_indices().enumerate() {
-        if n >= MAX_YOMI_CHARS {
+    let mut ends = rest
+        .char_indices()
+        .skip(1)
+        .map(|(i, _)| i)
+        .chain([rest.len()]);
+    for _ in 0..MAX_PREFIX_CHARS {
+        let Some(end) = ends.next() else {
+            break;
+        };
+        let prefix = &rest[..end];
+        if !any_with_prefix(prefix) {
             break;
         }
-        let _ = byte_idx;
-        // n 文字目まで（＝ n+1 文字）の前方一致
-        let end = rest
-            .char_indices()
-            .nth(n + 1)
-            .map(|(i, _)| i)
-            .unwrap_or(rest.len());
-        for w in lookup(&rest[..end]) {
+        for w in lookup(prefix) {
             out.push((end, w));
-        }
-        if end == rest.len() {
-            break;
         }
     }
     out
+}
+
+// ── 普段の言葉の辞書（azooKey 由来） ─────────────────────────
+
+/// 普段の言葉（現代仮名遣ひ）の辞書 — azooKey の既定辞書（Apache-2.0）から起こしたもの。
+///
+/// 表は `core/data/azookey/jisho.tsv`（`scripts/import_azookey_dict.py` が書く）を
+/// **そのまま埋め込み**、行頭の読みで二分探索する。Rust の静的配列へ焼き付けないのは、
+/// 二十万語の `&str` の配列は一語ごとに指し先の付け替へ（再配置）を要し、
+/// キーボード拡張の起動時にその頁が全部**汚れる**（＝常駐メモリに数へられる）からである。
+/// 文字列一本なら読み出し専用の頁のまま、触つた所だけが読み込まれる
+/// （`docs/ime/architecture.md` §4 のメモリ予算）。
+///
+/// 機能 `gendai`（既定で有効）を切ると空の辞書になる。web の見本のやうに
+/// 大きさを優先する殻はそれを選べる。
+pub mod gendai {
+    use super::{Pos, Word};
+
+    #[cfg(feature = "gendai")]
+    const DATA: &str = include_str!("../data/azookey/jisho.tsv");
+    #[cfg(not(feature = "gendai"))]
+    const DATA: &str = "";
+
+    /// 品詞の連接の費用 — `[前の語の右ID][後の語の左ID]` の u16（リトルエンディアン・行優先）。
+    #[cfg(feature = "gendai")]
+    const CONN: &[u8] = include_bytes!("../data/azookey/connection.bin");
+    #[cfg(not(feature = "gendai"))]
+    const CONN: &[u8] = &[];
+
+    /// 品詞 ID の数（azooKey の `CIDData.totalCount`）。
+    pub const CID_COUNT: usize = 1319;
+    /// 品詞 ID を持たない語（文語の収穫辞書の語）。
+    pub const NO_CID: u16 = u16::MAX;
+
+    #[cfg(feature = "gendai")]
+    const _: () = assert!(CONN.len() == CID_COUNT * CID_COUNT * 2);
+
+    /// 取り込みで語の費用に足した定数（`scripts/import_azookey_dict.py` の `COST_OFFSET`）。
+    ///
+    /// 語の費用は文語の辞書と並べるために底上げしてあるが、azooKey の模型（語の対数確率 ＋
+    /// 品詞の連接の対数確率）は語の数に罰を持たない。ゆゑに **ID を持つ語どうしが繋がるとき**は
+    /// 連接の費用からこれを引き、azooKey の模型の値へ戻す（[`connection`]）。
+    pub const WORD_OFFSET: i32 = 2122;
+
+    /// 前の語（右ID `prev`）の後に、後の語（左ID `next`）が来る費用。
+    /// どちらかが ID を持たないなら `None`（呼ぶ側は自立語／付属語の素朴な規則に退く）。
+    pub fn connection(prev: u16, next: u16) -> Option<i32> {
+        if prev == NO_CID || next == NO_CID || CONN.is_empty() {
+            return None;
+        }
+        let (p, n) = (prev as usize, next as usize);
+        if p >= CID_COUNT || n >= CID_COUNT {
+            return None;
+        }
+        let at = (p * CID_COUNT + n) * 2;
+        Some(u16::from_le_bytes([CONN[at], CONN[at + 1]]) as i32 - WORD_OFFSET)
+    }
+
+    /// 前方一致で引く読みの長さの上限（取り込みの `MAX_YOMI` と揃へる）。
+    pub const MAX_YOMI_CHARS: usize = 12;
+
+    /// `#` で始まる見出し行を飛ばした、本体の開始位置。
+    const fn body_start(b: &[u8]) -> usize {
+        let mut i = 0;
+        while i < b.len() && b[i] == b'#' {
+            while i < b.len() && b[i] != b'\n' {
+                i += 1;
+            }
+            i += 1;
+        }
+        if i > b.len() {
+            b.len()
+        } else {
+            i
+        }
+    }
+
+    const START: usize = body_start(DATA.as_bytes());
+
+    /// 辞書が埋め込まれてゐるか（機能 `gendai` の有無）。
+    pub const fn enabled() -> bool {
+        START < DATA.len()
+    }
+
+    fn line_end(b: &[u8], from: usize) -> usize {
+        b[from..]
+            .iter()
+            .position(|&c| c == b'\n')
+            .map(|p| from + p)
+            .unwrap_or(b.len())
+    }
+
+    fn key_at(b: &[u8], start: usize) -> &[u8] {
+        let end = line_end(b, start);
+        let line = &b[start..end];
+        match line.iter().position(|&c| c == b'\t') {
+            Some(p) => &line[..p],
+            None => line,
+        }
+    }
+
+    /// 読みが `key` 以上である最初の行の開始位置（無ければ末尾）。
+    ///
+    /// 行の境目を知らずに二分探索する: 真ん中の位置を含む行の頭まで戻り、
+    /// その行の読みと比べて半分を捨てる。`lo` は常に行頭、`hi` は行頭か末尾である。
+    fn lower_bound(key: &[u8]) -> usize {
+        let b = DATA.as_bytes();
+        let (mut lo, mut hi) = (START, b.len());
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            let s = b[lo..mid]
+                .iter()
+                .rposition(|&c| c == b'\n')
+                .map(|p| lo + p + 1)
+                .unwrap_or(lo);
+            if key_at(b, s) < key {
+                lo = line_end(b, s) + 1;
+            } else {
+                hi = s;
+            }
+        }
+        lo.min(b.len())
+    }
+
+    /// 読みちやうどで引く（並びは表の順＝費用の昇順・表記の昇順）。
+    pub fn lookup(yomi: &str) -> Vec<Word> {
+        let mut out = Vec::new();
+        if !enabled() || yomi.is_empty() {
+            return out;
+        }
+        let b = DATA.as_bytes();
+        let mut at = lower_bound(yomi.as_bytes());
+        while at < b.len() {
+            let end = line_end(b, at);
+            let line = &DATA[at..end];
+            let mut cols = line.split('\t');
+            let (Some(k), Some(surface), Some(cost), Some(pos), Some(cid)) = (
+                cols.next(),
+                cols.next(),
+                cols.next(),
+                cols.next(),
+                cols.next(),
+            ) else {
+                break;
+            };
+            if k != yomi {
+                break;
+            }
+            if let (Ok(cost), Ok(cid)) = (cost.parse::<i32>(), cid.parse::<u16>()) {
+                out.push(Word {
+                    yomi: k,
+                    surface,
+                    cost,
+                    pos: if pos == "付" {
+                        Pos::Fuzoku
+                    } else {
+                        Pos::Jiritsu
+                    },
+                    cid,
+                });
+            }
+            at = end + 1;
+        }
+        out
+    }
+
+    /// 読みちやうどの語が有るか。
+    pub fn contains(yomi: &str) -> bool {
+        enabled() && !yomi.is_empty() && {
+            let at = lower_bound(yomi.as_bytes());
+            at < DATA.len() && key_at(DATA.as_bytes(), at) == yomi.as_bytes()
+        }
+    }
+
+    /// `prefix` で始まる読みが有るか。
+    pub fn any_with_prefix(prefix: &str) -> bool {
+        enabled() && {
+            let at = lower_bound(prefix.as_bytes());
+            at < DATA.len() && key_at(DATA.as_bytes(), at).starts_with(prefix.as_bytes())
+        }
+    }
+
+    /// 埋め込んだ表の語数（行数）。
+    pub fn entries() -> usize {
+        DATA.as_bytes()[START..]
+            .iter()
+            .filter(|&&c| c == b'\n')
+            .count()
+    }
 }
 
 // ── 費用 ────────────────────────────────────────────────────
@@ -221,9 +472,11 @@ mod tests {
 
     #[test]
     fn 同じ読みに複数の表記が付く() {
-        let ws = lookup("もの");
-        assert_eq!(ws.len(), 2, "者・物");
-        assert_eq!(ws[0].surface, "者", "度数の高い方が先");
+        let ws = lookup_bungo("もの");
+        // 品詞 ID を借りた語は ID ごとに一語として出るので、表記で数へる
+        let mut surfaces: Vec<&str> = ws.iter().map(|w| w.surface).collect();
+        surfaces.dedup();
+        assert_eq!(surfaces, ["者", "物"], "度数の高い方が先");
     }
 
     #[test]
@@ -282,7 +535,7 @@ mod tests {
         assert!(word_cost(1) <= BASE_WORD_COST);
         // 辞書の語は必ず未知字より安い（さうでないと辞書が負ける）
         for (_, items) in JISHO.iter() {
-            for (surface, freq, _) in items.iter() {
+            for (surface, freq, _, _) in items.iter() {
                 assert!(
                     word_cost(*freq) < UNKNOWN_CHAR_COST,
                     "{surface}（度数 {freq}）が未知字より高い"

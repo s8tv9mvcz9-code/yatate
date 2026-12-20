@@ -9,7 +9,11 @@
 // 硝子の鍵盤は原器の写像を経ないので、仮名を**直に**核へ積む（`insertKana`）。
 // そこから先——文節分割・候補の並べ方・区切り修正・旧字確定——は
 // macOS 殻・Windows 殻・web 殻と**同じ一つの核**（core/src/henkan.rs）である。
-// 拡張はネットワークを使はない。辞書も変換も端末の中で完結する。
+// 拡張はネットワークを使はない。辞書も変換も端末の中で完結する
+// （文語の収穫辞書と、普段の言葉の辞書 — azooKey 由来・core/data/azookey/）。
+//
+// 遠くの変換器（T2・サーバ校合）への差し込み口だけは用意してある（`kouai`）。
+// 既定では何も差さつてゐないので、問ひ合はせは起きない（YatateCore/Kouai.swift）。
 
 import SwiftUI
 import YatateCore
@@ -30,6 +34,14 @@ final class KeyboardState: ObservableObject {
     var onDeleteBackward: () -> Void = {}
     var onGlobe: () -> Void = {}
 
+    /// 遠くの変換器（T2）。**既定は無し**＝端末の中だけで変換する。
+    var kouai: (any KouaiProvider)? = nil
+    /// 打ち手が設定で校合を入れたか（既定は切）。
+    var kouaiSettings = KouaiSettings()
+    /// フルアクセスが許されてゐるか（拡張の `hasFullAccess`）。許されなければ問ひ合はせない。
+    var hasFullAccess: () -> Bool = { false }
+    private var kouaiTask: Task<Void, Never>?
+
     var isEmpty: Bool { preedit.isEmpty }
 
     func tap(_ kana: String, from key: KeyID) {
@@ -47,7 +59,35 @@ final class KeyboardState: ObservableObject {
 
     /// 変換 — 未変換なら文節へ分け、変換中なら次の候補へ（macOS・Windows の Space）。
     func convert() {
+        let wasConverting = henkan.phase == .henkan
         apply(henkan.convert())
+        if !wasConverting && henkan.phase == .henkan { askKouai() }
+    }
+
+    /// 遠くの変換器へ問ひ合はせる（許されてゐれば）。答へは候補の末尾へ足すだけで、
+    /// 打ち手を待たせない——端末の候補はもう出てゐる。失敗は黙つて捨てる。
+    private func askKouai() {
+        let yomi = henkan.yomi
+        guard
+            KouaiGate.shouldAsk(
+                yomi: yomi, enabled: kouaiSettings.enabled,
+                hasFullAccess: hasFullAccess(), hasProvider: kouai != nil),
+            let kouai
+        else { return }
+        let request = KouaiRequest(text: yomi, segmentation: henkan.segments.map(\.yomi))
+        kouaiTask?.cancel()
+        kouaiTask = Task { [weak self] in
+            guard let response = try? await kouai.convert(request), !Task.isCancelled else {
+                return
+            }
+            await MainActor.run {
+                guard let self else { return }
+                // 読みが変はつてゐれば核が捨てる（Henkan.offer）
+                if self.henkan.offer(yomi: yomi, segments: response.offered) > 0 {
+                    self.redraw()
+                }
+            }
+        }
     }
 
     /// 候補を番号で選ぶ（硝子には候補を指で突く道がある）。
@@ -64,6 +104,10 @@ final class KeyboardState: ObservableObject {
     /// 核が返した指示のとほりに描く。**判断はここでしない。**
     private func apply(_ act: Act) {
         if let text = act.committed, !text.isEmpty { onInsert(text) }
+        redraw()
+    }
+
+    private func redraw() {
         preedit = henkan.preedit
         converting = henkan.phase == .henkan
         candidates = henkan.candidates.map(\.surface)

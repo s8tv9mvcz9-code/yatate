@@ -14,7 +14,8 @@ crate-type = ["cdylib", "lib"]
 
 [dependencies]
 # 決定的核。原器も氣配も旧字確定も辞書も、ここから来る（殻は描くだけ）。
-yatate-core = { path = "../core" }
+# 普段の言葉の辞書（機能 gendai・約 13MB）は外す——web の見本は wasm の大きさを優先する。
+yatate-core = { path = "../core", default-features = false }
 
 # **wasm-bindgen を使はない。**
 #

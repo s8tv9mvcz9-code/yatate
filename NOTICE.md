@@ -11,15 +11,26 @@
   本文そのものは同梱せず、**仮名の連なりの統計**（どの字の次にどの字が来やすいか）
   だけを数へて用ゐる。
 
+## 同梱する第三者データ
+
+- **azooKey 既定辞書（azooKey_dictionary_storage）** — https://github.com/azooKey/azooKey_dictionary_storage
+  Copyright azooKey Project. Licensed under the **Apache License, Version 2.0**
+  （全文: [`core/data/azookey/LICENSE`](./core/data/azookey/LICENSE)）。
+  commit `4d418525b090cf49c219819d05a7e3cc2a4346eb` の辞書から、**改変して**
+  `core/data/azookey/jisho.tsv`（読み・表記・費用・品詞）と `core/data/azookey/connection.bin`
+  （品詞の連接の費用）を起こした。改変の中身: 句の見出し・英数字の表記・長い読み・稀な語・
+  形容詞の語幹・仮名一字の名詞を除き、読みをひらがなへ、対数確率を矢立の費用の単位へ写した
+  （手順は [`scripts/import_azookey_dict.py`](./scripts/import_azookey_dict.py)）。
+  iOS・macOS・Windows の矢立はこの辞書を組み込んで配布する。
+
 ## 第三者ソフトウェア
 
-現時点でリポジトリに同梱してゐる第三者コードは無い。以下は
-[docs/ime/architecture.md](./docs/ime/architecture.md) で採用を予定するもの:
+現時点でリポジトリに同梱してゐる第三者コードは無い。
 
 | 対象 | ライセンス | 扱ひ |
 |---|---|---|
-| AzooKeyKanaKanjiConverter | MIT | 依存として利用予定（未導入） |
-| azooKey 既定辞書データ | Apache-2.0 | 改変再配布可。利用時は表示義務のみ |
+| AzooKeyKanaKanjiConverter | MIT | 使はない（変換は矢立の核 `core/` が辞書を直に引く） |
+| azooKey 既定辞書データ | Apache-2.0 | **同梱**（上記。改変再配布・表示義務を果たす） |
 | zenz モデル重み | CC-BY-SA-4.0 | **同梱しない**（表示＋継承義務があるため実験枠に隔離） |
 
 ## 商標

@@ -214,6 +214,34 @@ pub unsafe extern "C" fn yatate_henkan_insert_kana(
     }
 }
 
+/// 遠くの変換器（T2・サーバ校合）の候補を足す。足した数を返す（0 なら描き直し不要）。
+///
+/// `yomi` は要求を出したときの読み。`tsv` は一行一文節で `読み\t候補1\t候補2…`
+/// （サーバの `segments[].yomi` と `candidates[].surface` をそのまま並べたもの）。
+/// 並び・選択・注目は動かさず、読みの一致する文節の末尾へ追記するだけ
+/// （`core/src/bunsetsu.rs` の `offer`）。
+///
+/// # Safety
+/// `h` は生きてゐる手綱か `NULL`、`yomi`・`tsv` は NUL 終端の UTF-8 か `NULL` であること。
+#[no_mangle]
+pub unsafe extern "C" fn yatate_henkan_offer(
+    h: *mut HenkanHandle,
+    yomi: *const c_char,
+    tsv: *const c_char,
+) -> usize {
+    let yomi = unsafe { as_str(yomi) }.unwrap_or("").to_string();
+    let tsv = unsafe { as_str(tsv) }.unwrap_or("").to_string();
+    let rows: Vec<(&str, Vec<&str>)> = tsv
+        .lines()
+        .filter_map(|line| {
+            let mut cols = line.split('\t');
+            let y = cols.next().filter(|y| !y.is_empty())?;
+            Some((y, cols.collect()))
+        })
+        .collect();
+    unsafe { with(h, 0, |x| x.inner.offer(&yomi, &rows)) }
+}
+
 /// 一打で一つの行為を呼ぶだけの関数を並べる。
 macro_rules! act_fn {
     ($(#[$m:meta])* $name:ident => $method:ident) => {
@@ -1434,11 +1462,42 @@ mod tests {
             let text = take(yatate_segment(y.as_ptr()));
             let lines: Vec<&str> = text.lines().collect();
             assert_eq!(lines.len(), 3);
-            // 最後は必ず仮名のままの控へ
+            // 仮名のままの控へが必ず居る（末尾とは限らない——普段の言葉の辞書には
+            // 「ヨキ」のやうな仮名書きの語も入つてゐて、費用の順に並ぶ）
             for line in &lines {
                 let cols: Vec<&str> = line.split('\t').collect();
-                assert_eq!(*cols.last().unwrap(), cols[0], "{line}");
+                assert!(cols[2..].contains(&cols[0]), "{line}");
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod offer_tests {
+    use super::*;
+    use std::ffi::CString;
+
+    #[test]
+    fn 遠くの候補を足せる() {
+        unsafe {
+            let h = yatate_henkan_new();
+            let y = CString::new("けふはよきてんきなり").unwrap();
+            yatate_henkan_insert_kana(h, y.as_ptr());
+            yatate_henkan_convert(h);
+            let tsv = CString::new("けふは\t京は\t今日は\nよき\t\n").unwrap();
+            assert_eq!(yatate_henkan_offer(h, y.as_ptr(), tsv.as_ptr()), 1);
+            // 古い読みへの答へは捨てる
+            let old = CString::new("けふは").unwrap();
+            assert_eq!(yatate_henkan_offer(h, old.as_ptr(), tsv.as_ptr()), 0);
+            assert_eq!(
+                yatate_henkan_offer(h, std::ptr::null(), std::ptr::null()),
+                0
+            );
+            assert_eq!(
+                yatate_henkan_offer(std::ptr::null_mut(), y.as_ptr(), tsv.as_ptr()),
+                0
+            );
+            yatate_henkan_free(h);
         }
     }
 }

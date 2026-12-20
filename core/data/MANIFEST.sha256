@@ -8,5 +8,8 @@
 #
 # 埋め込み・索引のやうな非テキストの成果物が入つたときも、守り方はこの一枚で足りる。
 # バイナリの差分は読めないが、ハッシュの一行なら読める。
+ab6edbdffd2a465a9641f953d7e7a0968a5df6bafcad6792f3f8457cdbe2f395  core/data/azookey/LICENSE
+26d8ebcd8038f1be7c8a30984bdcb32b2053fe7aed91addd7d7c5a7111498798  core/data/azookey/connection.bin
+bb6f094a10d88786773c73ab75cc6000ed6289e38b78dea8f8cb59e8ba15780d  core/data/azookey/jisho.tsv
 0c143e3df779397bae3dc26a84ccc2c02d78c03e54c01d683f7ed57b540eda0f  core/data/jisho.tsv
 0ad9586e98e95a23da0880a4ba7d1f41fff5230dece5eb5777a30bf374c71fa7  core/data/kana_bigram.txt

@@ -21,7 +21,7 @@
 //! 付属語は直前の文節へぶら下げる。辞書に無い仮名が続く区間は
 //! **一続きで一つの文節**にする（一字づつ文節にすると、直しやうが無くなるため）。
 
-use crate::jisho::{self, Pos, Word, UNKNOWN_CHAR_COST};
+use crate::jisho::{self, gendai, Pos, Word, UNKNOWN_CHAR_COST};
 use crate::kyuji::to_kyuji;
 
 // ── 接続の費用 ──────────────────────────────────────────────
@@ -65,12 +65,42 @@ fn conn(prev: usize, cur: Kind) -> i32 {
 
 // ── 格子の最短路 ────────────────────────────────────────────
 
+/// 格子の一状態 — 「この位置で、この種別・この右ID の語で終はる最も安い道」。
+///
+/// 文語の辞書だけの頃は種別（自立・付属・未知）の三つで足りたが、普段の言葉の辞書は
+/// 品詞 ID ごとの連接の費用を持つので、**右ID も状態に含める**。ある位置で終はる語の
+/// 右ID は高々数十種なので、状態は位置ごとの小さな配列で持つ。
 #[derive(Clone, Copy)]
-struct Back {
-    prev_pos: usize,
-    prev_kind: usize,
-    word: Option<Word>,
-    start: usize,
+struct State {
+    /// 直前の種別（`Kind as usize`、文頭は `BOS`）。
+    kind: usize,
+    /// 直前の語の右ID（ID を持たない語・未知語・文頭は [`gendai::NO_CID`]）。
+    cid: u16,
+    cost: i32,
+    /// 来た道: (前の位置, 前の状態の番号, 語, 語の開始位置)
+    back: Option<(usize, usize, Option<Word>)>,
+}
+
+/// 前の状態から次の語へ渡る費用。
+///
+/// 両方が品詞 ID を持てば azooKey の連接表で、さうでなければ自立語／付属語の素朴な規則
+/// （[`conn`]）で数へる。文頭からの一歩は常に素朴な規則（文頭の助詞を重くする）。
+fn link(prev: &State, cid: u16, kind: Kind, fixed: bool) -> i32 {
+    if prev.kind != BOS {
+        if let Some(c) = gendai::connection(prev.cid, cid) {
+            return c;
+        }
+    }
+    head(prev, kind, fixed)
+}
+
+/// 素朴な規則での渡りの費用。`fixed`（人が区切りを決めた文節）なら、
+/// 文頭に付属語が来ても重くしない——「は」だけを一つの文節にすると決めたのは打ち手である。
+fn head(prev: &State, kind: Kind, fixed: bool) -> i32 {
+    if fixed && prev.kind == BOS {
+        return 0;
+    }
+    conn(prev.kind, kind)
 }
 
 /// 最短路の一節点。
@@ -88,92 +118,111 @@ fn node_kind(w: &Option<Word>) -> Kind {
     }
 }
 
+/// 状態の配列へ、より安い道なら入れる（同じ種別・同じ右ID の状態は一つに畳む）。
+fn relax(states: &mut Vec<State>, cand: State) {
+    match states
+        .iter_mut()
+        .find(|s| s.kind == cand.kind && s.cid == cand.cid)
+    {
+        Some(s) => {
+            if cand.cost < s.cost {
+                *s = cand;
+            }
+        }
+        None => states.push(cand),
+    }
+}
+
 /// 読みの列に格子を張り、費用が最も小さい語の並びを返す。
-fn best_path(yomi: &str) -> Vec<PathNode> {
+///
+/// `fixed` は区切りを外から決めた文節を組むとき（[`one`]）に真にする。
+fn best_path(yomi: &str, fixed: bool) -> Vec<PathNode> {
     if yomi.is_empty() {
         return Vec::new();
     }
     let n = yomi.len();
-    let mut best = vec![[INF; 4]; n + 1];
-    let mut back: Vec<[Option<Back>; 4]> = vec![[None; 4]; n + 1];
-    best[0][BOS] = 0;
+    let mut states: Vec<Vec<State>> = vec![Vec::new(); n + 1];
+    states[0].push(State {
+        kind: BOS,
+        cid: gendai::NO_CID,
+        cost: 0,
+        back: None,
+    });
 
     for pos in 0..n {
-        if !yomi.is_char_boundary(pos) {
+        if !yomi.is_char_boundary(pos) || states[pos].is_empty() {
             continue;
         }
-        for prev_kind in 0..4 {
-            let base = best[pos][prev_kind];
-            if base >= INF {
+        let rest = &yomi[pos..];
+        let words = jisho::prefix_matches(rest);
+        let ch_len = rest.chars().next().map(|c| c.len_utf8()).unwrap_or(0);
+        for si in 0..states[pos].len() {
+            let prev = states[pos][si];
+            if prev.cost >= INF {
                 continue;
             }
-            let rest = &yomi[pos..];
 
             // ① 辞書の前方一致
-            for (len, w) in jisho::prefix_matches(rest) {
-                let kind = node_kind(&Some(w));
-                let cost = base + conn(prev_kind, kind) + w.cost();
-                let end = pos + len;
-                let k = kind as usize;
-                if cost < best[end][k] {
-                    best[end][k] = cost;
-                    back[end][k] = Some(Back {
-                        prev_pos: pos,
-                        prev_kind,
-                        word: Some(w),
-                        start: pos,
-                    });
-                }
+            for (len, w) in &words {
+                let kind = node_kind(&Some(*w));
+                let cost = prev.cost + link(&prev, w.cid, kind, fixed) + w.cost();
+                relax(
+                    &mut states[pos + len],
+                    State {
+                        kind: kind as usize,
+                        cid: w.cid,
+                        cost,
+                        back: Some((pos, si, Some(*w))),
+                    },
+                );
             }
 
             // ② 辞書に無い一字（仮名のまま置く）
-            let ch_len = rest.chars().next().map(|c| c.len_utf8()).unwrap_or(0);
             if ch_len > 0 {
                 let kind = Kind::Unknown;
-                let cost = base + conn(prev_kind, kind) + UNKNOWN_CHAR_COST;
-                let end = pos + ch_len;
-                let k = kind as usize;
-                if cost < best[end][k] {
-                    best[end][k] = cost;
-                    back[end][k] = Some(Back {
-                        prev_pos: pos,
-                        prev_kind,
-                        word: None,
-                        start: pos,
-                    });
-                }
+                let cost = prev.cost + head(&prev, kind, fixed) + UNKNOWN_CHAR_COST;
+                relax(
+                    &mut states[pos + ch_len],
+                    State {
+                        kind: kind as usize,
+                        cid: gendai::NO_CID,
+                        cost,
+                        back: Some((pos, si, None)),
+                    },
+                );
             }
         }
     }
 
-    // 終端で最も安い状態を採る。同点は種別の番号順（決定的にするため）。
-    let mut end_kind = 0;
-    let mut end_cost = INF;
-    for (k, cost) in best[n].iter().enumerate().take(3) {
-        if *cost < end_cost {
-            end_cost = *cost;
-            end_kind = k;
-        }
-    }
-    if end_cost >= INF {
+    // 終端で最も安い状態を採る。同点は種別の番号・右ID の順（決定的にするため）。
+    let Some(end) = states[n]
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.kind != BOS)
+        .min_by(|(_, a), (_, b)| {
+            a.cost
+                .cmp(&b.cost)
+                .then(a.kind.cmp(&b.kind))
+                .then(a.cid.cmp(&b.cid))
+        })
+        .map(|(i, _)| i)
+    else {
         return Vec::new();
-    }
+    };
 
     let mut out: Vec<PathNode> = Vec::new();
-    let (mut pos, mut kind) = (n, end_kind);
+    let (mut pos, mut si) = (n, end);
     while pos > 0 {
-        let b = match back[pos][kind] {
-            Some(b) => b,
-            None => break,
+        let Some((p, psi, word)) = states[pos][si].back else {
+            break;
         };
         out.push(PathNode {
-            yomi: yomi[b.start..pos].to_string(),
-            word: b.word,
-            kind: node_kind(&b.word),
+            yomi: yomi[p..pos].to_string(),
+            word,
+            kind: node_kind(&word),
         });
-        let (p, k) = (b.prev_pos, b.prev_kind);
         pos = p;
-        kind = k;
+        si = psi;
     }
     out.reverse();
     out
@@ -280,7 +329,10 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
     // 頭を仮名に戻しただけでは尻尾が漢字のまま残る（「けふは良き」）。
     // 繋げた文節では尻尾に自立語が入り得るので、それでは「全部仮名で書く」に辿り着けない。
     // 一字あたりの費用は辞書のどの語よりも高く、文節全体はその文字数倍なので、
-    // この候補は必ず最後尾に来る（並びは費用の昇順のまま崩れない）。
+    // この控へは費用の昇順のまま後ろの方に立つ。ただし**末尾とは限らない**——
+    // 普段の言葉の辞書には「アメ」「ヨキ」のやうな仮名書きの語も入つてゐるし、
+    // 読みそのものが辞書の語なら（「こんにちは」「いい」）その費用で前に立つ。
+    // 殻は位置ではなく、在ることを頼る。
     if !candidates.iter().any(|c| c.surface == yomi) {
         candidates.push(Cand {
             surface: yomi.clone(),
@@ -305,7 +357,7 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
 /// assert_eq!(bunsetsu::commit(&segs), "今日は良き天氣なり");
 /// ```
 pub fn segment(yomi: &str) -> Vec<Bunsetsu> {
-    let path = best_path(yomi);
+    let path = best_path(yomi, false);
     if path.is_empty() {
         return Vec::new();
     }
@@ -336,7 +388,7 @@ pub fn segment(yomi: &str) -> Vec<Bunsetsu> {
 /// 中では同じ格子を張るので、頭の語は最も安い読み方が選ばれる
 /// （「けふは」なら 今日＋は で、候補は「今日は」と「けふは」になる）。
 pub fn one(yomi: &str) -> Option<Bunsetsu> {
-    let path = best_path(yomi);
+    let path = best_path(yomi, true);
     if path.is_empty() {
         return None;
     }
@@ -408,6 +460,48 @@ pub fn compose(segs: &[Bunsetsu]) -> String {
 /// 辞書に旧字を混ぜないのは、同じ知識を二か所に置かないためである。
 pub fn commit(segs: &[Bunsetsu]) -> String {
     to_kyuji(&compose(segs))
+}
+
+// ── 遠くの候補（T2・サーバ校合） ─────────────────────────
+
+/// 遠くの変換器から来た候補の費用。端末内のどの候補よりも後ろに立つ。
+pub const REMOTE_COST: i32 = i32::MAX / 4;
+
+/// 遠くの変換器（T2・サーバ校合 `POST /convert`）が返した候補を、
+/// **読みが一致する文節の末尾へ足す**。足した数を返す。
+///
+/// `docs/ime/architecture.md` §2 の T2 の約束をここで守る:
+///
+/// - **並べ替へない・選び直さない。** 指の下で候補が動くと打ち手が誤つて選ぶので、
+///   既にある候補の順と選択はそのまま、末尾に追記するだけ。
+/// - **区切りは端末が正。** 応答が届くまでに打ち手が区切りを直してゐたら、
+///   読みの一致しない文節には何も足さない（古い答へで今の文節を汚さない）。
+/// - 同じ字面（新字体／旧字体の違ひだけのものも含む）は足さない。
+///   サーバは旧字体で返す（`app/kyuji.py`）が、端末の候補は新字体で持つので、
+///   旧字へ揃へて比べる。
+pub fn offer(segs: &mut [Bunsetsu], remote: &[(&str, Vec<&str>)]) -> usize {
+    let mut added = 0;
+    for (yomi, surfaces) in remote {
+        for seg in segs.iter_mut().filter(|s| s.yomi == *yomi) {
+            for surface in surfaces {
+                let surface = surface.trim();
+                if surface.is_empty() || surface.contains(['\t', '\n']) {
+                    continue;
+                }
+                let k = to_kyuji(surface);
+                if seg.candidates.iter().any(|c| to_kyuji(&c.surface) == k) {
+                    continue;
+                }
+                seg.candidates.push(Cand {
+                    surface: surface.to_string(),
+                    cost: REMOTE_COST,
+                    in_jisho: false,
+                });
+                added += 1;
+            }
+        }
+    }
+    added
 }
 
 // ── 被覆検査 ────────────────────────────────────────────────
@@ -498,11 +592,13 @@ mod tests {
 
     #[test]
     fn 仮名のままの控へは辞書由来でない() {
-        let segs = segment("もの");
+        // 「もの」は普段の言葉の辞書に仮名の表記でも入つてゐるので、
+        // どちらの辞書にも仮名の形が無い「けふ」で見る。
+        let segs = segment("けふ");
         let kana = segs[0]
             .candidates
             .iter()
-            .find(|c| c.surface == "もの")
+            .find(|c| c.surface == "けふ")
             .expect("控へ");
         assert!(!kana.in_jisho);
         assert!(segs[0].candidates.iter().any(|c| c.in_jisho));
@@ -510,14 +606,14 @@ mod tests {
 
     #[test]
     fn 辞書に無い読みは仮名のまま一つの文節になる() {
-        let segs = segment("ぷりん");
-        assert_eq!(surfaces(&segs), ["ぷりん"], "一字づつ切らない");
+        let segs = segment("ぺぽぺ");
+        assert_eq!(surfaces(&segs), ["ぺぽぺ"], "一字づつ切らない");
         assert_eq!(segs.len(), 1);
     }
 
     #[test]
     fn 辞書に無い読みが混じつても被覆は崩れない() {
-        let input = "ぷりんをたべ";
+        let input = "ぺぽぺをたべ";
         let segs = segment(input);
         assert_eq!(coverage_error(input, &segs), None);
         assert!(compose(&segs).contains('を'));
@@ -672,16 +768,51 @@ mod tests {
         let c = cands("あめ");
         assert_eq!(c[0], "雨", "いちばん多い表記が先頭: {c:?}");
         assert!(c.contains(&"飴".to_string()), "{c:?}");
-        assert_eq!(
-            c.last().map(String::as_str),
-            Some("あめ"),
-            "仮名の控へが最後尾: {c:?}"
-        );
+        // 仮名の形は必ず居る。ただし末尾とは限らない——普段の言葉の辞書には
+        // 「アメ」のやうな仮名書きの語も入つてゐて、費用の順に並ぶ。
+        assert!(c.contains(&"あめ".to_string()), "仮名の控へ: {c:?}");
 
         let c = cands("はし");
         for w in ["橋", "端", "箸"] {
             assert!(c.contains(&w.to_string()), "{w} が無い: {c:?}");
         }
-        assert_eq!(c.last().map(String::as_str), Some("はし"), "{c:?}");
+        assert!(c.contains(&"はし".to_string()), "仮名の控へ: {c:?}");
+    }
+
+    #[test]
+    fn 遠くの候補は末尾に足すだけ() {
+        let mut segs = segment("けふはよきてんきなり");
+        let before: Vec<Vec<String>> = segs
+            .iter()
+            .map(|s| s.candidates.iter().map(|c| c.surface.clone()).collect())
+            .collect();
+        let chosen: Vec<usize> = segs.iter().map(|s| s.chosen).collect();
+        let n = offer(
+            &mut segs,
+            &[
+                ("けふは", vec!["今日は", "京は", ""]), // 既に有る・新しい・空
+                ("よき", vec!["佳き", "好き"]),
+                ("てんき", vec!["天機"]), // 区切りが違ふ（てんきなり）ので足さない
+            ],
+        );
+        assert_eq!(segs[0].candidates.last().unwrap().surface, "京は");
+        assert!(n >= 1);
+        for (i, seg) in segs.iter().enumerate() {
+            assert_eq!(seg.chosen, chosen[i], "選択を動かさない");
+            let now: Vec<&str> = seg.candidates.iter().map(|c| c.surface.as_str()).collect();
+            assert_eq!(
+                &now[..before[i].len()],
+                before[i].as_slice(),
+                "前の並びを崩さない"
+            );
+        }
+        assert!(!segs[2].candidates.iter().any(|c| c.surface == "天機"));
+    }
+
+    #[test]
+    fn 旧字体で来た候補も同じ語なら足さない() {
+        let mut segs = segment("てんきなり");
+        let n = offer(&mut segs, &[("てんきなり", vec!["天氣なり"])]);
+        assert_eq!(n, 0, "天気なり と 天氣なり は同じ語");
     }
 }
