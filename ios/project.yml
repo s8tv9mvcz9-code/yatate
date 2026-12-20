@@ -35,6 +35,11 @@ targets:
     info:
       path: Sources/Info.plist
       properties:
+        # 版とビルド番号は設定（MARKETING_VERSION / CURRENT_PROJECT_VERSION）から取る。
+        # 書かないと xcodegen は "1.0" / "1" を**直書き**するので、リリースで採番しても
+        # IPA の CFBundleVersion は 1 のまま（2026-12-20 の v1.0.3 で採番 5 に対して 1）。
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: 矢立
         # GENERATE_INFOPLIST_FILE=NO ゆゑ Xcode が自動付与しない。
         # 無いと App Store が ITMS-90713 で弾く。
@@ -66,6 +71,11 @@ targets:
     info:
       path: YatateKeyboard/Info.plist
       properties:
+        # 版とビルド番号は設定（MARKETING_VERSION / CURRENT_PROJECT_VERSION）から取る。
+        # 書かないと xcodegen は "1.0" / "1" を**直書き**するので、リリースで採番しても
+        # IPA の CFBundleVersion は 1 のまま（2026-12-20 の v1.0.3 で採番 5 に対して 1）。
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: 矢立
         NSExtension:
           NSExtensionPointIdentifier: com.apple.keyboard-service
@@ -110,6 +120,11 @@ targets:
     info:
       path: ../macos/Info.plist
       properties:
+        # 版とビルド番号は設定（MARKETING_VERSION / CURRENT_PROJECT_VERSION）から取る。
+        # 書かないと xcodegen は "1.0" / "1" を**直書き**するので、リリースで採番しても
+        # IPA の CFBundleVersion は 1 のまま（2026-12-20 の v1.0.3 で採番 5 に対して 1）。
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: 矢立
         LSMinimumSystemVersion: "13.0"
         NSHumanReadableCopyright: "MIT License"

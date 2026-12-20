@@ -93,8 +93,11 @@ jobs:
       # ビルド番号は App Store 内で一意でなければならない（重複はアップロード拒否）。
       # run_number は単調増加するので、これをそのまま使ふ（書き出しで振り直させない——下の
       # ExportOptions の manageAppVersionAndBuildNumber と、IPA の番号の確かめを見よ）。
-      # Info.plist は xcodegen が project.yml の値から literal で書き出すため、
-      # generate の**前**に差し替へる必要がある。
+      # Info.plist の CFBundleVersion は $(CURRENT_PROJECT_VERSION) を指し（project.yml の
+      # info.properties）、Xcode がビルド時にこの設定値で埋める。設定は project.yml から
+      # xcodegen が .xcodeproj へ書き出すので、generate の**前**に差し替へる。
+      # ⚠ info.properties に CFBundleVersion を書かないと xcodegen は "1" を直書きし、
+      # ここで採番しても IPA は 1 のまま（2026-12-20 の v1.0.3＝実行 5 はこれで止まつた）。
       - name: ビルド番号を採番して project.yml へ
         run: |
           set -euo pipefail

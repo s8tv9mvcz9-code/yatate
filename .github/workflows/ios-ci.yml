@@ -134,7 +134,28 @@ jobs:
           -project Yatate.xcodeproj -scheme Yatate
           -sdk iphonesimulator
           -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath "$RUNNER_TEMP/dd-ios"
+          CURRENT_PROJECT_VERSION=${{ github.run_number }}
           CODE_SIGNING_ALLOWED=NO
+
+      # ビルド番号が設定から Info.plist へ届くか（本体・鍵盤拡張とも）。
+      # リリース（ios-release.yml）は CURRENT_PROJECT_VERSION を採番で差し替へるので、
+      # Info.plist が "1" を直書きしてゐると IPA が 1 のまま組まれ、送る直前で止まる
+      # （2026-12-20 の v1.0.3）。上で 1 でない値を渡し、ここで出来上がりを確かめる。
+      - name: ビルド番号が Info.plist へ届くか
+        env:
+          WANT: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          APP=$(ls -d "$RUNNER_TEMP"/dd-ios/Build/Products/*-iphonesimulator/Yatate.app)
+          for PLIST in "$APP/Info.plist" "$APP"/PlugIns/*.appex/Info.plist; do
+            GOT=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$PLIST")
+            echo "  ${PLIST#$APP/}: CFBundleVersion=$GOT"
+            if [ "$GOT" != "$WANT" ]; then
+              echo "::error::CFBundleVersion が $GOT（設定は $WANT）。project.yml の info.properties に CFBundleVersion: \$(CURRENT_PROJECT_VERSION) があるか確かめてください（${PLIST#$APP/}）"
+              exit 1
+            fi
+          done
 
       # macOS — 文机（アプリ）
       #
