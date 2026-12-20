@@ -37,8 +37,8 @@ final class KeyboardViewController: UIInputViewController {
         ])
         host.didMove(toParent: self)
 
-        // キーボードの高さ（作業帯 + 5 段の行キー）
-        let height = view.heightAnchor.constraint(equalToConstant: 300)
+        // キーボードの高さ（作業帯 + 5 段の行キー + 空白・改行の段）
+        let height = view.heightAnchor.constraint(equalToConstant: 345)
         height.priority = UILayoutPriority(999)
         height.isActive = true
     }
@@ -47,5 +47,28 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillAppear(animated)
         // 地球儀キーは必要なときだけ出す（審査 4.4.1「次のキーボードへ進む手段」）
         state.needsGlobe = needsInputModeSwitchKey
+        state.returnName = Self.returnName(textDocumentProxy.returnKeyType)
+    }
+
+    override func textDidChange(_ textInput: (any UITextInput)?) {
+        super.textDidChange(textInput)
+        // 入力欄が替はれば改行キーの名も替はる（検索欄なら「検索」）
+        state.returnName = Self.returnName(textDocumentProxy.returnKeyType)
+    }
+
+    /// 入力欄の求める改行キーの名。
+    static func returnName(_ type: UIReturnKeyType?) -> String {
+        switch type {
+        case .go: return "開く"
+        case .google, .yahoo, .search: return "検索"
+        case .join: return "参加"
+        case .next: return "次へ"
+        case .route: return "経路"
+        case .send: return "送信"
+        case .done: return "完了"
+        case .continue: return "続ける"
+        case .emergencyCall: return "緊急"
+        default: return "改行"
+        }
     }
 }

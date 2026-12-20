@@ -29,6 +29,8 @@ final class KeyboardState: ObservableObject {
     @Published var needsGlobe = false
     @Published var field: ActionField = Kehai.field(after: nil)
     @Published var lastKey: KeyID? = nil
+    /// 入力欄が求める改行キーの名（「検索」「送信」など。既定は「改行」）。
+    @Published var returnName = "改行"
 
     var onInsert: (String) -> Void = { _ in }
     var onDeleteBackward: () -> Void = {}
@@ -47,6 +49,26 @@ final class KeyboardState: ObservableObject {
     func tap(_ kana: String, from key: KeyID) {
         lastKey = key
         apply(henkan.insertKana(kana))
+    }
+
+    /// 改行キー — 未確定があれば**確定**、無ければ入力欄へ改行を送る
+    /// （検索欄・送信欄では、改行がその欄の動作＝検索・送信になる）。
+    func returnKey() {
+        if henkan.isComposing {
+            commit()
+        } else {
+            onInsert("\n")
+        }
+    }
+
+    /// 空白キー — 未確定があれば**変換**（変換中なら次の候補へ）、無ければ全角の空白を
+    /// そのまま入力欄へ送る。空白を未確定へ積むと、確定するまで欄に出ないため。
+    func space() {
+        if henkan.isComposing {
+            convert()
+        } else {
+            onInsert("　")
+        }
     }
 
     func delete() {
@@ -156,6 +178,7 @@ struct FutakudariView: View {
             }
             .coordinateSpace(name: "yatate")
             .onPreferenceChange(KeyFramePreference.self) { frames = $0 }
+            bottomRow
         }
         .padding(6)
         .background(Sumi.paper(scheme).opacity(0.6))
@@ -228,17 +251,38 @@ struct FutakudariView: View {
 
     private var functionColumn: some View {
         VStack(spacing: 5) {
-            functionKey("⌫", id: nil) { state.delete() }
+            RepeatKey(label: "⌫", scheme: scheme) { state.delete() }
             functionKey("ん", id: .moji("ん")) { state.tap("ん", from: .moji("ん")) }
+            functionKey("ー", id: .moji("ー")) { state.tap("ー", from: .moji("ー")) }
             functionKey("、", id: .moji("、")) { state.tap("、", from: .moji("、")) }
             functionKey("。", id: .moji("。")) { state.tap("。", from: .moji("。")) }
-            if state.needsGlobe {
-                functionKey("🌐", id: nil) { state.onGlobe() }
-            } else {
-                functionKey("空白", id: nil) { state.tap("　", from: .moji("　")) }
-            }
         }
         .frame(width: 64)
+    }
+
+    // 下の段 — 地球儀（要る時だけ）・空白・改行。どの機種でも空白と改行は必ず在る
+    // （以前は地球儀が要る機種で空白が消え、改行はどの機種にも無かつた）。
+    private var bottomRow: some View {
+        HStack(spacing: 5) {
+            if state.needsGlobe {
+                functionKey("🌐", id: nil) { state.onGlobe() }
+                    .frame(width: 64)
+            }
+            functionKey(state.isEmpty ? "空白" : (state.converting ? "次候補" : "変換"), id: nil) {
+                state.space()
+            }
+            Button(action: state.returnKey) {
+                Text(state.isEmpty ? state.returnName : "確定")
+                    .font(.system(size: 16, weight: .semibold))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(
+                        Color.accentColor.opacity(0.22), in: RoundedRectangle(cornerRadius: 8)
+                    )
+                    .foregroundStyle(.primary)
+            }
+            .frame(width: 96)
+        }
+        .frame(height: 40)
     }
 
     private func functionKey(
@@ -281,6 +325,50 @@ struct FutakudariView: View {
             )
             .allowsHitTesting(false)
         }
+    }
+}
+
+// 押へ続けると繰り返す鍵（⌫）。一打で一つ、押へて 0.4 秒で繰り返しが始まる。
+private struct RepeatKey: View {
+    let label: String
+    let scheme: ColorScheme
+    let action: () -> Void
+
+    @State private var timer: Timer? = nil
+    @State private var pressed = false
+
+    var body: some View {
+        Text(label)
+            .font(.system(size: 16))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(
+                pressed ? Color.accentColor.opacity(0.22) : Sumi.fringe(scheme),
+                in: RoundedRectangle(cornerRadius: 8)
+            )
+            .foregroundStyle(.primary)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        guard !pressed else { return }
+                        pressed = true
+                        action()
+                        // 押へてゐる間も止まらぬやう、すべての実行モードで回す
+                        let repeating = Timer(timeInterval: 0.08, repeats: true) { _ in action() }
+                        repeating.fireDate = Date().addingTimeInterval(0.4)
+                        RunLoop.main.add(repeating, forMode: .common)
+                        timer = repeating
+                    }
+                    .onEnded { _ in
+                        pressed = false
+                        timer?.invalidate()
+                        timer = nil
+                    }
+            )
+            .onDisappear {
+                timer?.invalidate()
+                timer = nil
+            }
     }
 }
 

@@ -130,7 +130,7 @@ pub fn lookup(yomi: &str) -> Vec<Word> {
     kana_variants(yomi, true, &mut |_, modern| {
         for mut w in gendai::lookup(modern)
             .into_iter()
-            .filter(|w| variant_ok(w, yomi))
+            .filter(|w| variant_ok(w, yomi, modern))
         {
             w.cost += KANAZUKAI_PENALTY;
             extra.push(w);
@@ -227,7 +227,7 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
         let hist = &rest[..end];
         for mut w in gendai::lookup(modern)
             .into_iter()
-            .filter(|w| variant_ok(w, hist))
+            .filter(|w| variant_ok(w, hist, modern))
         {
             w.cost += KANAZUKAI_PENALTY;
             out.push((end, w));
@@ -245,8 +245,15 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
 ///   打ち手の仮名遣ひを現代仮名遣ひへ書き換へてはならない（「思ふ」は文語の辞書に有る）。
 ///   漢字だけの語（「精舎」「川」）と、送り仮名が同じ語（「夕暮れ」）だけが残る。
 /// - 人名・地名（品詞 ID 1288〜1293）は採らない——「やまのうへ」が「山の上」（地名）一語に化けるため。
-fn variant_ok(w: &Word, hist: &str) -> bool {
+/// - **片仮名の語は採らない。** 外来語に歴史的仮名遣ひは無いので、読みを直して外来語へ
+///   届くのは綴りの誤りを拾つただけである（「まゐる」で「マイル」）。
+/// - **文語の辞書が別の綴りで知つてゐる語は採らない**（[`misspelt`]）。「ゐま」を「いま」と
+///   直せば「今」が引けるが、「今」の歴史的仮名遣ひは「いま」であつて「ゐま」ではない。
+fn variant_ok(w: &Word, hist: &str, modern: &str) -> bool {
     if (1288..=1293).contains(&w.lcid) {
+        return false;
+    }
+    if w.surface.chars().any(is_katakana) || misspelt(w.surface, hist, modern) {
         return false;
     }
     let tail: Vec<char> = w
@@ -262,6 +269,51 @@ fn variant_ok(w: &Word, hist: &str) -> bool {
         .skip(tail.len())
         .any(|c| ('\u{3041}'..='\u{309F}').contains(&c));
     !has_inner_kana && hist.chars().rev().take(tail.len()).eq(tail.iter().copied())
+}
+
+fn is_katakana(c: char) -> bool {
+    ('\u{30A1}'..='\u{30FA}').contains(&c)
+}
+
+/// 打ち手の綴り `hist` が、表記 `surface` の歴史的仮名遣ひとして**誤り**か。
+///
+/// 文語の辞書（青空文庫のルビ＝歴史的仮名遣ひ）がこの表記を別の綴り `r` で知つてゐて、
+/// `r` も同じ現代の読み `modern` に直るなら、`hist` は `r` の書き誤りである
+/// （「今」は「いま」で知られ、「ゐま」も「いま」に直る → 「ゐま」で「今」は立てない）。
+/// 現代の読みが違ふ綴りしか知られてゐない時（「居室」を「ゐま」で知つてゐて、打ち手が
+/// 「きよしつ」と書いた時）は、別の読みなので誤りとは言へず、採る。
+fn misspelt(surface: &str, hist: &str, modern: &str) -> bool {
+    let readings = bungo_readings(surface);
+    if readings.contains(&hist) {
+        return false;
+    }
+    readings.iter().any(|r| {
+        let mut same = *r == modern;
+        if !same {
+            kana_variants(r, true, &mut |_, m| same |= m == modern);
+        }
+        same
+    })
+}
+
+/// 文語の辞書がその表記に付けてゐる読み（歴史的仮名遣ひ）。初めて引く時に逆引きの表を組む。
+fn bungo_readings(surface: &str) -> &'static [&'static str] {
+    use std::collections::BTreeMap;
+    use std::sync::OnceLock;
+    static BY_SURFACE: OnceLock<BTreeMap<&'static str, Vec<&'static str>>> = OnceLock::new();
+    BY_SURFACE
+        .get_or_init(|| {
+            let mut m: BTreeMap<&'static str, Vec<&'static str>> = BTreeMap::new();
+            for (yomi, items) in JISHO.iter() {
+                for (surface, ..) in items.iter() {
+                    m.entry(*surface).or_default().push(*yomi);
+                }
+            }
+            m
+        })
+        .get(surface)
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
 }
 
 /// 読みを現代仮名遣ひへ直して普段の言葉の辞書を引いた語に足す費用。
