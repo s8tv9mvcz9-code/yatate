@@ -130,7 +130,7 @@ pub fn lookup(yomi: &str) -> Vec<Word> {
     kana_variants(yomi, true, &mut |_, modern| {
         for mut w in gendai::lookup(modern)
             .into_iter()
-            .filter(|w| variant_ok(w, yomi, modern))
+            .filter_map(|w| respell(w, yomi, modern))
         {
             w.cost += KANAZUKAI_PENALTY;
             extra.push(w);
@@ -227,7 +227,7 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
         let hist = &rest[..end];
         for mut w in gendai::lookup(modern)
             .into_iter()
-            .filter(|w| variant_ok(w, hist, modern))
+            .filter_map(|w| respell(w, hist, modern))
         {
             w.cost += KANAZUKAI_PENALTY;
             out.push((end, w));
@@ -238,37 +238,117 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
 
 // ── 歴史的仮名遣ひ → 現代仮名遣ひ ─────────────────────────
 
-/// 読みを直して引いた語のうち、採つてよいもの（`hist` は打ち手の書いた読み）。
+/// 読みを直して引いた語を、打ち手の仮名遣ひで書き直して返す（採らない語は `None`）。
+/// `hist` は打ち手の書いた読み、`modern` はそれを現代仮名遣ひへ直したもの。
 ///
-/// - **表記の仮名が打ち手の仮名と食ひ違ふ語は採らない。** 「おもふ」を「おもう」と直せば
-///   「思う」が引けるが、表記の「う」は打ち手の書いた「ふ」ではない。文語の IME が
-///   打ち手の仮名遣ひを現代仮名遣ひへ書き換へてはならない（「思ふ」は文語の辞書に有る）。
-///   漢字だけの語（「精舎」「川」）と、送り仮名が同じ語（「夕暮れ」）だけが残る。
+/// - **送り仮名は打ち手の仮名で書く。** 「おもふ」を「おもう」と直せば「思う」が引けるが、
+///   表記の「う」は打ち手の書いた「ふ」ではない。文語の IME が打ち手の仮名遣ひを
+///   現代仮名遣ひへ書き換へてはならないので、表記の末尾の仮名（送り仮名）を、読みのうち
+///   それに当たる打ち手の綴りへ置き換へる——「思ふ」「考へる」「成つた」「ぢや」。
+///   漢字の後ろに仮名が無い語（「精舎」「川」）はそのまま。
+/// - 表記の**途中に**仮名を挟む語（「取り扱ひ」の類）は、どこが送り仮名か決められないので採らない。
 /// - 人名・地名（品詞 ID 1288〜1293）は採らない——「やまのうへ」が「山の上」（地名）一語に化けるため。
 /// - **片仮名の語は採らない。** 外来語に歴史的仮名遣ひは無いので、読みを直して外来語へ
 ///   届くのは綴りの誤りを拾つただけである（「まゐる」で「マイル」）。
 /// - **文語の辞書が別の綴りで知つてゐる語は採らない**（[`misspelt`]）。「ゐま」を「いま」と
 ///   直せば「今」が引けるが、「今」の歴史的仮名遣ひは「いま」であつて「ゐま」ではない。
-fn variant_ok(w: &Word, hist: &str, modern: &str) -> bool {
-    if (1288..=1293).contains(&w.lcid) {
-        return false;
+fn respell(mut w: Word, hist: &str, modern: &str) -> Option<Word> {
+    if (1288..=1293).contains(&w.lcid) || w.surface.chars().any(is_katakana) {
+        return None;
     }
-    if w.surface.chars().any(is_katakana) || misspelt(w.surface, hist, modern) {
-        return false;
-    }
-    let tail: Vec<char> = w
+    // 顔文字・記号だけの表記（「ゑがほ」で「(^^)」）は、文語の打ち手が求める物ではない
+    if !w
         .surface
         .chars()
-        .rev()
-        .take_while(|c| ('\u{3041}'..='\u{309F}').contains(c))
-        .collect();
-    let has_inner_kana = w
-        .surface
-        .chars()
-        .rev()
-        .skip(tail.len())
-        .any(|c| ('\u{3041}'..='\u{309F}').contains(&c));
-    !has_inner_kana && hist.chars().rev().take(tail.len()).eq(tail.iter().copied())
+        .all(|c| c.is_alphabetic() && !c.is_ascii())
+    {
+        return None;
+    }
+    let is_hira = |c: &char| ('\u{3041}'..='\u{309F}').contains(c);
+    let sc: Vec<char> = w.surface.chars().collect();
+    let t_len = sc.iter().rev().take_while(|c| is_hira(c)).count();
+    let (k, t) = sc.split_at(sc.len() - t_len);
+    if k.iter().any(is_hira) {
+        return None;
+    }
+    if !t.is_empty() {
+        let t: String = t.iter().collect();
+        let rk = modern.strip_suffix(t.as_str())?;
+        let hc: Vec<char> = hist.chars().collect();
+        // 読みの切れ目 j を探す: 打ち手の綴りの前半が漢字の読み、後半が送り仮名に直るところ
+        let tail = (0..hc.len()).rev().find_map(|j| {
+            let head: String = hc[..j].iter().collect();
+            let tail: String = hc[j..].iter().collect();
+            (to_modern(&tail, j == 0).contains(&t)
+                && to_modern(&head, true).iter().any(|m| m == rk))
+            .then_some(tail)
+        })?;
+        if tail != t {
+            let k: String = k.iter().collect();
+            if k.is_empty() && w.pos == Pos::Jiritsu {
+                w.cost += KANA_RESPELL_PENALTY;
+            }
+            w.surface = intern(format!("{k}{tail}"));
+        }
+    }
+    if misspelt(w.surface, hist, modern) {
+        return None;
+    }
+    Some(w)
+}
+
+/// 仮名だけの自立語を打ち手の仮名で書き直したときに足す費用。
+///
+/// 普段の言葉の辞書は「まいる」「やって」のやうに仮名で書く語も持つ。書き直せば「まゐる」
+/// 「やつて」として格子に立つが、漢字の語（「参る」）と並んだときに仮名の語が勝ちすぎないやうにする。
+pub const KANA_RESPELL_PENALTY: i32 = 300;
+
+/// 歴史的仮名遣ひの綴りを現代仮名遣ひへ直したもの（書き換へない綴りを含む・辞書を引かない）。
+/// `head` は語頭か。短い綴り（送り仮名）にしか使はないので、組み合はせを全部数へる。
+fn to_modern(s: &str, head: bool) -> Vec<String> {
+    let cs: Vec<char> = s.chars().collect();
+    let mut out = Vec::new();
+    let mut stack = vec![(0usize, String::new())];
+    let mut steps = Vec::new();
+    while let Some((i, m)) = stack.pop() {
+        if i == cs.len() {
+            if !out.contains(&m) {
+                out.push(m);
+            }
+            continue;
+        }
+        steps.clear();
+        steps.push((1, cs[i].to_string()));
+        kana_steps(&cs[i..], head && i == 0, &mut steps);
+        // 末尾の「つ」は後ろの字が見えないが、送り仮名の末尾なら促音でありうる（「成つ|た」）
+        if i + 1 == cs.len() && cs[i] == 'つ' {
+            steps.push((1, "っ".to_string()));
+        }
+        for (n, step) in steps.drain(..) {
+            stack.push((i + n, format!("{m}{step}")));
+        }
+        if stack.len() > 256 {
+            break;
+        }
+    }
+    out
+}
+
+/// 書き直した表記を `'static` にする。同じ表記は一度しか確保しない（打つ語の数で頭打ち）。
+fn intern(s: String) -> &'static str {
+    use std::collections::BTreeSet;
+    use std::sync::{Mutex, OnceLock};
+    static POOL: OnceLock<Mutex<BTreeSet<&'static str>>> = OnceLock::new();
+    let mut pool = POOL
+        .get_or_init(|| Mutex::new(BTreeSet::new()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if let Some(&hit) = pool.get(s.as_str()) {
+        return hit;
+    }
+    let leaked: &'static str = Box::leak(s.into_boxed_str());
+    pool.insert(leaked);
+    leaked
 }
 
 fn is_katakana(c: char) -> bool {

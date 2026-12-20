@@ -52,6 +52,25 @@ fn 文語の語は文語のまま() {
 }
 
 #[test]
+fn 普段の言葉の辞書の語を打ち手の仮名遣ひで書く() {
+    // 歴史的仮名遣ひの読みを現代仮名遣ひへ直して普段の言葉の辞書を引いたとき、
+    // 送り仮名は辞書の「う」「え」「っ」でなく打ち手の書いた「ふ」「へ」「つ」で書く
+    for (yomi, want) in [
+        ("おもふ", "思ふ"),
+        ("かんがへる", "考へる"),
+        ("あらそふ", "争ふ"),
+    ] {
+        assert_eq!(compose(&segment(yomi)), want, "{yomi}");
+    }
+    let cands: Vec<&str> = jisho::prefix_matches("なつた")
+        .into_iter()
+        .map(|(_, w)| w.surface)
+        .collect();
+    assert!(cands.contains(&"成つ"), "{cands:?}");
+    assert!(!cands.iter().any(|c| c.contains('っ')), "{cands:?}");
+}
+
+#[test]
 fn 変換キーを押せば候補が複数立つ() {
     // 候補が一つ（仮名のまま）しか無いと、殻は候補の列を出さず「何も起きない」に見える
     for yomi in ["わたし", "へんかん", "かな", "てんき"] {

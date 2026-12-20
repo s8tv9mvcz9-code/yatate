@@ -217,10 +217,24 @@ def books_with_text(args):
         yield book, text
 
 
+def heldout_ids() -> set[str]:
+    """見てゐない作品の採点表（scripts/make_heldout.py）に使つた作品 ID。数へてはならない。"""
+    ids = set()
+    for name in ("heldout_bungo.tsv", "heldout_gendai.tsv"):
+        path = os.path.join(ROOT, "core", "tests", "data", name)
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                ids |= {line.rstrip("\n").split("\t")[2] for line in f
+                        if not line.startswith("#") and line.count("\t") >= 2}
+    return ids
+
+
 def cached_books(cache: str):
-    """控へだけから (作品, 本文) を返す（通信しない）。並びは作品 ID の順。"""
+    """控へだけから (作品, 本文) を返す（通信しない）。並びは作品 ID の順。
+    見てゐない作品の採点表に使つた作品は読まない（控へには同居してゐる）。"""
+    held = heldout_ids()
     for name in sorted(os.listdir(cache)):
-        if name.endswith(".txt"):
+        if name.endswith(".txt") and name[:-4] not in held:
             with open(os.path.join(cache, name), encoding="utf-8") as f:
                 yield {"作品名": name[:-4]}, f.read()
 
