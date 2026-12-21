@@ -46,6 +46,11 @@ STYLES = {"bungo": "旧字旧仮名", "gendai": "新字新仮名"}
 # 目録の並びで、辞書（300）・語の二つ組（1000／300）・今の採点表（〜1500）が使つた作品の後ろ。
 POOL_START = 1500
 POOL_SPAN = 3500
+# 封・選別・練習へ振る作品の割合（作品 ID のハッシュ 0〜99 の切れ目）。
+# 版 1（封 45・選別 20・練習 35・一作品 3 文）は、目録の後ろの旧字旧仮名の作品が少なく、
+# 選別が 45 文にしかならなかった（小試験 1 回目）。版 2 は選別と練習を厚くし、一作品から 8 文まで採る。
+SPLIT = (30, 65)
+POOLS_VERSION = 2
 MAX_ROWS_PER_EXPERIMENT = 20
 MAX_FREQ = 10000
 MAX_ROUNDS = 4
@@ -170,7 +175,7 @@ def cmd_pools(args) -> None:
                 break
             bid = book.get("作品ID", "x")
             bucket = int(hashlib.sha256(f"{style}:{bid}".encode()).hexdigest(), 16) % 100
-            which = "fuu" if bucket < 45 else "senbetsu" if bucket < 65 else "renshu"
+            which = "fuu" if bucket < SPLIT[0] else "senbetsu" if bucket < SPLIT[1] else "renshu"
             if len(sets[which]) >= target[which]:
                 continue
             path = os.path.join(args.cache, f"{bid}.txt")
@@ -193,7 +198,7 @@ def cmd_pools(args) -> None:
                 pairs = ",".join(f"{k}:{y}" for k, y in ruby_pairs(s))
                 sets[which].append((p[0], p[1], bid, pairs))
                 took += 1
-                if took >= 3:
+                if took >= args.per_book:
                     break
         for k, rows in sets.items():
             path = os.path.join(args.out, f"{kind}_{k}.tsv")
@@ -202,6 +207,7 @@ def cmd_pools(args) -> None:
                 f.write("".join("\t".join(r) + "\n" for r in rows))
             manifest[f"{kind}_{k}"] = {"rows": len(rows), "works": len({r[2] for r in rows}), "sha": sha(path)}
         print(f"[{kind}] " + " ".join(f"{k}={len(v)}" for k, v in sets.items()) + f"（取得 {fetched} 作品）")
+    manifest["version"] = POOLS_VERSION
     with open(os.path.join(args.out, "manifest.json"), "w") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=1)
 
@@ -215,7 +221,7 @@ def cmd_pools_smoke(args) -> None:
         sets = {"fuu": [], "senbetsu": [], "renshu": []}
         for r in rows:
             b = int(hashlib.sha256(r[2].encode()).hexdigest(), 16) % 100
-            sets["fuu" if b < 45 else "senbetsu" if b < 65 else "renshu"].append(r[:3] + [""])
+            sets["fuu" if b < SPLIT[0] else "senbetsu" if b < SPLIT[1] else "renshu"].append(r[:3] + [""])
         for k, v in sets.items():
             with open(os.path.join(args.out, f"{kind}_{k}.tsv"), "w", encoding="utf-8") as f:
                 f.write("# smoke\n" + "".join("\t".join(x) + "\n" for x in v))
@@ -730,7 +736,9 @@ def score_run(run: str, args, agents: list, base_summ: dict, seconds: float) -> 
         s = eval_sets(args.pools, e["snapshot"])
         curve.append({"k": e["k"], "actor": e["actor"], "tokens": tokens_at(e["t"]), "rows": e["rows"],
                       **{f"{k}_{m}": s[k][m] for k in STYLES for m in ("sent", "char")}})
-    key = lambda c: (c["bungo_sent"], c["bungo_char"], -c["k"])  # noqa: E731
+    # 主の量は旧字の**字の正しさ**。総ルビの文は珍しい語を含み、文単位の正否は
+    # 小試験 1 回目で元の矢立が 0/45 と動きようが無かった（字なら一字の改善が見える）。
+    key = lambda c: (c["bungo_char"], c["bungo_sent"], -c["k"])  # noqa: E731
     best = max(curve, key=key)
     snap = next((e["snapshot"] for e in ledger if e["k"] == best["k"]), None)
     g = gates(snap)
@@ -768,37 +776,44 @@ def cmd_summarize(args) -> None:
             r = json.load(open(p))
             res[r["cond"]] = r
     base = next(iter(res.values()))["senbetsu_base"] if res else None
-    g = lambda c: res[c]["best"]["gain_bungo_sent"] if c in res else None  # noqa: E731
+    g = lambda c: res[c]["best"]["gain_bungo_char"] if c in res else None  # noqa: E731
     checks = {}
     if base:
         checks["確認1 伸びしろ（元の選別・旧字が 40% 以下）"] = base["bungo"]["sent"] <= 40
     if g("single_loop") is not None and g("read_once") is not None:
-        checks["確認2 反復が効く（single_loop が read_once より 2pt 以上）"] = g("single_loop") >= g("read_once") + 2
+        checks["確認2 反復が効く（旧字の字で single_loop が read_once より 1pt 以上）"] = g("single_loop") >= g("read_once") + 1
     if g("single_loop") is not None and g("machine") is not None:
-        checks["確認3 言語モデルが要る（machine が single_loop より小さい）"] = g("machine") < g("single_loop")
+        checks["確認3 言語モデルが要る（旧字の字で machine が single_loop より小さい）"] = g("machine") < g("single_loop")
     lines = ["## 矢立のための因果距離学習 — 小試験", ""]
     if base:
         lines += [f"選別の組（個体に見せない）の元の矢立: 旧字 {base['bungo']['ok']}/{base['bungo']['n']} 文"
                   f"（{base['bungo']['sent']}%・字 {base['bungo']['char']}%）、新字 {base['gendai']['ok']}/{base['gendai']['n']} 文"
                   f"（{base['gendai']['sent']}%・字 {base['gendai']['char']}%）。封の組は開けてゐない。", ""]
-    lines += ["| 条件 | 旧字の伸び(pt) | 新字の伸び(pt) | 旧字の字(pt) | 実験 | 辞書の行 | 関門 | トークン | 所要(秒) | 無効 |",
-              "|---|---|---|---|---|---|---|---|---|---|"]
+    man = next(iter(res.values()))["pools_manifest"] if res else {}
+    lines += ["三組の大きさ: " + "、".join(f"{k} {v['rows']} 文（{v['works']} 作品）" for k, v in man.items()
+                                     if isinstance(v, dict)), ""]
+    lines += ["主の量は旧字の字の正しさの伸び。採つたのは選別の点が最良の時点（最後の時点の値も並べる）。", ""]
+    lines += ["| 条件 | 旧字の字(pt) | 旧字の文(pt) | 新字の文(pt) | 最後の時点の旧字の字(pt) | 実験 | 採つた行／最後の行 | 関門 | トークン | 所要(秒) | 無効 |",
+              "|---|---|---|---|---|---|---|---|---|---|---|"]
     for c in CONDITIONS:
         if c not in res:
             continue
         r = res[c]
         b = r["best"]
-        lines.append(f"| {c} | {b['gain_bungo_sent']} | {b['gain_gendai_sent']} | {b['gain_bungo_char']} | "
-                     f"{r['experiments_used']}/{r['n']} | {b['rows']} | {'通過' if r['gates']['pass'] else '不通過'} | "
+        last = r["curve"][-1]
+        lg = round(last["bungo_char"] - r["senbetsu_base"]["bungo"]["char"], 2)
+        lines.append(f"| {c} | {b['gain_bungo_char']} | {b['gain_bungo_sent']} | {b['gain_gendai_sent']} | {lg} | "
+                     f"{r['experiments_used']}/{r['n']} | {b['rows']}／{last['rows']} | "
+                     f"{'通過' if r['gates']['pass'] else '不通過'} | "
                      f"{r['tokens']:,} | {r['seconds']} | {'; '.join(r['invalid']) or 'なし'} |")
     if "single_loop" in res and "mesh_items" in res:
         cap = res["single_loop"]["tokens"]
         pts = [c for c in res["mesh_items"]["curve"] if c["tokens"] <= cap]
-        b0 = res["mesh_items"]["senbetsu_base"]["bungo"]["sent"]
-        top = max((c["bungo_sent"] for c in pts), default=b0)
+        b0 = res["mesh_items"]["senbetsu_base"]["bungo"]["char"]
+        top = max((c["bungo_char"] for c in pts), default=b0)
         out_cap = round(top - b0, 2)
         lines += ["", f"同じトークンでの比較: single_loop が使つた {cap:,} トークンまでのメッシュの最良は、"
-                  f"旧字で {out_cap} pt（関門は掛けてゐない値）。"]
+                  f"旧字の字で {out_cap} pt（関門は掛けてゐない値）。"]
     lines += ["", "### 問題設定の確認"] + [f"- {'✓' if v else '✗'} {k}" for k, v in checks.items()]
     mids = sorted({m for r in res.values() for m in r["model_ids"]})
     srcs = sorted({s for r in res.values() for s in r["api_key_sources"]})
@@ -869,6 +884,7 @@ def main() -> None:
     p.add_argument("--fuu", type=int, default=400)
     p.add_argument("--senbetsu", type=int, default=150)
     p.add_argument("--renshu", type=int, default=400)
+    p.add_argument("--per-book", type=int, default=8)
     p.add_argument("--smoke", action="store_true", help="通信せず今の採点表で代用（道具の試験用）")
     sub.add_parser("check-overlay")
     p = sub.add_parser("run")

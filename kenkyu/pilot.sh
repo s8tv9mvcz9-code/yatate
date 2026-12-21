@@ -13,7 +13,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DATA="${KENKYU_DATA:-$HOME/kenkyu_data}"
-RUNS="${KENKYU_RUNS:-$HOME/kenkyu_runs}/pilot_seed1"
+RUNS="${KENKYU_RUNS:-$HOME/kenkyu_runs}/pilot_v2_seed1"
 CACHE="${AOZORA_CACHE:-$HOME/aozora-cache}"
 MIN_FREE_GB="${KENKYU_MIN_FREE_GB:-3}"
 N="${KENKYU_N:-20}"
@@ -44,7 +44,7 @@ echo "[pilot] probe を組む"
 (cd "$ROOT/core" && cargo build --quiet --release --features kenkyu --example probe)
 
 disk_guard
-if [ ! -f "$DATA/pools/manifest.json" ] || grep -q smoke "$DATA/pools/manifest.json"; then
+if ! python3 -c "import json,sys;sys.exit(0 if json.load(open('$DATA/pools/manifest.json')).get('version')==2 else 1)" 2>/dev/null; then
   echo "[pilot] 三組を作る（青空文庫・目録の 1500 番目以降）"
   "$PY" "$ROOT/kenkyu/lab.py" pools --cache "$CACHE" --fetch --out "$DATA/pools"
 fi
