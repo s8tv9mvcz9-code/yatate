@@ -1,7 +1,7 @@
 {
  "_comment": "自動生成（cargo run --bin gen-vectors）— 手で編集しないこと。核（core/src/bunsetsu.rs・core/src/jisho.rs）がロジックの SSOT である。",
  "source": "core/src/bunsetsu.rs",
- "jisho_entries": 11862, "max_yomi_chars": 16,
+ "jisho_entries": 11866, "max_yomi_chars": 16,
  "queries": [
   {"query": "けふはよきてんきなり",
    "yomi_list": ["けふは", "よき", "てんきなり"],
