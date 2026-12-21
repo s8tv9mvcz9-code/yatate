@@ -4,7 +4,9 @@
 #   bash kenkyu/pilot.sh
 #
 # 順に: probe を組む → 練習・選別・封の三組を作る（青空文庫・通信あり）→ 差し替へと焼き直しの一致
-# → machine・read_once・single_loop(N=20)・mesh_items(N=20) を種 1 で一回づつ → まとめ。
+# → single_loop(N=20) を種 1 で一回 → まとめ。
+# 研究の技術（実験して直す回し方）の流用であり、1 体とメッシュの比べ直しではない。
+# 回すのは矢立が実際に良くなる回し方だけ（小試験 1 回目で伸びたのは single_loop）。
 # 済んだ段は飛ばすので、利用上限で止まつたら上限が戻つてから同じ一行を打ち直せばよい。
 #
 # 費用は 0 USD: 個体は Claude Code の購読で haiku だけ。API キー・ファウンドリの環境変数は
@@ -56,7 +58,7 @@ if [ ! -f "$RUNS/.overlay_ok" ]; then
   touch "$RUNS/.overlay_ok"
 fi
 
-for cond in machine read_once single_loop mesh_items; do
+for cond in ${KENKYU_CONDS:-single_loop}; do
   disk_guard
   echo "[pilot] $cond"
   "$PY" "$ROOT/kenkyu/lab.py" run --cond "$cond" --seed 1 --n "$N" --pools "$DATA/pools" --out "$RUNS"

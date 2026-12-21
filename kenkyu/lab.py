@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """矢立のための因果距離学習 — 小試験の道具（世界・実験・採点・4条件の回し方）。
 
-研究（gemma-agent-nat の主張 AO）の「実験して隠れた仕組みを当てる」比べ方を、矢立の辞書の
-直しに当てる。隠れた仕組み＝矢立の辞書と繋がりの費用、実験＝辞書の差分を入れて練習用の文を
+研究（gemma-agent-nat）の「実験して隠れた仕組みを当てる」回し方を、矢立の辞書の直しに**流用**する。
+目的は矢立を良くすることで、1 体とメッシュの比べ直し（研究の主張の再検証）ではない。隠れた仕組み＝矢立の辞書と繋がりの費用、実験＝辞書の差分を入れて練習用の文を
 変換し直すこと、測る量＝個体に見せない選別用の文の正解率。計画は Doc
 「矢立のための因果距離学習 統合計画」。
 
@@ -777,13 +777,7 @@ def cmd_summarize(args) -> None:
             res[r["cond"]] = r
     base = next(iter(res.values()))["senbetsu_base"] if res else None
     g = lambda c: res[c]["best"]["gain_bungo_char"] if c in res else None  # noqa: E731
-    checks = {}
-    if base:
-        checks["確認1 伸びしろ（元の選別・旧字が 40% 以下）"] = base["bungo"]["sent"] <= 40
-    if g("single_loop") is not None and g("read_once") is not None:
-        checks["確認2 反復が効く（旧字の字で single_loop が read_once より 1pt 以上）"] = g("single_loop") >= g("read_once") + 1
-    if g("single_loop") is not None and g("machine") is not None:
-        checks["確認3 言語モデルが要る（旧字の字で machine が single_loop より小さい）"] = g("machine") < g("single_loop")
+    checks: dict = {}
     lines = ["## 矢立のための因果距離学習 — 小試験", ""]
     if base:
         lines += [f"選別の組（個体に見せない）の元の矢立: 旧字 {base['bungo']['ok']}/{base['bungo']['n']} 文"
@@ -806,15 +800,6 @@ def cmd_summarize(args) -> None:
                      f"{r['experiments_used']}/{r['n']} | {b['rows']}／{last['rows']} | "
                      f"{'通過' if r['gates']['pass'] else '不通過'} | "
                      f"{r['tokens']:,} | {r['seconds']} | {'; '.join(r['invalid']) or 'なし'} |")
-    if "single_loop" in res and "mesh_items" in res:
-        cap = res["single_loop"]["tokens"]
-        pts = [c for c in res["mesh_items"]["curve"] if c["tokens"] <= cap]
-        b0 = res["mesh_items"]["senbetsu_base"]["bungo"]["char"]
-        top = max((c["bungo_char"] for c in pts), default=b0)
-        out_cap = round(top - b0, 2)
-        lines += ["", f"同じトークンでの比較: single_loop が使つた {cap:,} トークンまでのメッシュの最良は、"
-                  f"旧字の字で {out_cap} pt（関門は掛けてゐない値）。"]
-    lines += ["", "### 問題設定の確認"] + [f"- {'✓' if v else '✗'} {k}" for k, v in checks.items()]
     mids = sorted({m for r in res.values() for m in r["model_ids"]})
     srcs = sorted({s for r in res.values() for s in r["api_key_sources"]})
     lines += ["", f"モデル: {mids or 'なし'}・apiKeySource: {srcs or '記録なし'}・ファウンドリは使つてゐない。"]
