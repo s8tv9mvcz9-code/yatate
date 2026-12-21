@@ -88,6 +88,36 @@ struct State {
     back: Option<(usize, usize, Option<Word>)>,
 }
 
+/// 文末へ渡る費用（azooKey の連接表の、文末の品詞 ID への列）から、[`EOS_BASE`] を引いたもの。
+///
+/// 文末に何が来やすいかは語によつて大きく違ふ——終助詞「よ」「な」「ね」は文末に来やすく、
+/// 名詞「世」「名」「根」や格助詞「に」は来にくい。これを数へないと、「でしたよ」の「よ」が
+/// 名詞「世」に、「するな」の「な」が「名」に化ける（名詞は「た」の後に安く繋がるため）。
+/// 区切りを外から決めた文節（`fixed`）は文末ではないので数へない。ID を持たない語は 0。
+fn eos(s: &State, fixed: bool) -> i32 {
+    if fixed {
+        return 0;
+    }
+    // 用言（動詞・形容詞の ID）で終はる道には数へない。用言の表記の違ひ（「参る」と「まゐる」）は
+    // 品詞 ID の細かな違ひ（補助動詞かどうか）で文末の費用が大きく変はり、語の選び方を歪める。
+    // 文末で効かせたいのは「助詞か名詞か」（「よ」と「世」）の取り違へである。
+    if s.kind == Kind::Jiritsu as usize && (s.cid as usize) < NOUN_CID_MIN {
+        return 0;
+    }
+    match gendai::connection(s.cid, gendai::EOS_CID) {
+        Some(c) => c + gendai::WORD_OFFSET - EOS_BASE,
+        None => 0,
+    }
+}
+
+/// これ以上の品詞 ID は名詞・代名詞・接尾など（活用しない語）。
+const NOUN_CID_MIN: usize = 1281;
+
+/// 文末への渡りの基準。文末の費用はこれとの差だけを数へる（ID を持たない語と釣り合ふやうに）。
+/// 名詞から文末へ（約 1670）がほぼ 0 になる値。見てゐない作品の採点表で、旧字旧仮名 48→54 文・
+/// 新字新仮名 52→55 文になつた（そのまま足すと 1500 倍まで試して、ここが頭打ち）。
+pub const EOS_BASE: i32 = 1600;
+
 /// 前の状態から次の語へ渡る費用。
 ///
 /// 両方が品詞 ID を持てば azooKey の連接表で、さうでなければ自立語／付属語の素朴な規則
@@ -312,8 +342,8 @@ fn best_path(yomi: &str, fixed: bool) -> Vec<PathNode> {
         .enumerate()
         .filter(|(_, s)| s.kind != BOS)
         .min_by(|(_, a), (_, b)| {
-            a.cost
-                .cmp(&b.cost)
+            (a.cost + eos(a, fixed))
+                .cmp(&(b.cost + eos(b, fixed)))
                 .then(a.kind.cmp(&b.kind))
                 .then(a.cid.cmp(&b.cid))
                 .then(a.mid.cmp(&b.mid))
@@ -498,10 +528,29 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
         })
         .collect();
 
-    // 頭の候補 — 辞書の同じ読みの語すべて ＋ 仮名のままの控へ
+    // 頭の候補 — 辞書の同じ読みの語すべて ＋ 仮名のままの控へ。
+    //
+    // 並びは語の費用に、**後ろに続く語への渡りの費用**を足して決める（格子と同じ数へ方）。
+    // 語の費用だけで並べると、「おくれています」の頭に文語の已然形「起くれ」が「贈れ」より
+    // 前に立つ——「て」へは繋がらない形なのに。
+    let next = nodes.get(1).and_then(|n| n.word);
+    let heads_cost = |w: &Word| -> i32 {
+        let Some(nx) = next else {
+            return w.cost();
+        };
+        let after = State {
+            kind: node_kind(&Some(*w)) as usize,
+            cid: w.rcid,
+            mid: gendai::NO_MID,
+            ctx: rensetsu::NO_WORD,
+            cost: 0,
+            back: None,
+        };
+        w.cost() + link(&after, nx.lcid, node_kind(&Some(nx)), true, nx.bungo)
+    };
     let mut heads: Vec<(String, i32, bool)> = jisho::lookup(&head.yomi)
         .into_iter()
-        .map(|w| (w.surface.to_string(), w.cost(), true))
+        .map(|w| (w.surface.to_string(), heads_cost(&w), true))
         .collect();
     let kana_cost = UNKNOWN_CHAR_COST * head.yomi.chars().count() as i32;
     if !heads.iter().any(|(s, _, _)| *s == head.yomi) {
@@ -847,7 +896,21 @@ mod tests {
         // 文頭なら自立語が勝たねばならない。
         let segs = segment("なり");
         assert_eq!(segs.len(), 1);
-        assert_eq!(segs[0].surface(), "成り", "文頭にいきなり助動詞は来ない");
+        // 普段の言葉の辞書では動詞「なる」の連用形を仮名で書く「なり」が最も出やすい
+        // （仮名書きの多い語は収穫辞書の漢字より先に立つ——jisho::kana_floor）。
+        // 助動詞ではなく自立語の「なり」が採られ、「成り」がすぐ後の候補に立てばよい。
+        let path = debug::best("なり").1;
+        assert_eq!(path.len(), 1);
+        assert!(
+            !(147..=520).contains(&path[0].2),
+            "文頭にいきなり助動詞は来ない: {path:?}"
+        );
+        let cands: Vec<&str> = segs[0]
+            .candidates
+            .iter()
+            .map(|c| c.surface.as_str())
+            .collect();
+        assert!(cands[..2].contains(&"成り"), "{cands:?}");
     }
 
     #[test]
