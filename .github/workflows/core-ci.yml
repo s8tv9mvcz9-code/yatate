@@ -24,6 +24,7 @@ on:
       - "scripts/import_azookey_dict.py"
       - "scripts/gen_parity_vectors.py"
       - "scripts/check_artifacts.py"
+      - "kenkyu/**"
       - ".github/workflows/core-ci.yml"
   pull_request:
     paths:
@@ -39,6 +40,7 @@ on:
       - "scripts/import_azookey_dict.py"
       - "scripts/gen_parity_vectors.py"
       - "scripts/check_artifacts.py"
+      - "kenkyu/**"
       - ".github/workflows/core-ci.yml"
   workflow_dispatch:
 
@@ -81,6 +83,15 @@ jobs:
       - name: cargo fmt の検査
         working-directory: core
         run: cargo fmt --check
+
+      # 研究用の差し替へ（機能 kenkyu）— 配布物には入らないが、壊れたまま放置しない。
+      # 偽の個体で四条件を一回づつ回す（通信なし・言語モデルなし・$0）。
+      - name: kenkyu（差し替へ・道具の試験）
+        run: |
+          cargo test --manifest-path core/Cargo.toml --features kenkyu --test kenkyu_overlay
+          cargo clippy --manifest-path core/Cargo.toml --all-targets --features kenkyu -- -D warnings
+          cargo build --quiet --manifest-path core/Cargo.toml --release --features kenkyu --example probe
+          python3 -m unittest kenkyu/test_lab.py
 
       # 焼き付け成果物の目録 — **収穫の成果物そのもの**を縛る唯一の関門。
       #
