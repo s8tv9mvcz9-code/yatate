@@ -1,14 +1,15 @@
 # `kenkyu/` — 矢立のための因果距離学習
 
-研究（gemma-agent-nat の主張 AO: 1 体と 4 体のメッシュが、実験して隠れた因果の仕組みを当てる速さ）の
-比べ方を、矢立の辞書の直しに当てる道具。計画は Doc「矢立のための因果距離学習 統合計画」。
+研究（gemma-agent-nat）の「実験して隠れた仕組みを当てる」回し方を、矢立の辞書の直しに**流用**する道具。
+目的は矢立を良くすることで、1 体とメッシュの比べ直し（研究の主張の再検証）ではない。
+計画は Doc「矢立のための因果距離学習 統合計画」。
 
 | 研究の部品 | ここでの中身 |
 |---|---|
 | 隠れた仕組み | 矢立の辞書（`core/data/jisho.tsv`）・azooKey の辞書と連接・語の二つ組 |
 | 実験 | 辞書の差分（`edits.tsv`）を入れて、練習用の文を変換し直す（`tools/experiment.py`） |
 | 測る量 | 個体に見せない**選別**の文の正解率（旧字旧仮名が主）。**封**の文は本番の最後に一度だけ |
-| 条件 | `machine`（言語モデルなし）・`read_once`・`single_loop`・`mesh_items`（4 体・読みの頭の行で受け持ち） |
+| 回し方 | 小試験で矢立が実際に良くなつた `single_loop` を回す（`machine`・`read_once`・`mesh_items` も道具には残る。`KENKYU_CONDS` で選ぶ） |
 
 ## 仕組み
 
@@ -26,8 +27,8 @@
 ## 回す
 
 ```bash
-bash kenkyu/pilot.sh                 # 小試験（種 1・N=20）。やり直しが利く
+bash kenkyu/pilot.sh                 # 小試験（single_loop・種 1・N=20）。やり直しが利く
 python3 -m unittest kenkyu/test_lab.py   # 偽の個体での試験（probe を先に組む）
 ```
 
-結果は `~/kenkyu_runs/pilot_seed1/summary.md`（各回の曲線は `result.json`）。
+結果は `~/kenkyu_runs/pilot_v2_seed1/summary.md`（各回の曲線は `result.json`）。
