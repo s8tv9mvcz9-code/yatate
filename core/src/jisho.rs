@@ -149,7 +149,8 @@ pub fn lookup(yomi: &str) -> Vec<Word> {
 /// 読みちやうどで引く（書き換へをしない）。
 fn lookup_exact(yomi: &str) -> Vec<Word> {
     let mut out = lookup_bungo(yomi);
-    for w in gendai::lookup(yomi) {
+    let az = gendai::lookup(yomi);
+    for &w in &az {
         match out.iter_mut().find(|e| {
             e.surface == w.surface && e.pos == w.pos && e.lcid == w.lcid && e.rcid == w.rcid
         }) {
@@ -161,9 +162,55 @@ fn lookup_exact(yomi: &str) -> Vec<Word> {
             None => out.push(w),
         }
     }
+    kana_floor(yomi, &az, &mut out);
     sort_words(&mut out);
     out
 }
+
+/// 文語の収穫辞書の漢字の語が、普段の言葉の辞書の**仮名書き**より安くならないやうにする。
+///
+/// 収穫辞書は青空文庫の**ルビ**から数へるので、漢字で書かれた所しか見えない。「こと」
+/// 「もの」「また」「まだ」「それ」のやうに仮名で書くことの多い語でも、漢字の「事」「者」
+/// 「又」「未だ」「其」の度数だけが積まれ、現代語の辞書の仮名書きより安くなる。見てゐない
+/// 作品の採点表の外れで最も多かつたのがこれ（「事」→「こと」が三十余り）。普段の言葉の辞書で
+/// 仮名書きが漢字のどれよりも出やすい読みに限り、収穫辞書の漢字の語を仮名書きより少し重くする。
+///
+/// `az` は普段の言葉の辞書をこの読みで引いた語（収穫辞書と合はせる前）。
+fn kana_floor(yomi: &str, az: &[Word], out: &mut [Word]) {
+    let jiritsu = |w: &&Word| w.pos == Pos::Jiritsu;
+    // 人名・地名の仮名書き（「しづ」）は数へない——普通の語の書き方の話ではない
+    let proper = |w: &&Word| (1288..=1295).contains(&w.lcid);
+    let Some(kana) = az
+        .iter()
+        .filter(jiritsu)
+        .filter(|w| w.surface == yomi && !proper(w))
+        .map(|w| w.cost)
+        .min()
+    else {
+        return;
+    };
+    // 普段の言葉の辞書で、仮名書きが同じ読みの漢字のどれよりも安いときだけ
+    // （「こと」「もの」「また」「まだ」「それ」——「私」「部屋」「明日」は漢字の方が安い）
+    let kanji = az
+        .iter()
+        .filter(jiritsu)
+        .filter(|w| w.surface != yomi && !proper(w))
+        .map(|w| w.cost)
+        .min();
+    // 普段の言葉の辞書に漢字の書き方が一つも無ければ、どちらが出やすいかを言へない（「ゐる」）
+    let Some(kanji) = kanji else { return };
+    if kana > kanji {
+        return;
+    }
+    for w in out.iter_mut() {
+        if w.bungo && w.pos == Pos::Jiritsu && w.surface != yomi && w.cost <= kana {
+            w.cost = kana + KANA_FLOOR_MARGIN;
+        }
+    }
+}
+
+/// 仮名書きの方が出やすい読みで、文語の漢字の語を仮名書きより重くする幅。
+pub const KANA_FLOOR_MARGIN: i32 = 100;
 
 fn sort_words(out: &mut [Word]) {
     out.sort_by(|a, b| {
@@ -404,6 +451,9 @@ pub const KATSUYO_PENALTY: i32 = 600;
 const ADJ_CIDS: [u16; 2] = [19, 43];
 /// 一段動詞の終止形の品詞 ID（azooKey。「受ける」「起きる」の類）。
 const ICHIDAN_CID: u16 = 619;
+/// 一段動詞の仮定形（「受けれ」）・命令形（「受けよ」）の品詞 ID（azooKey）。
+const ICHIDAN_KATEI_CID: u16 = 617;
+const ICHIDAN_MEIREI_CID: u16 = 624;
 
 /// う段の仮名から、文語の二段動詞の語幹の末尾（現代語の い段・え段）への写し。
 ///
@@ -463,14 +513,15 @@ pub fn katsuyo(yomi: &str) -> Vec<Word> {
     }
     let s = |a: usize, b: usize| -> String { cs[a..b].iter().collect() };
     let is_hira = |c: char| ('\u{3041}'..='\u{309F}').contains(&c);
-    let push = |w: Word, surface: String, out: &mut Vec<Word>| {
+    // `rcid` は起こした形の右ID（後ろの語への渡りを決める）。左ID は終止形のまま。
+    let push = |w: Word, surface: String, rcid: u16, out: &mut Vec<Word>| {
         out.push(Word {
             yomi: intern(yomi.to_string()),
             surface: intern(surface),
             cost: w.cost + KATSUYO_PENALTY,
             pos: Pos::Jiritsu,
             lcid: w.lcid,
-            rcid: w.rcid,
+            rcid,
             mid: w.mid,
             bungo: true,
         });
@@ -508,7 +559,7 @@ pub fn katsuyo(yomi: &str) -> Vec<Word> {
                 if ending == "し" && add.is_empty() && !k.ends_with('し') {
                     continue;
                 }
-                push(w, format!("{k}{add}"), &mut out);
+                push(w, format!("{k}{add}"), w.rcid, &mut out);
             }
         }
     }
@@ -545,7 +596,13 @@ pub fn katsuyo(yomi: &str) -> Vec<Word> {
                     {
                         continue;
                     }
-                    push(w, format!("{k}{u}{tail}"), &mut out);
+                    // 已然形は現代語の仮定形（「受けれ」ば）と同じ所へ繋がる
+                    let rcid = if tail == "れ" {
+                        ICHIDAN_KATEI_CID
+                    } else {
+                        w.rcid
+                    };
+                    push(w, format!("{k}{u}{tail}"), rcid, &mut out);
                 }
             }
         }
@@ -565,7 +622,7 @@ pub fn katsuyo(yomi: &str) -> Vec<Word> {
             if k.is_empty() || is_hira(k.chars().last().unwrap_or('あ')) {
                 continue;
             }
-            push(w, format!("{k}{c}よ"), &mut out);
+            push(w, format!("{k}{c}よ"), ICHIDAN_MEIREI_CID, &mut out);
         }
     }
 
@@ -954,6 +1011,8 @@ pub mod gendai {
     pub const CID_COUNT: usize = 1319;
     /// 品詞 ID を持たない語（文語の収穫辞書の語）。
     pub const NO_CID: u16 = u16::MAX;
+    /// 文末の品詞 ID（azooKey の連接表で、文末へ渡る列）。
+    pub const EOS_CID: u16 = 1316;
 
     #[cfg(feature = "gendai")]
     const _: () = assert!(CONN.len() == CID_COUNT * CID_COUNT * 2);
