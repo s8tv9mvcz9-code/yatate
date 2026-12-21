@@ -23,7 +23,7 @@
 //! ここでは [`log2_fp`] で **1/256 単位の整数**として持つ。
 //! Swift も Kotlin も同じ整数演算を写せば、同じ候補順が出る。
 
-use crate::generated::jisho_table::JISHO;
+use crate::generated::jisho_table::{Entry, JISHO};
 
 pub use crate::generated::jisho_table::{ENTRIES, MAX_YOMI_CHARS};
 
@@ -89,11 +89,9 @@ impl Word {
 
 /// 文語の収穫辞書（`core/data/jisho.tsv`）だけを読みちやうどで引く。
 pub fn lookup_bungo(yomi: &str) -> Vec<Word> {
-    let idx = match JISHO.binary_search_by(|(k, _)| (*k).cmp(yomi)) {
-        Ok(i) => i,
-        Err(_) => return Vec::new(),
+    let Some((key, items)) = bungo_row(yomi) else {
+        return Vec::new();
     };
-    let (key, items) = JISHO[idx];
     let mut out = Vec::new();
     for (surface, freq, pos, cids) in items.iter() {
         let word = |(cid, mid): (u16, u16)| Word {
@@ -178,16 +176,161 @@ fn sort_words(out: &mut [Word]) {
     });
 }
 
+/// 文語の収穫辞書の一行（読み → 表記の並び）。差し替へ（[`overlay`]）が在ればそちらを採る。
+fn bungo_row(yomi: &str) -> Option<(&'static str, &'static [Entry])> {
+    if let Some(row) = overlay::row(yomi) {
+        return Some(row);
+    }
+    JISHO
+        .binary_search_by(|(k, _)| (*k).cmp(yomi))
+        .ok()
+        .map(|i| JISHO[i])
+}
+
+/// 文語の収穫辞書の全行を**読み昇順**で（差し替へを織り込んで）。
+fn bungo_rows() -> Vec<(&'static str, &'static [Entry])> {
+    let extra = overlay::rows();
+    if extra.is_empty() {
+        return JISHO.to_vec();
+    }
+    let mut out: Vec<(&'static str, &'static [Entry])> = JISHO
+        .iter()
+        .filter(|(k, _)| overlay::row(k).is_none())
+        .copied()
+        .chain(extra)
+        .collect();
+    out.sort_by(|a, b| a.0.cmp(b.0));
+    out
+}
+
+/// 研究用の差し替へ — 文語の収穫辞書に行を足し、度数を変へる（機能 `kenkyu` のときだけ入れられる）。
+///
+/// 辞書を直して変換し直すたびに表を焼き直して組み直すのは重い（矢立のための因果距離学習の
+/// 小試験は、一回の実行で数十回これをする）。そこで**焼き直したのと同じ結果**を、
+/// 組み立て済みの核の上で出せるやうにする。差し替へた読みの行は
+/// `scripts/gen_jisho_tables.py` の `normalize` と同じ並び（度数降順・表記昇順）で組み直す。
+/// 何も入れなければ、核はこれまでとまったく同じに動く。
+pub mod overlay {
+    #[cfg(feature = "kenkyu")]
+    use super::JISHO;
+    use super::{Entry, Pos};
+    use std::collections::BTreeMap;
+    use std::sync::OnceLock;
+
+    type Rows = BTreeMap<&'static str, &'static [Entry]>;
+    static OVERLAY: OnceLock<Rows> = OnceLock::new();
+
+    fn table() -> Option<&'static Rows> {
+        OVERLAY.get()
+    }
+
+    pub(super) fn row(yomi: &str) -> Option<(&'static str, &'static [Entry])> {
+        let (k, v) = table()?.get_key_value(yomi)?;
+        Some((*k, *v))
+    }
+
+    pub(super) fn rows() -> Vec<(&'static str, &'static [Entry])> {
+        table()
+            .map(|t| t.iter().map(|(k, v)| (*k, *v)).collect())
+            .unwrap_or_default()
+    }
+
+    pub(super) fn any_with_prefix(prefix: &str) -> bool {
+        table().is_some_and(|t| {
+            t.range::<str, _>((
+                std::ops::Bound::Included(prefix),
+                std::ops::Bound::Unbounded,
+            ))
+            .next()
+            .is_some_and(|(k, _)| k.starts_with(prefix))
+        })
+    }
+
+    /// 差し替への一行。`cids` は `gen_jisho_tables.py` の `azookey_cids` が貸すのと同じもの。
+    #[derive(Clone, Debug)]
+    pub struct Line {
+        pub yomi: String,
+        pub surface: String,
+        pub freq: u32,
+        pub pos: Pos,
+        pub cids: Vec<(u16, u16)>,
+    }
+
+    #[cfg(feature = "kenkyu")]
+    fn leak<T>(v: Vec<T>) -> &'static [T] {
+        Box::leak(v.into_boxed_slice())
+    }
+
+    #[cfg(feature = "kenkyu")]
+    fn leak_str(s: &str) -> &'static str {
+        Box::leak(s.to_string().into_boxed_str())
+    }
+
+    /// 差し替へを入れる。**辞書を引く前に一度だけ**呼ぶ（二度目・引いた後は `Err`）。
+    ///
+    /// 同じ（読み, 表記）が辞書に在れば度数を置き換へる（品詞が違へば `Err`）。無ければ足す。
+    /// 読みの長さは前方一致の上限（[`super::MAX_PREFIX_CHARS`]）まで。
+    #[cfg(feature = "kenkyu")]
+    pub fn install(lines: &[Line]) -> Result<usize, String> {
+        type Owned = (String, u32, Pos, Vec<(u16, u16)>);
+        let mut by_yomi: BTreeMap<String, Vec<Owned>> = BTreeMap::new();
+        for l in lines {
+            if l.yomi.is_empty() || l.surface.is_empty() || l.freq == 0 {
+                return Err(format!("空の読み・表記か度数 0: {l:?}"));
+            }
+            if l.yomi.chars().count() > super::MAX_PREFIX_CHARS {
+                return Err(format!("読みが長すぎる: {}", l.yomi));
+            }
+            let rows = by_yomi.entry(l.yomi.clone()).or_insert_with(|| {
+                JISHO
+                    .binary_search_by(|(k, _)| (*k).cmp(l.yomi.as_str()))
+                    .map(|i| {
+                        JISHO[i]
+                            .1
+                            .iter()
+                            .map(|(s, f, p, c)| (s.to_string(), *f, *p, c.to_vec()))
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            });
+            match rows.iter_mut().find(|r| r.0 == l.surface) {
+                Some(r) if r.2 != l.pos => {
+                    return Err(format!("{}／{} の品詞が食ひ違ふ", l.yomi, l.surface));
+                }
+                Some(r) => {
+                    r.1 = l.freq;
+                    r.3 = l.cids.clone();
+                }
+                None => rows.push((l.surface.clone(), l.freq, l.pos, l.cids.clone())),
+            }
+        }
+        let mut t: Rows = BTreeMap::new();
+        for (yomi, mut rows) in by_yomi {
+            rows.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+            let entries: Vec<Entry> = rows
+                .into_iter()
+                .map(|(s, f, p, c)| (leak_str(&s), f, p, leak(c)))
+                .collect();
+            t.insert(leak_str(&yomi), leak(entries));
+        }
+        let n = t.len();
+        OVERLAY
+            .set(t)
+            .map_err(|_| "差し替へは一度だけ".to_string())?;
+        Ok(n)
+    }
+}
+
 /// 読みが辞書にあるか。
 pub fn contains(yomi: &str) -> bool {
-    JISHO.binary_search_by(|(k, _)| (*k).cmp(yomi)).is_ok() || gendai::contains(yomi)
+    bungo_row(yomi).is_some() || gendai::contains(yomi)
 }
 
 /// `prefix` で始まる読みが辞書のどこかに有るか（前方一致を伸ばすのを打ち切るのに使ふ）。
 fn any_with_prefix(prefix: &str) -> bool {
     let i = JISHO.partition_point(|(k, _)| *k < prefix);
     let bungo = JISHO.get(i).is_some_and(|(k, _)| k.starts_with(prefix));
-    bungo || gendai::any_with_prefix(prefix)
+    bungo || overlay::any_with_prefix(prefix) || gendai::any_with_prefix(prefix)
 }
 
 /// 前方一致で引く読みの長さの上限（文字数）。二つの辞書の長い方。
@@ -580,9 +723,9 @@ fn bungo_readings(surface: &str) -> &'static [&'static str] {
     BY_SURFACE
         .get_or_init(|| {
             let mut m: BTreeMap<&'static str, Vec<&'static str>> = BTreeMap::new();
-            for (yomi, items) in JISHO.iter() {
+            for (yomi, items) in bungo_rows() {
                 for (surface, ..) in items.iter() {
-                    m.entry(*surface).or_default().push(*yomi);
+                    m.entry(*surface).or_default().push(yomi);
                 }
             }
             m

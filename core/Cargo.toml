@@ -19,6 +19,8 @@ crate-type = ["lib", "staticlib", "cdylib"]
 [features]
 default = ["gendai"]
 gendai = []
+# 機能 kenkyu … 研究用の辞書の差し替へ（jisho::overlay::install）と examples/probe。配布物には入れない。
+kenkyu = []
 
 # 依存ゼロ。決定的核に依存を入れると「$0・LLM 不要・資格情報不要」で
 # テストできる性質が壊れる（docs/ime/cross-platform.md §5）。
@@ -38,3 +40,8 @@ panic = "abort"
 [[bin]]
 name = "gen-vectors"
 path = "src/bin/gen_vectors.rs"
+
+# 研究用の探り針 — 差し替へを入れた辞書で文を変換し、JSON 行で返す（kenkyu/ が呼ぶ）
+[[example]]
+name = "probe"
+required-features = ["kenkyu"]
