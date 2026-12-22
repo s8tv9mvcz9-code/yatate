@@ -22,6 +22,7 @@ on:
       - "scripts/gen_jisho_tables.py"
       - "scripts/gen_rensetsu_tables.py"
       - "scripts/gen_kokugo_tables.py"
+      - "scripts/gen_go_no_kumi.py"
       - "scripts/import_azookey_dict.py"
       - "scripts/gen_parity_vectors.py"
       - "scripts/check_artifacts.py"
@@ -41,6 +42,7 @@ on:
       - "scripts/gen_jisho_tables.py"
       - "scripts/gen_rensetsu_tables.py"
       - "scripts/gen_kokugo_tables.py"
+      - "scripts/gen_go_no_kumi.py"
       - "scripts/import_azookey_dict.py"
       - "scripts/gen_parity_vectors.py"
       - "scripts/check_artifacts.py"
@@ -136,6 +138,7 @@ jobs:
           python3 scripts/import_unidic.py --selftest
           python3 scripts/gen_jisho_tables.py
           python3 scripts/gen_rensetsu_tables.py
+          python3 scripts/gen_go_no_kumi.py --check
           python3 scripts/gen_kokugo_tables.py
           python3 scripts/gen_parity_vectors.py
           cargo run --quiet --manifest-path core/Cargo.toml --bin gen-vectors
