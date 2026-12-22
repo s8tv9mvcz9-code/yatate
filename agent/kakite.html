@@ -69,7 +69,9 @@
   .row.mine .who { display: none; }
   ruby rt { font: .5em var(--gothic); color: var(--usu); letter-spacing: 0; }
   /* くの字点 — 上下の半分を字閒を空けずに積み、列の境で割らない。〱〲 は一字で二字分の高さ */
-  .kunoji { letter-spacing: 0; white-space: nowrap; }
+  /* WebKit は vhal（縦の半角詰め）をくの字点にも掛け、半分づつ半字に詰めて繋がりを切る。詰めを止めて一字分づつに戻す */
+  .kunoji { letter-spacing: 0; white-space: nowrap; text-spacing-trim: space-all;
+            font-feature-settings: "vhal" 0, "halt" 0, "vpal" 0, "palt" 0; }
   .kunoji.hitotsu { display: inline-block; inline-size: 2em; text-align: center; }
   body.no-ruby rt { display: none; }
   .meta { font: .66em/1.6 var(--gothic); color: var(--usu); margin-block-start: .5em; max-inline-size: min(80%, 34em); }
