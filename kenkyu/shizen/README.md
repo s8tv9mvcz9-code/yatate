@@ -126,6 +126,36 @@ python3 -m unittest kenkyu/shizen/test_shizen.py
 補完の作業が一つの仕組みで扱ふので、ここでは物差しだけを置く。字の字音の表はその仕組みでも使へるやうに、
 `jion.py` で起こし直せる形にしてある。
 
+## 先達（2026-12-22）
+
+ヒロさんの方針「先達を敬ひ…AI 時代のメリットを活かして実現」に沿つて、矢立が拠つてゐる仕事と、
+読んで設計に効いたものを挙げる。
+
+| 先達 | 仕事 | 矢立が受け継ぐもの |
+|---|---|---|
+| 契沖・本居宣長（『字音仮字用格』） | 歴史的仮名遣ひの典拠主義と、字音仮名遣ひの体系 | 和語と字音を別の体系として扱ふ（`jion.py`） |
+| 福田恆存『私の國語教室』 | 「表記は語に随ふ」 | 活用の行の揃ひ・仮名遣ひを書き換へない（`respell`・`KANAZUKAI_PENALTY`） |
+| 国語審議会・内閣告示（現代仮名遣い 昭和 61 年ほか） | 歴史的仮名遣ひとの対照表。歴史的仮名遣ひは「尊重されるべき」とし、芸術・個人の表記には及ばないとする | 読みを畳む規則（`kana_variants`）の拠り所 |
+| 歴史的仮名遣教室「快適仮名遣ひ」（MS-IME の辞書・新字体版と正字体版） | 旧仮名で打つたまま変換できる辞書を既存の IME に足す | 旧仮名で打つ人の入力をそのまま受ける、といふ出発点 |
+| 国立国語研究所 UniDic（近代文語・中古和文。小木曽智信ほか） | 語彙素・語形・**書字形**の三層。歴史的仮名遣ひと旧字は**解析の前に変換せず、書字形として持つ** | 開合の取り違へ（「こんがう」→ 混合）は、読みを畳むことから起きる。畳む前に、語ごとの歴史的な書字形を持つ方へ寄せる |
+| 青空文庫 | ルビ付きの近代の本文 | 文語の辞書・語の二つ組・字の字音の表（`jion_table.tsv`）の元 |
+| azooKey（辞書と連接）・Mozc・Anthy・Canna など | 統計的なかな漢字変換の系譜 | 普段の言葉の辞書と、品詞の連接の模型 |
+
+**AI の時代に足すもの**: 先達が人手で積んだ規則（活用表・告示の対照表）を機械で検める物差しにし
+（接続の探り文・字音の探り文）、ルビから字の字音を学び（`jion.py`）、作業を並べて回して、直すたびに
+同じ関門で測る。規則を置き換へるのではなく、規則がどこまで届いてゐるかを数で見えるやうにする。
+
+出典: [現代仮名遣い 前書き（文化庁）](https://www.bunka.go.jp/kokugo_nihongo/sisaku/joho/joho/kijun/naikaku/gendaikana/maegaki.html)・
+[これまでの国語施策について（第 6 期国語審議会）](https://www.bunka.go.jp/kokugo_nihongo/sisaku/joho/joho/kakuki/06/tosin02/index.html)・
+[送り仮名の付け方（第 10 期国語審議会）](https://www.bunka.go.jp/kokugo_nihongo/sisaku/joho/joho/kakuki/10/tosin01/02.html)・
+[私の國語敎室（ウィキペディア）](https://ja.wikipedia.org/wiki/%E7%A7%81%E3%81%AE%E5%9C%8B%E8%AA%9E%E6%95%99%E5%AE%A4)・
+[歴史的仮名遣（ウィキペディア）](https://ja.wikipedia.org/wiki/%E6%AD%B4%E5%8F%B2%E7%9A%84%E4%BB%AE%E5%90%8D%E9%81%A3)・
+[快適仮名遣ひ（窓の杜）](https://forest.watch.impress.co.jp/docs/review/20111116_489945.html)・
+[近代語テキストの形態素解析（小木曽智信・国語研）](https://repository.ninjal.ac.jp/record/2782/files/crpr_12-03_06.pdf)・
+[「中古和文 UniDic」における言語単位の設計（言語処理学会 2011）](https://anlp.jp/proceedings/annual_meeting/2011/pdf_dir/P2-6.pdf)・
+[オープンソースなかな漢字変換の変遷（OSC2016 Kyoto）](https://www.ospn.jp/osc2016-kyoto/pdf/OSC2016_Kyoto_openmanyo.pdf)・
+[表音的仮名遣い案における社会への配慮（大木正義）](https://otsuma.repo.nii.ac.jp/record/1447/files/OK28223.pdf)
+
 ## 次（Mac が要るもの）
 
 - `corpus_survey.py --cache ~/aozora-cache --fetch 5000 --out ~/kenkyu_runs/corpus` で文体の内訳と件数を数へ、
