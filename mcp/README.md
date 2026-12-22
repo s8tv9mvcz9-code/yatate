@@ -39,8 +39,11 @@
   HTTP は std の `TcpListener` で自前に組んだ）。
 - **相手の番地** … 既定は自分と LAN の私的な番地（10/8・172.16/12・192.168/16・169.254/16・
   fc00::/7・fe80::/10）。外の番地は一字も読まずに切る。`--allow-cidr` で足せる。
-- **合言葉** … `Authorization: Bearer <合言葉>`。初めて起こすと `~/.config/yatate-mcp/token`（権限 600）に
-  64 字の乱数を作る。`YATATE_MCP_TOKEN` でも渡せる。
+- **Host** … 番地そのもの・localhost・`.local`・`.lan`・`.home.arpa` などの LAN の名だけ。よその名なら 403
+  （DNS rebinding — よその頁が自分の名を LAN の番地へ向け替へて、ブラウザ越しに叩くのを止める）。`--allow-host` で足せる。
+- **合言葉** … **既定では求めない**（LAN の私的な番地だけが入れるので。外の番地は上で切る）。
+  `--require-token` を付けたときだけ `Authorization: Bearer <合言葉>` を求める。合言葉は `~/.config/yatate-mcp/token`
+  （初回に 64 字の乱数を作る・権限 600）か `YATATE_MCP_TOKEN`。
 - **Origin** … 見出しに Origin が在つて、`--allow-origin` で許した頁でなければ 403（DNS rebinding よけ）。
 - **既定は `127.0.0.1`。** LAN へ出すのは `--lan` を付けたときだけ。
 - 入力の長さを縛る（読み 200 字・文 4000 字・本文 1MiB・同時 64 本）。
@@ -61,12 +64,11 @@
 ```bash
 cd mcp
 cargo build --release                       # target/release/yatate-mcp
-./target/release/yatate-mcp token           # 合言葉を見せる（無ければ作る）
-./target/release/yatate-mcp serve --lan     # 0.0.0.0:8787/mcp で待つ（LAN の番地だけ通す）
+./target/release/yatate-mcp serve --lan     # 0.0.0.0:8787/mcp で待つ（LAN の番地だけ通す・合言葉なし）
 ./target/release/yatate-mcp stdio           # 同じ機械の客から子として起こされるとき
 ```
 
-`serve` の引数: `--listen 番地:港`・`--port 港`（既定 8787）・`--token-file 道`・
+`serve` の引数: `--listen 番地:港`・`--port 港`（既定 8787）・`--require-token`・`--token-file 道`・`--allow-host 名`（何度でも）・
 `--allow-cidr 範囲`（何度でも）・`--allow-origin 頁`（何度でも）。
 
 ## 客からつなぐ
@@ -86,26 +88,19 @@ cargo build --release                       # target/release/yatate-mcp
 ```json
 { "mcpServers": { "yatate": {
   "command": "npx",
-  "args": ["-y", "mcp-remote", "http://192.168.1.10:8787/mcp", "--allow-http",
-           "--header", "Authorization:Bearer ${YATATE_TOKEN}"],
-  "env": { "YATATE_TOKEN": "（yatate-mcp token の出力）" } } } }
+  "args": ["-y", "mcp-remote", "http://192.168.1.10:8787/mcp", "--allow-http"] } } }
 ```
 
 **VS Code** — `.vscode/mcp.json`（HTTP を直に話す。MCP Apps も描く）:
 
 ```json
-{
-  "servers": { "yatate": { "type": "http", "url": "http://192.168.1.10:8787/mcp",
-                           "headers": { "Authorization": "Bearer ${input:yatate-token}" } } },
-  "inputs": [ { "type": "promptString", "id": "yatate-token", "description": "矢立の合言葉", "password": true } ]
-}
+{ "servers": { "yatate": { "type": "http", "url": "http://192.168.1.10:8787/mcp" } } }
 ```
 
 **Claude Code** — 道具は使へる（端末なので画面は描かない）:
 
 ```bash
-claude mcp add --transport http yatate http://192.168.1.10:8787/mcp \
-  --header "Authorization: Bearer （yatate-mcp token の出力）"
+claude mcp add --transport http yatate http://192.168.1.10:8787/mcp
 ```
 
 **つながらない客** — claude.ai（web）と Claude の携帯アプリの「カスタムコネクタ」は、
@@ -127,3 +122,6 @@ cargo clippy --all-targets -- -D warnings && cargo fmt --check
 
 先達の仕事は [`SHUTTEN.md`](./SHUTTEN.md)（資源 `yatate://shutten` としても読める）。
 まづ敬ふのは、書かれた例を一つ一つ調べて仮名遣ひを定めた契沖（『和字正濫鈔』）である。
+
+`--require-token` で起こしたときは、客に `Authorization: Bearer <合言葉>` を付けさせる
+（mcp-remote は `--header "Authorization:Bearer …"`、VS Code は `"headers"`、Claude Code は `--header`）。

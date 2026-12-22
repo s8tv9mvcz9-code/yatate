@@ -184,10 +184,11 @@ class McpClient:
         headers = {
             "Content-Type": "application/json",
             "Accept": "application/json, text/event-stream",
-            "Authorization": f"Bearer {self.token}",
             "MCP-Protocol-Version": MCP_VERSION,
             "Mcp-Method": method,
         }
+        if self.token:  # yatate-mcp が --require-token で起きてゐるときだけ要る
+            headers["Authorization"] = f"Bearer {self.token}"
         if name is not None:
             headers["Mcp-Name"] = name if name.isascii() else "=?base64?" + _b64(name) + "?="
         req = urllib.request.Request(self.url, data=body, headers=headers, method="POST")
@@ -524,7 +525,9 @@ def mcp_token(path: Optional[str]) -> str:
     try:
         return p.read_text("utf-8").strip()
     except OSError:
-        raise SystemExit(f"yatate-mcp の合言葉が無い（{p}）。`yatate-mcp token` で作る。")
+        if path:
+            raise SystemExit(f"yatate-mcp の合言葉が読めない（{p}）。")
+        return ""  # LAN の yatate-mcp は既定で合言葉を求めない
 
 
 def own_token() -> str:
@@ -566,7 +569,38 @@ def peer_ok(addr: str, extra: List[Any]) -> bool:
 PAGE = (Path(__file__).with_name("kakite.html")).read_text("utf-8") if Path(__file__).with_name("kakite.html").exists() else ""
 
 
-def make_handler(get_kakite: Callable[[], Kakite], token: str, extra: List[Any]):
+LAN_SUFFIXES = (".local", ".lan", ".home.arpa", ".internal", ".localhost")
+
+
+def host_ok(host: Optional[str], extra_hosts: List[str]) -> bool:
+    """Host の名が LAN のものか（番地そのもの・localhost・.local など）。よその名は DNS rebinding とみて断る。"""
+    if not host:
+        return True
+    h = host.strip().lower()
+    if h.startswith("["):
+        name = h[1:].split("]", 1)[0]
+    elif h.count(":") == 1:
+        name = h.split(":", 1)[0]
+    else:
+        name = h
+    name = name.rstrip(".")
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        pass
+    return name == "localhost" or name.endswith(LAN_SUFFIXES) or name in [x.lower() for x in extra_hosts]
+
+
+def make_handler(
+    get_kakite: Callable[[], Kakite],
+    token: str,
+    extra: List[Any],
+    require_token: bool = False,
+    hosts: Optional[List[str]] = None,
+):
+    hosts = hosts or []
+
     class H(BaseHTTPRequestHandler):
         server_version = "yatate-agent/" + VERSION
 
@@ -590,9 +624,15 @@ def make_handler(get_kakite: Callable[[], Kakite], token: str, extra: List[Any])
             if not peer_ok(self.client_address[0], extra):
                 self.close_connection = True
                 return False
+            if not host_ok(self.headers.get("Host"), hosts):
+                self._json(403, {"error": "よその名から"})
+                return False
             return True
 
         def _authed(self) -> bool:
+            # 既定では合言葉を求めない（LAN の私的な番地だけが此処まで来る）
+            if not require_token:
+                return True
             a = self.headers.get("Authorization", "")
             given = a[7:].strip() if a[:7].lower() == "bearer " else ""
             return bool(given) and hmac.compare_digest(given.encode(), token.encode())
@@ -622,6 +662,10 @@ def make_handler(get_kakite: Callable[[], Kakite], token: str, extra: List[Any])
             origin = self.headers.get("Origin")
             if origin and origin != f"http://{self.headers.get('Host', '')}":
                 self._json(403, {"error": "知らない頁から"})
+                return
+            # application/json に限る — よその頁は事前の問ひ合はせ（CORS）無しにはこの型で送れない
+            if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
+                self._json(415, {"error": "application/json で送る"})
                 return
             if not self._authed():
                 self._json(401, {"error": "合言葉が要る"})
@@ -663,6 +707,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     s.add_argument("--lan", action="store_true", help="0.0.0.0 で待つ（LAN の私的な番地だけ通す）")
     s.add_argument("--port", type=int, default=8788)
     s.add_argument("--allow-cidr", action="append", default=[])
+    s.add_argument("--allow-host", action="append", default=[], help="Host として許す名（番地・localhost・.local の他に）")
+    s.add_argument("--require-token", action="store_true", help="LAN からも書記の合言葉を求める")
     sub.add_parser("spent", help="使つた額")
     sub.add_parser("token", help="書記の合言葉を見せる")
     args = ap.parse_args(argv)
@@ -689,9 +735,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     k.tools()  # yatate-mcp に届くことを起こす時に確かめる
     extra = [ipaddress.ip_network(c, strict=False) for c in args.allow_cidr]
     host = "0.0.0.0" if args.lan else "127.0.0.1"
-    srv = ThreadingHTTPServer((host, args.port), make_handler(lambda: k, own_token(), extra))
+    tok = own_token() if args.require_token else ""
+    srv = ThreadingHTTPServer((host, args.port), make_handler(lambda: k, tok, extra, args.require_token, args.allow_host))
     print(f"yatate-agent {VERSION} — http://{host}:{args.port}/ で待つ（{k.foundry.deployment}・yatate-mcp {args.mcp_url}）", file=sys.stderr)
-    print(f"  合言葉は `python3 agent/yatate_agent.py token`。予算 通算 {args.budget} USD・一日 {args.daily} USD", file=sys.stderr)
+    if args.require_token:
+        print("  合言葉を求める（`python3 agent/yatate_agent.py token`）。", file=sys.stderr)
+    else:
+        print("  LAN の私的な番地からは合言葉なしで通す（外の番地は切る）。", file=sys.stderr)
+    print(f"  予算 通算 {args.budget} USD・一日 {args.daily} USD", file=sys.stderr)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
