@@ -17,7 +17,7 @@
 
 use std::sync::OnceLock;
 
-use crate::generated::kokugo_table::SEIJI_GO;
+use crate::generated::kokugo_table::{JITAI_SEIRI, SEIJI_GO, SEIJI_KUMI};
 use crate::kyuji::{is_ambiguous, kyuji_of, to_kyuji};
 
 /// 表の一行を引きやすい形にしたもの。
@@ -28,6 +28,8 @@ struct Go {
     to: Vec<char>,
     /// 表の行の番号（[`SEIJI_GO`] の添字）。
     row: usize,
+    /// 元と先が同じ語か（天台）。
+    same: bool,
 }
 
 fn table() -> &'static [Go] {
@@ -40,6 +42,7 @@ fn table() -> &'static [Go] {
                 key: to_kyuji(a).chars().collect(),
                 to: b.chars().collect(),
                 row,
+                same: a == b,
             })
             .collect();
         // 長い語を先に（同じ長さは表の順）
@@ -52,10 +55,16 @@ fn table() -> &'static [Go] {
 fn is_trigger(c: char) -> bool {
     static T: OnceLock<Vec<char>> = OnceLock::new();
     T.get_or_init(|| {
+        // 語の表の字（同じ字の行も、1:1 の表の字にしないために要る）と、係る語の規則の語の新字
         let mut v: Vec<char> = SEIJI_GO
             .iter()
-            .flat_map(|(a, b, _)| a.chars().zip(b.chars()).filter(|(x, y)| x != y))
-            .map(|(x, _)| x)
+            .flat_map(|(a, _, _)| a.chars())
+            .filter(|&x| is_ambiguous(x) || kyuji_of(x).is_some())
+            .chain(
+                SEIJI_KUMI
+                    .iter()
+                    .flat_map(|(g, _, _)| g.chars().map(shinji_of)),
+            )
             .collect();
         v.sort_unstable();
         v.dedup();
@@ -72,13 +81,117 @@ pub struct Naoshi {
     pub to: char,
     /// 語の表で決めたなら、その行（[`SEIJI_GO`] の添字）。1:1 の表なら `None`。
     pub row: Option<usize>,
+    /// 係る語で決めたなら、その行（[`SEIJI_KUMI`] の添字）。
+    pub kumi: Option<usize>,
+}
+
+impl Naoshi {
+    /// 1:1 の表だけで決めた直しか。
+    pub fn by_hyou(&self) -> bool {
+        self.row.is_none() && self.kumi.is_none()
+    }
+}
+
+/// 正字 → その新字（字体整理の表から。辯 → 弁）。一つにされた字でなければ `None`。
+pub fn seiri_shinji(c: char) -> Option<char> {
+    let s = shinji_of(c);
+    (s != c).then_some(s)
+}
+
+fn shinji_of(c: char) -> char {
+    JITAI_SEIRI
+        .iter()
+        .find(|(_, cands, _)| {
+            cands
+                .split('・')
+                .any(|k| k.starts_with(c) && k.chars().count() == 1)
+        })
+        .and_then(|(a, _, _)| a.chars().next())
+        .filter(|&a| a != c)
+        .unwrap_or(c)
+}
+
+fn is_hira(c: char) -> bool {
+    ('\u{3041}'..='\u{309F}').contains(&c)
+}
+
+fn is_kanji(c: char) -> bool {
+    matches!(c, '\u{4E00}'..='\u{9FFF}' | '\u{3400}'..='\u{4DBF}' | '々')
+}
+
+/// 位置 `i` の前の漢字の並び（間の平仮名は三字まで透かす。「用を」「一席」）。旧字へ寄せた形。
+fn mae(norm: &[char], i: usize) -> Vec<char> {
+    let mut j = i;
+    let mut kana = 0;
+    while j > 0 && is_hira(norm[j - 1]) && kana < 3 {
+        j -= 1;
+        kana += 1;
+    }
+    let end = j;
+    while j > 0 && is_kanji(norm[j - 1]) {
+        j -= 1;
+    }
+    norm[j..end].to_vec()
+}
+
+/// 位置 `i` の後の漢字の並び（間の平仮名は四字まで透かす）。旧字へ寄せた形。
+fn ato(norm: &[char], i: usize) -> Vec<char> {
+    let mut j = i;
+    let mut kana = 0;
+    while j < norm.len() && is_hira(norm[j]) && kana < 4 {
+        j += 1;
+        kana += 1;
+    }
+    let start = j;
+    while j < norm.len() && is_kanji(norm[j]) {
+        j += 1;
+    }
+    norm[start..j].to_vec()
+}
+
+/// 係る語の規則（正字の組）に当たる行と、語の長さ。
+fn kumi_at(norm: &[char], i: usize) -> Option<(usize, usize)> {
+    for (row, (go, aite, ichi)) in SEIJI_KUMI.iter().enumerate() {
+        let key: Vec<char> = go.chars().map(|c| norm1(shinji_of(c))).collect();
+        if norm.len() - i < key.len() || norm[i..i + key.len()] != key[..] {
+            continue;
+        }
+        let ctx = if *ichi == "前" {
+            mae(norm, i)
+        } else {
+            ato(norm, i + key.len())
+        };
+        let hit = aite.split('・').any(|a| {
+            let a: Vec<char> = a.chars().map(norm1).collect();
+            !a.is_empty()
+                && if *ichi == "前" {
+                    ctx.ends_with(&a)
+                } else {
+                    ctx.starts_with(&a)
+                }
+        });
+        if hit {
+            return Some((row, key.len()));
+        }
+    }
+    None
+}
+
+fn norm1(c: char) -> char {
+    kyuji_of(c).unwrap_or(c)
 }
 
 /// 字ごとの直し（直さない字は `None`）。語の表 → 1:1 の表の順に当てる。
 pub fn naoshi(text: &[char]) -> Vec<Option<Naoshi>> {
     let mut out: Vec<Option<Naoshi>> = text
         .iter()
-        .map(|&c| kyuji_of(c).map(|to| Naoshi { to, row: None }))
+        .map(|&c| {
+            kyuji_of(c).map(|to| Naoshi {
+                to,
+                row: None,
+                kumi: None,
+            })
+        })
         .collect();
     if !text.iter().any(|&c| is_trigger(c)) {
         return out;
@@ -90,7 +203,22 @@ pub fn naoshi(text: &[char]) -> Vec<Option<Naoshi>> {
             .iter()
             .find(|g| norm.len() - i >= g.key.len() && norm[i..i + g.key.len()] == g.key[..]);
         let Some(g) = hit else {
-            i += 1;
+            // 語の表に無ければ、係る語の規則（弁ず）を見る
+            if let Some((row, n)) = kumi_at(&norm, i) {
+                for (j, to) in SEIJI_KUMI[row].0.chars().enumerate() {
+                    let c = text[i + j];
+                    if c != to && is_ambiguous(c) {
+                        out[i + j] = Some(Naoshi {
+                            to,
+                            row: None,
+                            kumi: Some(row),
+                        });
+                    }
+                }
+                i += n;
+            } else {
+                i += 1;
+            }
             continue;
         };
         for (j, &to) in g.to.iter().enumerate() {
@@ -100,7 +228,11 @@ pub fn naoshi(text: &[char]) -> Vec<Option<Naoshi>> {
                 out[i + j] = Some(Naoshi {
                     to,
                     row: Some(g.row),
+                    kumi: None,
                 });
+            } else if g.same {
+                // 元と先が同じ語（天台）は、1:1 の表の字にしない（天台の台はもとから台）
+                out[i + j] = None;
             }
         }
         i += g.key.len();
@@ -128,6 +260,25 @@ pub fn to_seiji(text: &str) -> String {
 /// 表の一行（元・先・出典）。
 pub fn row(i: usize) -> (&'static str, &'static str, &'static str) {
     SEIJI_GO[i]
+}
+
+/// 係る語の規則の一行（正字の語・相手・位置）。
+pub fn kumi_row(i: usize) -> (&'static str, &'static str, &'static str) {
+    SEIJI_KUMI[i]
+}
+
+/// 字体の整理で一つにされた字なら、正字の候補（既定が先頭）と注。
+///
+/// ```
+/// use yatate_core::seiji::seiri;
+/// let (cands, _) = seiri('台').unwrap();
+/// assert_eq!(cands, ["臺", "颱", "台"]);
+/// ```
+pub fn seiri(c: char) -> Option<(Vec<&'static str>, &'static str)> {
+    JITAI_SEIRI
+        .iter()
+        .find(|(a, _, _)| a.starts_with(c))
+        .map(|(_, b, note)| (b.split('・').collect(), *note))
 }
 
 #[cfg(test)]
@@ -169,8 +320,35 @@ mod tests {
     }
 
     #[test]
+    fn 同形異字() {
+        // 天台の台はもとから台、ほかの台は臺・颱
+        assert_eq!(to_seiji("天台宗の舞台"), "天台宗の舞臺");
+        assert_eq!(to_seiji("台風の台"), "颱風の臺");
+        assert_eq!(seiri('虫').unwrap().0, ["蟲", "虫"]);
+        assert!(seiri('国').is_none());
+    }
+
+    #[test]
+    fn 係る語で決める() {
+        assert_eq!(to_seiji("一席弁ずる"), "一席辯ずる");
+        assert_eq!(to_seiji("用を弁ずる"), "用を辨ずる");
+        assert_eq!(to_seiji("費用を弁じて"), "費用を辨じて");
+        assert_eq!(to_seiji("滔々と弁じた"), "滔々と辯じた");
+        // 係る語が表に無ければ置き換へない
+        assert_eq!(to_seiji("彼は弁ずる"), "彼は弁ずる");
+    }
+
+    #[test]
     fn 二度掛けても変はらない() {
-        for s in ["弁護士の弁当", "予定", "台風", "文芸", "予は余を欠く"] {
+        for s in [
+            "弁護士の弁当",
+            "予定",
+            "台風",
+            "文芸",
+            "予は余を欠く",
+            "用を弁ず",
+            "天台",
+        ] {
             let once = to_seiji(s);
             assert_eq!(to_seiji(&once), once);
         }

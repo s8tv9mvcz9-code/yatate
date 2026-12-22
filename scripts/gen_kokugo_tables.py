@@ -42,6 +42,8 @@ KINDS = {
     "字音母": ("JION_BO", "pair"),
     "古送り": ("FURU_OKURI", "triple"),
     "正字語": ("SEIJI_GO", "pair_src"),
+    "字体整理": ("JITAI_SEIRI", "triple"),
+    "正字の組": ("SEIJI_KUMI", "triple"),
 }
 
 # 古送りの補（品詞）。核（core/src/okuri.rs）がこれで後ろに来てよい仮名を決める。
@@ -73,10 +75,25 @@ def read_rows(path: str = SRC) -> list[list[str]]:
                 sys.exit(f"{path}:{n}: 古送りの補「{cols[3]}」は {'・'.join(sorted(OKURI_HINSHI))} のどれか")
             if kind == "古送り" and not (cols[2] and is_subseq(cols[2], a) and len(cols[2]) < len(a)):
                 sys.exit(f"{path}:{n}: 古送りの先「{cols[2]}」は元「{a}」から仮名を省いた形のはず")
+            if kind == "字体整理" and not (len(a) == 1 and a not in cols[2].split("・")[:1]
+                                         and first_ok(a, cols[2].split("・")[0])):
+                sys.exit(f"{path}:{n}: 字体整理の元「{a}」は一字で、先の頭は 1:1 の表の字（曖昧な字なら表に無い）のはず")
+            if kind == "正字の組" and cols[3] not in ("前", "後"):
+                sys.exit(f"{path}:{n}: 正字の組の補「{cols[3]}」は 前・後 のどちらか")
             if kind == "正字語" and len(cols[2]) != len(a):
                 sys.exit(f"{path}:{n}: 正字語の元「{a}」と先「{cols[2]}」の字数が違ふ")
             rows.append(cols)
     return rows
+
+
+def first_ok(shinji: str, first: str) -> bool:
+    """字体整理の先の頭が、1:1 の表（ssot/kyuji.py）の字か。曖昧な字は表に無いことを確かめる。"""
+    sys.path.insert(0, os.path.join(ROOT, "ssot"))
+    from kyuji import AMBIGUOUS_SHINJI, KYUJI_MAP
+
+    if shinji in AMBIGUOUS_SHINJI:
+        return shinji not in KYUJI_MAP
+    return KYUJI_MAP.get(shinji) == first
 
 
 def is_subseq(short: str, long: str) -> bool:

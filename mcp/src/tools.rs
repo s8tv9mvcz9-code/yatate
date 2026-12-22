@@ -608,10 +608,15 @@ fn kyuji(args: &Value) -> Out {
     let mut changed: Vec<(char, char, usize)> = Vec::new();
     let mut ambiguous: Vec<(char, Vec<usize>)> = Vec::new();
     let mut words: Vec<usize> = Vec::new();
+    let mut kumi: Vec<usize> = Vec::new();
     for (i, (&c, n)) in chars.iter().zip(&naoshi).enumerate() {
         if let Some(r) = n.and_then(|n| n.row) {
             if !words.contains(&r) {
                 words.push(r);
+            }
+        } else if let Some(r) = n.and_then(|n| n.kumi) {
+            if !kumi.contains(&r) {
+                kumi.push(r);
             }
         } else if let Some(n) = n {
             let k = n.to;
@@ -631,6 +636,26 @@ fn kyuji(args: &Value) -> Out {
         let (a, b, _) = seiji::row(r);
         lines.push(format!("・「{a}」は語に従ひ正字「{}」へ", to_kyuji(b)));
     }
+    for &r in &kumi {
+        let (go, _, _) = seiji::kumi_row(r);
+        lines.push(format!("・「{go}」は係る語に従ひ正字へ"));
+    }
+    // 字体の整理で一つにされた字（台 → 臺・颱・台）は、1:1 で当てた字の外の候補も注に出す
+    let mut seiri: Vec<(char, Vec<&str>, &str)> = Vec::new();
+    for &(c, _, _) in &changed {
+        if let Some((cands, note)) = seiji::seiri(c) {
+            if cands.len() > 1 {
+                seiri.push((c, cands, note));
+            }
+        }
+    }
+    for (c, cands, note) in &seiri {
+        lines.push(format!(
+            "・「{c}」は {} へ当てた（語によつては {}）: {note}",
+            cands[0],
+            cands[1..].join("・")
+        ));
+    }
     for (c, at) in &ambiguous {
         let (_, note) = ambiguous_note(*c);
         lines.push(format!(
@@ -648,6 +673,13 @@ fn kyuji(args: &Value) -> Out {
             "seiji": words.iter().map(|&r| {
                 let (a, b, src) = seiji::row(r);
                 json!({ "from": a, "to": to_kyuji(b), "source": src })
+            }).collect::<Vec<_>>(),
+            "kumi": kumi.iter().map(|&r| {
+                let (go, aite, ichi) = seiji::kumi_row(r);
+                json!({ "to": go, "aite": aite, "ichi": ichi })
+            }).collect::<Vec<_>>(),
+            "seiri": seiri.iter().map(|(c, cands, note)| {
+                json!({ "char": c.to_string(), "candidates": cands, "note": note })
             }).collect::<Vec<_>>(),
             "ambiguous": ambiguous.iter().map(|(c, at)| {
                 let (cands, note) = ambiguous_note(*c);
@@ -997,6 +1029,15 @@ mod tests {
         assert_eq!(a[0]["char"], "予");
         assert_eq!(a[0]["candidates"][0], "豫");
         assert_eq!(a[1]["at"], json!([4]));
+    }
+
+    #[test]
+    fn kyuji_notes_merged_chars_and_kumi() {
+        // 字体の整理で一つにされた字は候補を注に、「弁ず」は係る語で
+        let r = call("kyuji", &json!({ "text": "舞台で一席弁ずる" })).unwrap();
+        assert_eq!(sc(&r)["text"], "舞臺で一席辯ずる");
+        assert_eq!(sc(&r)["seiri"][0]["candidates"], json!(["臺", "颱", "台"]));
+        assert_eq!(sc(&r)["kumi"][0]["to"], "辯ず");
     }
 
     #[test]

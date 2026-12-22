@@ -295,7 +295,7 @@ pub fn shiraberu(yomi: &str, surface: &str) -> Yurai {
     let changed: Vec<String> = chars
         .iter()
         .zip(&naoshi)
-        .filter(|(_, n)| n.is_some_and(|n| n.row.is_none()))
+        .filter(|(_, n)| n.is_some_and(|n| n.by_hyou()))
         .filter_map(|(&c, _)| kyuji_of(c).map(|k| format!("{c}→{k}")))
         .collect();
     if !changed.is_empty() {

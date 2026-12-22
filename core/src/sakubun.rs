@@ -1130,22 +1130,41 @@ pub fn bungoka(text: &str) -> Sakubun {
     // 語で決めた直しは語ごとに、1:1 の直しは変へた字を一つに束ねる
     let mut changed: Vec<(char, char)> = Vec::new();
     let mut words: Vec<usize> = Vec::new();
+    let mut kumi: Vec<usize> = Vec::new();
     let naoshi = seiji::naoshi(&out);
     for (c, n) in out.iter_mut().zip(naoshi) {
         let Some(n) = n else { continue };
-        match n.row {
-            Some(r) => {
+        match (n.row, n.kumi) {
+            (Some(r), _) => {
                 if !words.contains(&r) {
                     words.push(r);
                 }
             }
-            None => {
+            (None, Some(r)) => {
+                if !kumi.contains(&r) {
+                    kumi.push(r);
+                }
+            }
+            (None, None) => {
                 if !changed.iter().any(|&(a, _)| a == *c) {
                     changed.push((*c, n.to));
                 }
             }
         }
         *c = n.to;
+    }
+    for r in kumi {
+        let (go, _, _) = seiji::kumi_row(r);
+        let shinji: String = go
+            .chars()
+            .map(|c| seiji::seiri_shinji(c).unwrap_or(c))
+            .collect();
+        book.add(
+            "seiji",
+            &shinji,
+            go,
+            "語の形で決まらない正字を係る語に従ひ定める",
+        );
     }
     for r in words {
         let (a, b, _) = seiji::row(r);
@@ -1216,9 +1235,13 @@ pub fn kenten(text: &str) -> Vec<Kizu> {
     for (i, (&c, n)) in t.iter().zip(seiji::naoshi(&t)).enumerate() {
         let Some(n) = n else { continue };
         let k = n.to;
-        let note = match n.row {
-            Some(r) => format!("新字体「{c}」→ 正字「{k}」（{}）", seiji::row(r).1),
-            None => format!("新字体「{c}」→ 旧字体「{k}」"),
+        let note = match (n.row, n.kumi) {
+            (Some(r), _) => format!("新字体「{c}」→ 正字「{k}」（{}）", seiji::row(r).1),
+            (None, Some(r)) => format!(
+                "新字体「{c}」→ 正字「{k}」（{}、係る語から）",
+                seiji::kumi_row(r).0
+            ),
+            (None, None) => format!("新字体「{c}」→ 旧字体「{k}」"),
         };
         out.push(Kizu {
             rule: "R1",
