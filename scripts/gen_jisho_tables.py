@@ -164,14 +164,16 @@ def azookey_cids(path: str = AZOOKEY) -> dict:
             if line.startswith("#") or not line.strip():
                 continue
             cols = line.rstrip("\n").split("\t")
-            surface, cost, pos, cid = cols[1], int(cols[2]), cols[3], cols[4]
+            yomi, surface, cost, pos, cid = cols[0], cols[1], int(cols[2]), cols[3], cols[4]
             mid = int(cols[5]) if len(cols) > 5 else 0xFFFF
             if "," in cid:
                 continue
-            d = best.setdefault((surface, pos), {})
             c = int(cid)
-            if c not in d or cost < d[c][0]:
-                d[c] = (cost, mid)
+            # 表記だけの鍵と、読みまで揃へた鍵の二つへ積む（後者が見つかればそちらを貸す）。
+            for key in ((surface, pos), (surface, pos, yomi)):
+                d = best.setdefault(key, {})
+                if c not in d or cost < d[c][0]:
+                    d[c] = (cost, mid)
     out: dict = {}
     for key, d in best.items():
         floor = min(v[0] for v in d.values())
@@ -182,12 +184,22 @@ def azookey_cids(path: str = AZOOKEY) -> dict:
     return {k: sorted(v) for k, v in out.items()}
 
 
+def lend(cids: dict, yomi: str, surface: str, pos: str) -> list:
+    """文語の一語へ貸す ID。**同じ読みの同じ表記**が azooKey にあればその ID だけを貸す。
+
+    表記だけで借りると、別の読みの用法の ID まで付く——「親（おや）」が「親（しん）」の
+    接頭詞の ID（560）を掴み、文頭の感動詞「おや、」を押しのけて「親、」になってゐた。
+    同じ読みが無い語（文語の読み「うへ」の「上」など）は従来どほり表記で借りる。
+    """
+    return cids.get((surface, pos, yomi)) or cids.get((surface, pos), [])
+
+
 def emit_rust(rows, meta: dict, cids: dict | None = None) -> str:
     """読み単位に畳んだ静的配列。実行時パースをしない。"""
     cids = cids or {}
     grouped: list[tuple[str, list]] = []
     for yomi, surface, freq, pos in rows:
-        cid = cids.get((surface, pos), [])
+        cid = lend(cids, yomi, surface, pos)
         if grouped and grouped[-1][0] == yomi:
             grouped[-1][1].append((surface, freq, pos, cid))
         else:

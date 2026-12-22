@@ -118,6 +118,35 @@ const NOUN_CID_MIN: usize = 1281;
 /// 新字新仮名 52→55 文になつた（そのまま足すと 1500 倍まで試して、ここが頭打ち）。
 pub const EOS_BASE: i32 = 1600;
 
+/// 句読点へ渡る費用 — azooKey の連接表の、句点（品詞 ID 8）・読点（10）への列。
+///
+/// 句読点は辞書に無い一字として置くので、これまでは前の語が何であれ同じ費用で渡つてゐた。
+/// 実際は前に何が来やすいかが大きく違ふ——感動詞「おや」「いや」・接続詞は読点の前に来やすく、
+/// 名詞「親」「嫌」はそれほどでもない。これを数へないと、文頭の「おや、」が「親、」に、
+/// 「いや、」が「嫌、」に化ける（名詞の方が語の費用が少し安いため）。
+/// 値は連接の値そのもの（[`gendai::WORD_OFFSET`] を戻した非負の値）で、名詞から読点へが
+/// 従来の素朴な規則の値とほぼ同じになる。前の語が品詞 ID を持たないとき・文頭は従来どほり。
+fn punct(prev: &State, ch: char, fixed: bool) -> Option<i32> {
+    let to = punct_cid(ch)?;
+    if fixed || prev.kind == BOS {
+        return None;
+    }
+    gendai::connection(prev.cid, to).map(|c| c + gendai::WORD_OFFSET)
+}
+
+fn punct_cid(ch: char) -> Option<u16> {
+    match ch {
+        '、' | '，' => Some(PUNCT_TOUTEN_CID),
+        '。' | '．' => Some(PUNCT_KUTEN_CID),
+        _ => None,
+    }
+}
+
+/// azooKey の品詞 ID — 記号・句点。
+const PUNCT_KUTEN_CID: u16 = 8;
+/// azooKey の品詞 ID — 記号・読点。
+const PUNCT_TOUTEN_CID: u16 = 10;
+
 /// 前の状態から次の語へ渡る費用。
 ///
 /// 両方が品詞 ID を持てば azooKey の連接表で、さうでなければ自立語／付属語の素朴な規則
@@ -319,12 +348,21 @@ fn best_path(yomi: &str, fixed: bool) -> Vec<PathNode> {
             // ② 辞書に無い一字（仮名のまま置く）
             if ch_len > 0 {
                 let kind = Kind::Unknown;
-                let cost = prev.cost + head(&prev, kind, fixed) + UNKNOWN_CHAR_COST;
+                let into = rest
+                    .chars()
+                    .next()
+                    .and_then(|c| punct(&prev, c, fixed))
+                    .unwrap_or_else(|| head(&prev, kind, fixed));
+                let cost = prev.cost + into + UNKNOWN_CHAR_COST;
                 relax(
                     &mut slots[pos + ch_len],
                     State {
                         kind: kind as usize,
-                        cid: gendai::NO_CID,
+                        cid: rest
+                            .chars()
+                            .next()
+                            .and_then(punct_cid)
+                            .unwrap_or(gendai::NO_CID),
                         mid: prev.mid,
                         ctx: rensetsu::NO_WORD,
                         cost,
@@ -412,9 +450,15 @@ pub mod debug {
                     )
                 }
                 None => (
-                    head(&prev, kind, false),
+                    y.chars()
+                        .next()
+                        .and_then(|c| punct(&prev, c, false))
+                        .unwrap_or_else(|| head(&prev, kind, false)),
                     UNKNOWN_CHAR_COST,
-                    gendai::NO_CID,
+                    y.chars()
+                        .next()
+                        .and_then(punct_cid)
+                        .unwrap_or(gendai::NO_CID),
                     prev.mid,
                     rensetsu::NO_WORD,
                     y.clone(),
@@ -911,6 +955,19 @@ mod tests {
             .map(|c| c.surface.as_str())
             .collect();
         assert!(cands[..2].contains(&"成り"), "{cands:?}");
+    }
+
+    #[test]
+    fn 読点の前の感動詞は名詞に化けない() {
+        // 「親」「嫌」は語の費用が感動詞「おや」「いや」より少し安い。読点の前に何が来やすいか
+        // （連接表の読点の列）を数へないと、文頭の呼び掛けが名詞に化ける。
+        for (yomi, head) in [
+            ("おや、ごちそうさまねえ", "おや"),
+            ("いや、これはじょうだんよ", "いや"),
+        ] {
+            let got = compose(&segment(yomi));
+            assert!(got.starts_with(head), "{yomi} → {got}");
+        }
     }
 
     #[test]
