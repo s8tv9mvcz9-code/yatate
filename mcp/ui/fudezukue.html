@@ -76,6 +76,20 @@
   .rubi rt { font: .42em var(--gothic); color: var(--usuzumi); letter-spacing: .05em; }
   .yurai ul.list b { font-weight: 600; color: var(--ai); margin-right: .4em; }
   button.yu { font: .7em var(--gothic); padding: 0 .3em; margin-left: .2em; border: 1px solid var(--waku); border-radius: 3px; background: var(--kami2); color: var(--usuzumi); cursor: pointer; }
+  /* 康熙字典の字形 — 漢字は書體の輪郭（jigata）の SVG で描く */
+  svg.ji { width: 1em; height: 1em; vertical-align: -0.12em; fill: currentColor; overflow: visible; }
+  .masu svg.ji { vertical-align: middle; }
+  /* 情調の色 — 原稿と結果の枠を淡く滲ませる（弱信號は無地） */
+  .panel.iro { border-color: color-mix(in srgb, var(--iro) 55%, var(--waku));
+               background: color-mix(in srgb, var(--iro) calc(var(--iro-s) * 16%), var(--kami2)); }
+  .iro-mei { font: .78em var(--gothic); color: var(--usuzumi); margin-left: .5em; }
+  .iro-mei i { display: inline-block; width: .8em; height: .8em; border-radius: 50%; vertical-align: -0.05em; margin-right: .25em; background: var(--iro); }
+  /* 墨の氣配 — 次の一字の分布を五十音の行の墨で */
+  .kehai { display: flex; flex-wrap: wrap; gap: .2em; margin-top: .35em; font: 1em var(--mincho); }
+  .kehai span { min-width: 1.7em; text-align: center; padding: .1em .2em; border-radius: 3px; border: 1px solid var(--waku);
+                background: color-mix(in srgb, var(--sumi) calc(var(--ink) * 38%), var(--kami)); color: var(--sumi); }
+  .kehai span.peak { outline: 1.5px solid var(--shu); }
+  .kehai span[data-hi="1"] { color: var(--kami); }
   footer { padding: .3em .9em .8em; color: var(--usuzumi); font-size: .76em; }
   [hidden] { display: none !important; }
 </style>
@@ -99,6 +113,7 @@
       <input type="text" id="yomi" placeholder="よみ（歷史的假名遣ひ）— けふはよきてんきなり" autocomplete="off">
       <textarea id="text" placeholder="文"></textarea>
     </div>
+    <div class="kehai" id="kehai" aria-label="墨の氣配（次の一字）" hidden></div>
     <div class="row" style="margin-top:.4em">
       <button class="act primary" id="run">變換</button>
       <span class="note" id="hint"></span>
@@ -107,7 +122,7 @@
   </section>
 
   <section class="panel" id="out" hidden>
-    <h2 id="out-title">結果</h2>
+    <h2><span id="out-title">結果</span><span class="iro-mei" id="out-iro" hidden></span></h2>
     <div id="out-body"></div>
     <div class="row" style="margin-top:.5em">
       <button class="act" id="to-genko">原稿へ</button>
@@ -115,8 +130,8 @@
     </div>
   </section>
 
-  <section class="panel">
-    <h2>原稿</h2>
+  <section class="panel" id="genko-panel">
+    <h2>原稿<span class="iro-mei" id="genko-iro" hidden></span></h2>
     <div class="genko-wrap"><div class="genko" id="genko" aria-label="原稿（縱書き）"></div></div>
     <div class="row" style="margin-top:.5em">
       <button class="act" id="yoko">橫書き</button>
@@ -270,6 +285,104 @@
     render();
   }
 
+  // ── 康熙字典の字形（jigata）— 漢字を書體の輪郭の SVG に差し替へる ─────
+  // SVG の名前空間（資源ではない。外の番地の文字列を頁に置かない縛りのため組み立てる）
+  const SVGNS = ["http", "//www.w3.org/2000/svg"].join(":");
+  const glyphs = new Map();   // 字 → { d, advance } | null（書體に無い）
+  let metrics = null;         // { asc, desc }
+  let noFont = false;
+  const isKanji = (c) => /[\u3400-\u9fff\uf900-\ufaff\u{20000}-\u{3134f}々〆]/u.test(c);
+  function svgOf(c) {
+    const g = glyphs.get(c);
+    if (!g || !g.d || !metrics) return null;
+    const svg = document.createElementNS(SVGNS, "svg");
+    svg.setAttribute("class", "ji");
+    svg.setAttribute("viewBox", `0 ${-metrics.asc} ${g.advance} ${metrics.asc - metrics.desc}`);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", c);
+    const p = document.createElementNS(SVGNS, "path");
+    p.setAttribute("d", g.d);
+    svg.append(p);
+    return svg;
+  }
+  async function kouki(root) {
+    if (noFont || !inHost || !root || !document.createTreeWalker || !document.createElementNS) return;
+    try { await koukiIn(root); } catch (e) { noFont = true; }   // 描けなければ書體のまま
+  }
+  async function koukiIn(root) {
+    const nodes = [];
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (n.parentElement && n.parentElement.closest("small, rt, .n, .note, .iro-mei, textarea, input")) continue;
+      if (Array.from(n.data).some(isKanji)) nodes.push(n);
+    }
+    const want = [...new Set(nodes.flatMap((n) => Array.from(n.data).filter((c) => isKanji(c) && !glyphs.has(c))))];
+    if (want.length) {
+      try {
+        for (let i = 0; i < want.length; i += 150) {
+          const r = (await callTool("jigata", { text: want.slice(i, i + 150).join("") })).structuredContent;
+          metrics = { asc: r.ascender, desc: r.descender };
+          for (const g of r.glyphs || []) glyphs.set(g.moji, g.d ? g : null);
+        }
+      } catch (e) { noFont = true; return; }   // 書體が無ければヒラギノのまま
+    }
+    for (const n of nodes) {
+      if (!n.parentNode) continue;
+      const frag = document.createDocumentFragment();
+      let buf = "";
+      for (const c of Array.from(n.data)) {
+        const sv = isKanji(c) ? svgOf(c) : null;
+        if (sv) { if (buf) { frag.append(buf); buf = ""; } frag.append(sv); } else buf += c;
+      }
+      if (buf) frag.append(buf);
+      n.replaceWith(frag);
+    }
+  }
+
+  // ── 情調の色（jouchou）— 枠を淡く滲ませ、色の名を添へる ───────────
+  async function iro(panelId, meiId, text) {
+    try { await iroIn(panelId, meiId, text); } catch (e) { /* 色は添へもの。描けなければ無地 */ }
+  }
+  async function iroIn(panelId, meiId, text) {
+    const panel = $(panelId), mei = $(meiId);
+    if (!panel || !mei) return;
+    if (!inHost || !text || !text.trim()) { panel.classList.remove("iro"); mei.hidden = true; return; }
+    try {
+      const r = (await callTool("jouchou", { text })).structuredContent;
+      if (!r || !r.strength) { panel.classList.remove("iro"); mei.hidden = true; return; }
+      panel.style.setProperty("--iro", r.hex);
+      panel.style.setProperty("--iro-s", String(r.strength));
+      panel.classList.add("iro");
+      mei.hidden = false;
+      mei.replaceChildren(el("i", {}), r.name + "・" + (r.moods || []).slice(0, 2).map((m) => m.label).join("・"));
+      mei.title = "情調の色（" + (r.pattern ? r.pattern.name : "") + "）";
+    } catch (e) { mei.hidden = true; }
+  }
+
+  // ── 墨の氣配（kehai）— 讀みの次の一字を五十音の行の墨で ─────────────
+  let kehaiSeq = 0;
+  async function kehai() {
+    const box = $("kehai");
+    if (!inHost) return;
+    const seq = ++kehaiSeq;
+    try {
+      const r = (await callTool("kehai", { text: $("yomi").value })).structuredContent;
+      if (seq !== kehaiSeq) return;
+      box.replaceChildren();
+      if (!r || r.empty) { box.hidden = true; return; }
+      for (const g of [...(r.gyo || []), ...(r.extra || []).map((x) => ({ name: x.moji, ink: x.ink }))]) {
+        const sp = el("span", { title: g.name + " " + Math.round((g.ink || 0) * 100) + "%" }, g.name);
+        sp.style.setProperty("--ink", String(g.ink || 0));
+        if ((g.ink || 0) > 0.62) sp.dataset.hi = "1";
+        if (g.name === r.peak) sp.classList.add("peak");
+        box.append(sp);
+      }
+      box.hidden = false;
+    } catch (e) { box.hidden = true; }
+  }
+  let kehaiTimer = 0;
+  $("yomi").addEventListener("input", () => { clearTimeout(kehaiTimer); kehaiTimer = setTimeout(kehai, 120); });
+
   // ── 描く ─────────────────────────────────────────────────
   function render() {
     const s = last;
@@ -281,6 +394,8 @@
     ({ henkan: renderHenkan, hokan: renderHokan, sakubun: renderSakubun, kenten: renderKenten, kyuji: renderKyuji, jibiki: renderJibiki, yurai: renderYurai }[s.kind] || (() => {}))(s, body);
     $("to-genko").hidden = !outText;
     $("copy").hidden = !outText;
+    kouki(body);
+    iro("out", "out-iro", outText);
   }
 
   // 候補の由來 — 字ごとのふりがな（歷史的假名遣ひ）と、據つた辭書・規則
@@ -443,6 +558,8 @@
     const n = Array.from(genko).filter((c) => c !== "\n").length;
     $("genko-note").textContent = n ? n + " 字" : "";
     $("yoko").textContent = yoko ? "縱書き" : "橫書き";
+    kouki(g);
+    iro("genko-panel", "genko-iro", genko);
   }
   function addGenko(t) { genko += t; drawGenko(); }
   $("to-genko").addEventListener("click", () => { if (outText) addGenko(outText); });

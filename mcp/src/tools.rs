@@ -13,9 +13,12 @@ use serde_json::{json, Value};
 use yatate_core::bunsetsu::{self, Bunsetsu};
 use yatate_core::hokan::{self, Kanazukai};
 use yatate_core::jisho;
+use yatate_core::kehai::{self, KeyId};
 use yatate_core::kyuji::{is_ambiguous, kyuji_of, to_kyuji};
 use yatate_core::sakubun::{bungoka, kenten};
 use yatate_core::yurai::{self, Yurai};
+
+use crate::{iro, jigata};
 
 /// 画面の資源。全ての道具が同じ一枚（文机）を指す——場面は `structuredContent.kind` で切り替へる。
 pub const UI_URI: &str = "ui://yatate/fudezukue.html";
@@ -165,6 +168,48 @@ pub fn list() -> Vec<Value> {
             }),
         ),
         mk(
+            "kehai",
+            "墨の氣配（次の一字の分布）",
+            "打ちかけの文の次に來やすい仮名を、五十音の行ごとの墨の濃淡（0〜1）と、行の中の段の濃淡で返す。\
+             青空文庫の仮名の續きから數へた決定的な分布で、鍵盤の「墨の氣配」と同じもの。\
+             最も濃い行（筆脈の先）も返す。觀測が少なければ何も描かない（無地）。",
+            json!({
+                "type": "object",
+                "properties": {
+                    "text": { "type": "string", "description": "カーソルより前の文（最後の一字を見る）。空なら文の書き出し。" }
+                },
+                "additionalProperties": false
+            }),
+        ),
+        mk(
+            "jouchou",
+            "情調の色（共感覺）",
+            "文の情調を 13 の情調（春光・月影・哀愁…）の分布として量り、日本の傳統色に寫す（Oklab で混ぜ、最も近い色の名を與へる）。\
+             最も強い情調の和柄も返す。情景の語が無ければ白磁・無地。bungo-rag の共感覺と同じ表と手順。",
+            json!({
+                "type": "object",
+                "properties": {
+                    "text": { "type": "string", "description": "量る文（4000 字まで）。" }
+                },
+                "required": ["text"],
+                "additionalProperties": false
+            }),
+        ),
+        mk(
+            "jigata",
+            "字形（康熙字典の字形の畫像）",
+            "字を康熙字典以來の活字の字形（一點明體）で描いた SVG の道を返す（漢の旁の上は廿）。\
+             外の資源を讀めない畫面でも、この道を竝べれば同じ字形で出せる。書體はこの機械に在るときだけ使へる。",
+            json!({
+                "type": "object",
+                "properties": {
+                    "text": { "type": "string", "description": "描く字（200 字まで）。" }
+                },
+                "required": ["text"],
+                "additionalProperties": false
+            }),
+        ),
+        mk(
             "fudezukue",
             "文机（画面を開く）",
             "矢立の文机（縦書き・升目の作業画面）を開く。変換・補完・作文・検点・旧字を画面の中で続けて使へる。\
@@ -190,6 +235,9 @@ pub fn call(name: &str, args: &Value) -> Option<Value> {
         "kyuji" => kyuji(args),
         "jibiki" => jibiki(args),
         "yurai" => yurai_tool(args),
+        "kehai" => kehai_tool(args),
+        "jouchou" => jouchou_tool(args),
+        "jigata" => jigata_tool(args),
         "fudezukue" => fudezukue(args),
         _ => return None,
     };
@@ -637,6 +685,124 @@ fn jibiki(args: &Value) -> Out {
 
 // ── 文机 ─────────────────────────────────────────────────────
 
+fn key_name(k: &KeyId) -> String {
+    match k {
+        KeyId::Gyo(g) => (*g).to_string(),
+        KeyId::Moji(c) => c.to_string(),
+    }
+}
+
+/// 墨の氣配。最後の一字（片仮名は平仮名へ寄せる）から、次の一字の分布を行と段の墨で返す。
+fn kehai_tool(args: &Value) -> Out {
+    let text = str_arg(args, "text", false)?;
+    check_len(text, MAX_TEXT, "文")?;
+    let prev = text
+        .chars()
+        .last()
+        .map(|c| to_hira(&c.to_string()).chars().next().unwrap_or(c));
+    let f = kehai::field(prev);
+    let gyo: Vec<Value> = yatate_core::gojuon::all()
+        .map(|g| {
+            let kana: Vec<&str> = (0..5).filter_map(|d| g.kana(d, yatate_core::Deflect::None)).collect();
+            json!({ "name": g.name, "kana": kana, "ink": f.ink_of(&KeyId::Gyo(g.name)), "dan": f.dan_of(g.name) })
+        })
+        .collect();
+    let extra: Vec<Value> = kehai::EXTRA_KEYS
+        .iter()
+        .map(|c| json!({ "moji": c.to_string(), "ink": f.ink_of(&KeyId::Moji(*c)) }))
+        .collect();
+    let peak = f.peak.as_ref().map(key_name);
+    let mut top: Vec<(String, f64)> = f.ink.iter().map(|(k, v)| (key_name(k), *v)).collect();
+    top.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    let text_out = if f.is_empty() {
+        "氣配は立たない（觀測が少ない）。".to_string()
+    } else {
+        format!(
+            "次の一字の氣配: {}",
+            top.iter()
+                .take(4)
+                .map(|(k, v)| format!("{k}行 {:.2}", v))
+                .collect::<Vec<_>>()
+                .join("・")
+        )
+        .replace("ん行", "ん")
+        .replace("、行", "、")
+        .replace("。行", "。")
+    };
+    result(
+        text_out,
+        json!({ "kind": "kehai", "prev": prev.map(|c| c.to_string()), "empty": f.is_empty(),
+                "gyo": gyo, "extra": extra, "peak": peak }),
+    )
+}
+
+/// 情調の色。
+fn jouchou_tool(args: &Value) -> Out {
+    let text = text_arg(args)?;
+    let j = iro::jouchou(text);
+    let moods: Vec<Value> =
+        j.moods.iter().map(|(id, label, p)| json!({ "id": id, "label": label, "p": (p * 1000.0).round() / 1000.0 })).collect();
+    let t = if j.strength == 0.0 {
+        "情調は立たない（白磁・無地）。".to_string()
+    } else {
+        format!(
+            "情調: {}（{}、強さ {:.2}）",
+            j.moods
+                .iter()
+                .take(3)
+                .map(|m| m.1)
+                .collect::<Vec<_>>()
+                .join("・"),
+            j.name,
+            j.strength
+        )
+    };
+    result(
+        t,
+        json!({ "kind": "jouchou", "text": text, "hex": j.hex, "name": j.name,
+                "strength": (j.strength * 1000.0).round() / 1000.0, "moods": moods,
+                "pattern": { "kind": j.pattern.0, "name": j.pattern.1 } }),
+    )
+}
+
+/// 字形の畫像（SVG の道）。
+fn jigata_tool(args: &Value) -> Out {
+    let text = str_arg(args, "text", true)?;
+    check_len(text, MAX_YOMI, "字")?;
+    let f = jigata::font().ok_or_else(|| {
+        ToolError(format!(
+            "書體が無い（{}）。ios/scripts/fetch-font.sh ~/yatate-fonts で一點明體を置くか、YATATE_FONT で場所を渡す。",
+            jigata::font_path().display()
+        ))
+    })?;
+    let glyphs: Vec<Value> = text
+        .chars()
+        .map(|c| {
+            let g = f.glyph(c);
+            json!({ "moji": c.to_string(), "d": g.d, "advance": g.advance })
+        })
+        .collect();
+    let missing: String = text
+        .chars()
+        .filter(|c| f.glyph_id(*c) == 0 && !c.is_whitespace())
+        .collect();
+    let t = if missing.is_empty() {
+        format!("{} 字を{}の字形で描いた。", text.chars().count(), f.name)
+    } else {
+        format!(
+            "{} 字を{}の字形で描いた（書體に無い字: {missing}）。",
+            text.chars().count(),
+            f.name
+        )
+    };
+    result(
+        t,
+        json!({ "kind": "jigata", "text": text, "font": f.name, "license": "IPA Font License v1.0",
+                "unitsPerEm": f.units_per_em, "ascender": f.ascender, "descender": f.descender,
+                "glyphs": glyphs }),
+    )
+}
+
 fn fudezukue(args: &Value) -> Out {
     let text = str_arg(args, "text", false)?;
     check_len(text, MAX_TEXT, "文")?;
@@ -670,6 +836,9 @@ mod tests {
                 "kyuji",
                 "jibiki",
                 "yurai",
+                "kehai",
+                "jouchou",
+                "jigata",
                 "fudezukue"
             ]
         );
@@ -837,5 +1006,38 @@ mod tests {
         let r = call("fudezukue", &json!({ "text": "春はあけぼの" })).unwrap();
         assert_eq!(sc(&r)["kind"], "fudezukue");
         assert_eq!(sc(&r)["text"], "春はあけぼの");
+    }
+
+    #[test]
+    fn kehai_after_ke_inks_ra_gyo() {
+        let r = call("kehai", &json!({ "text": "け" })).unwrap();
+        assert_eq!(r["isError"], false);
+        assert_eq!(sc(&r)["empty"], false);
+        assert_eq!(sc(&r)["gyo"].as_array().unwrap().len(), 10);
+        assert!(sc(&r)["peak"].is_string());
+    }
+
+    #[test]
+    fn jouchou_colours_and_falls_back() {
+        let r = call("jouchou", &json!({ "text": "悲しき涙の秋雨" })).unwrap();
+        assert_eq!(sc(&r)["moods"][0]["id"], "aishu");
+        let r = call("jouchou", &json!({ "text": "會議の資料" })).unwrap();
+        assert_eq!(sc(&r)["name"], "白磁");
+        assert_eq!(sc(&r)["pattern"]["kind"], "plain");
+    }
+
+    #[test]
+    fn jigata_needs_font_or_says_where() {
+        let r = call("jigata", &json!({ "text": "漢" })).unwrap();
+        if crate::jigata::font().is_some() {
+            assert_eq!(sc(&r)["glyphs"][0]["moji"], "漢");
+            assert!(sc(&r)["glyphs"][0]["d"].as_str().unwrap().starts_with('M'));
+        } else {
+            assert_eq!(r["isError"], true);
+            assert!(r["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("fetch-font.sh"));
+        }
     }
 }
