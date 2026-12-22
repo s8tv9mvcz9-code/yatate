@@ -7,10 +7,11 @@ name: iOS Release (App Store)
 #   IOS_DIST_CERT_P12_BASE64 / IOS_DIST_CERT_PASSWORD … 配布証明書（Apple Distribution）
 #   IOS_TEAM_ID                                     … 証明書 subject の OU
 #
-# 署名は「自動」だが Xcode に人間のアカウントは要らない。`-allowProvisioningUpdates` へ
-# API キーを渡すと、プロビジョニングプロファイルを CI が自分で発行・更新する。
-# 配布証明書だけは秘密鍵ごと持ち込む必要があるため .p12 で渡す（毎回 CI が新規発行すると
-# アカウントの証明書枠をすぐ使ひ切るため）。
+# 署名は持ち込んだ配布証明書での**手動署名**で、Xcode に人間のアカウントは要らない。
+# App Store 用のプロビジョニングプロファイルは scripts/asc_profiles.py が API キーで引く
+# （無ければ作る）。配布証明書は秘密鍵ごと持ち込む必要があるため .p12 で渡す（毎回 CI が
+# 新規発行するとアカウントの証明書枠をすぐ使ひ切るため——自動署名に任せた頃は、アーカイブの
+# たびに開発用の証明書が発行され、v1.0.10 で枠を使ひ切つた）。
 on:
   push:
     tags: ["v*"]
@@ -144,14 +145,32 @@ jobs:
         working-directory: ios
         run: xcodegen generate
 
-      # **アーカイブも配布証明書で署名する（CODE_SIGN_IDENTITY="Apple Distribution"）。**
-      # 自動署名の既定はアーカイブを開発用の証明書（Apple Development）で署名し、書き出しで
-      # 配布用に署名し直す。CI の Mac は毎回まつさらで開発用の証明書の秘密鍵を持たないので、
-      # Xcode が毎回**新しい開発用の証明書を発行**してゐた。v1.0.10（2026-12-22）で
-      # 「Your account has reached the maximum number of certificates」となり止まつた。
-      # 持ち込んだ配布証明書でアーカイブすれば、新たに発行される証明書は無い
-      # （プロファイルは App Store 用のものが API キーで発行・更新される）。
-      - name: アーカイブ（配布署名・プロファイルは API キーで自動発行）
+      # **アーカイブは持ち込んだ配布証明書で手動署名する。**
+      # 以前は自動署名（CODE_SIGN_STYLE=Automatic）に任せてゐたが、自動署名はアーカイブを
+      # 開発用の証明書（Apple Development）で署名し、書き出しで配布用に署名し直す。CI の Mac は
+      # 毎回まつさらで開発用の証明書の秘密鍵を持たないので、Xcode が**毎回新しい開発用の証明書を
+      # 発行**してゐた。v1.0.10（2026-12-22）で「Your account has reached the maximum number of
+      # certificates」となり止まつた。自動署名のまま CODE_SIGN_IDENTITY だけ配布用にすると
+      # 「conflicting provisioning settings」で撥ねられるので、手動署名に切り替へる。
+      # プロファイルは App Store 用のものを API で引く（無ければ作る）——scripts/asc_profiles.py。
+      # ターゲットごとのプロファイル名は $(YATATE_PROFILE_$(TARGET_NAME)) で引き分ける。
+      - name: App Store 用のプロビジョニングプロファイルを用意する
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          SERIAL=$(security find-certificate -c "Apple Distribution" -p "$RUNNER_TEMP/build.keychain" \
+            | openssl x509 -noout -serial | cut -d= -f2)
+          python3 scripts/asc_profiles.py \
+            --key-id "$KEY_ID" --issuer "$ISSUER_ID" \
+            --p8 "$RUNNER_TEMP/asc/AuthKey_${KEY_ID}.p8" \
+            --serial "$SERIAL" --out "$RUNNER_TEMP/profiles.env" \
+            YATATE_PROFILE_Yatate=com.bungo.BungoRag \
+            YATATE_PROFILE_YatateKeyboard=com.bungo.BungoRag.YatateKeyboard
+          cat "$RUNNER_TEMP/profiles.env" >> "$GITHUB_ENV"
+
+      - name: アーカイブ（配布証明書で手動署名）
         working-directory: ios
         run: |
           set -euo pipefail
@@ -159,12 +178,11 @@ jobs:
             -project Yatate.xcodeproj -scheme Yatate \
             -destination 'generic/platform=iOS' -configuration Release \
             -archivePath "$RUNNER_TEMP/Yatate.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_${{ secrets.ASC_KEY_ID }}.p8" \
-            -authenticationKeyID "${{ secrets.ASC_KEY_ID }}" \
-            -authenticationKeyIssuerID "${{ secrets.ASC_ISSUER_ID }}" \
-            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic \
-            CODE_SIGN_IDENTITY="Apple Distribution"
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            'PROVISIONING_PROFILE_SPECIFIER=$(YATATE_PROFILE_$(TARGET_NAME))' \
+            YATATE_PROFILE_Yatate="$YATATE_PROFILE_Yatate" \
+            YATATE_PROFILE_YatateKeyboard="$YATATE_PROFILE_YatateKeyboard"
 
       - name: App Store 用に書き出し
         run: |
@@ -178,6 +196,12 @@ jobs:
             <key>uploadSymbols</key><true/>
             <key>destination</key><string>export</string>
             <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key><dict>
+              <key>com.bungo.BungoRag</key><string>$YATATE_PROFILE_Yatate</string>
+              <key>com.bungo.BungoRag.YatateKeyboard</key><string>$YATATE_PROFILE_YatateKeyboard</string>
+            </dict>
           </dict></plist>
           PLIST
           xcodebuild -exportArchive \

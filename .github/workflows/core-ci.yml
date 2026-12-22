@@ -24,6 +24,8 @@ on:
       - "scripts/import_azookey_dict.py"
       - "scripts/gen_parity_vectors.py"
       - "scripts/check_artifacts.py"
+      - "scripts/asc_profiles.py"
+      - "scripts/test_asc_profiles.py"
       - "kenkyu/**"
       - ".github/workflows/core-ci.yml"
   pull_request:
@@ -40,6 +42,8 @@ on:
       - "scripts/import_azookey_dict.py"
       - "scripts/gen_parity_vectors.py"
       - "scripts/check_artifacts.py"
+      - "scripts/asc_profiles.py"
+      - "scripts/test_asc_profiles.py"
       - "kenkyu/**"
       - ".github/workflows/core-ci.yml"
   workflow_dispatch:
@@ -62,7 +66,9 @@ jobs:
           python-version: "3.11"
 
       - name: Python SSOT のテスト（依存ゼロ）
-        run: python3 ssot/test_kyuji.py
+        run: |
+          python3 ssot/test_kyuji.py
+          python3 -m unittest scripts/test_asc_profiles.py
 
       # --component は 1 つずつ渡す。`--component rustfmt clippy` と書くと
       # clippy がツールチェーン名として解釈され `invalid toolchain name` で落ちる。
