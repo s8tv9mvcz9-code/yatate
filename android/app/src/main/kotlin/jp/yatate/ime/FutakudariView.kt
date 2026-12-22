@@ -6,8 +6,13 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Typeface
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -25,6 +30,13 @@ import kotlin.math.roundToInt
 //
 // 原器（物理鍵盤の縦組五十音配列）とは別物である。硝子には硝子の作法があり、
 // 二行配列は原器を硝子へ折り畳んだものにあたる（docs/ime/layout.md）。
+//
+// ## 候補の由来
+//
+// 作業帯の候補は**触れれば選ぶ**、**長押し（0.45 秒）すればその候補の由来**——字ごとの
+// ふりがな（歴史的仮名遣ひ）と、拠つた辞書・規則——を**鍵の場所に**出す（iOS と同じ作法）。
+// 鍵盤の高さは変へない。「閉ぢる」か、次の一打（下段の鍵・外付け鍵盤・候補を選ぶ）で閉ぢる。
+// 由来を決めるのは核（core/src/yurai.rs）で、この View は貰つたものを明朝で描くだけである。
 
 class FutakudariView(context: Context) : View(context) {
 
@@ -36,6 +48,8 @@ class FutakudariView(context: Context) : View(context) {
     var onDelete: (() -> Unit)? = null
     var onNextCandidate: (() -> Unit)? = null
     var onChooseCandidate: ((Int) -> Unit)? = null
+    /// 候補を長押しした（殻がその候補の由来を核から取つて [yurai] へ入れる）。選びはしない。
+    var onCandidateDetail: ((Int) -> Unit)? = null
 
     /// 殻が入れ替へる表示（核から来たものをそのまま持つ）。
     var preedit: String = ""
@@ -44,6 +58,16 @@ class FutakudariView(context: Context) : View(context) {
         set(v) { field = v; invalidate() }
     var chosenCandidate: Int = 0
         set(v) { field = v; invalidate() }
+
+    /// 長押しした候補の由来。null なら鍵を出す。殻は打てば null へ戻す（見てゐた候補は
+    /// もう無いかもしれない）。
+    var yurai: Yurai? = null
+        set(v) {
+            field = v
+            yuraiScroll = 0f
+            yuraiBlocks = null
+            invalidate()
+        }
 
     private val layoutTable: Layout = Core.layout()
 
@@ -54,6 +78,30 @@ class FutakudariView(context: Context) : View(context) {
     private var startY = 0f
     private var curDan = 0
     private var curDeflect = Deflect.NONE
+
+    // ── 候補の押し方（触れれば選ぶ・長押しで由来）───────────────
+    /// 押してゐる候補の番号。押してゐなければ -1。**選ぶのは指を離した時**にする
+    /// （押した途端に選ぶと、長押しと区別が付かない）。
+    private var candPress = -1
+    private var candLongFired = false
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val longPress = Runnable {
+        val i = candPress
+        if (i >= 0) {
+            candLongFired = true
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            onCandidateDetail?.invoke(i)
+        }
+    }
+
+    // ── 由来の欄の状態 ────────────────────────────────────
+    private var yuraiScroll = 0f
+    private var yuraiMaxScroll = 0f
+    private var panelDrag = false
+    private var panelLastY = 0f
+    private var closePressed = false
+    /// 出典の行を折り返したもの（幅と由来が変はるまで使ひ回す）。
+    private var yuraiBlocks: List<Pair<StaticLayout, Float>>? = null
 
     // ── 寸法 ──────────────────────────────────────────────
     private var barH = 0f          // 作業帯（未確定＋候補）
@@ -77,6 +125,37 @@ class FutakudariView(context: Context) : View(context) {
     private val keyFace = Color.rgb(0xFF, 0xFD, 0xF8)
     private val keyEdge = Color.rgb(0xD8, 0xD1, 0xC2)
     private val accent = Color.rgb(0x8A, 0x6B, 0x3D)
+    private val usuzumi = Color.rgb(0x6A, 0x63, 0x58)
+    private val slipFace = Color.rgb(0xEC, 0xE3, 0xD0)
+
+    // 由来の欄は**明朝**で描く（ふりがなと出典は書物の文字である）。
+    // StaticLayout は描く時に筆を参照するので、折り返しに使ふ筆は他で書き換へない。
+    private val rubyPaint = TextPaint().apply {
+        isAntiAlias = true
+        typeface = Typeface.SERIF
+        textAlign = Paint.Align.CENTER
+    }
+    private val meiPaint = TextPaint().apply {
+        isAntiAlias = true
+        typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        color = accent
+    }
+    private val naiyouPaint = TextPaint().apply {
+        isAntiAlias = true
+        typeface = Typeface.SERIF
+        color = sumi
+    }
+    private val notePaint = TextPaint().apply {
+        isAntiAlias = true
+        typeface = Typeface.SERIF
+        color = usuzumi
+    }
+    private val closePaint = TextPaint().apply {
+        isAntiAlias = true
+        typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        textAlign = Paint.Align.CENTER
+        color = sumi
+    }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         super.onSizeChanged(w, h, ow, oh)
@@ -86,6 +165,15 @@ class FutakudariView(context: Context) : View(context) {
         colW = w / 2f
         textPaint.textSize = keyH * 0.46f
         fringePaint.textSize = barH * 0.30f
+        meiPaint.textSize = keyH * 0.24f
+        naiyouPaint.textSize = keyH * 0.28f
+        notePaint.textSize = keyH * 0.28f
+        yuraiBlocks = null
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(longPress)
+        super.onDetachedFromWindow()
     }
 
     // ── 描く ──────────────────────────────────────────────
@@ -95,10 +183,16 @@ class FutakudariView(context: Context) : View(context) {
 
         drawBar(canvas)
 
-        // 行キー — 左が第二の行、右が第一の行（縦書きの紙面に合はせる）
-        for (row in 0 until 5) {
-            layoutTable.second.getOrNull(row)?.let { drawGyo(canvas, it, 0, row) }
-            layoutTable.first.getOrNull(row)?.let { drawGyo(canvas, it, 1, row) }
+        val y = yurai
+        if (y != null) {
+            // 候補を長押しした — 鍵の場所にその候補の由来を出す（高さは変へない）
+            drawYurai(canvas, y)
+        } else {
+            // 行キー — 左が第二の行、右が第一の行（縦書きの紙面に合はせる）
+            for (row in 0 until 5) {
+                layoutTable.second.getOrNull(row)?.let { drawGyo(canvas, it, 0, row) }
+                layoutTable.first.getOrNull(row)?.let { drawGyo(canvas, it, 1, row) }
+            }
         }
 
         drawFunctionRow(canvas)
@@ -112,12 +206,13 @@ class FutakudariView(context: Context) : View(context) {
         textPaint.textSize = ts
         canvas.drawText(preedit.ifEmpty { "　" }, 16f, barH * 0.44f, textPaint)
 
-        // 候補（先頭のいくつか）。触れると選べる。
+        // 候補（先頭のいくつか）。触れると選べる、長押しで由来。
         if (candidates.isNotEmpty()) {
             fringePaint.textAlign = Paint.Align.LEFT
             var x = 16f
             candidates.take(4).forEachIndexed { i, c ->
-                fringePaint.color = if (i == chosenCandidate) accent else Color.rgb(0x6A, 0x63, 0x58)
+                fringePaint.color =
+                    if (i == chosenCandidate || i == candPress) accent else usuzumi
                 canvas.drawText(c, x, barH * 0.85f, fringePaint)
                 x += fringePaint.measureText(c) + 28f
             }
@@ -176,6 +271,132 @@ class FutakudariView(context: Context) : View(context) {
         canvas.drawText(mark, left + w / 2, top - 8f, fringePaint)
     }
 
+    // ── 由来の欄 ──────────────────────────────────────────
+    //
+    //   ┌──────────────────────────────────────┐
+    //   │ こむ がう                     ［閉ぢる］│   ふりがな（歴史的仮名遣ひ）
+    //   │ 金   剛                              │   表記（舊字體）
+    //   │ 字音仮名遣ひ（本居宣長『字音仮字用格』…）│   出典の名
+    //   │ 剛 がう — 音韻地位「見開一唐平」…       │   この候補で何に拠つたか
+    //   └──────────────────────────────────────┘
+    //
+    // 行キーの五段ぶんの場所だけを使ふ。下段の鍵は残す（押せば閉ぢて、その鍵が働く）。
+
+    private fun panelRect() = RectF(6f, barH + 6f, width - 6f, height - funcH - 6f)
+
+    private fun closeRect(): RectF {
+        val p = panelRect()
+        val pad = keyH * 0.14f
+        val h = keyH * 0.55f
+        val w = h * 2.6f
+        return RectF(p.right - pad - w, p.top + pad, p.right - pad, p.top + pad + h)
+    }
+
+    /// 出典の行を欄の幅で折り返す。名（太字）と中身を一つづつ、間合ひ付きで。
+    private fun buildBlocks(y: Yurai, w: Int): List<Pair<StaticLayout, Float>> {
+        fun lay(text: String, paint: TextPaint): StaticLayout =
+            StaticLayout.Builder.obtain(text, 0, text.length, paint, w.coerceAtLeast(1))
+                .setIncludePad(false)
+                .build()
+        val gap = keyH * 0.12f
+        if (y.shutten.isEmpty()) {
+            return listOf(lay("辞書にも規則にも当たらない形（仮名のまま・打ち手の綴りのまま）", notePaint) to 0f)
+        }
+        val out = ArrayList<Pair<StaticLayout, Float>>()
+        for (s in y.shutten) {
+            out.add(lay(s.mei, meiPaint) to 2f)
+            out.add(lay(s.naiyou, naiyouPaint) to gap)
+        }
+        return out
+    }
+
+    private fun drawYurai(canvas: Canvas, y: Yurai) {
+        val p = panelRect()
+        val pad = keyH * 0.14f
+        keyPaint.color = keyFace
+        canvas.drawRoundRect(p, 12f, 12f, keyPaint)
+        keyPaint.color = keyEdge
+        canvas.drawRoundRect(p, 12f, 12f, Paint(keyPaint).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.5f
+        })
+
+        // 閉ぢる
+        val c = closeRect()
+        keyPaint.color = if (closePressed) accent else slipFace
+        canvas.drawRoundRect(c, 10f, 10f, keyPaint)
+        closePaint.textSize = c.height() * 0.48f
+        closePaint.color = if (closePressed) paper else sumi
+        canvas.drawText("閉ぢる", c.centerX(), c.centerY() + closePaint.textSize * 0.35f, closePaint)
+
+        // ふりがな付きの表記 — 字（または漢字の並び）の上に読みを小さく。仮名には振らない。
+        val rubi = y.rubi.ifEmpty { listOf(Rubi(y.surface, "")) }
+        val avail = c.left - pad - (p.left + pad)
+        var mojiSize = keyH * 0.55f
+        var rubySize = mojiSize * 0.45f
+        val cellGap = 4f
+        fun cells(): List<Float> = rubi.map { r ->
+            rubyPaint.textSize = mojiSize
+            val mw = rubyPaint.measureText(r.moji)
+            rubyPaint.textSize = rubySize
+            val rw = if (r.yomi.isEmpty()) 0f else rubyPaint.measureText(r.yomi)
+            maxOf(mw, rw)
+        }
+        var widths = cells()
+        val total = widths.sum() + cellGap * (widths.size - 1).coerceAtLeast(0)
+        if (total > avail && avail > 0f) {
+            // 長い表記は欄に収まるまで縮める（はみ出して切れるよりよい）
+            val k = avail / total
+            mojiSize *= k
+            rubySize *= k
+            widths = cells()
+        }
+        val rubyBase = p.top + pad + rubySize
+        val mojiBase = rubyBase + mojiSize * 0.95f
+        var x = p.left + pad
+        rubi.forEachIndexed { i, r ->
+            val cx = x + widths[i] / 2f
+            if (r.yomi.isNotEmpty()) {
+                rubyPaint.textSize = rubySize
+                rubyPaint.color = usuzumi
+                canvas.drawText(r.yomi, cx, rubyBase, rubyPaint)
+            }
+            rubyPaint.textSize = mojiSize
+            rubyPaint.color = sumi
+            canvas.drawText(r.moji, cx, mojiBase, rubyPaint)
+            x += widths[i] + cellGap
+        }
+
+        // 出典 — 欄に収まらなければ縦に滑らせて読む
+        val top = maxOf(mojiBase + mojiSize * 0.3f, c.bottom + pad * 0.5f)
+        val bottom = p.bottom - pad * 0.5f
+        val textW = (p.width() - pad * 2).toInt()
+        val blocks = yuraiBlocks ?: buildBlocks(y, textW).also { yuraiBlocks = it }
+        val contentH = blocks.sumOf { (l, g) -> (l.height + g).toDouble() }.toFloat()
+        yuraiMaxScroll = (contentH - (bottom - top)).coerceAtLeast(0f)
+        yuraiScroll = yuraiScroll.coerceIn(0f, yuraiMaxScroll)
+
+        canvas.save()
+        canvas.clipRect(p.left, top, p.right, bottom)
+        canvas.translate(p.left + pad, top - yuraiScroll)
+        for ((l, g) in blocks) {
+            l.draw(canvas)
+            canvas.translate(0f, l.height + g)
+        }
+        canvas.restore()
+
+        // 続きがあることを細い棒で知らせる
+        if (yuraiMaxScroll > 0f) {
+            val trackH = bottom - top
+            val barLen = (trackH * trackH / contentH).coerceAtLeast(16f)
+            val barTop = top + (trackH - barLen) * (yuraiScroll / yuraiMaxScroll)
+            keyPaint.color = keyEdge
+            canvas.drawRoundRect(
+                RectF(p.right - 8f, barTop, p.right - 4f, barTop + barLen), 2f, 2f, keyPaint
+            )
+        }
+    }
+
     private data class FuncKey(val label: String, val rect: RectF, val action: () -> Unit)
 
     private fun functionKeys(): List<FuncKey> {
@@ -217,11 +438,32 @@ class FutakudariView(context: Context) : View(context) {
                 val y = event.y
 
                 if (y >= height - funcH) {
-                    functionKeys().firstOrNull { it.rect.contains(x, y) }?.action?.invoke()
+                    val k = functionKeys().firstOrNull { it.rect.contains(x, y) }
+                    // 次の一打で由来の欄は閉ぢる（殻も描き直しで閉ぢるが、ここでも閉ぢておく）
+                    if (k != null && yurai != null) yurai = null
+                    k?.action?.invoke()
                     return true
                 }
                 if (y < barH) {
-                    tapCandidate(x, y)
+                    candPress = candidateAt(x, y)
+                    candLongFired = false
+                    startX = x
+                    startY = y
+                    if (candPress >= 0) {
+                        postDelayed(longPress, LONG_PRESS_MS)
+                        invalidate()
+                    }
+                    return true
+                }
+                if (yurai != null) {
+                    // 由来の欄 — 「閉ぢる」か、出典を縦に滑らせるか
+                    if (closeRect().contains(x, y)) {
+                        closePressed = true
+                        invalidate()
+                    } else {
+                        panelDrag = true
+                        panelLastY = y
+                    }
                     return true
                 }
                 val col = if (x < colW) 0 else 1
@@ -238,6 +480,23 @@ class FutakudariView(context: Context) : View(context) {
             }
 
             MotionEvent.ACTION_MOVE -> {
+                if (candPress >= 0) {
+                    // 指が流れたら長押しも選びも取りやめる（候補の上で横に滑らせただけ）
+                    if (!candLongFired &&
+                        (abs(event.x - startX) > touchSlop || abs(event.y - startY) > touchSlop)
+                    ) {
+                        removeCallbacks(longPress)
+                        candPress = -1
+                        invalidate()
+                    }
+                    return true
+                }
+                if (panelDrag) {
+                    yuraiScroll = (yuraiScroll - (event.y - panelLastY)).coerceIn(0f, yuraiMaxScroll)
+                    panelLastY = event.y
+                    invalidate()
+                    return true
+                }
                 if (pressed == null) return true
                 // 縦の滑りが段。**下へ書き下ろすほど段が進む**（あ→い→う→え→お）。
                 val dy = event.y - startY
@@ -259,6 +518,25 @@ class FutakudariView(context: Context) : View(context) {
             }
 
             MotionEvent.ACTION_UP -> {
+                if (candPress >= 0) {
+                    removeCallbacks(longPress)
+                    val i = candPress
+                    candPress = -1
+                    invalidate()
+                    // 長押しで由来を出した後は選ばない。短く触れたなら今までどほり選ぶ
+                    if (!candLongFired) onChooseCandidate?.invoke(i)
+                    candLongFired = false
+                    return true
+                }
+                if (closePressed) {
+                    closePressed = false
+                    if (closeRect().contains(event.x, event.y)) yurai = null else invalidate()
+                    return true
+                }
+                if (panelDrag) {
+                    panelDrag = false
+                    return true
+                }
                 val gyo = pressed
                 pressed = null
                 pressedRect = null
@@ -269,6 +547,11 @@ class FutakudariView(context: Context) : View(context) {
             }
 
             MotionEvent.ACTION_CANCEL -> {
+                removeCallbacks(longPress)
+                candPress = -1
+                candLongFired = false
+                closePressed = false
+                panelDrag = false
                 pressed = null
                 pressedRect = null
                 invalidate()
@@ -278,16 +561,20 @@ class FutakudariView(context: Context) : View(context) {
         return super.onTouchEvent(event)
     }
 
-    private fun tapCandidate(x: Float, y: Float) {
-        if (candidates.isEmpty() || y < barH * 0.55f) return
+    /// 作業帯の (x, y) にある候補の番号。無ければ -1。並べ方は [drawBar] と同じ。
+    private fun candidateAt(x: Float, y: Float): Int {
+        if (candidates.isEmpty() || y < barH * 0.55f) return -1
         var cur = 16f
         candidates.take(4).forEachIndexed { i, c ->
             val w = fringePaint.measureText(c)
-            if (x >= cur && x <= cur + w) {
-                onChooseCandidate?.invoke(i)
-                return
-            }
+            if (x >= cur && x <= cur + w) return i
             cur += w + 28f
         }
+        return -1
+    }
+
+    private companion object {
+        /// 長押しと見なすまでの時間。iOS の殻（`onLongPressGesture(minimumDuration: 0.45)`）に揃へる。
+        const val LONG_PRESS_MS = 450L
     }
 }

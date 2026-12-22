@@ -74,9 +74,32 @@ python3 agent/yatate_agent.py serve --lan --require-token   # 合言葉も求め
 iPhone に合はせて 16px・safe-area の余白・`100dvh` を取る。答へに使つた語には**ふりがな**（`<ruby>`。
 右上の「ふりがな」で出し入れ）を添へ、吹き出しの下に**出典**（青空文庫・azooKey 辭書・字音の表 など）と使つた道具を並べる。
 
-ふりがなと出典は `/ask` の返り値の `glosses`（`[{surface, yomi, source}]`）に載る。書記は道具の結果から拾ふ:
-変換の文節の読み・補完と字引の読み。候補に `furigana`・`shutten`（または `source`）の欄があればそれを優先し、
+ふりがなと出典は `/ask` の返り値の `glosses`（`[{surface, yomi, source, rubi?, shutten?}]`）に載る。書記は道具の結果から拾ふ:
+変換・補完・字引の候補に付く**由来**（`yurai` — 字ごとのふりがな `rubi` と出典 `shutten`）を先に使ひ
+（金剛 → 金 こむ・剛 がう。`source` は「青空文庫」「azooKey 辭書」「字音の表」などの短い名、`shutten` は詳しい行で、
+頁の「由來」に出る）、由来が表記に合はなければ候補の読みから頭と尻の仮名を落として作る。
 出典の無い語は字引で引いて補ふ（道具は手元なので費用は掛からない）。答へに現れる語だけを残す。
+
+**やり取りは残る。** 頁は会話を `localStorage` に残し（新しい方から 100 件まで。答へはふりがな・出典ごと）、
+開き直すと描き直して続ける。書記へ送る前のやり取りは新しい方から 8 件（書記の側も 8 で切る）。
+「白紙」で新しい会話（残したものも消す）。
+
+**文机へ。** 答への吹き出しの「文机へ」で、yatate-mcp の文机（MCP Apps の View・`ui://yatate/fudezukue.html`）を
+全面の重ね窓に開く。書記は小さな MCP Apps のホストになる:
+
+- `GET /fudezukue` — 文机の HTML を yatate-mcp の `resources/read` で取つて返す（`text/plain`＋nosniff。
+  直に開いても腳本は走らない。一時間覚えておく）。
+- `POST /tool` `{name, arguments}` — yatate-mcp の `tools/call` を取り次ぎ、CallToolResult をそのまま返す。
+  読むだけの道具（henkan・hokan・sakubun・kenten・kyuji・jibiki・yurai・fudezukue）に限る。Foundry は呼ばない（費用無し）。
+  歯止めは `/ask` と同じ（LAN の番地・Host・Origin・application/json・`--require-token`）、本文は 64 KiB まで。
+- 頁は文机を `sandbox="allow-scripts"` の iframe の `srcdoc` に入れ（起源は不透明）、其の窓からの postMessage だけを聞く。
+  `ui/initialize` に答へ、`tools/call` を `/tool` へ取り次ぎ、整つたら答へを `fudezukue` の道具に掛けて
+  `ui/notifications/tool-result` で渡す。文机の「會話へ送る」（`ui/message`）は筆へ入つて重ね窓が閉ぢ、
+  「文脈に添へる」（`ui/update-model-context`）は次の問ひ一つに `context` として添へる（書記は問ひの後に参考として足す。2,000 字まで）。
+- CSP は `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'self'`。
+  srcdoc の文机は此の CSP を受け継ぐ（埋め込みの腳本と形だけなので足りる）。`frame-src` は足さない —
+  srcdoc は何も取りに行かないので検められず、番地のある iframe は `default-src 'none'` のまま一つも開けない。
+  文机は画像を使はない（`img-src` も要らない）。文机の「寫す」は sandbox の中ではクリップボードを使へないことがある。
 
 頁は外の資源を読まず、問ひは同じ番地の `/ask` へだけ送る。**LAN の私的な番地からは合言葉なしで通す**
 （外の番地は切る）。合言葉が無くても、よその頁（Origin）・よその名（Host。DNS rebinding よけ）・JSON でない本文は断り、

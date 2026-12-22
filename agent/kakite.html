@@ -12,6 +12,11 @@
   外の資源を読まない一枚で、問ひは同じ番地の /ask へだけ送る（CSP connect-src 'self'）。
   文字は textContent と <ruby> の要素でしか差し込まない（答へには書き手の文が混ざるため）。
   入力欄は contenteditable="plaintext-only" の縦書き（iPhone の Safari で縦に打てる。textarea の縦書きは古い Safari が描かない）。
+  やり取りは localStorage に殘し（新しい方から 100 件まで）、開き直しても續けて話せる。「白紙」で新しい會話。
+  答への「文机へ」で、yatate-mcp の文机（MCP Apps の View）を全面の重ね窓に開く。文机は
+  iframe（sandbox は allow-scripts だけ）の srcdoc で動き（別の起源）、此の頁が MCP Apps のホストを務める:
+  ui/initialize に答へ、tools/call を /tool（讀むだけの道具）へ取り次ぎ、答へを fudezukue の道具で渡す。
+  文机の「會話へ送る」（ui/message）は筆へ入り、「文脈に添へる」（ui/update-model-context）は次の問ひに添へる。
 -->
 <style>
   :root {
@@ -81,6 +86,27 @@
                 background: var(--mine); color: var(--mine-t); font: 600 1em var(--mincho); }
   form button:disabled { opacity: .4; }
   #foot { font: .62em var(--gothic); color: var(--usu); text-align: center; }
+  #ctx { border-color: var(--mine); color: var(--mine); }
+
+  /* 答への下の「文机へ」と由來（ふりがなと出典の詳しいところ） */
+  .acts { display: flex; gap: .4em; margin-block-start: .45em; align-items: flex-start; }
+  .to-desk { font: .72em var(--gothic); padding: .6em .3em; border: 1px solid var(--waku); border-radius: 999px;
+             background: transparent; color: var(--mine); letter-spacing: .1em; }
+  details.yurai { font: .64em/1.6 var(--gothic); color: var(--usu); max-inline-size: min(80%, 34em); }
+  details.yurai summary { cursor: pointer; }
+  details.yurai .y { display: block; }
+  details.yurai .y b { font-weight: 600; color: var(--sumi); }
+
+  /* 文机の重ね窓（全面・横書きの帯に閉ぢるボタン） */
+  #desk { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; background: var(--kami);
+          padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  #desk-bar { flex: none; display: flex; align-items: center; gap: .8em; padding: .5em .9em; border-bottom: 1px solid var(--waku); }
+  #desk-bar b { font: 600 1em var(--mincho); letter-spacing: .2em; }
+  #desk-note { flex: 1; font: .75em var(--gothic); color: var(--usu); }
+  #desk-close { font: .85em var(--gothic); padding: .4em 1em; border: 1px solid var(--waku); border-radius: 999px;
+                background: transparent; color: var(--sumi); }
+  #desk-body { flex: 1; min-block-size: 0; display: flex; }
+  #desk-body iframe { flex: 1; inline-size: 100%; block-size: 100%; border: 0; background: var(--kami); }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -89,7 +115,8 @@
   <h1>矢立の書記</h1>
   <span class="sp"></span>
   <button type="button" id="ruby" aria-pressed="true" title="ふりがなを出す・隠す">ふりがな</button>
-  <button type="button" id="clear" title="やり取りを消す">白紙</button>
+  <button type="button" id="ctx" hidden title="文机から添へた文脈を外す">文脈を外す</button>
+  <button type="button" id="clear" title="やり取りを消して新しく始める">白紙</button>
   <span id="foot"></span>
 </header>
 <div id="log" aria-live="polite"></div>
@@ -98,18 +125,31 @@
        data-placeholder="問ひ・頼み（例　かむがへるを使つて秋の夕べを一文で）" spellcheck="false" autocapitalize="off"></div>
   <button id="go" type="submit" aria-label="送る">送</button>
 </form>
+<div id="desk" hidden role="dialog" aria-modal="true" aria-label="文机">
+  <div id="desk-bar"><b>文机</b><span id="desk-note"></span><button type="button" id="desk-close">閉ぢる</button></div>
+  <div id="desk-body"></div>
+</div>
 <script>
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
   const KEY = "yatate-kakite-token";
-  const talk = [];   // これまでのやり取り（window.history と名を分ける）
+  const TALK_KEY = "yatate-kakite-talk";   // 殘すやり取り
+  const MAX_SAVED = 100;                    // 殘すのは新しい方から此処まで（localStorage を太らせない）
+  const SEND_TURNS = 8;                     // 書記へ送る前のやり取り（書記の側も 8 で切る）
+  const MAX_CTX = 2000;                     // 文机から添へる文脈の字数
   const log = $("log");
   const q = $("q");
 
   // 合言葉 — 既定では要らない。書記が --require-token で起きてゐるときだけ、頁の番地の後に #tok=… を付けて一度開く
   const m = /(?:^|[#&])tok=([^&]+)/.exec(location.hash || "");
   if (m) { localStorage.setItem(KEY, decodeURIComponent(m[1])); if (window.history && window.history.replaceState) window.history.replaceState(null, "", location.pathname); }
+  const authHeaders = (extra) => {
+    const h = Object.assign({}, extra || {});
+    const tok = localStorage.getItem(KEY);
+    if (tok) h.Authorization = "Bearer " + tok;
+    return h;
+  };
 
   const el = (tag, cls, ...kids) => {
     const e = document.createElement(tag);
@@ -120,7 +160,46 @@
   // 新しい吹き出しを見えるところへ（縦書きでは block の向きが横なので、block の終はり＝左端へ送る）
   const reveal = (node) => { if (node.scrollIntoView) node.scrollIntoView({ block: "end", inline: "nearest", behavior: "smooth" }); };
 
-  // 答へに、拾つた語のふりがなを <ruby> で添へる（長い字面から、重ならないやうに）
+  // ── 殘すやり取り ─────────────────────────────────────────
+  // 一件は { role: "user", text } か { role: "assistant", text, glosses, meta }。答への吹き出しを
+  // ふりがな・出典ごと描き直せるだけを殘す（誤りの吹き出しは殘さない）
+  const str = (x) => (typeof x === "string" ? x : "");
+  function cleanGloss(g) {
+    if (!g || typeof g !== "object" || !str(g.surface) || !str(g.yomi)) return null;
+    const o = { surface: g.surface, yomi: g.yomi };
+    if (str(g.source)) o.source = g.source;
+    if (Array.isArray(g.rubi)) o.rubi = g.rubi.filter((p) => p && typeof p === "object").map((p) => ({ moji: str(p.moji), yomi: str(p.yomi) }));
+    if (Array.isArray(g.shutten)) o.shutten = g.shutten.filter((p) => p && typeof p === "object").slice(0, 6).map((p) => ({ mei: str(p.mei), naiyou: str(p.naiyou) }));
+    return o;
+  }
+  function load() {
+    let a;
+    try { a = JSON.parse(localStorage.getItem(TALK_KEY) || "[]"); } catch (e) { a = []; }
+    if (!Array.isArray(a)) return [];
+    const out = [];
+    for (const e of a) {
+      if (!e || typeof e !== "object" || !str(e.text)) continue;
+      if (e.role === "user") out.push({ role: "user", text: e.text });
+      else if (e.role === "assistant") out.push({ role: "assistant", text: e.text,
+        glosses: (Array.isArray(e.glosses) ? e.glosses : []).map(cleanGloss).filter(Boolean),
+        meta: (Array.isArray(e.meta) ? e.meta : []).filter((x) => typeof x === "string") });
+    }
+    return out.slice(-MAX_SAVED);
+  }
+  let saved = load();
+  function persist() {
+    if (saved.length > MAX_SAVED) saved = saved.slice(-MAX_SAVED);
+    // 入り切らなければ古い方から問ひと答への組で半分づつ落とす
+    for (let tries = 0; tries < 4; tries++) {
+      try { localStorage.setItem(TALK_KEY, JSON.stringify(saved)); return; }
+      catch (e) { if (saved.length < 2) break; saved = saved.slice(Math.max(2, Math.floor(saved.length / 4) * 2)); }
+    }
+  }
+  // 書記へ送る前のやり取り（問ひ・答への組だけ・新しい方から SEND_TURNS 件。window.history と名を分ける）
+  const recent = () => saved.slice(-SEND_TURNS).map((e) => ({ role: e.role, content: e.text }));
+
+  // 答へに、拾つた語のふりがなを <ruby> で添へる（長い字面から、重ならないやうに）。
+  // 由來に字ごとのふりがな（rubi）があれば字ごとに振る（金 こむ・剛 がう）
   function withRuby(text, glosses) {
     const frag = document.createDocumentFragment();
     const gs = (glosses || []).filter((g) => g && g.surface && g.yomi).sort((a, b) => b.surface.length - a.surface.length);
@@ -130,9 +209,14 @@
       const g = gs.find((g) => text.startsWith(g.surface, i));
       if (g) {
         flush();
-        const r = el("ruby", null, g.surface);
-        r.append(el("rt", null, g.yomi));
-        frag.append(r);
+        const pieces = Array.isArray(g.rubi) && g.rubi.length && g.rubi.map((p) => p.moji).join("") === g.surface
+          ? g.rubi : [{ moji: g.surface, yomi: g.yomi }];
+        for (const p of pieces) {
+          if (!p.yomi) { frag.append(p.moji); continue; }
+          const r = el("ruby", null, p.moji);
+          r.append(el("rt", null, p.yomi));
+          frag.append(r);
+        }
         i += g.surface.length;
       } else { plain += text[i]; i += 1; }
     }
@@ -156,6 +240,29 @@
     return row;
   }
 
+  // 書記の答への吹き出し — ふりがな・出典の行・由來（語ごとの出典の詳しいところ）・「文机へ」
+  function answer(e) {
+    const row = bubble("kakite", withRuby(e.text, e.glosses), { meta: e.meta });
+    const ys = (e.glosses || []).filter((g) => g.shutten && g.shutten.length);
+    const acts = el("div", "acts");
+    const go = el("button", "to-desk", "文机へ");
+    go.setAttribute("type", "button");
+    go.setAttribute("title", "この答へを文机で開く（變換・檢點・原稿）");
+    go.addEventListener("click", () => openDesk(e.text));
+    acts.append(go);
+    if (ys.length) {
+      const d = el("details", "yurai", el("summary", null, "由來"));
+      for (const g of ys) {
+        const line = el("span", "y", el("b", null, g.surface + "（" + g.yomi + "）"));
+        line.append("　" + g.shutten.map((s) => s.mei + "：" + s.naiyou).join("／"));
+        d.append(line);
+      }
+      acts.append(d);
+    }
+    row.append(acts);
+    return row;
+  }
+
   function metaLines(j) {
     const lines = [];
     const src = new Map();
@@ -175,6 +282,10 @@
   const value = () => (q.innerText !== undefined ? q.innerText : q.textContent || "").replace(/\u00a0/g, " ").trim();
   const clear = () => { q.textContent = ""; };
 
+  // 文机から添へた文脈（次の問ひ一つに添へる）
+  let deskCtx = "";
+  const setCtx = (t) => { deskCtx = str(t).slice(0, MAX_CTX); $("ctx").hidden = !deskCtx; };
+
   let busy = false;
   async function send(ev) {
     if (ev) ev.preventDefault();
@@ -185,11 +296,10 @@
     bubble("mine", text);
     clear();
     const typing = bubble("kakite typing", el("span", null, el("i"), el("i"), el("i")));
-    const headers = { "Content-Type": "application/json" };
-    const tok = localStorage.getItem(KEY);
-    if (tok) headers.Authorization = "Bearer " + tok;
+    const body = { message: text, history: recent() };
+    if (deskCtx) body.context = deskCtx;
     try {
-      const r = await fetch("/ask", { method: "POST", headers, body: JSON.stringify({ message: text, history: talk }) });
+      const r = await fetch("/ask", { method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify(body) });
       let j = {};
       try { j = await r.json(); } catch (e) { j = { error: "答へが讀めない（" + r.status + "）" }; }
       typing.remove();
@@ -201,8 +311,11 @@
         q.textContent = text;   // 打つた文は戻す
         return;
       }
-      talk.push({ role: "user", content: text }, { role: "assistant", content: j.answer });
-      bubble("kakite", withRuby(j.answer, j.glosses), { meta: metaLines(j) });
+      const e = { role: "assistant", text: str(j.answer), glosses: (j.glosses || []).map(cleanGloss).filter(Boolean), meta: metaLines(j) };
+      saved.push({ role: "user", text }, e);
+      persist();
+      setCtx("");
+      answer(e);
       $("foot").textContent = "この問ひ " + Number(j.cost_usd || 0).toFixed(4) + " USD　通算 " + Number(j.spent_usd || 0).toFixed(2) + " / " + j.budget_usd + " USD";
     } catch (e) {
       typing.remove();
@@ -214,6 +327,118 @@
     }
   }
 
+  // ── 文机（MCP Apps の View）のホスト ─────────────────────
+  // 文机は yatate-mcp の ui://yatate/fudezukue.html。書記が /fudezukue で渡す HTML を、
+  // sandbox（allow-scripts だけ＝起源は不透明）の iframe の srcdoc に入れる（要素の中身を文字で書き換へるのではなく、srcdoc の屬性への代入）。
+  // 話すのは postMessage の JSON-RPC だけで、受けるのは其の iframe の contentWindow からだけ。
+  let desk = null;   // { frame, text, started }
+  const toDesk = (msg) => { if (desk && desk.frame.contentWindow) desk.frame.contentWindow.postMessage(msg, "*"); };
+  const reply = (id, result) => toDesk({ jsonrpc: "2.0", id, result });
+  const replyErr = (id, code, message) => toDesk({ jsonrpc: "2.0", id, error: { code, message } });
+  const deskNote = (t) => { $("desk-note").textContent = t; };
+  const texts = (p) => (Array.isArray(p && p.content) ? p.content : []).filter((c) => c && c.type === "text" && typeof c.text === "string").map((c) => c.text).join("\n");
+  const theme = () => (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+
+  async function callTool(name, args) {
+    const r = await fetch("/tool", { method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ name, arguments: args || {} }) });
+    let j = {};
+    try { j = await r.json(); } catch (e) { j = { error: "答へが讀めない（" + r.status + "）" }; }
+    if (!r.ok) throw new Error(j.error || String(r.status));
+    return j;
+  }
+
+  async function openDesk(text) {
+    if (desk) closeDesk();
+    $("desk").hidden = false;
+    deskNote("開いてゐる…");
+    const mine = {};   // 開いてゐる間に閉ぢられたら、遅れて屆いた HTML は捨てる
+    desk = mine;
+    let html;
+    try {
+      const r = await fetch("/fudezukue", { headers: authHeaders() });
+      html = await r.text();
+      if (!r.ok) { let msg = String(r.status); try { msg = JSON.parse(html).error || msg; } catch (e) { /* 其のまま */ } throw new Error(msg); }
+    } catch (e) {
+      if (desk === mine) deskNote("文机を開けない：" + String(e.message || e));
+      return;
+    }
+    if (desk !== mine) return;
+    const f = document.createElement("iframe");
+    f.setAttribute("sandbox", "allow-scripts");   // allow-same-origin は付けない（頁の起源・保存・合言葉に觸らせない）
+    f.setAttribute("title", "文机");
+    f.srcdoc = html;
+    desk = { frame: f, text, started: false };
+    $("desk-body").replaceChildren(f);
+    deskNote("");
+  }
+
+  function closeDesk() {
+    const d = desk;
+    desk = null;
+    $("desk").hidden = true;
+    if (!d || !d.frame) return;
+    // 片付けの知らせ（ui/resource-teardown）を送り、少し待つてから外す
+    try { if (d.frame.contentWindow) d.frame.contentWindow.postMessage({ jsonrpc: "2.0", id: "teardown", method: "ui/resource-teardown", params: {} }, "*"); } catch (e) { /* 既に無い */ }
+    setTimeout(() => d.frame.remove(), 300);
+  }
+
+  function onDeskRequest(id, method, p) {
+    switch (method) {
+      case "ui/initialize":
+        reply(id, { protocolVersion: "2026-01-26", hostInfo: { name: "yatate-kakite", version: "0.1.0" }, hostCapabilities: {}, hostContext: { theme: theme() } });
+        return;
+      case "tools/call":
+        callTool(str(p.name), p.arguments && typeof p.arguments === "object" ? p.arguments : {})
+          .then((r) => reply(id, r), (e) => replyErr(id, -32000, String(e.message || e)));
+        return;
+      case "ui/message": {
+        // 文机の「會話へ送る」— 筆へ入れて重ね窓を閉ぢる（送るのは書き手が決める）
+        const t = texts(p).trim();
+        if (!t) { replyErr(id, -32602, "文が空"); return; }
+        reply(id, {});
+        q.textContent = t;
+        closeDesk();
+        if (q.focus) q.focus();
+        return;
+      }
+      case "ui/update-model-context":
+        // 文机の「文脈に添へる」— 次の問ひ一つに添へる（短く切る）
+        setCtx(texts(p).trim());
+        reply(id, {});
+        deskNote(deskCtx ? "次の問ひに文脈を添へる" : "");
+        return;
+      case "ping":
+        reply(id, {});
+        return;
+      default:
+        replyErr(id, -32601, "此のホストは " + method + " を扱はない");
+    }
+  }
+
+  function onDeskNotice(method) {
+    if (method === "ui/notifications/initialized" && desk && !desk.started) {
+      // 文机が整つた — 答へを道具（fudezukue）の結果として渡す
+      desk.started = true;
+      const d = desk;
+      toDesk({ jsonrpc: "2.0", method: "ui/notifications/tool-input", params: { arguments: { text: d.text } } });
+      callTool("fudezukue", { text: d.text })
+        .then((r) => { if (desk === d) toDesk({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: r }); })
+        .catch((e) => { if (desk === d) deskNote("文机へ渡せなかつた：" + String(e.message || e)); });
+    }
+    // size-changed などは受け流す（重ね窓は全面）
+  }
+
+  window.addEventListener("message", (ev) => {
+    if (!desk || !desk.frame || !desk.frame.contentWindow || ev.source !== desk.frame.contentWindow) return;
+    const msg = ev.data;
+    if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") return;   // 返事（teardown の）は受け流す
+    const p = msg.params && typeof msg.params === "object" ? msg.params : {};
+    if (msg.id === undefined || msg.id === null) onDeskNotice(msg.method);
+    else onDeskRequest(msg.id, msg.method, p);
+  });
+  $("desk-close").addEventListener("click", closeDesk);
+  window.addEventListener("keydown", (e) => { if (e.key === "Escape" && desk) closeDesk(); });
+
   // ⌘/Ctrl＋改行で送る（改行だけなら行を改める）
   q.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.isComposing) send(e); });
   $("form").addEventListener("submit", send);
@@ -221,12 +446,22 @@
     const off = document.body.classList.toggle("no-ruby");
     $("ruby").setAttribute("aria-pressed", String(!off));
   });
-  $("clear").addEventListener("click", () => { talk.length = 0; log.replaceChildren(); hello(); });
+  $("ctx").addEventListener("click", () => setCtx(""));
+  // 白紙 — 新しい會話（殘したやり取りも消す）
+  $("clear").addEventListener("click", () => {
+    saved = [];
+    localStorage.removeItem(TALK_KEY);
+    setCtx("");
+    log.replaceChildren();
+    hello();
+  });
 
   function hello() {
     bubble("kakite", el("span", "hello", "何を書きませうか。舊字舊假名で書き、表記は矢立の道具で確かめます。"));
   }
-  hello();
+  // 開き直したら、殘したやり取りを描き直して續ける（空なら挨拶）
+  if (saved.length) for (const e of saved) { if (e.role === "user") bubble("mine", e.text); else answer(e); }
+  else hello();
 })();
 </script>
 </body>

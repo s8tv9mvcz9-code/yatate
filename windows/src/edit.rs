@@ -26,11 +26,15 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use windows::core::{implement, Interface, Result};
+use windows::core::{implement, Interface, Result, BOOL};
+use windows::Win32::Foundation::RECT;
 use windows::Win32::UI::TextServices::{
     ITfComposition, ITfCompositionSink, ITfContext, ITfContextComposition, ITfEditSession,
-    ITfEditSession_Impl, ITfInsertAtSelection, TF_ES_READWRITE, TF_ES_SYNC, TF_IAS_QUERYONLY,
+    ITfEditSession_Impl, ITfInsertAtSelection, TF_ANCHOR_START, TF_ES_READWRITE, TF_ES_SYNC,
+    TF_IAS_QUERYONLY,
 };
+
+use crate::yurai_mado::YuraiMado;
 
 /// いま抱へてゐる未確定文字列（`None` なら composition は立つてゐない）。
 /// TIP と編集セッションが共有する。
@@ -139,6 +143,74 @@ impl ITfEditSession_Impl for CompositionEdit_Impl {
                 me.close(ec, &c)
             }
         }
+    }
+}
+
+/// 由来の窓を出す編集セッション。**書かずに読むだけ**——注目文節が画面のどこに在るかを
+/// `ITfContextView::GetTextExt` で問ひ、その下へ窓を出す（[`crate::mado::show`]）。
+///
+/// 画面上の位置は編集セッションの中でしか問へない。非同期で後回しにされることもあるので、
+/// 見せる中身は**呼び返された時点の** [`YuraiMado`] から取る（その間に閉ぢられてゐれば出さない）。
+#[implement(ITfEditSession)]
+pub struct YuraiEdit {
+    context: ITfContext,
+    composition: CompositionCell,
+    mado: Rc<RefCell<YuraiMado>>,
+    /// 注目文節が未確定文字列の何単位目から何単位か（**UTF-16 の単位**。TSF の数へ方）。
+    focus: (i32, i32),
+}
+
+impl YuraiEdit {
+    pub fn new(
+        context: ITfContext,
+        composition: CompositionCell,
+        mado: Rc<RefCell<YuraiMado>>,
+        focus: (i32, i32),
+    ) -> Self {
+        Self {
+            context,
+            composition,
+            mado,
+            focus,
+        }
+    }
+
+    /// 注目文節（取れなければ未確定文字列全体）の画面上の長方形。
+    fn extent(&self, ec: u32) -> Result<RECT> {
+        let Some(composition) = self.composition.borrow().clone() else {
+            return Err(windows::Win32::Foundation::E_FAIL.into());
+        };
+        let mut rc = RECT::default();
+        let mut clipped = BOOL(0);
+        // SAFETY: ec は DoEditSession が寄越した有効な証文。出力先は手元の値。
+        unsafe {
+            let whole = composition.GetRange()?;
+            let view = self.context.GetActiveView()?;
+            // 注目文節だけに狭める。狭め損ねたら全体で問ふ
+            let (start, len) = self.focus;
+            let narrowed = (|| -> Result<_> {
+                let r = whole.Clone()?;
+                r.Collapse(ec, TF_ANCHOR_START)?;
+                let mut moved = 0;
+                r.ShiftEnd(ec, start + len.max(1), &mut moved, std::ptr::null())?;
+                r.ShiftStart(ec, start, &mut moved, std::ptr::null())?;
+                Ok(r)
+            })();
+            let range = narrowed.unwrap_or(whole);
+            view.GetTextExt(ec, &range, &mut rc, &mut clipped)?;
+        }
+        Ok(rc)
+    }
+}
+
+impl ITfEditSession_Impl for YuraiEdit_Impl {
+    fn DoEditSession(&self, ec: u32) -> Result<()> {
+        let me = &self.this;
+        let Some(panel) = me.mado.borrow().panel().cloned() else {
+            return Ok(());
+        };
+        crate::mado::show(panel, me.extent(ec).ok());
+        Ok(())
     }
 }
 

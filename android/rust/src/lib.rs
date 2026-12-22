@@ -27,6 +27,7 @@
 
 use yatate_core::gojuon;
 use yatate_core::henkan::{Act, Henkan};
+use yatate_core::yurai;
 
 /// Kotlin と共有する合図。**この数は `Core.kt` の `ACT_*` と一致してゐなければならない。**
 pub const ACT_UPDATE: i32 = 0;
@@ -108,6 +109,39 @@ impl Bridge {
     pub fn henkan_mut(&mut self) -> &mut Henkan {
         &mut self.henkan
     }
+
+    /// 注目してゐる文節の `index` 番の候補の由来（[`yurai_tsv`] の形）。
+    ///
+    /// 読みは**その文節の読み**（打ち手の綴り）を使ふ。殻は候補の番号だけ渡せばよく、
+    /// 文節の切れ目を Kotlin 側で持たずに済む。候補が無ければ空。
+    pub fn candidate_yurai(&self, index: usize) -> String {
+        let h = &self.henkan;
+        let Some(seg) = h.segments().get(h.focus()) else {
+            return String::new();
+        };
+        let Some(c) = seg.candidates.get(index) else {
+            return String::new();
+        };
+        yurai_tsv(&seg.yomi, &c.surface)
+    }
+}
+
+/// 候補の由来（ふりがなと出典）を TSV で吐く。**頭脳は核の `yurai` に在る。**
+///
+/// 形は Apple の殻の `yatate_yurai` と同じ:
+///
+/// ```text
+///   表記（舊字體） \t 読み
+///   ruby \t 字 \t 読み        読みが空なら仮名（振らない）
+///   src  \t 種類 \t 出典の名 \t 中身
+/// ```
+///
+/// 表記が空なら空を返す（殻は「見せるものが無い」と読む）。
+pub fn yurai_tsv(yomi: &str, surface: &str) -> String {
+    if surface.is_empty() {
+        return String::new();
+    }
+    yurai::to_tsv(&yurai::shiraberu(yomi, surface))
 }
 
 /// 五十音の地図を TSV で吐く。**鍵盤の図は核の表を描くだけ**にするためである。
@@ -365,6 +399,44 @@ mod jni_bridge {
         bridge(ptr).chosen() as jint
     }
 
+    /// 候補の由来 — 読みと表記から（[`yurai_tsv`]）。状態を持たない。
+    #[no_mangle]
+    pub extern "system" fn Java_jp_yatate_ime_Core_nativeYurai(
+        mut env: JNIEnv,
+        _class: JClass,
+        yomi: jni::objects::JString,
+        surface: jni::objects::JString,
+    ) -> jstring {
+        let yomi: String = match env.get_string(&yomi) {
+            Ok(s) => s.into(),
+            Err(_) => String::new(),
+        };
+        let surface: String = match env.get_string(&surface) {
+            Ok(s) => s.into(),
+            Err(_) => String::new(),
+        };
+        out(&mut env, &yurai_tsv(&yomi, &surface))
+    }
+
+    /// 注目文節の `index` 番の候補の由来（長押しで見せる）。選びはしない。
+    ///
+    /// # Safety
+    /// `ptr` が生きてゐること。
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_jp_yatate_ime_Core_nativeCandidateYurai(
+        mut env: JNIEnv,
+        _class: JClass,
+        ptr: jlong,
+        index: jint,
+    ) -> jstring {
+        let s = if index < 0 {
+            String::new()
+        } else {
+            bridge(ptr).candidate_yurai(index as usize)
+        };
+        out(&mut env, &s)
+    }
+
     #[no_mangle]
     pub extern "system" fn Java_jp_yatate_ime_Core_nativeGojuon(
         mut env: JNIEnv,
@@ -480,6 +552,52 @@ mod tests {
         assert!(tsv.contains("わ\tsei\tわ\tゐ\t\tゑ\tを"), "{tsv}");
         // 全 10 行が清音の面を持つ
         assert_eq!(tsv.lines().filter(|l| l.contains("\tsei\t")).count(), 10);
+    }
+
+    /// 候補の由来 — Apple の殻の `yatate_yurai` と同じ形で吐くこと。
+    #[test]
+    fn 由来はふりがなと出典を返す() {
+        let t = yurai_tsv("こむがう", "金剛");
+        assert!(t.starts_with("金剛\tこむがう\n"), "{t}");
+        assert!(t.contains("\nruby\t金\tこむ\n"), "{t}");
+        assert!(t.contains("\nruby\t剛\tがう\n"), "{t}");
+        assert!(t.contains("\nsrc\tjion\t"), "{t}");
+        assert!(
+            t.lines().filter(|l| l.starts_with("src\t")).count() >= 1,
+            "出典が一行以上ある: {t}"
+        );
+    }
+
+    #[test]
+    fn 由来は表記が空なら空() {
+        assert_eq!(yurai_tsv("", ""), "");
+        assert_eq!(yurai_tsv("こむがう", ""), "");
+        // 読みが空でも表記があれば、表記を丸ごと一つにして返す（落ちない）
+        assert!(yurai_tsv("", "金剛").starts_with("金剛\t\n"));
+    }
+
+    /// 長押しした候補の由来は、**注目文節の読み**で引かれること。
+    #[test]
+    fn 変換中の候補の由来が取れる() {
+        let mut b = Bridge::new();
+        assert_eq!(b.candidate_yurai(0), "", "変換前は候補が無い");
+
+        let act = b.henkan_mut().insert_kana("こむがう");
+        b.absorb(act);
+        let act = b.henkan_mut().convert();
+        b.absorb(act);
+        let joined = b.candidates();
+        let cands: Vec<&str> = joined.split('\n').collect();
+        let i = cands
+            .iter()
+            .position(|c| *c == "金剛")
+            .unwrap_or_else(|| panic!("金剛が候補に無い: {cands:?}"));
+        let t = b.candidate_yurai(i);
+        assert!(t.starts_with("金剛\tこむがう\n"), "{t}");
+        assert!(t.contains("\nruby\t剛\tがう\n"), "{t}");
+        assert!(t.contains("\nsrc\t"), "{t}");
+
+        assert_eq!(b.candidate_yurai(cands.len()), "", "範囲外は空");
     }
 
     #[test]

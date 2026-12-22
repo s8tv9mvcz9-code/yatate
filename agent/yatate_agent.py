@@ -30,6 +30,7 @@ import os
 import secrets
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -55,6 +56,8 @@ MAX_TOKENS = 1500
 MAX_ROUNDS = 8  # 道具を呼ぶ往復の上限
 MAX_FIX = 2  # 検点の咎めを返して直させる回数の上限
 MAX_MESSAGE = 4000
+MAX_HISTORY = 8  # 模型へ渡す前のやり取りの数（頁は会話を残すが、送るのは此処まで）
+MAX_CONTEXT = 2000  # 文机から添へる文脈の字数の上限
 
 SYSTEM = """あなたは矢立の書記（かきて）。國語を旧字旧仮名（歴史的仮名遣ひ・旧字体）で書く手伝ひをする。
 
@@ -213,6 +216,14 @@ class McpClient:
     def call(self, name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         return self.request("tools/call", {"name": name, "arguments": args}, name=name)
 
+    def resource(self, uri: str) -> Dict[str, Any]:
+        """資源を一つ読む（resources/read）。返すのは contents の頭の一つ（uri・mimeType・text）。"""
+        r = self.request("resources/read", {"uri": uri}, name=uri)
+        contents = r.get("contents") or []
+        if not contents or not isinstance(contents[0], dict):
+            raise McpError(f"yatate-mcp: 資源 {uri} が空")
+        return contents[0]
+
 
 def _b64(s: str) -> str:
     import base64
@@ -297,14 +308,100 @@ def _gloss(surface: Any, yomi: Any, source: Any = None) -> Optional[Dict[str, st
     return g
 
 
-def collect_glosses(sc: Dict[str, Any]) -> List[Dict[str, str]]:
-    """道具の結果から（表記・読み・出典）を拾ふ。候補にふりがな・出典の欄が増えればそれを優先する
-    （furigana・yomi／source・shutten のどちらの名でも受ける）。"""
-    out: List[Optional[Dict[str, str]]] = []
+# 由来（yurai）の出典の種類 → 頁に出す短い名。辞書（jisho）は名の中身で青空文庫か azooKey かを分ける
+SHUTTEN_KINDS = [
+    ("jisho", None),
+    ("reigai", "字の讀みの表"),
+    ("jion", "字音の表"),
+    ("kokugo", "國語の規則表"),
+    ("katsuyo", "文語の活用"),
+    ("kanazukai", "契沖の假名遣ひ"),
+    ("kyuji", "舊字の表"),
+]
+MAX_SHUTTEN = 6  # 一語に添へる由来の行の上限（頁の吹き出しを膨らませない）
+
+
+def _jisho_label(mei: str) -> str:
+    if "青空文庫" in mei:
+        return "青空文庫"
+    if "azooKey" in mei:
+        return "azooKey 辭書"
+    return mei
+
+
+def _shutten(y: Any) -> Tuple[Optional[str], List[Dict[str, str]]]:
+    """由来の出典から（短い名, 由来の行）。短い名は辞書を先に、無ければ規則の名。"""
+    if not isinstance(y, dict) or not isinstance(y.get("shutten"), list):
+        return None, []
+    rows = [s for s in y["shutten"] if isinstance(s, dict) and isinstance(s.get("mei"), str)]
+    label = None
+    for kind, name in SHUTTEN_KINDS:
+        hit = next((s for s in rows if s.get("kind") == kind), None)
+        if hit:
+            label = _jisho_label(hit["mei"]) if name is None else name
+            break
+    if label is None and rows:
+        label = rows[0]["mei"]
+    detail = [{"mei": s["mei"][:60], "naiyou": str(s.get("naiyou", ""))[:100]} for s in rows[:MAX_SHUTTEN]]
+    return label, detail
+
+
+def _gloss_yurai(surface: Any, y: Any) -> Optional[Dict[str, Any]]:
+    """由来のふりがな（字ごと）から一語を作る。頭と尻の仮名を落とし、漢字の区切りが二つ以上なら字ごとの rubi を残す。
+    字の並びが表記と合はない・漢字に読みが付かないときは None（古い拾ひ方へ回す）。"""
+    if not isinstance(surface, str) or not isinstance(y, dict) or not isinstance(y.get("rubi"), list):
+        return None
+    pieces = []
+    for r in y["rubi"]:
+        if not isinstance(r, dict) or not isinstance(r.get("moji"), str):
+            return None
+        yomi = r.get("yomi") if isinstance(r.get("yomi"), str) else ""
+        pieces.append((r["moji"], yomi))
+    if "".join(m for m, _ in pieces) != surface:
+        return None
+    while pieces and not pieces[0][1]:
+        pieces.pop(0)
+    while pieces and not pieces[-1][1]:
+        pieces.pop()
+    if not pieces or not has_kanji("".join(m for m, _ in pieces)):
+        return None
+    # 読みの無い漢字の区切りが中に残るなら、字ごとのふりがなは信用しない
+    if any(not yo and has_kanji(m) for m, yo in pieces):
+        return None
+    g: Dict[str, Any] = {"surface": "".join(m for m, _ in pieces), "yomi": "".join(yo or m for m, yo in pieces)}
+    if len(pieces) > 1:
+        g["rubi"] = [{"moji": m, "yomi": yo} for m, yo in pieces]
+    return g
+
+
+def collect_glosses(sc: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """道具の結果から（表記・読み・出典）を拾ふ。候補に由来（yurai — 字ごとのふりがなと出典）があればそれを優先し、
+    無ければ候補の読みから頭と尻の仮名を落として作る（furigana・yomi／source・shutten のどちらの名でも受ける）。"""
+    out: List[Optional[Dict[str, Any]]] = []
     kind = sc.get("kind")
 
     def src(c: Dict[str, Any]) -> Any:
-        return c.get("shutten") or c.get("source")
+        s = c.get("shutten")
+        return s if isinstance(s, str) and s else c.get("source")
+
+    def one(c: Dict[str, Any], yomi: Any) -> Optional[Dict[str, Any]]:
+        y = c.get("yurai")
+        g = _gloss_yurai(c.get("surface"), y)
+        label, detail = _shutten(y)
+        if g is None:
+            g = _gloss(c.get("surface"), yomi, src(c))
+            if g is None:
+                return None
+        else:
+            # 由来で読みが決まつた語は字引で引き直さない（lookup を持たない）
+            s = src(c)
+            if isinstance(s, str) and s:
+                g["source"] = SOURCE_NAMES.get(s, s)
+        if label:
+            g["source"] = label
+        if detail:
+            g["shutten"] = detail
+        return g
 
     if kind == "henkan":
         for seg in sc.get("segments", []):
@@ -313,13 +410,13 @@ def collect_glosses(sc: Dict[str, Any]) -> List[Dict[str, str]]:
             # 選ばれた候補を先に、残りは上位 2 つまで（同じ字面は先に出た読みを採る）
             order = ([cands[ch]] if 0 <= ch < len(cands) else []) + [c for i, c in enumerate(cands[:3]) if i != ch]
             for c in order:
-                out.append(_gloss(c.get("surface"), c.get("furigana") or c.get("yomi") or seg.get("yomi"), src(c)))
+                out.append(one(c, c.get("furigana") or c.get("yomi") or seg.get("yomi")))
     elif kind == "hokan":
         for c in sc.get("candidates", []):
-            out.append(_gloss(c.get("surface"), c.get("furigana") or c.get("yomi"), src(c)))
+            out.append(one(c, c.get("furigana") or c.get("yomi")))
     elif kind == "jibiki":
         for w in sc.get("words", []):
-            out.append(_gloss(w.get("surface"), w.get("furigana") or w.get("yomi"), src(w)))
+            out.append(one(w, w.get("furigana") or w.get("yomi")))
     return [g for g in out if g]
 
 
@@ -362,17 +459,34 @@ class Kakite:
             self.ledger.record(tin, int(u.get("output_tokens", 0)))
         return r
 
-    def ask(self, message: str, history: Optional[List[Dict[str, str]]] = None, log: Callable[[str], None] = lambda s: None) -> Dict[str, Any]:
+    def ask(
+        self,
+        message: str,
+        history: Optional[List[Dict[str, str]]] = None,
+        log: Callable[[str], None] = lambda s: None,
+        context: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """一問に答へる。`context` は文机が「文脈に添へる」で渡した原稿など — 問ひの後に参考として添へる
+        （MAX_CONTEXT 字で切る。書記の履歴には残さない）。"""
         if not message.strip():
             raise ValueError("問ひが空")
         if len(message) > MAX_MESSAGE:
             raise ValueError(f"問ひが長すぎる（{MAX_MESSAGE} 字まで）")
         before = float(self.ledger.data["total_usd"])
         msgs: List[Dict[str, Any]] = []
-        for h in (history or [])[-8:]:
-            if h.get("role") in ("user", "assistant") and isinstance(h.get("content"), str):
+        for h in (history or [])[-MAX_HISTORY:]:
+            if isinstance(h, dict) and h.get("role") in ("user", "assistant") and isinstance(h.get("content"), str):
                 msgs.append({"role": h["role"], "content": h["content"][:MAX_MESSAGE]})
-        msgs.append({"role": "user", "content": message})
+        # Anthropic の要求は user で始まり、同じ役が続けて並ばない — 履歴の切れ目で崩れたら整へる
+        while msgs and msgs[0]["role"] != "user":
+            msgs.pop(0)
+        if msgs and msgs[-1]["role"] == "user":
+            msgs.pop()
+        ctx = (context or "").strip()[:MAX_CONTEXT]
+        content = message
+        if ctx:
+            content = message + "\n\n【文脈（文机から添へたもの。參考にだけ使ふ）】\n" + ctx
+        msgs.append({"role": "user", "content": content})
         used: List[Dict[str, Any]] = []
         gl: List[Dict[str, str]] = []
         text = self._loop(msgs, used, log, gl)
@@ -571,6 +685,40 @@ PAGE = (Path(__file__).with_name("kakite.html")).read_text("utf-8") if Path(__fi
 
 LAN_SUFFIXES = (".local", ".lan", ".home.arpa", ".internal", ".localhost")
 
+# 頁の CSP。外の資源を一つも読まず、問ひは同じ番地へだけ。
+# 文机は <iframe sandbox="allow-scripts" srcdoc=…> で開く。srcdoc の文書は親の CSP を受け継ぐので、
+# 文机の腳本と形（どちらも埋め込み）も script-src・style-src の 'unsafe-inline' で足りる。
+# frame-src は要らない — frame-src（無ければ default-src）が検めるのは iframe が取りに行く番地で、
+# srcdoc（about:srcdoc）は何も取りに行かない。よつて default-src 'none' のまま、番地のある iframe は一つも開けない。
+# 文机は画像を使はない（img-src も要らない）。sandbox の文机の起源は不透明（null）なので、connect-src 'self' が
+# 受け継がれても、/ask・/tool は Origin の検めで断る（文机の道具は必ず頁が取り次ぐ）。
+CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'self'"
+
+# 文机（iframe）から頁を通して呼べる道具 — どれも核の中で決まる読むだけの道具で、費用は掛からない
+PAGE_TOOLS = ("henkan", "hokan", "sakubun", "kenten", "kyuji", "jibiki", "yurai", "fudezukue")
+MAX_TOOL_BODY = 64 * 1024
+UI_URI = "ui://yatate/fudezukue.html"
+MAX_UI_BYTES = 1024 * 1024
+UI_TTL = 3600.0  # 文机の HTML を覚えておく秒（yatate-mcp の資源の ttlMs と同じ一時間）
+_ui_cache: Dict[str, Any] = {"html": None, "at": 0.0}
+_ui_lock = threading.Lock()
+
+
+def fudezukue_html(mcp: McpClient) -> str:
+    """文机（MCP Apps の View）の HTML を yatate-mcp から読む。一時間は覚えておく。"""
+    with _ui_lock:
+        if _ui_cache["html"] is not None and time.monotonic() - _ui_cache["at"] < UI_TTL:
+            return _ui_cache["html"]
+    c = mcp.resource(UI_URI)
+    html = c.get("text")
+    if not isinstance(html, str) or not html or len(html.encode("utf-8")) > MAX_UI_BYTES:
+        raise McpError("yatate-mcp: 文机の HTML が無いか大きすぎる")
+    if not str(c.get("mimeType", "")).startswith("text/html"):
+        raise McpError("yatate-mcp: 文机の資源が HTML でない")
+    with _ui_lock:
+        _ui_cache["html"], _ui_cache["at"] = html, time.monotonic()
+    return html
+
 
 def host_ok(host: Optional[str], extra_hosts: List[str]) -> bool:
     """Host の名が LAN のものか（番地そのもの・localhost・.local など）。よその名は DNS rebinding とみて断る。"""
@@ -613,7 +761,7 @@ def make_handler(
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'")
+            self.send_header("Content-Security-Policy", CSP)
             self.end_headers()
             self.wfile.write(body)
 
@@ -650,41 +798,94 @@ def make_handler(
                     self._json(401, {"error": "合言葉が要る"})
                     return
                 self._json(200, get_kakite().ledger.summary())
+            elif path == "/fudezukue":
+                # 文机の HTML を yatate-mcp の資源から取り、頁が iframe の srcdoc に入れる。
+                # text/plain（＋nosniff）で返す — 此の番地を直に開いても腳本は走らず、文机は必ず
+                # 頁の中の sandbox された iframe（別の起源）で動く
+                if not self._authed():
+                    self._json(401, {"error": "合言葉が要る"})
+                    return
+                try:
+                    html = fudezukue_html(get_kakite().mcp)
+                except McpError as e:
+                    self._json(502, {"error": str(e)})
+                    return
+                self._send(200, html.encode("utf-8"), "text/plain; charset=utf-8")
             else:
                 self._json(404, {"error": "無い"})
+
+        def _post_ok(self, limit: int) -> Optional[Dict[str, Any]]:
+            """POST の歯止め（/ask・/tool 共通）。通れば本文の JSON（dict）、断れば答へを返して None。"""
+            origin = self.headers.get("Origin")
+            if origin and origin != f"http://{self.headers.get('Host', '')}":
+                self._json(403, {"error": "知らない頁から"})
+                return None
+            # application/json に限る — よその頁は事前の問ひ合はせ（CORS）無しにはこの型で送れない
+            if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
+                self._json(415, {"error": "application/json で送る"})
+                return None
+            if not self._authed():
+                self._json(401, {"error": "合言葉が要る"})
+                return None
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                n = -1
+            if n < 0 or n > limit:
+                self._json(413, {"error": "大きすぎる"})
+                return None
+            try:
+                req = json.loads(self.rfile.read(n) or b"{}")
+            except ValueError:
+                self._json(400, {"error": "JSON が讀めない"})
+                return None
+            if not isinstance(req, dict):
+                self._json(400, {"error": "JSON の物（{…}）で送る"})
+                return None
+            return req
 
         def do_POST(self) -> None:
             if not self._guard():
                 return
-            if self.path.split("?")[0] != "/ask":
+            path = self.path.split("?")[0]
+            if path == "/ask":
+                req = self._post_ok(256 * 1024)
+                if req is None:
+                    return
+                try:
+                    msg = req.get("message", "")
+                    hist = req.get("history") if isinstance(req.get("history"), list) else []
+                    ctx = req.get("context")
+                    if not isinstance(msg, str):
+                        raise ValueError("message は文字列")
+                    if ctx is not None and not isinstance(ctx, str):
+                        raise ValueError("context は文字列")
+                    self._json(200, get_kakite().ask(msg, hist, context=ctx))
+                except BudgetExceeded as e:
+                    self._json(402, {"error": str(e)})
+                except (ValueError, McpError, FoundryError) as e:
+                    self._json(400 if isinstance(e, ValueError) else 502, {"error": str(e)})
+            elif path == "/tool":
+                # 文机（iframe の中の MCP Apps の View）の道具の呼び出しを頁が取り次ぐ先。
+                # 読むだけの道具（PAGE_TOOLS）に限り、Foundry は呼ばない（費用は掛からない）
+                req = self._post_ok(MAX_TOOL_BODY)
+                if req is None:
+                    return
+                name, args = req.get("name"), req.get("arguments", {})
+                if args is None:
+                    args = {}
+                if not isinstance(name, str) or name not in PAGE_TOOLS:
+                    self._json(403, {"error": "許してゐない道具"})
+                    return
+                if not isinstance(args, dict):
+                    self._json(400, {"error": "arguments は JSON の物（{…}）"})
+                    return
+                try:
+                    self._json(200, get_kakite().mcp.call(name, args))
+                except McpError as e:
+                    self._json(502, {"error": str(e)})
+            else:
                 self._json(404, {"error": "無い"})
-                return
-            origin = self.headers.get("Origin")
-            if origin and origin != f"http://{self.headers.get('Host', '')}":
-                self._json(403, {"error": "知らない頁から"})
-                return
-            # application/json に限る — よその頁は事前の問ひ合はせ（CORS）無しにはこの型で送れない
-            if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
-                self._json(415, {"error": "application/json で送る"})
-                return
-            if not self._authed():
-                self._json(401, {"error": "合言葉が要る"})
-                return
-            n = int(self.headers.get("Content-Length") or 0)
-            if n > 256 * 1024:
-                self._json(413, {"error": "大きすぎる"})
-                return
-            try:
-                req = json.loads(self.rfile.read(n) or b"{}")
-                msg = req.get("message", "")
-                hist = req.get("history") if isinstance(req.get("history"), list) else []
-                if not isinstance(msg, str):
-                    raise ValueError("message は文字列")
-                self._json(200, get_kakite().ask(msg, hist))
-            except BudgetExceeded as e:
-                self._json(402, {"error": str(e)})
-            except (ValueError, McpError, FoundryError) as e:
-                self._json(400 if isinstance(e, ValueError) else 502, {"error": str(e)})
 
     return H
 

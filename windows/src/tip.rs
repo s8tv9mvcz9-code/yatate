@@ -38,8 +38,10 @@ use windows::Win32::UI::TextServices::{
 
 use yatate_core::henkan::{Act, Henkan};
 
-use crate::edit::{request, CompositionCell, CompositionEdit, EditAction};
+use crate::edit::{request, CompositionCell, CompositionEdit, EditAction, YuraiEdit};
 use crate::keymap::{self, Scan, Vk};
+use crate::mado;
+use crate::yurai_mado::{PanelAct, YuraiMado};
 
 /// テキストサービス本体。TSF がスレッドごとに 1 つ作る。
 ///
@@ -55,6 +57,8 @@ pub struct Tip {
     thread_mgr: RefCell<Option<ITfThreadMgr>>,
     /// いま立つてゐる未確定文字列（編集セッションと共有する）。
     composition: CompositionCell,
+    /// 候補の由来の窓（変換中の Tab で開く）。開閉は**OS 非依存**、描くのは [`mado`]。
+    mado: Rc<RefCell<YuraiMado>>,
 }
 
 impl Default for Tip {
@@ -70,7 +74,37 @@ impl Tip {
             client_id: Cell::new(0),
             thread_mgr: RefCell::new(None),
             composition: Rc::new(RefCell::new(None)),
+            mado: Rc::new(RefCell::new(YuraiMado::new())),
         }
+    }
+
+    /// 由来の窓を閉ぢる（窓も隠す）。入力欄が替はつた・未確定が打ち切られた時など。
+    fn close_mado(&self) {
+        if self.mado.borrow_mut().close() {
+            mado::hide();
+        }
+    }
+
+    /// 由来の窓を出す。位置は編集セッションの中でしか問へないので、そこで出す。
+    fn show_mado(&self, context: &ITfContext) {
+        let focus = {
+            let henkan = self.henkan.borrow();
+            // 核の数へ方は字（char）、TSF は UTF-16 の単位。換算して渡す
+            let preedit = henkan.preedit();
+            let (start, len) = henkan.focus_range();
+            let units = |s: &str| s.encode_utf16().count() as i32;
+            let head: String = preedit.chars().take(start).collect();
+            let body: String = preedit.chars().skip(start).take(len).collect();
+            (units(&head), units(&body))
+        };
+        let edit: ITfEditSession = YuraiEdit::new(
+            context.clone(),
+            Rc::clone(&self.composition),
+            Rc::clone(&self.mado),
+            focus,
+        )
+        .into();
+        let _ = request(context, self.client_id.get(), edit);
     }
 
     /// いま未確定文字列を抱へてゐるか。
@@ -102,6 +136,10 @@ impl Tip {
     fn wants(&self, vk: Vk, scan: Scan) -> bool {
         if Self::modifier_held() {
             return false;
+        }
+        // 変換中の Tab は由来の窓のために食ふ（窓の開閉に依らない答へ——yurai_mado の頭書）
+        if YuraiMado::wants(vk, &self.henkan.borrow()) {
+            return true;
         }
         // 未確定を抱へてゐる間は、機能キーも受けて確定・取り消し・変換の機会を残す
         if self.is_composing()
@@ -182,6 +220,26 @@ impl Tip {
             return false;
         }
 
+        // ── 由来の窓（変換中の Tab で開け閉め。開いてゐれば、どの鍵でもまづ閉ぢる）──
+        //
+        // 窓を押して隠されてゐたら、開閉の状態をそれに合はせてから見る。
+        if self.mado.borrow().is_open() && !mado::is_visible() {
+            self.mado.borrow_mut().close();
+        }
+        let panel = self.mado.borrow_mut().key(vk, &self.henkan.borrow());
+        match panel {
+            PanelAct::Opened => {
+                self.show_mado(context);
+                return true;
+            }
+            PanelAct::Closed => {
+                mado::hide();
+                return true;
+            }
+            PanelAct::ClosedThenKey => mado::hide(),
+            PanelAct::Untouched => {}
+        }
+
         // ── 機能キー（未確定を抱へてゐるときだけ意味を持つ）──
         //
         // Space は**確定ではなく変換**である（世間の IME と同じ作法）。
@@ -250,6 +308,8 @@ impl ITfTextInputProcessor_Impl for Tip_Impl {
         }
         me.henkan.borrow_mut().reset();
         *me.composition.borrow_mut() = None;
+        me.mado.borrow_mut().close();
+        mado::destroy();
         me.client_id.set(0);
         Ok(())
     }
@@ -261,10 +321,16 @@ impl ITfKeyEventSink_Impl for Tip_Impl {
         let me = &self.this;
         me.henkan.borrow_mut().reset();
         *me.composition.borrow_mut() = None;
+        me.close_mado();
         Ok(())
     }
 
-    /// **問はれてゐるだけ。状態を触つてはならない。**
+    /// **問はれてゐるだけ。変換の状態を触つてはならない。**
+    ///
+    /// 唯一の例外は由来の窓で、矢立が**食はない**鍵（`Alt+Tab`・`Delete` 等、アプリへ流れて
+    /// `OnKeyDown` の来ない鍵）ならここで閉ぢる——「次の一打で閉ぢる」を守るためである。
+    /// 窓の開閉は食ふ判断に関はらない（`yurai_mado` の試験で縛つてある）ので、
+    /// 同じ鍵を二度問はれても答へは変はらない。
     fn OnTestKeyDown(
         &self,
         _pic: Ref<'_, ITfContext>,
@@ -274,7 +340,11 @@ impl ITfKeyEventSink_Impl for Tip_Impl {
         let me = &self.this;
         let vk = wparam.0 as Vk;
         let scan = Tip::scancode_of(lparam);
-        Ok(me.wants(vk, scan).into())
+        let wanted = me.wants(vk, scan);
+        if !wanted {
+            me.close_mado();
+        }
+        Ok(wanted.into())
     }
 
     fn OnTestKeyUp(
@@ -324,6 +394,7 @@ impl ITfCompositionSink_Impl for Tip_Impl {
         let me = &self.this;
         me.henkan.borrow_mut().reset();
         *me.composition.borrow_mut() = None;
+        me.close_mado();
         Ok(())
     }
 }
