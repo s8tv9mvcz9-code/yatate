@@ -386,6 +386,13 @@ class TestServe(Base):
         self.assertEqual(j["structuredContent"]["text"], "國の學")
         code, j = self.tool({"name": "fudezukue", "arguments": {"text": "春はあけぼの"}})
         self.assertEqual(j["structuredContent"], {"kind": "fudezukue", "text": "春はあけぼの"})
+        # 文机の墨の氣配・情調の色・字形も取り次ぐ（#41 の道具）
+        for name, args in (("kehai", {"text": "け"}), ("jouchou", {"text": "悲しき涙の秋雨"}), ("jigata", {"text": "國"})):
+            code, j = self.tool({"name": name, "arguments": args})
+            self.assertEqual(code, 200, (name, j))
+            # 字形は書體が無ければ道具の誤り（isError）で返る — 取り次ぎは通つてゐる
+            if name != "jigata":
+                self.assertFalse(j.get("isError"), (name, j))
         # 道具の誤りはそのまま CallToolResult（isError）で返す
         code, j = self.tool({"name": "henkan", "arguments": {}})
         self.assertEqual(code, 200)
