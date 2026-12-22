@@ -149,13 +149,32 @@ fn kokugo_rows(surface: &str, out: &mut Vec<Shutten>) {
 
 /// 読み `yomi`（打ち手の綴り）で表記 `surface` の候補の由来。表記は新字体でも舊字體でもよい。
 pub fn shiraberu(yomi: &str, surface: &str) -> Yurai {
-    let surface_k = to_kyuji(surface);
     let mut y = Yurai {
-        surface: surface_k.clone(),
+        surface: to_kyuji(surface),
         yomi: yomi.to_string(),
         ..Yurai::default()
     };
-    let parts = align(surface, yomi).or_else(|| align(&surface_k, yomi));
+    // 踊り字（こゝろ・いろ〳〵・人々）は開いて割り振り、ふりがなの字は書いた形へ戻す
+    let marks = odoriji_rows(yomi, surface, &mut y.shutten);
+    let (surface_o, atoms) = crate::odoriji::hiraku_atoms(surface);
+    let yomi = &crate::odoriji::hiraku(yomi);
+    let surface_k = to_kyuji(&surface_o);
+    let parts = align(&surface_o, yomi).or_else(|| align(&surface_k, yomi));
+    let parts = parts.map(|ps| {
+        if !marks {
+            return ps;
+        }
+        let orig: Vec<char> = surface.chars().collect();
+        let mut at = 0;
+        ps.into_iter()
+            .map(|(s, r, k)| {
+                let n = s.chars().count();
+                let (a, b) = crate::odoriji::moto(&atoms, at, at + n, orig.len());
+                at += n;
+                (orig[a..b].iter().collect::<String>(), r, k)
+            })
+            .collect::<Vec<_>>()
+    });
     let Some(parts) = parts else {
         // 仮名だけ・読みに合はない表記は、そのまま一つに
         y.rubi.push(Rubi {
@@ -175,9 +194,13 @@ pub fn shiraberu(yomi: &str, surface: &str) -> Yurai {
         cuts.push((acc_s.clone(), acc_y.clone()));
     }
     for (s, r) in cuts.iter().rev() {
-        let r: String = r.chars().map(hira).collect();
-        if let Some(h) = jisho::hiki(&r, s) {
-            hit = Some((s.clone(), r, h));
+        let r: String = crate::odoriji::hiraku(r).chars().map(hira).collect();
+        let so = crate::odoriji::hiraku(s);
+        let found = [kaku_kanji(&so), so.clone()]
+            .into_iter()
+            .find_map(|x| jisho::hiki(&r, &x).map(|h| (x, h)));
+        if let Some((x, h)) = found {
+            hit = Some((x, r, h));
             break;
         }
     }
@@ -228,7 +251,9 @@ pub fn shiraberu(yomi: &str, surface: &str) -> Yurai {
             });
             continue;
         }
-        let per = jisho::jion::split(s, r);
+        let per: Option<Vec<String>> = jisho::jion::split(s, r)
+            .map(|v| v.into_iter().map(String::from).collect())
+            .or_else(|| dou_no_ji(s, r));
         match per {
             Some(rs) if s.chars().count() > 1 || !rs.is_empty() => {
                 for (c, rr) in s.chars().zip(rs) {
@@ -236,7 +261,7 @@ pub fn shiraberu(yomi: &str, surface: &str) -> Yurai {
                         moji: to_kyuji(&c.to_string()),
                         yomi: rr.to_string(),
                     });
-                    jion_source(c, rr, &mut y.shutten);
+                    jion_source(c, &rr, &mut y.shutten);
                 }
             }
             _ => y.rubi.push(Rubi {
@@ -258,6 +283,74 @@ pub fn shiraberu(yomi: &str, surface: &str) -> Yurai {
         });
     }
     y
+}
+
+/// 同の字点の割り振り: 「人々」「色々」を、読みを二つに割つて前の字と 々 へ（ひと・びと）。
+fn dou_no_ji(s: &str, r: &str) -> Option<Vec<String>> {
+    let cs: Vec<char> = s.chars().collect();
+    if cs.len() != 2 || !matches!(cs[1], '々' | '〻') {
+        return None;
+    }
+    let rs: Vec<char> = r.chars().collect();
+    if rs.len() < 2 || rs.len() % 2 != 0 {
+        return None;
+    }
+    let (a, b) = rs.split_at(rs.len() / 2);
+    let same = a[1..] == b[1..]
+        && (a[0] == b[0] || crate::odoriji::daku(crate::odoriji::sei(a[0])) == b[0]);
+    same.then(|| vec![a.iter().collect(), b.iter().collect()])
+}
+
+/// 漢字の重なりを 々 で書いた形（辞書は「人々」で持つ）。
+fn kaku_kanji(s: &str) -> String {
+    let mut out = String::new();
+    let mut prev = None;
+    for c in s.chars() {
+        if is_kanji(c) && prev == Some(c) {
+            out.push('々');
+        } else {
+            out.push(c);
+        }
+        prev = Some(c);
+    }
+    out
+}
+
+/// 読み・表記に踊り字が有れば、符号ごとに國語の規則表の行を出典に足す。有つたかを返す。
+fn odoriji_rows(yomi: &str, surface: &str, out: &mut Vec<Shutten>) -> bool {
+    let mut seen: Vec<&str> = Vec::new();
+    for (src, text) in [(yomi, "読み"), (surface, "表記")] {
+        for (f, key) in crate::odoriji::used(src) {
+            if seen.contains(&f.fugou) {
+                continue;
+            }
+            seen.push(f.fugou);
+            let what = match f.kurikaesu {
+                crate::odoriji::Kurikaesu::Kana1 => "前の仮名一字",
+                crate::odoriji::Kurikaesu::KanaN => "前の仮名二字以上",
+                crate::odoriji::Kurikaesu::Kanji1 => "前の漢字一字",
+            };
+            let nigori = match f.nigori {
+                crate::odoriji::Nigori::Sei => "を",
+                crate::odoriji::Nigori::Daku => "を濁つて",
+                crate::odoriji::Nigori::AtamaDaku => "の頭を濁つて",
+            };
+            out.push(Shutten {
+                kind: "odoriji",
+                mei: match key {
+                    "青空文庫注記" => "國語の規則表（青空文庫の注記）",
+                    _ => "國語の規則表（文部省「くりかへし符号の使ひ方〔をどり字法〕」昭和21年）",
+                },
+                naiyou: format!(
+                    "{text}の「{}」は{what}{nigori}繰り返す — {} → {}",
+                    f.fugou,
+                    src,
+                    crate::odoriji::hiraku(src)
+                ),
+            });
+        }
+    }
+    !seen.is_empty()
 }
 
 fn jion_source(c: char, r: &str, out: &mut Vec<Shutten>) {

@@ -1061,6 +1061,14 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
 /// assert_eq!(bunsetsu::commit(&segs), "今日は良き天氣なり");
 /// ```
 pub fn segment(yomi: &str) -> Vec<Bunsetsu> {
+    if crate::odoriji::has_mark(yomi) {
+        return odoriji_segment(yomi);
+    }
+    segment_plain(yomi)
+}
+
+/// 符号の無い読みを文節へ分ける。
+fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
     let path = best_path(yomi, false);
     if path.is_empty() {
         return Vec::new();
@@ -1094,11 +1102,82 @@ pub fn segment(yomi: &str) -> Vec<Bunsetsu> {
 /// 中では同じ格子を張るので、頭の語は最も安い読み方が選ばれる
 /// （「けふは」なら 今日＋は で、候補は「今日は」と「けふは」になる）。
 pub fn one(yomi: &str) -> Option<Bunsetsu> {
+    if crate::odoriji::has_mark(yomi) {
+        let (exp, atoms) = crate::odoriji::hiraku_atoms(yomi);
+        let seg = one_plain(&exp)?;
+        return modosu(yomi, &atoms, vec![seg]).pop();
+    }
+    one_plain(yomi)
+}
+
+fn one_plain(yomi: &str) -> Option<Bunsetsu> {
     let path = best_path(yomi, true);
     if path.is_empty() {
         return None;
     }
     Some(build(&path))
+}
+
+/// 読みに踊り字（ゝ・〳〵・／＼ …）が有るとき — 開いた読みで格子を引き、文節の読みと仮名の候補は
+/// **打つた形へ戻す**（`core/src/odoriji.rs`・國語の規則表の「踊り字」）。
+///
+/// 文節の切れ目が一つの符号の開いた中に落ちたら、その符号の終はりまで延ばして組み直す
+/// （「いろ｜いろ」と割らない）。読みを繋げれば入力に戻る約束（[`coverage_error`]）はそのまま守る。
+fn odoriji_segment(yomi: &str) -> Vec<Bunsetsu> {
+    let (exp, atoms) = crate::odoriji::hiraku_atoms(yomi);
+    let mut segs = segment_plain(&exp);
+    let ends: Vec<usize> = atoms.iter().map(|a| a.exp.1).collect();
+    let mut at = 0;
+    let mut cuts = Vec::new();
+    let mut snapped = false;
+    for s in &segs {
+        let e = at + s.yomi.chars().count();
+        let snap = ends.iter().copied().find(|&x| x >= e).unwrap_or(e);
+        snapped |= snap != e;
+        if cuts.last().map_or(true, |&l| snap > l) {
+            cuts.push(snap);
+        }
+        at = e;
+    }
+    if snapped {
+        let cs: Vec<char> = exp.chars().collect();
+        let mut from = 0;
+        let parts: Vec<String> = cuts
+            .iter()
+            .map(|&to| {
+                let p: String = cs[from..to].iter().collect();
+                from = to;
+                p
+            })
+            .collect();
+        segs = parts.iter().filter_map(|p| one_plain(p)).collect();
+    }
+    modosu(yomi, &atoms, segs)
+}
+
+/// 開いた読みで組んだ文節の読みを、打つた形（符号のまま）へ戻す。仮名のままの候補も戻す。
+fn modosu(yomi: &str, atoms: &[crate::odoriji::Atom], mut segs: Vec<Bunsetsu>) -> Vec<Bunsetsu> {
+    let orig: Vec<char> = yomi.chars().collect();
+    let mut at = 0;
+    for s in &mut segs {
+        let n = s.yomi.chars().count();
+        let (a, b) = (at, at + n);
+        at = b;
+        let (o_start, o_end) = crate::odoriji::moto(atoms, a, b, orig.len());
+        let typed: String = orig[o_start..o_end].iter().collect();
+        for c in &mut s.candidates {
+            if c.surface == s.yomi {
+                c.surface = typed.clone();
+            }
+        }
+        s.yomi = typed;
+    }
+    segs
+}
+
+/// 仮名の並びを、変換と同じ格子で**語**に分ける（踊り字を一語の中だけで書くのに使ふ）。
+pub fn words(yomi: &str) -> Vec<String> {
+    best_path(yomi, false).into_iter().map(|n| n.yomi).collect()
 }
 
 /// 区切りを外から与へて組み直す（`docs/ime/protocol.md` の `segmentation`）。
@@ -1241,6 +1320,22 @@ mod tests {
 
     fn surfaces(segs: &[Bunsetsu]) -> Vec<String> {
         segs.iter().map(|s| s.surface().to_string()).collect()
+    }
+
+    #[test]
+    fn 踊り字の読みを開いて変換し読みは打つた形のまま() {
+        for (y, want) in [
+            ("こゝろ", "心"),
+            ("いろ〳〵", "色々"),
+            ("いろ／＼", "色々"),
+            ("ひと〴〵", "人々"),
+            ("はゞかる", "憚る"),
+            ("たゞ", "たゞ"),
+        ] {
+            let segs = segment(y);
+            assert_eq!(coverage_error(y, &segs), None, "{y}");
+            assert_eq!(compose(&segs), want, "{y}");
+        }
     }
 
     #[test]

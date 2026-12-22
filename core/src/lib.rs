@@ -32,6 +32,7 @@ pub mod kagi;
 pub mod kehai;
 pub mod kouin;
 pub mod kyuji;
+pub mod odoriji;
 pub mod rensetsu;
 pub mod sakubun;
 pub mod session;

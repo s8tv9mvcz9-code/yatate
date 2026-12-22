@@ -188,6 +188,27 @@ final class KeyboardStateTests: XCTestCase {
         XCTAssertEqual(f.text, "かAb ", "英数の面の空白は半角")
     }
 
+    func testOdorijiGoesIntoTheReading() {
+        let s = KeyboardState()
+        let f = Field()
+        f.attach(s)
+        s.tap("こ", from: .gyo("か"))
+        s.typeChar("ゝ")
+        XCTAssertFalse(s.isEmpty, "仮名の踊り字は読みへ積む")
+        s.tap("ろ", from: .gyo("ら"))
+        s.space()
+        s.returnKey()
+        XCTAssertEqual(f.text, "心", "こゝろ を開いて変換する")
+    }
+
+    func testOdorijiWithoutReadingIsTypedAsIs() {
+        let s = KeyboardState()
+        let f = Field()
+        f.attach(s)
+        s.typeChar("ゝ")
+        XCTAssertEqual(f.text, "ゝ")
+    }
+
     func testLeavingTheFieldDropsThePreeditWithoutTouchingTheNewField() {
         let (s, f) = typed()
         let calls = f.markedCalls.count
