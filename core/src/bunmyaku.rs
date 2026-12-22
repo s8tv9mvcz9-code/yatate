@@ -164,6 +164,43 @@ pub fn erabu(context: &str, segs: &mut [Bunsetsu]) {
     }
 }
 
+/// 語の組（國語の規則表の「語の組」・出典 語義）で、同じ読みの語を係り先・係り元の語から選ぶ。
+///
+/// 文節ごとに、同じ文節の漢字の候補のうち、規則の相手が前（前の文節の頭の漢字）か後（後の文節の頭の
+/// 漢字）に在る語を選ぶ（「りやうどをへんくわんす」→ 領土を返還す、「しやうがいをのりこえる」→ 障害を乘り越える）。
+/// 今の候補も規則に当たるなら選び直さない。頻度ではなく規則で選ぶので、費用の差は問はない。
+pub fn kumi(segs: &mut [Bunsetsu]) {
+    use crate::generated::kokugo_table::GO_NO_KUMI;
+    let heads: Vec<String> = segs.iter().map(|s| kashira(s.surface())).collect();
+    let fits = |word: &str, i: usize| -> bool {
+        GO_NO_KUMI.iter().any(|&(w, partners, side)| {
+            if w != word {
+                return false;
+            }
+            let other = match side {
+                "前" => i.checked_sub(1).map(|j| &heads[j]),
+                _ => heads.get(i + 1),
+            };
+            other.is_some_and(|o| !o.is_empty() && partners.split('・').any(|p| o.starts_with(p)))
+        })
+    };
+    for (i, seg) in segs.iter_mut().enumerate() {
+        let cur = kashira(&seg.candidates[seg.chosen].surface);
+        if cur.is_empty() || fits(&cur, i) {
+            continue;
+        }
+        let pick = seg
+            .candidates
+            .iter()
+            .enumerate()
+            .find(|(k, c)| *k != seg.chosen && c.in_jisho && fits(&kashira(&c.surface), i))
+            .map(|(k, _)| k);
+        if let Some(k) = pick {
+            seg.chosen = k;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::bunsetsu::{commit, segment, segment_in};
@@ -177,6 +214,22 @@ mod tests {
     fn 文脈が無ければ変はらない() {
         for y in ["けふはよきてんきなり", "しやうがい", "へんくわん"] {
             assert_eq!(conv("", y), to_kyuji(&commit(&segment(y))));
+        }
+    }
+
+    #[test]
+    fn 語の組で選ぶ() {
+        for (y, want) in [
+            ("りやうどをへんくわんす", "領土を返還す"),
+            ("もじをへんくわんす", "文字を變換す"),
+            ("じんざいをはいしゆつす", "人材を輩出す"),
+            ("けむりをはいしゆつす", "煙を排出す"),
+            ("しやうがいをのりこえる", "障害を乘り越える"),
+            ("しやうがいをおへた", "生涯を終へた"),
+            ("あんぜんをほしやうす", "安全を保障す"),
+            ("そんがいをほしやうす", "損害を補償す"),
+        ] {
+            assert_eq!(conv("", y), want, "{y}");
         }
     }
 

@@ -1084,6 +1084,8 @@ pub fn segment(yomi: &str) -> Vec<Bunsetsu> {
     if !group.is_empty() {
         out.push(build(&group));
     }
+    // 同じ読みの語を、係り先・係り元の語で選ぶ規則（國語の規則表の「語の組」）
+    crate::bunmyaku::kumi(&mut out);
     out
 }
 
