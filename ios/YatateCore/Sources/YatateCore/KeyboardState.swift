@@ -143,8 +143,7 @@ public final class KeyboardState: ObservableObject {
     private func insertDirect(_ text: String) {
         if henkan.isComposing { commit() }
         forgetCommit()
-        onInsert(text)
-        noteWritten(text)
+        send(text)
     }
 
     public func delete() {
@@ -292,6 +291,13 @@ public final class KeyboardState: ObservableObject {
         canUndo = true
     }
 
+    /// 入力欄へ文を送り、矢立が書いた段落の記録へ足す。**欄へ書く道はここを通す**
+    /// （文の補完で選んだ文も、ここを通れば「文語」で書き直せる）。
+    private func send(_ text: String) {
+        onInsert(text)
+        noteWritten(text)
+    }
+
     /// 欄へ送つた文を、矢立が書いた段落の記録へ足す（改行で段落を改める）。
     private func noteWritten(_ text: String) {
         written += text
@@ -363,8 +369,7 @@ public final class KeyboardState: ObservableObject {
         let yomi = henkan.yomi
         let act = op(henkan)
         if let text = act.committed, !text.isEmpty {
-            onInsert(text)
-            noteWritten(text)
+            send(text)
             shownMarked = ""
             if henkan.isComposing {
                 // 確定と同時に次の未確定が立つた（変換中に仮名を打つた）— 取り消しは出さない
