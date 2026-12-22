@@ -16,7 +16,7 @@
 //! 直し、語の同定が要る所（「待った」の元が「待つ」か「待る」か、など）は触らない。
 //! 迷つた形を書き換へて文語の文を壊すより、口語のまま残して [`kenten`] に指させる方がよい。
 //!
-//! 文体は**和文の文語**（なり・けり・ず・む）で揃へる。候文（〜候）は混ぜない
+//! 文体は**和文の文語**（なり・たり・き・ず・む）で揃へる。けりは伝聞と詠嘆だけに使ふ。候文（〜候）は混ぜない
 //! （bungo-rag の R10b がそれを咎める）。
 //!
 //! ## 表記の向き — 國語をそのまま扱ふ
@@ -95,7 +95,7 @@ fn is_hira(c: char) -> bool {
 
 /// 文の終はり（ここで文を切る）。
 fn is_terminator(c: char) -> bool {
-    matches!(c, '。' | '！' | '？' | '!' | '?' | '\n' | '．')
+    matches!(c, '。' | '！' | '？' | '!' | '?' | '\n' | '．' | '：' | ':')
 }
 
 /// 文の終はりの後ろに付いてくる閉じ括弧・空白。
@@ -417,79 +417,224 @@ fn kanazukai(s: &mut Chars, book: &mut Book) {
 
 // ───────────────────────── 段三: 文末 ─────────────────────────
 
-/// 「ます」の前の語幹から、終止形・未然形・連用形を作る。決まらなければ `None`。
+/// 「ます」の前の語幹から作る活用形。決まらなければ `None`。
 struct Verb {
     shushi: Chars,
     mizen: Chars,
     renyou: Chars,
+    /// 連体形（下二段は「受くる」、ラ変は「ある」のやうに終止形と違ふ）。
+    rentai: Chars,
+    /// サ変か（過去の「き」の連体・已然は未然形に付く: せし・せしか）。
+    sahen: bool,
+}
+
+/// 語幹 `body` が表の語幹のどれかで終はるか（「聞こ」「見」）。
+fn ends_with_any(body: &[char], list: &[&str]) -> bool {
+    list.iter().any(|w| ends(body, w))
 }
 
 fn verb_of_stem(stem: &[char]) -> Option<Verb> {
     let &last = stem.last()?;
     let body = &stem[..stem.len() - 1];
-    let mk = |end_s: &str, end_m: &str| {
-        let mut shushi = body.to_vec();
-        push(&mut shushi, end_s);
-        let mut mizen = body.to_vec();
-        push(&mut mizen, end_m);
-        Verb {
-            shushi,
-            mizen,
-            renyou: stem.to_vec(),
-        }
+    let with = |end: &str| {
+        let mut v = body.to_vec();
+        push(&mut v, end);
+        v
+    };
+    let mk = |s: &str, m: &str, t: &str, sahen: bool| Verb {
+        shushi: with(s),
+        mizen: with(m),
+        renyou: stem.to_vec(),
+        rentai: with(t),
+        sahen,
     };
     // ラ変（あり・をり・居り・在り・有り）
-    if last == 'り' {
-        if let Some(&p) = body.last() {
-            if matches!(p, 'あ' | 'を' | '居' | '在' | '有') {
-                return Some(Verb {
-                    shushi: stem.to_vec(),
-                    mizen: {
-                        let mut m = body.to_vec();
-                        m.push('ら');
-                        m
-                    },
-                    renyou: stem.to_vec(),
-                });
-            }
-        }
+    if last == 'り'
+        && body
+            .last()
+            .is_some_and(|p| matches!(p, 'あ' | 'を' | '居' | '在' | '有'))
+    {
+        return Some(mk("り", "ら", "る", false));
     }
-    // サ変（勉強し・をし）と サ行四段（話し）を分ける:
-    // 漢字一字＋し は四段（話さず）、それ以外（漢語・仮名の後）はサ変（勉強せず）。
+    // サ変（勉強し・をし）と サ行四段（話し）を分ける（sa_hen）
     if last == 'し' {
         return Some(if sa_hen(body) {
-            mk("す", "せ")
+            mk("す", "せ", "する", true)
         } else {
-            mk("す", "さ")
+            mk("す", "さ", "す", false)
         });
     }
     // 上一段のワ行（用ゐ・率ゐ・てゐ・がゐ）
     if last == 'ゐ' {
-        return Some(mk("ゐる", "ゐ"));
+        return Some(mk("ゐる", "ゐ", "ゐる", false));
     }
-    if let Some(u) = i_to_u(last) {
-        if let Some(a) = i_to_a(last) {
-            return Some(mk(&u.to_string(), &a.to_string()));
+    if let (Some(u), Some(a)) = (i_to_u(last), i_to_a(last)) {
+        let u = u.to_string();
+        return Some(mk(&u, &a.to_string(), &u, false));
+    }
+    if is_e_row(last) {
+        // 下二段。ただし次の二つは決めない（文法の表に無い形を作らない）:
+        //   ・「え」はヤ行下二段の表の語幹（見え・聞こえ）の後だけ「ゆ」。「もらえ」は可能動詞
+        //   ・ハ行四段の語幹＋へ（使へ）は可能動詞で、下二段の「使ふ」ではない
+        if last == 'え' && !ends_with_any(body, hyou::YA_SHIMO2_GOKAN) {
+            return None;
         }
-    }
-    if let Some(u) = e_to_u(last) {
-        return Some(mk(&u.to_string(), &last.to_string()));
+        if last == 'へ'
+            && ends_with_any(body, hyou::HA_YODAN_GOKAN)
+            && !ends_with_any(body, hyou::HA_SHIMO2_GOKAN)
+        {
+            return None;
+        }
+        let u = e_to_u(last)?.to_string();
+        return Some(mk(&u, &last.to_string(), &format!("{u}る"), false));
     }
     if let Some((s, m)) = one_kanji_verb(last) {
-        let mut shushi = body.to_vec();
-        push(&mut shushi, s);
-        let mut mizen = body.to_vec();
-        push(&mut mizen, m);
-        // 連用形は「出で」だけが送り仮名を持つ（出でけり）
+        // 連用形は「出で」だけが送り仮名を持つ（出でたり）
         let mut renyou = stem.to_vec();
         if last == '出' {
             renyou.push('で');
         }
+        let rentai = match last {
+            '出' => "出づる",
+            '寝' => "寝ぬる",
+            '得' => "得る",
+            '経' => "経る",
+            _ => s,
+        };
         return Some(Verb {
-            shushi,
-            mizen,
+            shushi: with(s),
+            mizen: with(m),
             renyou,
+            rentai: with(rentai),
+            sahen: false,
         });
+    }
+    None
+}
+
+/// 時の助動詞（ssot/kokugo.tsv の「時」）— 完了 たり・過去 き・伝聞 けり・完了 ぬ／つ。
+fn ji(key: &str) -> &'static str {
+    hyou::JI
+        .iter()
+        .find(|(k, _)| *k == key)
+        .map(|&(_, v)| v)
+        .unwrap_or("たり")
+}
+
+/// 過去の「き」の連体形「し」を付ける（サ変は未然形に付く: せし。他は連用形: 行きし）。
+fn with_ki_rentai(v: &Verb) -> Chars {
+    let mut r = if v.sahen {
+        v.mizen.clone()
+    } else {
+        v.renyou.clone()
+    };
+    r.push('し');
+    r
+}
+
+/// 口語の「て／た」の前（書い・待っ・見・食べ・し）から連用形を戻す。決まらなければ `None`。
+///
+/// 促音便（っ）はハ行四段の語幹・行く・ある・なる・やる だけ、イ音便（い）は漢字の直後の
+/// カ行・ガ行だけが一意に戻せる。撥音便（ん）は む・ぶ・ぬ が決まらないので戻さない。
+fn renyou_of_te(inner: &[char], voiced: bool) -> Option<Chars> {
+    let &p = inner.last()?;
+    let mut r = cut(inner, 1);
+    if p == 'っ' {
+        for (w, to) in [
+            ("行", "行き"),
+            ("あ", "あり"),
+            ("な", "なり"),
+            ("や", "やり"),
+        ] {
+            let n = w.chars().count();
+            let word_start = w == "行" || r.len() == n || {
+                let prev = r[r.len() - n - 1];
+                !is_hira(prev) || is_particle(prev)
+            };
+            if ends(&r, w) && word_start {
+                r = cut(&r, n);
+                push(&mut r, to);
+                return Some(r);
+            }
+        }
+        // 「行った」は上で「行き」に取つた（おこなつた は戻さない）
+        for stem in hyou::HA_YODAN_GOKAN.iter().filter(|s| **s != "行") {
+            if ends(&r, stem) {
+                let mut out = cut(&r, stem.chars().count());
+                push(&mut out, &respell_stem(stem));
+                out.push('ひ');
+                return Some(out);
+            }
+        }
+        return None;
+    }
+    if p == 'い' {
+        // 書いた → 書き、泳いだ → 泳ぎ（漢字の直後の い だけ）
+        if r.last()
+            .is_some_and(|&c| is_kanji(c) && !in_list(hyou::I_RENYOU_KANJI, c))
+        {
+            r.push(if voiced { 'ぎ' } else { 'き' });
+            return Some(r);
+        }
+        return None;
+    }
+    if voiced {
+        // 「で／だ」の前は撥音便（読んだ）か、い の濁り（泳いだ）だけ
+        return None;
+    }
+    if is_e_row(p) || i_to_u(p).is_some() || p == 'ゐ' || one_kanji_verb(p).is_some() {
+        r.push(p);
+        if p == '出' {
+            r.push('で');
+        }
+        return Some(r);
+    }
+    None
+}
+
+/// 口語の「て」の前から未然形を作り、依頼（「〜てください」→「〜れたし／られたし」）を組む。
+fn irai_of_te(inner: &[char]) -> Option<Chars> {
+    let tashi = ji("依頼"); // られたし
+    let &p = inner.last()?;
+    let body = cut(inner, 1);
+    let yodan = |mut m: Chars| {
+        // 四段は未然形＋「れたし」（ら を落とす）
+        push(&mut m, tashi.trim_start_matches('ら'));
+        m
+    };
+    if p == 'っ' || p == 'い' {
+        let r = renyou_of_te(inner, false)?;
+        let last = *r.last()?;
+        let mut m = cut(&r, 1);
+        m.push(i_to_a(last)?);
+        return Some(yodan(m));
+    }
+    if p == 'し' {
+        let mut m = body.clone();
+        if sa_hen(&body) {
+            m.push('せ');
+            push(&mut m, tashi);
+            return Some(m);
+        }
+        m.push('さ');
+        return Some(yodan(m));
+    }
+    if is_e_row(p)
+        || matches!(
+            p,
+            'き' | 'ぎ' | 'じ' | 'ち' | 'び' | 'み' | 'り' | 'ゐ' | 'ひ'
+        )
+    {
+        // 一段・二段（起きて・食べて・見せて）— 未然形は連用形と同じ形
+        let mut m = inner.to_vec();
+        push(&mut m, tashi);
+        return Some(m);
+    }
+    if let Some((_, m)) = one_kanji_verb(p) {
+        let mut v = body.clone();
+        push(&mut v, if p == '来' { "来" } else { m });
+        push(&mut v, tashi);
+        return Some(v);
     }
     None
 }
@@ -563,12 +708,65 @@ fn adj_stem_ok(stem: &[char]) -> bool {
 }
 
 /// 文の本体（終はりの句点・括弧を除いた部分）の文末を文語へ。直せなければ `None`。
+///
+/// 時の助動詞は文法で選ぶ（ssot/kokugo.tsv の「時」）:
+/// 口語の「た」「ました」は完了・存続の「たり」、過去の断定・打消し（でした・なかった・
+/// ませんでした）は直接の経験の過去「き」、伝聞（〜たさうだ）と詠嘆（〜だなあ）は「けり」、
+/// 「〜てしまつた」は完了の「ぬ」（「を」を受ける意志的な動作は「つ」）。
 fn bunmatsu(b: &[char]) -> Option<Chars> {
     // 問ひの「か」— 中を直して、文語の問ひの「や」で受ける（本なりや・行くや）
     if b.len() > 1 && b.last() == Some(&'か') {
         let mut r = bunmatsu(&b[..b.len() - 1])?;
         r.push('や');
         return Some(r);
+    }
+    // 終助詞（よ・ね・よね・わ）は文語の文末に付かないので落とし、中を直す
+    for p in ["よね", "よ", "ね", "わ"] {
+        if ends(b, p) && b.len() > p.chars().count() {
+            if let Some(r) = bunmatsu(&cut(b, p.chars().count())) {
+                return Some(r);
+            }
+        }
+    }
+    // 詠嘆（〜だなあ・〜ですなあ）→ なりけり
+    for p in ["ですなあ", "だなあ", "だなぁ"] {
+        if ends(b, p) && b.len() > p.chars().count() {
+            let mut r = cut(b, p.chars().count());
+            push(&mut r, "なり");
+            push(&mut r, ji("伝聞"));
+            return Some(r);
+        }
+    }
+    // 伝聞（〜たさうだ・〜ださうです）→ けり
+    for p in ["そうです", "そうだ", "さうです", "さうだ"] {
+        if !ends(b, p) {
+            continue;
+        }
+        let inner = cut(b, p.chars().count());
+        match inner.last() {
+            Some('た') => {
+                let mut r = renyou_of_te(&cut(&inner, 1), false)?;
+                push(&mut r, ji("伝聞"));
+                return Some(r);
+            }
+            Some('だ') if inner.len() > 1 => {
+                let pre = cut(&inner, 1);
+                // 泳いだ（過去の音便）か、名詞＋だ か
+                if let Some(mut r) = renyou_of_te(&pre, true) {
+                    push(&mut r, ji("伝聞"));
+                    return Some(r);
+                }
+                if pre.last().is_some_and(|&c| !is_hira(c) || c == 'の') {
+                    let mut r = pre;
+                    push(&mut r, "なり");
+                    push(&mut r, ji("伝聞"));
+                    return Some(r);
+                }
+                return None;
+            }
+            // 様態（ありさうだ）は伝聞ではないので、下の指定の規則に任せる
+            _ => break,
+        }
     }
 
     // 指定の打消し（ssot/kokugo.tsv の「指定否」）
@@ -580,11 +778,45 @@ fn bunmatsu(b: &[char]) -> Option<Chars> {
         }
     }
 
+    // 依頼（〜てください）→ 〜（ら）れたし
+    for p in ["てください", "でください", "て下さい", "で下さい"] {
+        if ends(b, p) {
+            let inner = cut(b, p.chars().count());
+            return irai_of_te(&inner);
+        }
+    }
+
+    // 完了（〜てしまつた・〜てしまひました）→ ぬ／つ
+    for p in [
+        "てしまいました",
+        "でしまいました",
+        "てしまった",
+        "でしまった",
+        "てしまつた",
+        "でしまつた",
+    ] {
+        if ends(b, p) {
+            let inner = cut(b, p.chars().count());
+            let mut r = renyou_of_te(&inner, p.starts_with('で'))?;
+            // 「を」を受ける意志的な動作は「つ」、さうでなければ「ぬ」
+            push(
+                &mut r,
+                if b.contains(&'を') {
+                    ji("完了他")
+                } else {
+                    ji("完了自")
+                },
+            );
+            return Some(r);
+        }
+    }
+
     // 丁寧の「ます」の類
     if ends(b, "ませんでした") {
         let v = verb_of_stem(&cut(b, 6))?;
         let mut r = mizen_for_neg(&v.mizen);
-        push(&mut r, "ざりけり");
+        push(&mut r, "ざり");
+        push(&mut r, ji("過去"));
         return Some(r);
     }
     if ends(b, "ません") {
@@ -602,7 +834,7 @@ fn bunmatsu(b: &[char]) -> Option<Chars> {
         }
         let v = verb_of_stem(&stem)?;
         let mut r = v.renyou;
-        push(&mut r, "けり");
+        push(&mut r, ji("完了"));
         return Some(r);
     }
     if ends(b, "ましょう") || ends(b, "ませう") {
@@ -651,12 +883,12 @@ fn bunmatsu(b: &[char]) -> Option<Chars> {
         let p = inner[inner.len() - 1];
         let pp = inner.len().checked_sub(2).map(|i| inner[i]);
         match p {
-            // 読んだ・泳いだ（過去の音便）は触らない
+            // 読んだ（撥音便の過去）は む・ぶ・ぬ が決まらないので触らない
             'ん' if pp.is_some_and(is_kanji) => return None,
+            // 泳いだ → 泳ぎたり（ぐ の音便だけは一意に戻せる）
             'い' if pp.is_some_and(is_kanji) => {
-                // 泳いだ → 泳ぎけり（ぐ の音便だけは一意に戻せる）
-                let mut r = cut(&inner, 1);
-                push(&mut r, "ぎけり");
+                let mut r = renyou_of_te(&inner, true)?;
+                push(&mut r, ji("完了"));
                 return Some(r);
             }
             _ => {}
@@ -698,9 +930,11 @@ fn bunmatsu(b: &[char]) -> Option<Chars> {
         return Some(r);
     }
 
-    // 過去の「た」
+    // 過去・完了の「た」→ 完了・存続の「たり」
     if b.last() == Some(&'た') && b.len() >= 2 {
-        return kako(b);
+        let mut r = renyou_of_te(&cut(b, 1), false)?;
+        push(&mut r, ji("完了"));
+        return Some(r);
     }
 
     // 終止形（一段・サ変）
@@ -747,28 +981,31 @@ fn nomi(r: &mut Chars) {
     }
 }
 
-/// 「かった」で終はる（形容詞・打消し・願望の過去）。
+/// 「かった」で終はる（形容詞・打消し・願望の過去）。過去は直接の経験の「き」。
 fn katta(b: &[char]) -> Option<Chars> {
+    let ki = ji("過去");
     if ends(b, "なかった") {
         let before = cut(b, 4);
         let mut r;
         if before.last() == Some(&'く') {
             r = cut(&before, 1);
-            push(&mut r, "からざりけり");
+            push(&mut r, "からざり");
         } else if neg_is_verb(&before) {
             r = mizen_for_neg(&before);
-            push(&mut r, "ざりけり");
+            push(&mut r, "ざり");
         } else {
             r = before;
-            push(&mut r, "なかりけり");
+            push(&mut r, "なかり");
         }
+        push(&mut r, ki);
         return Some(r);
     }
     if b.len() <= 3 {
         return None;
     }
     let mut r = cut(b, 3);
-    push(&mut r, "かりけり");
+    push(&mut r, "かり");
+    push(&mut r, ki);
     Some(r)
 }
 
@@ -824,65 +1061,6 @@ fn keiyoushi(b: &[char]) -> Option<Chars> {
     Some(r)
 }
 
-/// 過去の「た」を「けり」へ。一意に戻せる形だけ。
-fn kako(b: &[char]) -> Option<Chars> {
-    let inner = cut(b, 1);
-    let p = *inner.last()?;
-    let mut r = cut(&inner, 1);
-    // 促音便: ワ行五段の語幹・行く・ある・なる・やる は戻せる
-    if p == 'っ' {
-        for (w, to) in [
-            ("行", "行き"),
-            ("あ", "あり"),
-            ("な", "なり"),
-            ("や", "やり"),
-        ] {
-            let n = w.chars().count();
-            let word_start = w == "行" || r.len() == n || {
-                let prev = r[r.len() - n - 1];
-                !is_hira(prev) || is_particle(prev)
-            };
-            if ends(&r, w) && word_start {
-                r = cut(&r, w.chars().count());
-                push(&mut r, to);
-                push(&mut r, "けり");
-                return Some(r);
-            }
-        }
-        // 「行った」は上で「行き」に取つた（おこなつた は戻さない）
-        for stem in hyou::HA_YODAN_GOKAN.iter().filter(|s| **s != "行") {
-            if ends(&r, stem) {
-                let mut out = cut(&r, stem.chars().count());
-                push(&mut out, &respell_stem(stem));
-                push(&mut out, "ひけり");
-                return Some(out);
-            }
-        }
-        // 「ひ」へもう直された語幹（思ひっ…は来ない）以外は、つ・る・う が決まらない
-        return None;
-    }
-    // イ音便: 書いた → 書きけり（漢字の直後の い だけ）
-    if p == 'い' {
-        if r.last()
-            .is_some_and(|&c| is_kanji(c) && !in_list(hyou::I_RENYOU_KANJI, c))
-        {
-            push(&mut r, "きけり");
-            return Some(r);
-        }
-        return None;
-    }
-    // 連用形のまま（食べた・起きた・した・考へた・てゐた）
-    if is_e_row(p) || i_to_u(p).is_some() || p == 'ゐ' || one_kanji_verb(p).is_some() {
-        r.push(p);
-        if p == '出' {
-            r.push('で');
-        }
-        push(&mut r, "けり");
-        return Some(r);
-    }
-    None
-}
-
 /// 終止形の文末（一段・サ変）を文語の終止形へ。
 fn shushi(b: &[char]) -> Option<Chars> {
     if !ends(b, "る") || b.len() < 3 {
@@ -894,10 +1072,22 @@ fn shushi(b: &[char]) -> Option<Chars> {
     if p == 'す' && (is_kanji(pp) || pp == 'を') {
         return Some(cut(b, 1));
     }
-    if !is_kanji(pp) {
+    let stem_body = cut(b, 2);
+    // 漢字の直後か、ヤ行下二段の表の語幹（聞こ）の後だけ
+    let ya = p == 'え' && ends_with_any(&stem_body, hyou::YA_SHIMO2_GOKAN);
+    if !is_kanji(pp) && !ya {
         return None;
     }
-    let mut r = cut(b, 2);
+    if p == 'え' && !ends_with_any(&stem_body, hyou::YA_SHIMO2_GOKAN) {
+        return None; // ヤ行下二段の表に無い「〜える」は可能動詞（もらえる）
+    }
+    if p == 'へ'
+        && ends_with_any(&stem_body, hyou::HA_YODAN_GOKAN)
+        && !ends_with_any(&stem_body, hyou::HA_SHIMO2_GOKAN)
+    {
+        return None; // ハ行四段の可能動詞（使へる）
+    }
+    let mut r = stem_body;
     let u = if p == 'い' {
         // 老いる → 老ゆ（ヤ行上二段）。強いる（ハ行）などは決めない
         matches!(pp, '老' | '悔' | '報').then_some('ゆ')
@@ -931,30 +1121,67 @@ fn setsuzoku(s: &mut Chars, book: &mut Book) {
                     continue 'scan;
                 }
             }
-            // 動詞＋ましたが、／ませんが、
-            for (suf, kind) in [("ましたが、", 0u8), ("ませんが、", 1u8)] {
+            // 動詞＋敬体の繋ぎ（読点まで）。長い形から当てる
+            for suf in [
+                "ましたので、",
+                "ましたから、",
+                "ましたが、",
+                "ませんが、",
+                "ますので、",
+                "ますから、",
+                "ますが、",
+                "ました、",
+            ] {
                 let f = chars(suf);
-                if starts_at(s, i, &f) {
-                    if let Some(v) = verb_of_stem(&out) {
-                        let from = format!("{}{}", st(&out[out.len().saturating_sub(2)..]), suf);
-                        let keep = out.len() - v.renyou.len();
-                        out.truncate(keep);
-                        let tail = if kind == 0 {
-                            let mut t = v.renyou;
-                            push(&mut t, "しが、");
-                            t
-                        } else {
-                            let mut t = mizen_for_neg(&v.mizen);
-                            push(&mut t, "ねど、");
-                            t
-                        };
-                        let to = st(&tail[tail.len().saturating_sub(5)..]);
-                        out.extend(tail);
-                        book.add("setsuzoku", &from, &to, "繋ぎの口語を文語へ");
-                        i += f.len();
-                        continue 'scan;
-                    }
+                if !starts_at(s, i, &f) {
+                    continue;
                 }
+                let Some(v) = verb_of_stem(&out) else {
+                    continue;
+                };
+                let from = format!("{}{}", st(&out[out.len().saturating_sub(2)..]), suf);
+                let mut tail = match suf {
+                    // 完了の「たり」の連体形＋ゆゑ（直したるゆゑ）
+                    "ましたので、" | "ましたから、" => {
+                        let mut t = v.renyou.clone();
+                        push(&mut t, "たるゆゑ");
+                        t
+                    }
+                    // 過去の「き」の連体形＋が（行きしが・せしが）
+                    "ましたが、" => {
+                        let mut t = with_ki_rentai(&v);
+                        t.push('が');
+                        t
+                    }
+                    "ませんが、" => {
+                        let mut t = mizen_for_neg(&v.mizen);
+                        push(&mut t, "ねど");
+                        t
+                    }
+                    "ますので、" | "ますから、" => {
+                        let mut t = v.rentai.clone();
+                        push(&mut t, "ゆゑ");
+                        t
+                    }
+                    "ますが、" => {
+                        let mut t = v.rentai.clone();
+                        t.push('が');
+                        t
+                    }
+                    _ => {
+                        // ました、→ 完了の「たり」
+                        let mut t = v.renyou.clone();
+                        push(&mut t, ji("完了"));
+                        t
+                    }
+                };
+                tail.push('、');
+                let to = st(&tail[tail.len().saturating_sub(f.len())..]);
+                // 活用形は語幹から作り直したので、out はそれで置き換へる
+                out = tail;
+                book.add("setsuzoku", &from, &to, "繋ぎの口語を文語へ");
+                i += f.len();
+                continue 'scan;
             }
         }
         out.push(s[i]);
@@ -1076,13 +1303,24 @@ fn sentences(text: &[char]) -> Vec<(usize, usize)> {
 fn one_sentence(sent: &[char], book: &mut Book) -> Chars {
     // 頭（開き括弧・空白）と尻（句点・閉じ括弧・空白）を外して本体だけを触る
     let head = sent.iter().take_while(|&&c| is_opener(c)).count();
+    // 尻からは閉ぢ丸括弧を外さない（「マージしました（#33）。」の括弧書きは下で扱ふ）
     let tail = sent[head..]
         .iter()
         .rev()
-        .take_while(|&&c| is_terminator(c) || is_closer(c))
+        .take_while(|&&c| is_terminator(c) || (is_closer(c) && !matches!(c, '）' | ')')))
         .count();
     let (pre, rest) = sent.split_at(head);
-    let (body, post) = rest.split_at(rest.len() - tail);
+    let (mut body, post) = rest.split_at(rest.len() - tail);
+    // 文末の後ろに添へた括弧書き（「マージしました（#33）。」）は外して、その前の文末を直す
+    let mut aside: &[char] = &[];
+    if matches!(body.last(), Some('）' | ')')) {
+        if let Some(open) = body.iter().rposition(|&c| matches!(c, '（' | '(')) {
+            if open > 0 && !body[..open].iter().all(|&c| is_opener(c)) {
+                aside = &body[open..];
+                body = &body[..open];
+            }
+        }
+    }
     let mut s = body.to_vec();
     if s.is_empty() {
         return sent.to_vec();
@@ -1106,8 +1344,51 @@ fn one_sentence(sent: &[char], book: &mut Book) -> Chars {
 
     let mut out = pre.to_vec();
     out.extend(s);
+    out.extend_from_slice(aside);
     out.extend_from_slice(post);
     out
+}
+
+/// 引用（「」『』とコードの ``）の範囲に印を付ける。閉ぢの無い開きは引用と見ない。
+///
+/// 引用は他人の言葉や名前なので、作文は**書き換へない**（仮名遣ひも旧字体も触らない）。
+fn quoted(t: &[char]) -> Vec<bool> {
+    let mut mask = vec![false; t.len()];
+    let mut i = 0;
+    while i < t.len() {
+        let close = match t[i] {
+            '「' => Some('」'),
+            '『' => Some('』'),
+            '`' => Some('`'),
+            _ => None,
+        };
+        if let Some(close) = close {
+            // 入れ子（「…『…』…」）は外側の閉ぢまでを一つに取る
+            let open = t[i];
+            let mut depth = 0usize;
+            let mut end = None;
+            for (j, &c) in t.iter().enumerate().skip(i) {
+                if c == close && (close == '`' && j > i || close != '`') {
+                    if depth <= 1 {
+                        end = Some(j);
+                        break;
+                    }
+                    depth -= 1;
+                } else if c == open && close != '`' {
+                    depth += 1;
+                }
+            }
+            if let Some(e) = end {
+                for m in mask.iter_mut().take(e + 1).skip(i) {
+                    *m = true;
+                }
+                i = e + 1;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    mask
 }
 
 /// 現代の文を旧字旧仮名の文語体へ書き直す。
@@ -1119,20 +1400,35 @@ fn one_sentence(sent: &[char], book: &mut Book) -> Chars {
 /// 本物の文語を渡しても仮名遣ひ・旧字体の段は何も変へない（冪等）。
 pub fn bungoka(text: &str) -> Sakubun {
     let t = chars(text);
+    let mask = quoted(&t);
     let mut book = Book::default();
     let mut out = Chars::with_capacity(t.len() + 8);
-    for (a, b) in sentences(&t) {
-        out.extend(one_sentence(&t[a..b], &mut book));
-    }
-    // 旧字体（1:1）— 変へた字を一つの直しに束ねる
     let mut changed: Vec<(char, char)> = Vec::new();
-    for c in out.iter_mut() {
-        if let Some(k) = kyuji_of(*c) {
-            if !changed.iter().any(|&(a, _)| a == *c) {
-                changed.push((*c, k));
+    // 引用の外と内に分け、外だけを書き直す
+    let mut i = 0;
+    while i < t.len() {
+        let q = mask[i];
+        let j = (i..t.len()).find(|&k| mask[k] != q).unwrap_or(t.len());
+        let seg = &t[i..j];
+        if q {
+            out.extend_from_slice(seg);
+        } else {
+            let mut part = Chars::with_capacity(seg.len() + 8);
+            for (a, b) in sentences(seg) {
+                part.extend(one_sentence(&seg[a..b], &mut book));
             }
-            *c = k;
+            // 旧字体（1:1）— 変へた字を一つの直しに束ねる
+            for c in part.iter_mut() {
+                if let Some(k) = kyuji_of(*c) {
+                    if !changed.iter().any(|&(a, _)| a == *c) {
+                        changed.push((*c, k));
+                    }
+                    *c = k;
+                }
+            }
+            out.extend(part);
         }
+        i = j;
     }
     if !changed.is_empty() {
         let from: String = changed.iter().map(|&(a, _)| a).collect();
@@ -1338,9 +1634,9 @@ mod tests {
     #[test]
     fn 丁寧の文末() {
         assert_eq!(b("本を読みます。"), "本を讀む。");
-        assert_eq!(b("花が咲きました。"), "花が咲きけり。");
+        assert_eq!(b("花が咲きました。"), "花が咲きたり。");
         assert_eq!(b("雨は降りません。"), "雨は降らず。");
-        assert_eq!(b("誰も来ませんでした。"), "誰も來ざりけり。");
+        assert_eq!(b("誰も来ませんでした。"), "誰も來ざりき。");
         assert_eq!(b("一緒に行きましょう。"), "一緒に行かむ。");
         assert_eq!(b("そう思います。"), "そう思ふ。");
         assert_eq!(b("よく考えます。"), "よく考ふ。");
@@ -1357,12 +1653,12 @@ mod tests {
     #[test]
     fn 指定と形容詞() {
         assert_eq!(b("これは本だ。"), "これは本なり。");
-        assert_eq!(b("それは昔のことでした。"), "それは昔のことなりけり。");
+        assert_eq!(b("それは昔のことでした。"), "それは昔のことなりき。");
         assert_eq!(b("明日は雨でしょう。"), "明日は雨ならむ。");
         assert_eq!(b("これは夢ではない。"), "これは夢にあらず。");
         assert_eq!(b("花は美しいです。"), "花は美し。");
         assert_eq!(b("山は高い。"), "山は高し。");
-        assert_eq!(b("夜は寒かった。"), "夜は寒かりけり。");
+        assert_eq!(b("夜は寒かった。"), "夜は寒かりき。");
         assert_eq!(b("金がない。"), "金がなし。");
         assert_eq!(b("誰も知らない。"), "誰も知らず。");
         assert_eq!(b("何もしない。"), "何もせず。");
@@ -1372,11 +1668,11 @@ mod tests {
 
     #[test]
     fn 過去と終止形() {
-        assert_eq!(b("手紙を書いた。"), "手紙を書きけり。");
-        assert_eq!(b("友に会った。"), "友に會ひけり。");
-        assert_eq!(b("駅へ行った。"), "驛へ行きけり。");
-        assert_eq!(b("飯を食べた。"), "飯を食べけり。");
-        assert_eq!(b("月が出た。"), "月が出でけり。");
+        assert_eq!(b("手紙を書いた。"), "手紙を書きたり。");
+        assert_eq!(b("友に会った。"), "友に會ひたり。");
+        assert_eq!(b("駅へ行った。"), "驛へ行きたり。");
+        assert_eq!(b("飯を食べた。"), "飯を食べたり。");
+        assert_eq!(b("月が出た。"), "月が出でたり。");
         assert_eq!(b("鳥が飛んだ。"), "鳥が飛んだ。"); // む・ぶ・ぬ が決まらない
         assert_eq!(b("花を植える。"), "花を植う。");
         assert_eq!(b("朝早く起きる。"), "朝早く起く。");
@@ -1386,7 +1682,7 @@ mod tests {
     #[test]
     fn 仮名遣ひ() {
         assert_eq!(b("思いを言う"), "思ひを言ふ");
-        assert_eq!(b("答えを教えた"), "答へを教へけり");
+        assert_eq!(b("答えを教えた"), "答へを教へたり");
         assert_eq!(b("そういうことのように"), "さういふことのやうに");
         assert_eq!(b("鳥が鳴いている。"), "鳥が鳴いてゐる。");
         assert_eq!(b("味わう"), "味はふ");
@@ -1412,7 +1708,7 @@ mod tests {
 
     #[test]
     fn 括弧の中の文末() {
-        assert_eq!(b("「行きます」と言った。"), "「行く」と言ひけり。");
+        assert_eq!(b("「行きます」と言った。"), "「行きます」と言ひたり。");
     }
 
     #[test]
@@ -1447,6 +1743,74 @@ mod tests {
         // 向きは一方だけ: 新字体は正字へ、現代仮名遣ひは歴史的仮名遣ひへ
         assert_eq!(b("学校"), "學校");
         assert_eq!(b("思う"), "思ふ");
+    }
+
+    #[test]
+    fn 引用は書き換へない() {
+        assert_eq!(b("「始める」と書きました。"), "「始める」と書きたり。");
+        assert_eq!(b("「使へる」形で返します。"), "「使へる」形で返す。");
+        assert_eq!(
+            b("『吾輩は猫である』を読みました。"),
+            "『吾輩は猫である』を讀みたり。"
+        );
+        assert_eq!(
+            b("`cargo test` を通しました。"),
+            "`cargo test` を通したり。"
+        );
+        // 閉ぢの無い開きは引用と見ない
+        assert_eq!(b("彼は「行きます"), "彼は「行く");
+    }
+
+    #[test]
+    fn 時の助動詞を文法で選ぶ() {
+        // 完了・存続は たり（自分のしたことの報告も）
+        assert_eq!(b("マージしました。"), "マージしたり。");
+        assert_eq!(b("手紙を書いた。"), "手紙を書きたり。");
+        // 過去の断定・打消しは き
+        assert_eq!(b("それは夢でした。"), "それは夢なりき。");
+        assert_eq!(b("誰も来なかった。"), "誰も來ざりき。");
+        assert_eq!(b("昨日は寒かったです。"), "昨日は寒かりき。");
+        // けり は伝聞と詠嘆だけ
+        assert_eq!(b("手紙を書いたそうです。"), "手紙を書きけり。");
+        assert_eq!(b("あれは夢だなあ。"), "あれは夢なりけり。");
+        // てしまつた: 「を」を受ければ つ、受けなければ ぬ
+        assert_eq!(b("財布を落としてしまった。"), "財布を落としつ。");
+        assert_eq!(b("火が消えてしまった。"), "火が消えぬ。");
+        // 過去の「き」の連体はサ変だけ未然形に付く
+        assert_eq!(
+            b("マージしましたが、検査は待ちです。"),
+            "マージせしが、檢査は待ちなり。"
+        );
+        assert_eq!(b("行きましたが、誰もゐない。"), "行きしが、誰もゐず。");
+    }
+
+    #[test]
+    fn 敬体の文末を漏らさない() {
+        assert_eq!(b("マージしました（#33）。"), "マージしたり（#33）。");
+        assert_eq!(b("マージしました: PR #33"), "マージしたり: PR #33");
+        assert_eq!(b("マージしましたよ。"), "マージしたり。");
+        assert_eq!(b("push してあります。"), "push してあり。");
+        assert_eq!(
+            b("push してありますが、検査は待ちです。"),
+            "push してあるが、檢査は待ちなり。"
+        );
+        assert_eq!(
+            b("マージしましたので、確認してください。"),
+            "マージしたるゆゑ、確認せられたし。"
+        );
+        assert_eq!(b("受けますので、よろしく。"), "受くるゆゑ、よろしく。");
+        assert_eq!(b("これを使ってください。"), "これを使はれたし。");
+        assert_eq!(b("見てください。"), "見られたし。");
+    }
+
+    #[test]
+    fn 可能動詞を終止形に崩さない() {
+        // 使へる（使ふの可能）・もらえる は下二段ではない
+        assert_eq!(b("この道具は使える。"), "この道具は使へる。");
+        assert_eq!(b("見てもらえますか。"), "見てもらえますか。");
+        // 表に在るヤ行下二段は直す
+        assert_eq!(b("山が見えます。"), "山が見ゆ。");
+        assert_eq!(b("鐘が聞こえる。"), "鐘が聞こゆ。");
     }
 
     #[test]
