@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>矢立の書記</title>
+<!-- 外の資源を読まない一枚。問ひは同じ番地の /ask へだけ送る（CSP connect-src 'self'）。 -->
+<style>
+  :root { color-scheme: light dark; --sumi: light-dark(#1f1a17,#ece6dc); --usu: light-dark(#6b625a,#a89f94);
+          --kami: light-dark(#fbf8f1,#1d1b19); --kami2: light-dark(#f2ede2,#282522); --waku: light-dark(#d9cfbf,#4a443d);
+          --ai: light-dark(#165e83,#7fb2d6); --shu: light-dark(#b7282e,#e06a6a);
+          --mincho: "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--kami); color: var(--sumi); font: 15px system-ui, sans-serif; }
+  header { padding: .7em 1em .3em; } h1 { margin: 0; font: 600 1.2em var(--mincho); letter-spacing: .15em; }
+  .sub { color: var(--usu); font-size: .8em; }
+  main { padding: .5em 1em 1em; display: grid; gap: .6em; max-width: 46em; }
+  .msg { padding: .5em .7em; border: 1px solid var(--waku); border-radius: 4px; white-space: pre-wrap; }
+  .msg.user { background: var(--kami2); }
+  .msg.kakite { font: 1.15em/1.8 var(--mincho); }
+  .meta { color: var(--usu); font-size: .75em; margin-top: .3em; font-family: system-ui, sans-serif; }
+  textarea, input { width: 100%; font: 1.05em var(--mincho); padding: .45em .55em; border: 1px solid var(--waku);
+                    border-radius: 3px; background: var(--kami); color: var(--sumi); }
+  textarea { min-height: 4em; }
+  button { font: .95em system-ui; padding: .35em 1em; border: 1px solid var(--ai); border-radius: 3px; background: var(--ai); color: var(--kami); }
+  button:disabled { opacity: .5; }
+  .err { color: var(--shu); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header><h1>矢立の書記</h1><div class="sub">舊字舊假名で書く。表記は矢立の道具が決める。</div></header>
+<main>
+  <div id="tokrow"><input id="tok" type="password" placeholder="合言葉（python3 agent/yatate_agent.py token）" autocomplete="off"></div>
+  <div id="log"></div>
+  <textarea id="q" placeholder="問ひ・頼み（例: この文を文語にして ／ かむがへる を漢字に）"></textarea>
+  <div><button id="go">書かせる</button> <span class="meta" id="spent"></span></div>
+  <div class="err" id="err"></div>
+</main>
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const KEY = "yatate-kakite-token";
+  const history = [];
+  $("tok").value = localStorage.getItem(KEY) || "";
+  $("tokrow").hidden = !!$("tok").value;
+  const add = (cls, text, meta) => {
+    const d = document.createElement("div");
+    d.className = "msg " + cls;
+    d.textContent = text;
+    if (meta) { const m = document.createElement("div"); m.className = "meta"; m.textContent = meta; d.append(m); }
+    $("log").append(d);
+  };
+  async function go() {
+    const q = $("q").value.trim();
+    const tok = $("tok").value.trim();
+    if (!q || !tok) return;
+    $("err").textContent = "";
+    $("go").disabled = true;
+    add("user", q);
+    try {
+      const r = await fetch("/ask", { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + tok },
+                                      body: JSON.stringify({ message: q, history }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || ("" + r.status));
+      localStorage.setItem(KEY, tok); $("tokrow").hidden = true;
+      history.push({ role: "user", content: q }, { role: "assistant", content: j.answer });
+      const tools = j.tools.map((t) => t.tool).join("・");
+      add("kakite", j.answer, "道具: " + tools + (j.remaining_kizu.length ? "　殘る咎め " + j.remaining_kizu.length : ""));
+      $("spent").textContent = "この問ひ " + j.cost_usd.toFixed(4) + " USD　通算 " + j.spent_usd.toFixed(2) + " / " + j.budget_usd + " USD";
+      $("q").value = "";
+    } catch (e) {
+      $("err").textContent = String(e.message || e);
+      if (/合言葉/.test(String(e.message))) { localStorage.removeItem(KEY); $("tokrow").hidden = false; }
+    } finally { $("go").disabled = false; }
+  }
+  $("go").addEventListener("click", go);
+  $("q").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) go(); });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,261 @@
+"""書記の試験 — Foundry は偽物（台本どほりに答へる）、yatate-mcp は本物を HTTP で起こす。
+
+    YATATE_MCP_BIN=mcp/target/debug/yatate-mcp python3 -m unittest agent/test_agent.py
+
+Foundry の鍵も費用も要らない。
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+TMP = tempfile.mkdtemp(prefix="yatate-agent-test-")
+os.environ["YATATE_AGENT_HOME"] = TMP
+sys.path.insert(0, str(HERE))
+import yatate_agent as ya  # noqa: E402
+
+BIN = os.environ.get("YATATE_MCP_BIN", str(HERE.parent / "mcp" / "target" / "debug" / "yatate-mcp"))
+TOKEN = "agent-test-token-0123456789abcdef"
+
+
+def free_port() -> int:
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    p = s.getsockname()[1]
+    s.close()
+    return p
+
+
+class FakeFoundry:
+    """台本の答へを順に返す Anthropic Messages API の偽物。受けた要求を覚える。"""
+
+    def __init__(self):
+        self.script: list = []
+        self.seen: list = []
+        self.headers: list = []
+        outer = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                outer.seen.append(body)
+                outer.headers.append({k.lower(): v for k, v in self.headers.items()})
+                if self.path != "/anthropic/v1/messages" or self.headers.get("x-api-key") != "k":
+                    self.send_response(401)
+                    self.end_headers()
+                    return
+                r = outer.script.pop(0)
+                b = json.dumps(r, ensure_ascii=False).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(b)))
+                self.end_headers()
+                self.wfile.write(b)
+
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.endpoint = f"http://127.0.0.1:{self.srv.server_address[1]}/anthropic"
+
+
+def text(t, tin=1000, tout=100):
+    return {"content": [{"type": "text", "text": t}], "stop_reason": "end_turn", "usage": {"input_tokens": tin, "output_tokens": tout}}
+
+
+def tool_use(name, args, tid="t1", tin=1000, tout=50):
+    return {
+        "content": [{"type": "text", "text": "引く。"}, {"type": "tool_use", "id": tid, "name": name, "input": args}],
+        "stop_reason": "tool_use",
+        "usage": {"input_tokens": tin, "output_tokens": tout},
+    }
+
+
+class Base(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if not Path(BIN).exists():
+            raise unittest.SkipTest(f"yatate-mcp が無い: {BIN}（cargo build を先に）")
+        cls.tokfile = Path(TMP) / "mcp-token"
+        cls.tokfile.write_text(TOKEN + "\n")
+        cls.port = free_port()
+        cls.mcp = subprocess.Popen(
+            [BIN, "serve", "--port", str(cls.port), "--token-file", str(cls.tokfile)],
+            stderr=subprocess.DEVNULL,
+        )
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{cls.port}/healthz", timeout=1).read()
+                break
+            except OSError:
+                time.sleep(0.05)
+        cls.url = f"http://127.0.0.1:{cls.port}/mcp"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.mcp.terminate()
+        cls.mcp.wait()
+
+    def kakite(self, budget=10.0, daily=5.0):
+        self.ff = FakeFoundry()
+        ledger_path = Path(tempfile.mkdtemp(dir=TMP)) / "ledger.json"
+        self.ledger = ya.Ledger(ledger_path, budget, daily, ya.price_of("claude-haiku-4-5"))
+        return ya.Kakite(ya.Foundry(self.ff.endpoint, "k", "claude-haiku-4-5"), ya.McpClient(self.url, TOKEN), self.ledger)
+
+
+class TestLedger(unittest.TestCase):
+    def test_prices(self):
+        self.assertEqual(ya.price_of("claude-haiku-4-5"), (1.0, 5.0))
+        self.assertEqual(ya.price_of("claude-opus-4-8"), (5.0, 25.0))
+        self.assertEqual(ya.price_of("mystery-model"), ya.UNKNOWN_PRICE)
+
+    def test_stops_before_exceeding(self):
+        p = Path(tempfile.mkdtemp(dir=TMP)) / "l.json"
+        led = ya.Ledger(p, budget=0.02, daily=1.0, prices=(1.0, 5.0))
+        led.reserve(1000, 1500)  # 最悪 0.0085
+        self.assertAlmostEqual(led.record(1000, 1500), 0.0085)
+        led.reserve(1000, 1500)  # 0.0085 + 0.0085 < 0.02
+        led.record(1000, 1500)
+        with self.assertRaises(ya.BudgetExceeded):
+            led.reserve(1000, 1500)  # 0.017 + 0.0085 > 0.02
+        # 帳面は残り、読み直しても額は同じ
+        again = ya.Ledger(p, budget=0.02, daily=1.0, prices=(1.0, 5.0))
+        self.assertAlmostEqual(again.data["total_usd"], 0.017)
+        self.assertEqual(again.data["calls"], 2)
+
+    def test_daily_cap(self):
+        led = ya.Ledger(Path(tempfile.mkdtemp(dir=TMP)) / "l.json", budget=100, daily=0.01, prices=(1.0, 5.0))
+        led.record(0, 1800)  # 0.009
+        with self.assertRaises(ya.BudgetExceeded):
+            led.reserve(100, 1500)
+
+    def test_env_file(self):
+        p = Path(TMP) / "x.env"
+        p.write_text('# c\nexport CHAT_ENDPOINT="https://r.services.ai.azure.com/anthropic"\nCHAT_API_KEY=abc\nCHAT_DEPLOYMENT=claude-haiku-4-5\n')
+        for k in list(os.environ):
+            if k.startswith(("CHAT_", "YATATE_FOUNDRY_")):
+                del os.environ[k]
+        self.assertEqual(
+            ya.foundry_config(str(p)),
+            ("https://r.services.ai.azure.com/anthropic", "abc", "claude-haiku-4-5"),
+        )
+
+
+class TestKakite(Base):
+    def test_tools_then_kenten_fix_then_kyuji(self):
+        k = self.kakite()
+        self.ff.script = [
+            tool_use("henkan", {"yomi": "かむがへる"}),
+            text("我は考へている。国の事を。"),  # R2（ている）が残る → 直させる
+            text("我は考へてゐる。国の事を。"),
+        ]
+        r = k.ask("かむがへる を使つて一文")
+        # 最後に旧字の 1:1 置き換へ（国→國）を機械で掛けてある
+        self.assertEqual(r["answer"], "我は考へてゐる。國の事を。")
+        self.assertEqual(r["remaining_kizu"], [])
+        names = [t["tool"] for t in r["tools"]]
+        self.assertEqual(names, ["henkan", "kenten", "kenten", "kyuji"])
+        # 模型には道具が渡り、道具の結果（核の変換）が返つてゐる
+        first = self.ff.seen[0]
+        self.assertEqual(first["model"], "claude-haiku-4-5")
+        self.assertIn("henkan", [t["name"] for t in first["tools"]])
+        self.assertNotIn("fudezukue", [t["name"] for t in first["tools"]])
+        tr = self.ff.seen[1]["messages"][-1]["content"][0]
+        self.assertEqual(tr["type"], "tool_result")
+        self.assertIn("考へる", tr["content"])
+        # 直させる要求に具体的な咎めが載る・assistant が続けて二つ並ばない
+        fix = self.ff.seen[2]["messages"]
+        self.assertIn("ている", fix[-1]["content"])
+        roles = [m["role"] for m in fix]
+        self.assertTrue(all(a != b for a, b in zip(roles, roles[1:])), roles)
+        # 費用: 入力 3000・出力 250 → 0.003 + 0.00125
+        self.assertAlmostEqual(r["cost_usd"], 0.00425, places=6)
+        self.assertEqual(self.ledger.data["calls"], 3)
+        self.assertEqual(self.ff.headers[0].get("anthropic-version"), "2023-06-01")
+
+    def test_budget_stops_before_call(self):
+        k = self.kakite(budget=0.001)
+        self.ff.script = [text("呼ばれないはず")]
+        with self.assertRaises(ya.BudgetExceeded):
+            k.ask("やあ")
+        self.assertEqual(self.ff.seen, [])
+
+    def test_unknown_tool_and_round_limit(self):
+        k = self.kakite()
+        self.ff.script = [tool_use("rm_rf", {}, tid=f"t{i}") for i in range(ya.MAX_ROUNDS)] + [text("答へ。")]
+        r = k.ask("何か")
+        self.assertEqual(r["answer"], "答へ。")
+        last = self.ff.seen[-1]
+        self.assertNotIn("tools", last)  # 上限の後は道具なしで閉ぢる
+        self.assertTrue(any(b.get("is_error") for b in self.ff.seen[1]["messages"][-1]["content"]))
+
+    def test_foundry_error_hides_key(self):
+        k = self.kakite()
+        k.foundry.key = "secret-key-should-not-leak"
+        with self.assertRaises(ya.FoundryError) as cm:
+            k.ask("やあ")
+        self.assertNotIn("secret", str(cm.exception))
+
+
+class TestServe(Base):
+    def setUp(self):
+        self.k = Base.kakite(self)
+        self.agent_token = "agent-own-token-0123456789"
+        H = ya.make_handler(lambda: self.k, self.agent_token, [])
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.base = f"http://127.0.0.1:{self.srv.server_address[1]}"
+
+    def tearDown(self):
+        self.srv.shutdown()
+
+    def post(self, body, headers):
+        req = urllib.request.Request(self.base + "/ask", data=json.dumps(body).encode(), headers={"Content-Type": "application/json", **headers}, method="POST")
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def test_ask_and_guards(self):
+        self.ff.script = [text("けふは良き天氣なり。")]
+        auth = {"Authorization": "Bearer " + self.agent_token}
+        self.assertEqual(self.post({"message": "x"}, {})[0], 401)
+        self.assertEqual(self.post({"message": "x"}, {**auth, "Origin": "http://evil.example"})[0], 403)
+        code, j = self.post({"message": "天気を一言"}, auth)
+        self.assertEqual(code, 200, j)
+        self.assertEqual(j["answer"], "けふは良き天氣なり。")
+        self.assertIn("spent_usd", j)
+        code, j = self.post({"message": ""}, auth)
+        self.assertEqual(code, 400)
+        with urllib.request.urlopen(self.base + "/") as r:
+            page = r.read().decode()
+        self.assertIn("矢立の書記", page)
+        for bad in ("http://", "https://", "<script src", "innerHTML"):
+            self.assertNotIn(bad, page)
+
+    def test_peer(self):
+        self.assertTrue(ya.peer_ok("192.168.1.3", []))
+        self.assertTrue(ya.peer_ok("::ffff:10.0.0.2", []))
+        self.assertFalse(ya.peer_ok("8.8.8.8", []))
+        import ipaddress
+
+        self.assertTrue(ya.peer_ok("100.100.1.1", [ipaddress.ip_network("100.64.0.0/10")]))
+
+
+if __name__ == "__main__":
+    unittest.main()

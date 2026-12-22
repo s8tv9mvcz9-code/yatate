@@ -1,0 +1,610 @@
+#!/usr/bin/env python3
+"""矢立の書記（かきて）— Mac の上で走り、Foundry のモデルを呼び、LAN の yatate-mcp を道具に使ふエージェント。
+
+    python3 agent/yatate_agent.py ask "けふの天氣を文語で一言"      一問だけ
+    python3 agent/yatate_agent.py serve [--lan]                     書記を待たせる（http://…:8788/）
+    python3 agent/yatate_agent.py spent                             使つた額を見る
+
+組み立て（mcp/SHUTTEN.md「規則が骨格」と同じ向き）:
+
+- **規則が骨格**。表記は yatate-mcp の道具（変換・作文・検点・旧字・字引）が決める。
+  モデルは文を組むだけで、仕上げは必ず道具を通す: 答へを検点に掛け、咎めが残れば具体的な咎めを
+  返して直させ（回数に上限）、最後に旧字の 1:1 置き換へを機械で掛ける。
+- **Foundry のモデルはこの Mac から呼ぶ**。Foundry の雲の側のエージェントからは LAN の中の
+  MCP に届かないので、道具の呼び出しは此処で行ふ。外へ出るのは Foundry への要求だけ。
+- **予算の歯止め**。使つた額を帳面（~/.config/yatate-agent/ledger.json）に付け、次の一回の
+  最悪の額（入力の見積もり＋max_tokens 全部）を足して上限を越えるなら**呼ぶ前に止める**。
+  上限は通算と一日の二つ。
+
+標準ライブラリだけで書く（pip を使はない）。Python 3.9 以上。
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as _dt
+import hmac
+import ipaddress
+import json
+import os
+import secrets
+import sys
+import threading
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+VERSION = "0.1.0"
+MCP_VERSION = "2026-07-28"
+CONFIG_DIR = Path(os.environ.get("YATATE_AGENT_HOME", Path.home() / ".config" / "yatate-agent"))
+
+# 値段（1M トークンあたりの USD。入力, 出力）。名に含まれる語で引く。知らない名は最も高い段で数へる
+# （見積もりを安く誤るより高く誤る方が、予算の歯止めとして安全）。
+PRICES = [
+    ("haiku", 1.0, 5.0),
+    ("sonnet", 3.0, 15.0),
+    ("opus", 5.0, 25.0),
+]
+UNKNOWN_PRICE = (5.0, 25.0)
+
+DEFAULT_BUDGET = 18.0  # 通算の上限（USD）。ヒロさんの希望は Foundry 全体で 20 USD 程度
+DEFAULT_DAILY = 3.0  # 一日の上限（USD）
+MAX_TOKENS = 1500
+MAX_ROUNDS = 8  # 道具を呼ぶ往復の上限
+MAX_FIX = 2  # 検点の咎めを返して直させる回数の上限
+MAX_MESSAGE = 4000
+
+SYSTEM = """あなたは矢立の書記（かきて）。國語を旧字旧仮名（歴史的仮名遣ひ・旧字体）で書く手伝ひをする。
+
+守ること:
+- 答へは旧字旧仮名で書く（思ふ・考へる・ゐる・ゑ・學・國）。書き手が現代の表記を求めたときだけ現代の表記で書く。
+- 表記は自分で決めず、道具で確かめる。仮名の読みから漢字は henkan、現代の文を文語体にするのは sakubun、
+  旧字体は kyuji、語の表記は jibiki、書いた文の検めは kenten。
+- 道具が返した表記を勝手に変へない。候補が幾つかあるときは文脈で選び、迷ふなら候補を示す。
+- 前置きや決まり文句を書かず、すぐに本題を書く。
+- 事実を知らないことは知らないと言ふ。"""
+
+# ── 帳面（予算） ────────────────────────────────────────────
+
+
+class BudgetExceeded(Exception):
+    pass
+
+
+def price_of(deployment: str) -> Tuple[float, float]:
+    env_in, env_out = os.environ.get("YATATE_AGENT_PRICE_IN"), os.environ.get("YATATE_AGENT_PRICE_OUT")
+    if env_in and env_out:
+        return float(env_in), float(env_out)
+    d = deployment.lower()
+    for key, pin, pout in PRICES:
+        if key in d:
+            return pin, pout
+    return UNKNOWN_PRICE
+
+
+class Ledger:
+    """使つた額の帳面。呼ぶ前に最悪の額で止め、呼んだ後に実際の額を付ける。"""
+
+    def __init__(self, path: Path, budget: float, daily: float, prices: Tuple[float, float]):
+        self.path = path
+        self.budget = budget
+        self.daily = daily
+        self.prices = prices
+        self.lock = threading.Lock()
+        self.data = {"total_usd": 0.0, "calls": 0, "input_tokens": 0, "output_tokens": 0, "days": {}}
+        if path.exists():
+            try:
+                self.data.update(json.loads(path.read_text("utf-8")))
+            except (OSError, ValueError):
+                raise SystemExit(f"帳面が読めない: {path}（壊れてゐるなら中を確かめて直す）")
+
+    @staticmethod
+    def today() -> str:
+        return _dt.date.today().isoformat()
+
+    def cost(self, tin: int, tout: int) -> float:
+        return tin / 1e6 * self.prices[0] + tout / 1e6 * self.prices[1]
+
+    def spent_today(self) -> float:
+        return float(self.data["days"].get(self.today(), 0.0))
+
+    def reserve(self, est_in: int, max_out: int) -> None:
+        worst = self.cost(est_in, max_out)
+        with self.lock:
+            total = float(self.data["total_usd"])
+            if total + worst > self.budget:
+                raise BudgetExceeded(
+                    f"通算の上限 {self.budget:.2f} USD に届くので止めた（使つた額 {total:.4f} USD、次の一回は最悪 {worst:.4f} USD）。"
+                )
+            if self.spent_today() + worst > self.daily:
+                raise BudgetExceeded(
+                    f"今日の上限 {self.daily:.2f} USD に届くので止めた（今日 {self.spent_today():.4f} USD）。"
+                )
+
+    def record(self, tin: int, tout: int) -> float:
+        c = self.cost(tin, tout)
+        with self.lock:
+            d = self.data
+            d["total_usd"] = round(float(d["total_usd"]) + c, 6)
+            d["calls"] = int(d["calls"]) + 1
+            d["input_tokens"] = int(d["input_tokens"]) + tin
+            d["output_tokens"] = int(d["output_tokens"]) + tout
+            day = self.today()
+            d["days"][day] = round(float(d["days"].get(day, 0.0)) + c, 6)
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), "utf-8")
+            os.replace(tmp, self.path)
+        return c
+
+    def summary(self) -> Dict[str, Any]:
+        return {
+            "spent_usd": round(float(self.data["total_usd"]), 4),
+            "today_usd": round(self.spent_today(), 4),
+            "budget_usd": self.budget,
+            "daily_usd": self.daily,
+            "calls": self.data["calls"],
+        }
+
+
+def est_tokens(obj: Any) -> int:
+    """入力トークンの見積もり（多めに）。日本語は 1 字 ≒ 1 トークン強、JSON の記号も数へる。"""
+    s = json.dumps(obj, ensure_ascii=False)
+    return int(len(s) * 1.2) + 50
+
+
+# ── MCP の客（yatate-mcp・Streamable HTTP・2026-07-28） ───────────
+
+
+class McpError(Exception):
+    pass
+
+
+class McpClient:
+    def __init__(self, url: str, token: str, timeout: float = 30.0):
+        self.url = url
+        self.token = token
+        self.timeout = timeout
+        self.next_id = 1
+        self.lock = threading.Lock()
+
+    def request(self, method: str, params: Optional[Dict[str, Any]] = None, name: Optional[str] = None) -> Any:
+        with self.lock:
+            rid = self.next_id
+            self.next_id += 1
+        p = dict(params or {})
+        p["_meta"] = {
+            "io.modelcontextprotocol/protocolVersion": MCP_VERSION,
+            "io.modelcontextprotocol/clientInfo": {"name": "yatate-agent", "version": VERSION},
+            "io.modelcontextprotocol/clientCapabilities": {},
+        }
+        body = json.dumps({"jsonrpc": "2.0", "id": rid, "method": method, "params": p}).encode()
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+            "Authorization": f"Bearer {self.token}",
+            "MCP-Protocol-Version": MCP_VERSION,
+            "Mcp-Method": method,
+        }
+        if name is not None:
+            headers["Mcp-Name"] = name if name.isascii() else "=?base64?" + _b64(name) + "?="
+        req = urllib.request.Request(self.url, data=body, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                msg = json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            raw = e.read()
+            try:
+                msg = json.loads(raw)
+            except ValueError:
+                raise McpError(f"yatate-mcp が {e.code} を返した") from None
+        except (urllib.error.URLError, OSError) as e:
+            raise McpError(f"yatate-mcp につながらない（{self.url}）: {e}") from None
+        if "error" in msg:
+            raise McpError(f"yatate-mcp: {msg['error'].get('message')}")
+        return msg["result"]
+
+    def tools(self) -> List[Dict[str, Any]]:
+        return self.request("tools/list")["tools"]
+
+    def call(self, name: str, args: Dict[str, Any]) -> Dict[str, Any]:
+        return self.request("tools/call", {"name": name, "arguments": args}, name=name)
+
+
+def _b64(s: str) -> str:
+    import base64
+
+    return base64.b64encode(s.encode("utf-8")).decode("ascii")
+
+
+def tool_text(result: Dict[str, Any]) -> str:
+    return "\n".join(c.get("text", "") for c in result.get("content", []) if c.get("type") == "text")
+
+
+# ── Foundry（Anthropic Messages API） ──────────────────────────
+
+
+class FoundryError(Exception):
+    pass
+
+
+class Foundry:
+    def __init__(self, endpoint: str, key: str, deployment: str, timeout: float = 120.0):
+        self.url = endpoint.rstrip("/") + "/v1/messages"
+        self.key = key
+        self.deployment = deployment
+        self.timeout = timeout
+
+    def messages(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        body = dict(payload)
+        body["model"] = self.deployment
+        req = urllib.request.Request(
+            self.url,
+            data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "x-api-key": self.key,
+                "anthropic-version": "2023-06-01",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            # 鍵や番地を漏らさない。型と状態だけを返す
+            kind = ""
+            try:
+                kind = json.loads(e.read()).get("error", {}).get("type", "")
+            except (ValueError, AttributeError):
+                pass
+            raise FoundryError(f"Foundry が {e.code} を返した {kind}".strip()) from None
+        except (urllib.error.URLError, OSError) as e:
+            raise FoundryError(f"Foundry につながらない: {type(e).__name__}") from None
+
+
+# ── 書記 ─────────────────────────────────────────────────────
+
+MODEL_TOOLS = ["henkan", "hokan", "sakubun", "kenten", "kyuji", "jibiki"]
+
+
+class Kakite:
+    def __init__(self, foundry: Foundry, mcp: McpClient, ledger: Ledger, max_tokens: int = MAX_TOKENS):
+        self.foundry = foundry
+        self.mcp = mcp
+        self.ledger = ledger
+        self.max_tokens = max_tokens
+        self._tools: Optional[List[Dict[str, Any]]] = None
+        # モデルの呼び出しは一つづつ — 見積もり・呼び出し・記帳の間に別の問ひが割り込んで、
+        # 二つとも「まだ上限に届かない」と見て越えることを防ぐ
+        self._call_lock = threading.Lock()
+
+    def tools(self) -> List[Dict[str, Any]]:
+        if self._tools is None:
+            self._tools = [
+                {"name": t["name"], "description": t.get("description", ""), "input_schema": t["inputSchema"]}
+                for t in self.mcp.tools()
+                if t["name"] in MODEL_TOOLS
+            ]
+        return self._tools
+
+    def _call_model(self, messages: List[Dict[str, Any]], with_tools: bool = True) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {"max_tokens": self.max_tokens, "system": SYSTEM, "messages": messages}
+        if with_tools:
+            payload["tools"] = self.tools()
+        with self._call_lock:
+            self.ledger.reserve(est_tokens(payload), self.max_tokens)
+            r = self.foundry.messages(payload)
+            u = r.get("usage", {}) or {}
+            tin = int(u.get("input_tokens", 0)) + int(u.get("cache_creation_input_tokens", 0) or 0) + int(
+                u.get("cache_read_input_tokens", 0) or 0
+            )
+            self.ledger.record(tin, int(u.get("output_tokens", 0)))
+        return r
+
+    def ask(self, message: str, history: Optional[List[Dict[str, str]]] = None, log: Callable[[str], None] = lambda s: None) -> Dict[str, Any]:
+        if not message.strip():
+            raise ValueError("問ひが空")
+        if len(message) > MAX_MESSAGE:
+            raise ValueError(f"問ひが長すぎる（{MAX_MESSAGE} 字まで）")
+        before = float(self.ledger.data["total_usd"])
+        msgs: List[Dict[str, Any]] = []
+        for h in (history or [])[-8:]:
+            if h.get("role") in ("user", "assistant") and isinstance(h.get("content"), str):
+                msgs.append({"role": h["role"], "content": h["content"][:MAX_MESSAGE]})
+        msgs.append({"role": "user", "content": message})
+        used: List[Dict[str, Any]] = []
+        text = self._loop(msgs, used, log)
+        # 仕上げ — 検点で咎めが残れば、具体的な咎めを返して直させる（上限つき）
+        fixes = 0
+        kizu = self._kenten(text, used)
+        while kizu and fixes < MAX_FIX:
+            fixes += 1
+            log(f"檢點の咎め {len(kizu)} 件 — 直させる（{fixes}/{MAX_FIX}）")
+            # 直前の答へは _loop が既に msgs の末尾（assistant）へ積んである
+            msgs.append({"role": "user", "content": "檢點で次の咎めが出た。直した全文だけを書く（説明しない）。\n" + "\n".join(kizu)})
+            text = self._loop(msgs, used, log)
+            kizu = self._kenten(text, used)
+        # 最後に旧字の 1:1 置き換へを機械で掛ける（一対多の字は置き換へない）
+        final = self.mcp.call("kyuji", {"text": text})
+        sc = final.get("structuredContent", {})
+        text = sc.get("text", text)
+        used.append({"tool": "kyuji", "args": {"text": "（答へ全体）"}})
+        return {
+            "answer": text,
+            "remaining_kizu": kizu,
+            "ambiguous": sc.get("ambiguous", []),
+            "tools": used,
+            "cost_usd": round(float(self.ledger.data["total_usd"]) - before, 6),
+            **self.ledger.summary(),
+        }
+
+    def _kenten(self, text: str, used: List[Dict[str, Any]]) -> List[str]:
+        if not text.strip():
+            return []
+        r = self.mcp.call("kenten", {"text": text[:MAX_MESSAGE]})
+        used.append({"tool": "kenten", "args": {"text": "（答へ全体）"}})
+        kz = r.get("structuredContent", {}).get("kizu", [])
+        # 確かな咎め（error）だけで直させる。R1（新字体）は最後の旧字で機械が直すので数へない
+        return [
+            f"・{k['start'] + 1}字目「{k['found']}」{k['note']}"
+            for k in kz
+            if k.get("omosa") == "error" and k.get("rule") != "R1"
+        ]
+
+    def _loop(self, msgs: List[Dict[str, Any]], used: List[Dict[str, Any]], log: Callable[[str], None]) -> str:
+        for _ in range(MAX_ROUNDS):
+            r = self._call_model(msgs)
+            content = r.get("content", [])
+            msgs.append({"role": "assistant", "content": content})
+            calls = [c for c in content if c.get("type") == "tool_use"]
+            if r.get("stop_reason") != "tool_use" or not calls:
+                return "".join(c.get("text", "") for c in content if c.get("type") == "text").strip()
+            results = []
+            for c in calls:
+                name, args = c.get("name", ""), c.get("input") or {}
+                log(f"道具 {name} {json.dumps(args, ensure_ascii=False)[:80]}")
+                used.append({"tool": name, "args": args})
+                if name not in MODEL_TOOLS:
+                    out, err = f"知らない道具: {name}", True
+                else:
+                    try:
+                        res = self.mcp.call(name, args)
+                        out, err = tool_text(res), bool(res.get("isError"))
+                    except McpError as e:
+                        out, err = str(e), True
+                results.append({"type": "tool_result", "tool_use_id": c.get("id"), "content": out, "is_error": err})
+            msgs.append({"role": "user", "content": results})
+        # 往復の上限 — 道具なしで答へを書かせて閉ぢる
+        msgs.append({"role": "user", "content": "道具はもう使はず、ここまでの結果で答へだけを書く。"})
+        r = self._call_model(msgs, with_tools=False)
+        msgs.append({"role": "assistant", "content": r.get("content", [])})
+        return "".join(c.get("text", "") for c in r.get("content", []) if c.get("type") == "text").strip()
+
+
+# ── 設定 ─────────────────────────────────────────────────────
+
+
+def read_env_file(path: Path) -> Dict[str, str]:
+    out: Dict[str, str] = {}
+    for line in path.read_text("utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        k = k.strip()
+        if k.startswith("export "):
+            k = k[7:].strip()
+        v = v.strip().strip('"').strip("'")
+        out[k] = v
+    return out
+
+
+def foundry_config(env_file: Optional[str]) -> Tuple[str, str, str]:
+    """Foundry の番地・鍵・配置名。YATATE_FOUNDRY_* が先、無ければ bungo-rag の CHAT_*（.env）を借りる。"""
+    env: Dict[str, str] = {}
+    candidates = [Path(env_file).expanduser()] if env_file else [Path.home() / "bungo-rag" / ".env"]
+    for p in candidates:
+        if p.exists():
+            env.update(read_env_file(p))
+    env.update({k: v for k, v in os.environ.items() if k.startswith(("YATATE_FOUNDRY_", "CHAT_"))})
+    ep = env.get("YATATE_FOUNDRY_ENDPOINT") or env.get("CHAT_ENDPOINT", "")
+    key = env.get("YATATE_FOUNDRY_KEY") or env.get("CHAT_API_KEY", "")
+    dep = env.get("YATATE_FOUNDRY_DEPLOYMENT") or env.get("CHAT_DEPLOYMENT", "")
+    if not (ep and key and dep):
+        raise SystemExit(
+            "Foundry の設定が無い。YATATE_FOUNDRY_ENDPOINT・YATATE_FOUNDRY_KEY・YATATE_FOUNDRY_DEPLOYMENT を渡すか、"
+            "--env-file で bungo-rag の .env（CHAT_ENDPOINT・CHAT_API_KEY・CHAT_DEPLOYMENT）を示す。"
+        )
+    if "anthropic" not in ep:
+        raise SystemExit("Foundry の番地が Claude（…/anthropic）でない。この書記は Anthropic Messages API だけを話す。")
+    return ep, key, dep
+
+
+def mcp_token(path: Optional[str]) -> str:
+    t = os.environ.get("YATATE_MCP_TOKEN", "").strip()
+    if t:
+        return t
+    p = Path(path).expanduser() if path else Path.home() / ".config" / "yatate-mcp" / "token"
+    try:
+        return p.read_text("utf-8").strip()
+    except OSError:
+        raise SystemExit(f"yatate-mcp の合言葉が無い（{p}）。`yatate-mcp token` で作る。")
+
+
+def own_token() -> str:
+    p = CONFIG_DIR / "token"
+    if p.exists():
+        return p.read_text("utf-8").strip()
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    t = secrets.token_hex(32)
+    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(t + "\n")
+    return t
+
+
+def build(args: argparse.Namespace) -> Kakite:
+    ep, key, dep = foundry_config(args.env_file)
+    ledger = Ledger(CONFIG_DIR / "ledger.json", args.budget, args.daily, price_of(dep))
+    mcp = McpClient(args.mcp_url, mcp_token(args.mcp_token_file))
+    return Kakite(Foundry(ep, key, dep), mcp, ledger, max_tokens=args.max_tokens)
+
+
+# ── 待ち受け（LAN の中だけ） ───────────────────────────────────
+
+LAN = [ipaddress.ip_network(n) for n in (
+    "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "::1/128", "fc00::/7", "fe80::/10"
+)]
+
+
+def peer_ok(addr: str, extra: List[Any]) -> bool:
+    try:
+        ip = ipaddress.ip_address(addr)
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return any(ip.version == n.version and ip in n for n in LAN + extra)
+
+
+PAGE = (Path(__file__).with_name("kakite.html")).read_text("utf-8") if Path(__file__).with_name("kakite.html").exists() else ""
+
+
+def make_handler(get_kakite: Callable[[], Kakite], token: str, extra: List[Any]):
+    class H(BaseHTTPRequestHandler):
+        server_version = "yatate-agent/" + VERSION
+
+        def log_message(self, fmt: str, *a: Any) -> None:  # 問ひの中身は記録しない
+            sys.stderr.write(f"yatate-agent: {self.address_string()} {self.command} {self.path.split('?')[0]}\n")
+
+        def _send(self, code: int, body: bytes, ctype: str = "application/json; charset=utf-8") -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _json(self, code: int, obj: Any) -> None:
+            self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"))
+
+        def _guard(self) -> bool:
+            if not peer_ok(self.client_address[0], extra):
+                self.close_connection = True
+                return False
+            return True
+
+        def _authed(self) -> bool:
+            a = self.headers.get("Authorization", "")
+            given = a[7:].strip() if a[:7].lower() == "bearer " else ""
+            return bool(given) and hmac.compare_digest(given.encode(), token.encode())
+
+        def do_GET(self) -> None:
+            if not self._guard():
+                return
+            path = self.path.split("?")[0]
+            if path == "/healthz":
+                self._send(200, b"ok\n", "text/plain")
+            elif path == "/":
+                self._send(200, PAGE.encode("utf-8"), "text/html; charset=utf-8")
+            elif path == "/spent":
+                if not self._authed():
+                    self._json(401, {"error": "合言葉が要る"})
+                    return
+                self._json(200, get_kakite().ledger.summary())
+            else:
+                self._json(404, {"error": "無い"})
+
+        def do_POST(self) -> None:
+            if not self._guard():
+                return
+            if self.path.split("?")[0] != "/ask":
+                self._json(404, {"error": "無い"})
+                return
+            origin = self.headers.get("Origin")
+            if origin and origin != f"http://{self.headers.get('Host', '')}":
+                self._json(403, {"error": "知らない頁から"})
+                return
+            if not self._authed():
+                self._json(401, {"error": "合言葉が要る"})
+                return
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > 256 * 1024:
+                self._json(413, {"error": "大きすぎる"})
+                return
+            try:
+                req = json.loads(self.rfile.read(n) or b"{}")
+                msg = req.get("message", "")
+                hist = req.get("history") if isinstance(req.get("history"), list) else []
+                if not isinstance(msg, str):
+                    raise ValueError("message は文字列")
+                self._json(200, get_kakite().ask(msg, hist))
+            except BudgetExceeded as e:
+                self._json(402, {"error": str(e)})
+            except (ValueError, McpError, FoundryError) as e:
+                self._json(400 if isinstance(e, ValueError) else 502, {"error": str(e)})
+
+    return H
+
+
+# ── 口 ───────────────────────────────────────────────────────
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    ap = argparse.ArgumentParser(prog="yatate_agent", description="矢立の書記 — Foundry のモデル＋LAN の yatate-mcp")
+    ap.add_argument("--env-file", help="Foundry の設定を読む .env（既定 ~/bungo-rag/.env）")
+    ap.add_argument("--mcp-url", default=os.environ.get("YATATE_MCP_URL", "http://127.0.0.1:8787/mcp"))
+    ap.add_argument("--mcp-token-file", help="yatate-mcp の合言葉のファイル（既定 ~/.config/yatate-mcp/token）")
+    ap.add_argument("--budget", type=float, default=float(os.environ.get("YATATE_AGENT_BUDGET", DEFAULT_BUDGET)))
+    ap.add_argument("--daily", type=float, default=float(os.environ.get("YATATE_AGENT_DAILY", DEFAULT_DAILY)))
+    ap.add_argument("--max-tokens", type=int, default=MAX_TOKENS)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    a = sub.add_parser("ask", help="一問だけ")
+    a.add_argument("message")
+    s = sub.add_parser("serve", help="書記を待たせる")
+    s.add_argument("--lan", action="store_true", help="0.0.0.0 で待つ（LAN の私的な番地だけ通す）")
+    s.add_argument("--port", type=int, default=8788)
+    s.add_argument("--allow-cidr", action="append", default=[])
+    sub.add_parser("spent", help="使つた額")
+    sub.add_parser("token", help="書記の合言葉を見せる")
+    args = ap.parse_args(argv)
+
+    if args.cmd == "token":
+        print(own_token())
+        return 0
+    if args.cmd == "spent":
+        _, _, dep = foundry_config(args.env_file)
+        led = Ledger(CONFIG_DIR / "ledger.json", args.budget, args.daily, price_of(dep))
+        print(json.dumps({**led.summary(), "deployment": dep, "price_per_mtok": price_of(dep)}, ensure_ascii=False))
+        return 0
+    k = build(args)
+    if args.cmd == "ask":
+        try:
+            r = k.ask(args.message, log=lambda s: print("  " + s, file=sys.stderr))
+        except (BudgetExceeded, McpError, FoundryError, ValueError) as e:
+            print(f"yatate-agent: {e}", file=sys.stderr)
+            return 1
+        print(r["answer"])
+        print(f"\n（この問ひ {r['cost_usd']:.4f} USD・通算 {r['spent_usd']:.4f}/{r['budget_usd']:.2f} USD）", file=sys.stderr)
+        return 0
+    # serve
+    k.tools()  # yatate-mcp に届くことを起こす時に確かめる
+    extra = [ipaddress.ip_network(c, strict=False) for c in args.allow_cidr]
+    host = "0.0.0.0" if args.lan else "127.0.0.1"
+    srv = ThreadingHTTPServer((host, args.port), make_handler(lambda: k, own_token(), extra))
+    print(f"yatate-agent {VERSION} — http://{host}:{args.port}/ で待つ（{k.foundry.deployment}・yatate-mcp {args.mcp_url}）", file=sys.stderr)
+    print(f"  合言葉は `python3 agent/yatate_agent.py token`。予算 通算 {args.budget} USD・一日 {args.daily} USD", file=sys.stderr)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

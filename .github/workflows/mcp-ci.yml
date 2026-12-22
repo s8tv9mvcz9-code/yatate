@@ -1,15 +1,18 @@
 name: MCP CI
 # 矢立の MCP サーバ（mcp/）— 道具・門番・新旧の MCP・本物の TCP・文机の画面を ubuntu で見る（課金 1 倍）。
+# 書記（agent/）も此処で見る — Foundry は偽物、yatate-mcp は本物（鍵も費用も要らない）。
 # 核（core/）を変へても道具の結果が変はるので、引き金に core/** を含める。
 on:
   push:
     paths:
       - "mcp/**"
+      - "agent/**"
       - "core/**"
       - ".github/workflows/mcp-ci.yml"
   pull_request:
     paths:
       - "mcp/**"
+      - "agent/**"
       - "core/**"
       - ".github/workflows/mcp-ci.yml"
   workflow_dispatch:
@@ -54,3 +57,13 @@ jobs:
         run: |
           cargo build
           node ui/test_ui.mjs target/debug/yatate-mcp
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+
+      # 書記は Mac の python3 で走るので、下限の 3.9 で回す（標準ライブラリだけ）
+      - name: 書記の試験（偽の Foundry・本物の yatate-mcp）
+        env:
+          YATATE_MCP_BIN: mcp/target/debug/yatate-mcp
+        run: python3 -m unittest agent/test_agent.py -v
