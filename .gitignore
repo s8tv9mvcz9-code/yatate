@@ -22,3 +22,6 @@ ios/Yatate.xcodeproj/project.xcworkspace/xcuserdata/
 ios/Yatate.xcodeproj/xcuserdata/
 .build/
 DerivedData/
+
+# 候補の書體（ios/scripts/fetch-font.sh が取る。約 26MB）
+ios/YatateKeyboard/Fonts/

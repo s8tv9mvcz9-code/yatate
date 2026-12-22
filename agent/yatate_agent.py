@@ -566,6 +566,9 @@ def peer_ok(addr: str, extra: List[Any]) -> bool:
     return any(ip.version == n.version and ip in n for n in LAN + extra)
 
 
+# 康熙字典以來の活字の字形を出す書體（一點明體 I.Ming、IPA フォント使用許諾）。在れば /font/kouki.ttf で配る。
+# 書體はリポジトリに入れない（約 26MB）。ios/scripts/fetch-font.sh で取る。
+FONT_PATH = Path(os.environ.get("YATATE_AGENT_FONT") or Path.home() / "yatate-fonts" / "I.Ming-8.10.ttf")
 PAGE = (Path(__file__).with_name("kakite.html")).read_text("utf-8") if Path(__file__).with_name("kakite.html").exists() else ""
 
 
@@ -607,13 +610,14 @@ def make_handler(
         def log_message(self, fmt: str, *a: Any) -> None:  # 問ひの中身は記録しない
             sys.stderr.write(f"yatate-agent: {self.address_string()} {self.command} {self.path.split('?')[0]}\n")
 
-        def _send(self, code: int, body: bytes, ctype: str = "application/json; charset=utf-8") -> None:
+        def _send(self, code: int, body: bytes, ctype: str = "application/json; charset=utf-8",
+                  cache: str = "no-store") -> None:
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", cache)
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'")
+            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; font-src 'self'")
             self.end_headers()
             self.wfile.write(body)
 
@@ -645,6 +649,11 @@ def make_handler(
                 self._send(200, b"ok\n", "text/plain")
             elif path == "/":
                 self._send(200, PAGE.encode("utf-8"), "text/html; charset=utf-8")
+            elif path == "/font/kouki.ttf":
+                if FONT_PATH.is_file():
+                    self._send(200, FONT_PATH.read_bytes(), "font/ttf", cache="public, max-age=31536000, immutable")
+                else:
+                    self._json(404, {"error": "書體が無い"})
             elif path == "/spent":
                 if not self._authed():
                     self._json(401, {"error": "合言葉が要る"})

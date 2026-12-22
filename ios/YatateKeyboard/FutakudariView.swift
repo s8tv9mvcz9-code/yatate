@@ -180,7 +180,7 @@ struct FutakudariView: View {
             HStack(spacing: 6) {
                 ForEach(Array(words.enumerated()), id: \.offset) { i, surface in
                     Text(surface)
-                        .font(.system(size: 18))
+                        .font(Kouki.font(size: 19))
                         .padding(.horizontal, 10).padding(.vertical, 5)
                         .frame(minWidth: 40, minHeight: 34)
                         .background(
@@ -208,7 +208,7 @@ struct FutakudariView: View {
                         Text(r.yomi.isEmpty ? " " : r.yomi)
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
-                        Text(r.moji).font(.system(size: 24))
+                        Text(r.moji).font(Kouki.font(size: 24))
                     }
                 }
                 Spacer()
