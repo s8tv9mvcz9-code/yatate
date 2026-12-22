@@ -321,7 +321,9 @@ public final class KeyboardState: ObservableObject {
     public func undoCommit() {
         guard let last = lastCommit, !henkan.isComposing else { return }
         forgetCommit()
-        guard let before = context().nilIfEmpty, before.hasSuffix(last.text) else { return }
+        // 消してよいかは入力欄そのもので確かめる（補完の文脈のやうに送つた文を足して読まない
+        // ——足すと、打ち手が後から書き足した時に別の文を消してしまふ）
+        guard let before = contextBefore(), before.hasSuffix(last.text) else { return }
         for _ in 0..<last.text.count { onDeleteBackward() }
         lastSent = ""
         henkan.reset()
@@ -388,8 +390,4 @@ public final class KeyboardState: ObservableObject {
             shownMarked = preedit
         }
     }
-}
-
-extension String {
-    fileprivate var nilIfEmpty: String? { isEmpty ? nil : self }
 }
