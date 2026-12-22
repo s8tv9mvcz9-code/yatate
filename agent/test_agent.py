@@ -304,6 +304,22 @@ class TestServe(Base):
         with urllib.request.urlopen(self.base + "/") as r:
             self.assertIn('url("/font/kouki.ttf")', r.read().decode())
 
+    def test_kehai_and_jouchou(self):
+        # 墨の氣配 — 模型を呼ばずに yatate-mcp の kehai を返す
+        req = urllib.request.Request(self.base + "/kehai", data=json.dumps({"text": "け"}).encode(),
+                                     headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req) as r:
+            j = json.loads(r.read())
+        self.assertFalse(j["empty"])
+        self.assertEqual(len(j["gyo"]), 10)
+        self.assertTrue(j["peak"])
+        # 答へには情調の色が添ふ（情景の語があれば色、無ければ強さ 0）
+        self.ff.script = [text("悲しき涙の秋雨なり。")]
+        code, j = self.post({"message": "秋の雨を一文で"}, {})
+        self.assertEqual(code, 200, j)
+        self.assertEqual(j["jouchou"]["moods"][0]["id"], "aishu")
+        self.assertGreater(j["jouchou"]["strength"], 0)
+
     def test_require_token(self):
         base = self.start(require_token=True)
         self.ff.script = [text("答へ。")]
