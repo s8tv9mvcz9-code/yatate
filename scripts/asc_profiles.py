@@ -133,15 +133,12 @@ def pick_profile(listing: dict, bundle_id: str, cert_id: str) -> dict | None:
 
 
 def ensure_profile(api: Api, identifier: str, bundle_id: str, cert_id: str) -> dict:
+    # 一覧で関係（バンドル ID・証明書）まで一度に引く。プロファイルを一つづつ引き直すと、
+    # 一覧に載るのに個別には引けない物（消された直後など）で 404 になる（v1.0.10 の二度目で踏んだ）。
     listing = api.call(
-        f"/bundleIds/{bundle_id}/profiles?limit=200"
-        "&fields[profiles]=name,profileType,profileState,profileContent,uuid,expirationDate,bundleId,certificates"
+        f"/profiles?filter[profileType]={PROFILE_TYPE}&filter[profileState]=ACTIVE"
+        "&include=bundleId,certificates&limit=200&limit[certificates]=50"
     )
-    # 束ねたプロファイルの関係（証明書）は一覧には載らないので、一つづつ引く
-    for p in listing.get("data", []):
-        certs = api.call(f"/profiles/{p['id']}/certificates?limit=200&fields[certificates]=serialNumber")
-        p.setdefault("relationships", {})["certificates"] = {"data": certs.get("data", [])}
-        p["relationships"]["bundleId"] = {"data": {"type": "bundleIds", "id": bundle_id}}
     hit = pick_profile(listing, bundle_id, cert_id)
     if hit:
         print(f"▶ {identifier}: 既存のプロファイル「{hit['attributes']['name']}」を使ひます")
