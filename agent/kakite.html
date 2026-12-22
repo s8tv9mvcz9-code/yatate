@@ -14,6 +14,9 @@
   入力欄は contenteditable="plaintext-only" の縦書き（iPhone の Safari で縦に打てる。textarea の縦書きは古い Safari が描かない）。
 -->
 <style>
+  /* 康熙字典以來の活字の字形（漢の旁の上は廿）。書記が同じ番地から一點明體を配る（外の資源は讀まない）。
+     書體が無ければ /font/kouki.ttf は 404 で、ヒラギノに落ちる。 */
+  @font-face { font-family: "Kouki"; src: url("/font/kouki.ttf") format("truetype"); font-display: swap; }
   :root {
     color-scheme: light dark;
     --sumi: light-dark(#1f1a17, #ece6dc);
@@ -24,7 +27,7 @@
     --mine-t: #fdfaf4;
     --kakite: light-dark(#fffdf8, #26231f);
     --shu: light-dark(#b7282e, #e06a6a);
-    --mincho: "Hiragino Mincho ProN", "Hiragino Mincho Pro", "Yu Mincho", "YuMincho", "Noto Serif JP", serif;
+    --mincho: "Kouki", "Hiragino Mincho ProN", "Hiragino Mincho Pro", "Yu Mincho", "YuMincho", "Noto Serif JP", serif;
     --gothic: -apple-system, "Hiragino Sans", "Yu Gothic", "Noto Sans JP", system-ui, sans-serif;
   }
   * { box-sizing: border-box; }

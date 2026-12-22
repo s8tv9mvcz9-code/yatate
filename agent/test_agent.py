@@ -283,6 +283,27 @@ class TestServe(Base):
         for bad in ("http://", "https://", "<script src", "innerHTML"):
             self.assertNotIn(bad, page)
 
+    def test_font(self):
+        # 康熙字典の字形の書體 — 在れば同じ番地から配り、無ければ 404（頁はヒラギノに落ちる）
+        import tempfile
+        old = ya.FONT_PATH
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                ya.FONT_PATH = Path(d) / "none.ttf"
+                with self.assertRaises(urllib.error.HTTPError) as e:
+                    urllib.request.urlopen(self.base + "/font/kouki.ttf")
+                self.assertEqual(e.exception.code, 404)
+                ya.FONT_PATH = Path(d) / "f.ttf"
+                ya.FONT_PATH.write_bytes(b"\x00\x01\x00\x00font")
+                with urllib.request.urlopen(self.base + "/font/kouki.ttf") as r:
+                    self.assertEqual(r.read(), b"\x00\x01\x00\x00font")
+                    self.assertEqual(r.headers["Content-Type"], "font/ttf")
+                    self.assertIn("font-src 'self'", r.headers["Content-Security-Policy"])
+        finally:
+            ya.FONT_PATH = old
+        with urllib.request.urlopen(self.base + "/") as r:
+            self.assertIn('url("/font/kouki.ttf")', r.read().decode())
+
     def test_require_token(self):
         base = self.start(require_token=True)
         self.ff.script = [text("答へ。")]
