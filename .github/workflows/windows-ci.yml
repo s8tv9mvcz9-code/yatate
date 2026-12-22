@@ -17,12 +17,14 @@ on:
       - "windows/**"
       - "core/**"
       - "scripts/pe_exports.py"
+      - "ios/scripts/fetch-font.sh"
       - ".github/workflows/windows-ci.yml"
   pull_request:
     paths:
       - "windows/**"
       - "core/**"
       - "scripts/pe_exports.py"
+      - "ios/scripts/fetch-font.sh"
       - ".github/workflows/windows-ci.yml"
   workflow_dispatch: # 実機検証用に手で回せるやうにしておく
 
@@ -109,6 +111,21 @@ jobs:
             fi
           done
 
+      # 由来の窓の書體（一點明體 I.Ming。康熙字典以來の活字の字形）。iOS と同じ取り寄せ
+      # （ios/scripts/fetch-font.sh — sha256 を照らす）を ubuntu で一度だけ回し、配る段へ渡す。
+      # windows ランナーの bash に shasum が在るとは限らないので、そちらでは取らない。
+      # **取れなければここで落とし、配布物も出さない**（iOS のリリースと同じく、黙つて游明朝で配らない）。
+      - name: 由来の窓の書體（一點明體）を取る
+        run: ios/scripts/fetch-font.sh "$RUNNER_TEMP/yatate-font"
+
+      - name: 書體を配る段へ渡す
+        uses: actions/upload-artifact@v4
+        with:
+          name: yatate-font
+          path: ${{ runner.temp }}/yatate-font
+          if-no-files-found: error
+          retention-days: 7
+
   # ── ② 配る形（MSVC）で組む。x64 と ARM64 の両方 ──
   build:
     name: 配布物（${{ matrix.target }}）
@@ -162,6 +179,12 @@ jobs:
             Write-Host "  OK $sym"
           }
 
+      - name: 由来の窓の書體を受け取る
+        uses: actions/download-artifact@v4
+        with:
+          name: yatate-font
+          path: font
+
       - name: 配布物をまとめる
         shell: pwsh
         run: |
@@ -170,6 +193,11 @@ jobs:
           Copy-Item "windows/target/${{ matrix.target }}/release/yatate_windows.dll" $stage
           Copy-Item "windows/install.ps1" $stage
           Copy-Item "windows/README.md" $stage
+          # 書體は DLL の隣に置く（DLL がそこから自分のプロセスにだけ読み込む）。許諾書も添へる
+          foreach ($f in @("I.Ming-8.10.ttf", "I.Ming-LICENSE.md")) {
+            if (-not (Test-Path "font/$f")) { throw "書體の $f が無い（取り寄せの段を確かめよ）" }
+            Copy-Item "font/$f" $stage
+          }
           Compress-Archive -Path "$stage/*" -DestinationPath "yatate-windows-${{ matrix.arch }}.zip" -Force
 
       - name: アーティファクト

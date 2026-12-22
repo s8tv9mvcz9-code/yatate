@@ -166,6 +166,20 @@ try {
   await tick();
   assert.equal(clip, "辨當");
 
+  // 約物 — くの字点は二升分の一つの升に、〱 も二升に、踊り字（ゝ・々）は一升に。道具を通しても文は崩れない
+  byId["text"].value = "いよ〳〵国々のこゝろ〱";
+  byId["run"].click();
+  await until(() => byId["out-body"].textContent.includes("國々"), "旧字（約物入り）");
+  assert.ok(byId["out-body"].textContent.includes("いよ〳〵國々のこゝろ〱"), byId["out-body"].textContent);
+  byId["genko-clear"].click();
+  byId["to-genko"].click();
+  const cells = byId["genko"].children;
+  const ni = cells.filter((e) => e.className === "masu ni");
+  assert.deepEqual(ni.map((e) => e.attrs["aria-label"]), ["〳〵", "〱"]);
+  assert.deepEqual(ni[0].children.map((h) => h.className), ["han", "han"]);
+  assert.equal(cells.length, 10, "11 字のうち 〳〵 が一升に括られて 10 升");
+  assert.equal(byId["genko-note"].textContent, "11 字");
+
   // 原稿を会話へ送る（ui/message は ContentBlock の配列）
   byId["genko-send"].click();
   await until(() => lastReq("ui/message"), "ui/message");

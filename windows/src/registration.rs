@@ -276,7 +276,9 @@ mod imp {
 }
 
 #[cfg(windows)]
-pub use imp::{clsid, keyboard_type, profile_guid, register_server, unregister_server};
+pub use imp::{
+    clsid, keyboard_type, module_path, profile_guid, register_server, unregister_server,
+};
 
 #[cfg(test)]
 mod tests {
