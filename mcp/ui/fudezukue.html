@@ -231,7 +231,7 @@
     const text = $("text").value;
     let args;
     switch (tab) {
-      case "henkan": args = { yomi }; break;
+      case "henkan": args = genko ? { yomi, context: genko.slice(-120) } : { yomi }; break; // 原稿を文脈に（同音の語の選び分け）
       case "hokan": args = { context: genko, yomi, limit: 10 }; break;
       case "jibiki": args = { yomi }; break;
       case "kenten": args = { text: text.trim() ? text : genko }; break;

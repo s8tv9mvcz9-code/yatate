@@ -80,6 +80,8 @@ int32_t yatate_henkan_unconvert(YatateHenkanHandle *h);
 int32_t yatate_henkan_cancel(YatateHenkanHandle *h);
 int32_t yatate_henkan_commit(YatateHenkanHandle *h);
 void yatate_henkan_reset(YatateHenkanHandle *h);
+/** 前に書いた文を渡す（同じ読みの語は、この文に在る方を選ぶ）。context は NULL なら空。 */
+void yatate_henkan_set_context(YatateHenkanHandle *h, const char *context);
 
 char *yatate_henkan_take_commit(YatateHenkanHandle *h);
 char *yatate_henkan_preedit(YatateHenkanHandle *h);

@@ -1,0 +1,5 @@
+# UniDic（国立国語研究所）から足した、文語の辞書（jisho.tsv）に無い語 — 読み<TAB>表記<TAB>品詞<TAB>出所
+#
+# scripts/import_unidic.py が書く（手で直さない）。読みは UniDic の仮名形（本文の仮名遣ひ＝歴史的仮名遣ひ）、
+# 表記は表層形。度数は持ち込まず、scripts/gen_jisho_tables.py が最も稀な度数（1）で表へ足す。
+# 出所: kindai＝UniDic 近代文語、chuko＝UniDic 中古和文。使用許諾は BSD（三条項）で受けた。
