@@ -194,6 +194,7 @@ public final class KeyboardState: ObservableObject {
     /// 変換 — 未変換なら文節へ分け、変換中なら次の候補へ（macOS・Windows の Space）。
     public func convert() {
         let wasConverting = henkan.phase == .henkan
+        if !wasConverting { henkan.setContext(context()) }  // 同じ読みの語は、矢立が書いた文に在る方を
         run { $0.convert() }
         if !wasConverting && henkan.phase == .henkan { askKouai() }
     }
@@ -254,6 +255,7 @@ public final class KeyboardState: ObservableObject {
         lastKey = nil
         switch suggestionPicks[index] {
         case .candidate(let pick):
+            henkan.setContext(context())  // 候補の列を作つた scout と同じ文脈で変換する
             run { h in
                 guard let pick else { return h.commit() }  // 仮名のまま
                 guard h.convert() == .update else { return h.commit() }
@@ -314,6 +316,7 @@ public final class KeyboardState: ObservableObject {
             return (next.map(\.surface), next.map { .yosoku($0) })
         }
         scout.reset()
+        scout.setContext(context())
         scout.insertKana(yomi)
         var conv: [(String, Int)] = []
         if scout.convert() == .update {
@@ -419,6 +422,7 @@ public final class KeyboardState: ObservableObject {
         for _ in 0..<last.text.count { onDeleteBackward() }
         unnoteWritten(last.text.count)
         henkan.reset()
+        henkan.setContext(context())
         _ = henkan.insertKana(last.yomi)
         _ = henkan.convert()
         redraw()

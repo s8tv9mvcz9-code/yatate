@@ -18,7 +18,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "ssot", "kokugo.tsv")
 OUT = os.path.join(ROOT, "core", "src", "generated", "kokugo_table.rs")
 
-SOURCES = {"契沖", "宣長", "文法", "bungo-rag", "矢立"}
+SOURCES = {"契沖", "宣長", "文法", "bungo-rag", "矢立", "青空文庫"}
 
 # 種別 → (Rust の名, 形)。形: "str" 元だけ / "pair" 元・先 / "kana" 元・先・語頭 / "triple" 元・先・補 / "list" 元・先をコンマで割る
 KINDS = {
@@ -43,6 +43,7 @@ KINDS = {
     "助動詞": ("JODOUSHI", "list"),
     "字音韻": ("JION_IN", "list"),
     "字音母": ("JION_BO", "pair"),
+    "語の組": ("GO_NO_KUMI", "triple"),
 }
 
 
@@ -64,9 +65,11 @@ def read_rows(path: str = SRC) -> list[list[str]]:
                 sys.exit(f"{path}:{n}: 知らない出典「{src}」（{'・'.join(sorted(SOURCES))}）")
             if not a:
                 sys.exit(f"{path}:{n}: 元が空")
-            if (kind, a) in seen:
+            # 語の組は同じ語に前・後の二行を置ける（補＝側も鍵に入れる）
+            key = (kind, a, cols[3]) if kind == "語の組" else (kind, a)
+            if key in seen:
                 sys.exit(f"{path}:{n}: 種別「{kind}」に「{a}」が二度ある")
-            seen.add((kind, a))
+            seen.add(key)
             rows.append(cols)
     return rows
 

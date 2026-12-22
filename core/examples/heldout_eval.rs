@@ -1,4 +1,4 @@
-//! 見てゐない作品の採点表を測る（`cargo run --release --example heldout_eval -- 表.tsv [--list]`）。
+//! 見てゐない作品の採点表を測る（`cargo run --release --example heldout_eval -- 表.tsv [--list] [--context]`）。
 //!
 //! 表は 1 行 `読み<TAB>表記<TAB>作品ID`（`scripts/make_heldout.py` が作る）。
 //! 文ごとの正否に加へ、**字の正しさ**（1 − 編集距離／期待の字数、全体で合算）を出す——
@@ -23,7 +23,11 @@ fn distance(a: &[char], b: &[char]) -> usize {
 fn main() {
     let mut args = std::env::args().skip(1);
     let path = args.next().expect("表のパス");
-    let list = args.any(|a| a == "--list");
+    let rest: Vec<String> = args.collect();
+    let list = rest.iter().any(|a| a == "--list");
+    // --context: 同じ作品の前の文（期待の表記）を文脈にして変換する
+    let with_context = rest.iter().any(|a| a == "--context");
+    let mut prev = (String::new(), String::new());
     let text = std::fs::read_to_string(path).expect("読めない");
     let (mut ok, mut n, mut chars, mut errs) = (0usize, 0usize, 0usize, 0usize);
     for line in text
@@ -32,7 +36,14 @@ fn main() {
     {
         let mut cols = line.split('\t');
         let (q, want) = (cols.next().unwrap_or(""), cols.next().unwrap_or(""));
-        let got: Vec<char> = to_kyuji(&bunsetsu::compose(&bunsetsu::segment(q)))
+        let work = cols.next().unwrap_or("").to_string();
+        let ctx = if with_context && !work.is_empty() && work == prev.0 {
+            prev.1.clone()
+        } else {
+            String::new()
+        };
+        prev = (work, want.to_string());
+        let got: Vec<char> = to_kyuji(&bunsetsu::compose(&bunsetsu::segment_in(&ctx, q)))
             .chars()
             .collect();
         let want: Vec<char> = to_kyuji(want).chars().collect();

@@ -29,6 +29,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "core", "data", "jisho.tsv")
 OUT_RUST = os.path.join(ROOT, "core", "src", "generated", "jisho_table.rs")
 AZOOKEY = os.path.join(ROOT, "core", "data", "azookey", "jisho.tsv")
+UNIDIC = os.path.join(ROOT, "core", "data", "jisho_unidic.tsv")
 
 JIRITSU, FUZOKU = "自", "付"
 POS_RUST = {JIRITSU: "Pos::Jiritsu", FUZOKU: "Pos::Fuzoku"}
@@ -194,7 +195,31 @@ def lend(cids: dict, yomi: str, surface: str, pos: str) -> list:
     return cids.get((surface, pos, yomi)) or cids.get((surface, pos), [])
 
 
-def emit_rust(rows, meta: dict, cids: dict | None = None) -> str:
+def load_unidic(path: str = UNIDIC) -> list:
+    """UniDic から足した語（scripts/import_unidic.py）。無ければ空。(読み, 表記, 品詞, 出所) の並び。"""
+    out = []
+    if not os.path.exists(path):
+        return out
+    with open(path, encoding="utf-8") as f:
+        for lineno, line in enumerate(f, 1):
+            line = line.rstrip("\n")
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if len(parts) != 4 or parts[2] not in POS_RUST or parts[3] not in ("kindai", "chuko"):
+                raise SystemExit(f"{path}:{lineno} 形が違ふ（読み・表記・品詞・出所）: {line!r}")
+            out.append(tuple(parts))
+    return out
+
+
+def with_unidic(rows, unidic):
+    """文語の辞書に無い UniDic の語を、最も稀な度数（1）で足す（並びは normalize と同じ）。"""
+    have = {(y, s) for y, s, _, _ in rows}
+    extra = [(y, s, 1, p) for y, s, p, _ in unidic if (y, s) not in have]
+    return normalize(list(rows) + extra)
+
+
+def emit_rust(rows, meta: dict, cids: dict | None = None, unidic: list | None = None) -> str:
     """読み単位に畳んだ静的配列。実行時パースをしない。"""
     cids = cids or {}
     grouped: list[tuple[str, list]] = []
@@ -245,6 +270,15 @@ def emit_rust(rows, meta: dict, cids: dict | None = None) -> str:
         "pub const ENTRIES: usize = %d;" % len(rows),
         "",
     ]
+    uni = sorted({(y, s, src) for y, s, _, src in (unidic or [])})
+    lines += [
+        "/// UniDic から足した語の出所（読み, 表記, kindai＝近代文語／chuko＝中古和文）。",
+        "/// (読み, 表記) の昇順（二分探索の前提）。core/data/jisho_unidic.tsv から。候補の由来に出す。",
+        "#[rustfmt::skip]",
+        "pub static UNIDIC: [(&str, &str, &str); %d] = [" % len(uni),
+    ]
+    lines += ['    ("%s", "%s", "%s"),' % t for t in uni]
+    lines += ["];", ""]
     return "\n".join(lines)
 
 
@@ -255,9 +289,10 @@ def main() -> None:
                      books=meta.get("books", 0))
     _, meta = load()
 
+    unidic = load_unidic()
     os.makedirs(os.path.dirname(OUT_RUST), exist_ok=True)
     with open(OUT_RUST, "w", encoding="utf-8") as f:
-        f.write(emit_rust(rows, meta, azookey_cids()))
+        f.write(emit_rust(with_unidic(rows, unidic), meta, azookey_cids(), unidic))
     print("wrote %s" % os.path.relpath(DATA, ROOT))
     print("wrote %s" % os.path.relpath(OUT_RUST, ROOT))
     print("（読み %d 種・語 %d・収穫 %s）"

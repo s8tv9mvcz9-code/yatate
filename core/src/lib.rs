@@ -19,6 +19,7 @@
 //! 挙動の一致は `core/vectors/*.json`（Python が生成する黄金ベクトル）を
 //! `cargo test` が流して機械的に検査する。
 
+pub mod bunmyaku;
 pub mod bunsetsu;
 pub mod composer;
 pub mod generated;

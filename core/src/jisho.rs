@@ -535,6 +535,14 @@ fn katsuyo_any(yomi: &str) -> Vec<Word> {
     out
 }
 
+/// 文語の辞書の語が UniDic から足したものなら、その出所（`"kindai"`＝近代文語・`"chuko"`＝中古和文）。
+pub fn unidic_source(yomi: &str, surface: &str) -> Option<&'static str> {
+    let t = &crate::generated::jisho_table::UNIDIC;
+    t.binary_search_by(|&(y, s, _)| (y, s).cmp(&(yomi, surface)))
+        .ok()
+        .map(|i| t[i].2)
+}
+
 /// 語をどこから引いたか（候補の出典を見せるため）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Hiki {

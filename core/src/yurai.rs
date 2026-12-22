@@ -101,6 +101,8 @@ fn align(surface: &str, yomi: &str) -> Option<Vec<(String, String, bool)>> {
 
 const AOZORA: &str = "文語の辞書（青空文庫のルビから数へた語）";
 const AZOOKEY: &str = "普段の言葉の辞書（azooKey 既定辞書）";
+const UNIDIC_KINDAI: &str = "UniDic 近代文語（国立国語研究所）";
+const UNIDIC_CHUKO: &str = "UniDic 中古和文（国立国語研究所）";
 const KEICHU: &str = "歴史的仮名遣ひ（契沖『和字正濫鈔』）";
 const BUNPOU: &str = "文語の活用（文語文法）";
 const NORINAGA: &str = "字音仮名遣ひ（本居宣長『字音仮字用格』・『廣韻』）";
@@ -182,7 +184,11 @@ pub fn shiraberu(yomi: &str, surface: &str) -> Yurai {
     match &hit {
         Some((s, r, Hiki::Bungo)) => y.shutten.push(Shutten {
             kind: "jisho",
-            mei: AOZORA,
+            mei: match jisho::unidic_source(r, s) {
+                Some("kindai") => UNIDIC_KINDAI,
+                Some(_) => UNIDIC_CHUKO,
+                None => AOZORA,
+            },
             naiyou: format!("{r} → {}", to_kyuji(s)),
         }),
         Some((s, r, Hiki::Gendai)) => y.shutten.push(Shutten {
