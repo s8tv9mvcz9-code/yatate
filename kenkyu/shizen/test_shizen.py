@@ -1,0 +1,78 @@
+"""kenkyu/shizen の道具の試験（通信なし・言語モデルなし・$0）。
+
+    python3 -m unittest kenkyu/shizen/test_shizen.py
+"""
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import corpus_survey  # noqa: E402
+import shizen  # noqa: E402
+
+
+class Shizen(unittest.TestCase):
+    def test_作品の振り分けは決まつてゐて半分づつ(self):
+        ids = []
+        for name in ("heldout_bungo.tsv", "heldout_gendai.tsv"):
+            for line in (HERE.parents[1] / "core" / "tests" / "data" / name).read_text().splitlines():
+                if line and not line.startswith("#"):
+                    ids.append(line.split("\t")[2])
+        self.assertEqual([shizen.split_of(i) for i in ids], [shizen.split_of(i) for i in ids])
+        works = set(ids)
+        fuu = sum(shizen.split_of(w) == "fuu" for w in works)
+        self.assertTrue(0.3 < fuu / len(works) < 0.7)
+
+    def test_辺が通つたかは助動詞の仮名と前の漢字で見る(self):
+        ok = {"q": "ちりけれ", "want": "散りけれ", "got": "散りけれ"}
+        kana = {"q": "ちりけれ", "want": "散りけれ", "got": "ちりけれ"}
+        noun = {"q": "ちりけれ", "want": "散りけれ", "got": "塵蹴れ"}
+        other_verb = {"q": "たえけれ", "want": "絶えけれ", "got": "耐えけれ"}
+        self.assertTrue(shizen.edge_ok(ok))
+        self.assertFalse(shizen.edge_ok(kana))
+        self.assertFalse(shizen.edge_ok(noun))
+        self.assertTrue(shizen.edge_ok(other_verb))
+
+    def test_探り文の表は起こし直しても同じ(self):
+        out = subprocess.run([sys.executable, str(HERE / "setsuzoku.py")], check=True,
+                             capture_output=True, text=True).stdout
+        self.assertEqual(out, (HERE / "setsuzoku.tsv").read_text(encoding="utf-8"))
+
+    def test_字音の表と探り文は起こし直しても同じ(self):
+        before = [(HERE / n).read_text(encoding="utf-8") for n in ("jion.tsv", "jion_table.tsv")]
+        subprocess.run([sys.executable, str(HERE / "jion.py")], check=True, capture_output=True)
+        after = [(HERE / n).read_text(encoding="utf-8") for n in ("jion.tsv", "jion_table.tsv")]
+        self.assertEqual(before, after)
+
+    def test_字音を現代仮名遣ひへ畳む(self):
+        import jion
+        for h, m in [("かう", "こう"), ("がふ", "ごう"), ("けう", "きょう"), ("しやう", "しょう"),
+                     ("きふ", "きゅう"), ("てふ", "ちょう"), ("くわ", "か"), ("えう", "よう"), ("いう", "ゆう")]:
+            self.assertEqual(jion.fold_one(h), m)
+
+    def test_活用形は辞書に入つてゐる(self):
+        out = subprocess.run([sys.executable, str(HERE / "jodoushi.py"), "1500", "--dry-run"],
+                             check=True, capture_output=True, text=True).stdout
+        self.assertIn("足す形 0", out)
+
+
+    def test_文体は文末で分ける(self):
+        bungo = ["石炭をば早や積み果てつ", "余一人のみなれば", "洋行の官命を蒙りぬ", "花こそ散りけれ",
+                 "しかも元の水にあらず", "久しくとゞまりたる例なし", "世の中にある人と栖と、またかくのごとし",
+                 "春ぞ過ぎにける", "我が心は石にあらず", "夢か見えけむ", "今は昔なりけり"] * 2
+        kougo = ["吾輩は猫である", "名前はまだ無い", "記憶して居る", "それはさうです", "私は知りません",
+                 "行きました", "さうだらう", "わかつてゐる", "どうもよく解らない", "これは酷い"] * 2
+        self.assertEqual(corpus_survey.classify(bungo)[0], "bungo")
+        self.assertEqual(corpus_survey.classify(kougo)[0], "kougo")
+        self.assertEqual(corpus_survey.classify(["花こそ散りけれ"])[0], "unknown")
+
+    def test_係り結びを数へる(self):
+        c = corpus_survey.count_kakari(["花こそ散りけれ", "人こそ知らず", "月ぞ見えける"])
+        self.assertEqual((c["こそ"], c["こそ→已然"], c["ぞ"], c["ぞ→連体"]), (2, 1, 1, 1))
+
+
+if __name__ == "__main__":
+    unittest.main()

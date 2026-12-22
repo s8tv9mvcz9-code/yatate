@@ -45,3 +45,8 @@ path = "src/bin/gen_vectors.rs"
 [[example]]
 name = "probe"
 required-features = ["kenkyu"]
+
+# 研究用の物差し — 四つの採点表を一行一文の JSON で出す（kenkyu/shizen/ が呼ぶ）
+[[example]]
+name = "shizen_eval"
+required-features = ["kenkyu"]
