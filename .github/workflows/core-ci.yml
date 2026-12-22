@@ -98,6 +98,8 @@ jobs:
           cargo clippy --manifest-path core/Cargo.toml --all-targets --features kenkyu -- -D warnings
           cargo build --quiet --manifest-path core/Cargo.toml --release --features kenkyu --example probe
           python3 -m unittest kenkyu/test_lab.py
+          cargo build --quiet --manifest-path core/Cargo.toml --release --features kenkyu --example shizen_eval
+          python3 -m unittest kenkyu/shizen/test_shizen.py
 
       # 焼き付け成果物の目録 — **収穫の成果物そのもの**を縛る唯一の関門。
       #

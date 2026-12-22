@@ -32,3 +32,5 @@ python3 -m unittest kenkyu/test_lab.py   # 偽の個体での試験（probe を�
 ```
 
 結果は `~/kenkyu_runs/pilot_v2_seed1/summary.md`（各回の曲線は `result.json`）。
+
+文語の自然さの物差し（係り受けの欠け・文法の接続グラフとの距離）と、それで決めた核の直しは [`shizen/`](shizen/README.md)。
