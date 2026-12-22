@@ -1,0 +1,29 @@
+[package]
+name = "yatate-mcp"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "矢立の MCP サーバ — 変換・補完・作文・検点・旧字を LAN の中だけで出し、画面は MCP Apps で描く"
+license = "MIT"
+repository = "https://github.com/s8tv9mvcz9-code/yatate"
+
+[[bin]]
+name = "yatate-mcp"
+path = "src/main.rs"
+
+[lib]
+name = "yatate_mcp"
+path = "src/lib.rs"
+
+[dependencies]
+# 決定的核。変換も補完も作文も旧字も、すべてここから来る（サーバは JSON に包むだけ）。
+# 普段の言葉の辞書（機能 gendai）は入れる——サーバは大きさより変換の質を採る。
+yatate-core = { path = "../core" }
+# JSON-RPC を読み書きするためだけ。通信の箱（HTTP）は std の TcpListener で自前に組む
+# ——外への通信をする部品を一つも持ち込まないため（README「外へ出ない」）。
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
