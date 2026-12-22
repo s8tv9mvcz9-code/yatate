@@ -134,7 +134,8 @@ def ask(page, q, n):
     page.locator("#q").click()
     page.locator("#q").fill(q)
     page.locator("#go").click()
-    page.wait_for_function(f"document.querySelectorAll('#log .row.kakite .acts').length >= {n}", timeout=20000)
+    # wait_for_function は文字列を eval するので頁の CSP（unsafe-eval 無し）に斷られる。locator で待つ
+    page.locator("#log .row.kakite .acts").nth(n - 1).wait_for(timeout=20000)
 
 
 def shoot(pw, kind, out: Path, ff, base: str, scheme: str) -> list:
