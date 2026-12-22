@@ -41,6 +41,18 @@ class Shizen(unittest.TestCase):
                              capture_output=True, text=True).stdout
         self.assertEqual(out, (HERE / "setsuzoku.tsv").read_text(encoding="utf-8"))
 
+    def test_字音の表と探り文は起こし直しても同じ(self):
+        before = [(HERE / n).read_text(encoding="utf-8") for n in ("jion.tsv", "jion_table.tsv")]
+        subprocess.run([sys.executable, str(HERE / "jion.py")], check=True, capture_output=True)
+        after = [(HERE / n).read_text(encoding="utf-8") for n in ("jion.tsv", "jion_table.tsv")]
+        self.assertEqual(before, after)
+
+    def test_字音を現代仮名遣ひへ畳む(self):
+        import jion
+        for h, m in [("かう", "こう"), ("がふ", "ごう"), ("けう", "きょう"), ("しやう", "しょう"),
+                     ("きふ", "きゅう"), ("てふ", "ちょう"), ("くわ", "か"), ("えう", "よう"), ("いう", "ゆう")]:
+            self.assertEqual(jion.fold_one(h), m)
+
     def test_活用形は辞書に入つてゐる(self):
         out = subprocess.run([sys.executable, str(HERE / "jodoushi.py"), "1500", "--dry-run"],
                              check=True, capture_output=True, text=True).stdout

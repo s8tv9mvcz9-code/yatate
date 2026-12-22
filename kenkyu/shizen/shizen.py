@@ -39,7 +39,7 @@ def run(penalty: int) -> list[dict]:
     for r in rows:
         if r["set"].startswith("heldout"):
             r["split"] = split_of(r["id"])
-        elif r["set"] == "setsuzoku":
+        elif r["set"] in ("setsuzoku", "jion"):
             r["split"] = "graph"
         else:
             r["split"] = "kanmon"
@@ -48,8 +48,8 @@ def run(penalty: int) -> list[dict]:
 
 def summarize(rows: list[dict], sides: tuple[str, ...]) -> dict:
     out = {}
-    for s in ["gendai70", "bungo30", "heldout_bungo", "heldout_gendai", "setsuzoku"]:
-        for side in sides if s.startswith("heldout") else ("graph" if s == "setsuzoku" else "kanmon",):
+    for s in ["gendai70", "bungo30", "heldout_bungo", "heldout_gendai", "setsuzoku", "jion"]:
+        for side in sides if s.startswith("heldout") else ("graph" if s in ("setsuzoku", "jion") else "kanmon",):
             rs = [r for r in rows if r["set"] == s and r["split"] == side]
             if not rs:
                 continue
@@ -128,6 +128,14 @@ def main() -> None:
         print(f"  関門の後退: {len(bad)}")
         for x in bad:
             print("   ", x)
+        j = [r for r in rows if r["set"] == "jion"]
+        if j:
+            by = {}
+            for r in j:
+                by.setdefault(r["id"], [0, 0])
+                by[r["id"]][0] += r["dist"] == 0
+                by[r["id"]][1] += 1
+            print("  字音の届き: " + " ".join(f"{k} {a}/{n}" for k, (a, n) in by.items()))
         g = [r for r in rows if r["set"] == "setsuzoku"]
         if g:
             miss = {}

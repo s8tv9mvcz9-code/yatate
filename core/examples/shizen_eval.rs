@@ -33,6 +33,7 @@ fn main() {
         ("heldout_bungo", "heldout_bungo.tsv"),
         ("heldout_gendai", "heldout_gendai.tsv"),
         ("setsuzoku", "../../../kenkyu/shizen/setsuzoku.tsv"),
+        ("jion", "../../../kenkyu/shizen/jion.tsv"),
     ] {
         let Ok(text) = std::fs::read_to_string(format!("{dir}/{file}")) else {
             continue;
