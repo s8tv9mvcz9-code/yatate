@@ -95,6 +95,10 @@ struct FutakudariView: View {
             if state.isEmpty && state.canUndo {
                 stripButton("取消", enabled: true, action: state.undoCommit)
             }
+            // 文語 — カーソルの前の文を文語体へ書き直す（作文。端末の中だけで決まる）
+            if state.isEmpty && state.men == .kana {
+                stripButton("文語", enabled: state.canBungoka, action: state.bungokaBeforeCursor)
+            }
             preeditText
                 .font(.system(size: 16))
                 .lineLimit(1)

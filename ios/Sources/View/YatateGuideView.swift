@@ -24,6 +24,7 @@ struct YatateGuideView: View {
                         ("濁", "右へ逸らすと濁点。濁点は字の右肩に打つもの、といふ作法に合はせてある。"),
                         ("小", "左へ逸らすと半濁点と小書き（ぱ・ゃ・っ）。"),
                         ("旧", "確定すると新字体は自動で旧字体になる（國・學・氣）。"),
+                        ("文", "作業帯の「文語」で、矢立で書いた今の段落を文語体へ書き直す（天気です→天氣なり）。直後なら「取消」で戻る。"),
                     ])
                     kehaiNote
                     Spacer(minLength: 8)
@@ -66,8 +67,9 @@ struct YatateGuideView: View {
         VStack(alignment: .leading, spacing: 6) {
             Label("フルアクセスは不要です", systemImage: "lock.shield")
                 .font(.headline)
-            Text("矢立は許可しなくても全ての機能が働きます。打鍵を記録せず、通信もせず、"
-                 + "他のアプリの文章も読みません。")
+            Text("矢立は許可しなくても全ての機能が働きます。打鍵を記録せず、通信もしません。"
+                 + "「取消」「文語」を押した時だけ、矢立が書いた文がカーソルの直前に"
+                 + "そのまま在るかを確かめます。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

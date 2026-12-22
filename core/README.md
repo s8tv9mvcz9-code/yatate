@@ -16,6 +16,7 @@
 | `session` | 打鍵 → 未確定文字列の状態機械。**殻はこれを呼ぶ** | **核** |
 | `jisho` | 辞書引き — 読み → 表記・費用（整数の対数）。文語の収穫辞書と、普段の言葉の辞書（`gendai`・azooKey 由来・品詞の連接つき）を合はせて引く | **核**（表は `core/data/jisho.tsv` と `core/data/azookey/`） |
 | `rensetsu` | 語の二つ組 — 自立語 A の次に自立語 B が来やすいか（青空文庫から数へた強さ） | **核**（表は `core/data/rensetsu.tsv`） |
+| `sakubun` | 作文 — 現代の文を文語体へ（文末・仮名遣ひ・語彙・連体・旧字体）と、口語の残りの検点。bungo-rag の作文の機械で決まる部分 | **核**（規則の出所は bungo-rag の `SYSTEM_PROMPT` と `app/linter.py`） |
 | `bunsetsu` | 格子探索・文節分割・区切り修正・読みの被覆検査 | **核**（設計は `docs/ime/artifacts.md`） |
 | `generated/` | 機械生成の表。**手で編集しない** | — |
 

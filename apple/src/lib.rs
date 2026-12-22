@@ -40,6 +40,7 @@ use yatate_core::henkan::{Act, Henkan, Phase};
 use yatate_core::kagi;
 use yatate_core::kehai::{self, ActionField, KeyId};
 use yatate_core::kyuji::to_kyuji;
+use yatate_core::sakubun;
 use yatate_core::session::{KeyAction, Session};
 
 // ── 符号 ────────────────────────────────────────────────────
@@ -744,6 +745,66 @@ pub unsafe extern "C" fn yatate_to_kyuji(text: *const c_char) -> *mut c_char {
     out(to_kyuji(unsafe { as_str(text) }.unwrap_or("")))
 }
 
+/// 現代の文を旧字旧仮名の文語体へ（作文。`core/src/sakubun.rs`）。書き直した文だけを返す。
+///
+/// # Safety
+/// `text` は NUL 終端の UTF-8 か `NULL`。返り値は [`yatate_string_free`] へ。
+#[no_mangle]
+pub unsafe extern "C" fn yatate_bungoka(text: *const c_char) -> *mut c_char {
+    out(sakubun::bungoka(unsafe { as_str(text) }.unwrap_or("")).text)
+}
+
+/// 文語化で直した箇所。一行一箇所の TSV: `段\t前\t後\t説明\t数`。
+///
+/// # Safety
+/// `text` は NUL 終端の UTF-8 か `NULL`。返り値は [`yatate_string_free`] へ。
+#[no_mangle]
+pub unsafe extern "C" fn yatate_bungoka_kaki(text: *const c_char) -> *mut c_char {
+    let r = sakubun::bungoka(unsafe { as_str(text) }.unwrap_or(""));
+    let mut s = String::new();
+    for k in &r.kaki {
+        let _ = writeln!(
+            s,
+            "{}\t{}\t{}\t{}\t{}",
+            k.rule,
+            tsv_cell(&k.from),
+            tsv_cell(&k.to),
+            k.note,
+            k.count
+        );
+    }
+    out(s)
+}
+
+/// 文の中の口語・新字体・現代仮名遣ひの残り（検点）。
+/// 一行一つの TSV: `規則\t重さ(error|warning)\t始まり\t長さ\t見つけた形\t説明`。
+/// 始まりと長さは **Unicode スカラ**で数へる（殻は `utf16Range` で換算する）。
+///
+/// # Safety
+/// `text` は NUL 終端の UTF-8 か `NULL`。返り値は [`yatate_string_free`] へ。
+#[no_mangle]
+pub unsafe extern "C" fn yatate_kenten(text: *const c_char) -> *mut c_char {
+    let mut s = String::new();
+    for k in sakubun::kenten(unsafe { as_str(text) }.unwrap_or("")) {
+        let _ = writeln!(
+            s,
+            "{}\t{}\t{}\t{}\t{}\t{}",
+            k.rule,
+            k.omosa.tag(),
+            k.start,
+            k.len,
+            tsv_cell(&k.found),
+            tsv_cell(&k.note)
+        );
+    }
+    out(s)
+}
+
+/// TSV の一欄に入れられるやう、タブと改行を空白へ。
+fn tsv_cell(s: &str) -> String {
+    s.replace(['\t', '\n', '\r'], " ")
+}
+
 /// 打鍵列を仮名の列へ（稽古と試験の便宜。殻は [`yatate_genki_press`] を使ふ）。
 ///
 /// # Safety
@@ -1348,6 +1409,25 @@ mod tests {
             assert_eq!(take(yatate_segment(std::ptr::null())), "");
             // 空の prev は「連なりの開始」へ落ちる（無地ではない）
             assert!(!take(yatate_kehai_field(std::ptr::null())).is_empty());
+        }
+    }
+
+    #[test]
+    fn 作文は文語化と検点を返す() {
+        unsafe {
+            let s = c("今日はいい天気です。");
+            assert_eq!(take(yatate_bungoka(s.as_ptr())), "今日はよき天氣なり。");
+            let kaki = take(yatate_bungoka_kaki(s.as_ptr()));
+            assert!(kaki.lines().any(|l| l.starts_with("kyuji\t気\t氣\t")));
+            assert!(kaki.lines().all(|l| l.split('\t').count() == 5), "{kaki}");
+            let kizu = take(yatate_kenten(s.as_ptr()));
+            assert!(
+                kizu.lines().any(|l| l.starts_with("R10\terror\t")),
+                "{kizu}"
+            );
+            assert!(kizu.lines().all(|l| l.split('\t').count() == 6), "{kizu}");
+            assert_eq!(take(yatate_bungoka(std::ptr::null())), "");
+            assert_eq!(take(yatate_kenten(std::ptr::null())), "");
         }
     }
 

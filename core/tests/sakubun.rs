@@ -1,0 +1,84 @@
+//! 作文（文語化・検点）を、手で選んだ例でなく**見てゐない作品の文**で縛る。
+//!
+//! - 本物の文語（`heldout_bungo.tsv` の表記・旧字旧仮名 320 行）に掛けても、
+//!   仮名遣ひの段がほとんど何も変へないこと（精度。文語の IME が仮名遣ひを壊してはならない）
+//! - 二度掛けても一度目と同じであること（冪等。鍵盤の「文語」を二度押しても文が崩れない）
+//! - 現代の文（`heldout_gendai.tsv` の表記・新字新仮名 600 行）の口語の文末・補助動詞が
+//!   文語化で減ること（再現率。精度優先なので全部は消えない）
+//!
+//! 一覧は `cargo run --release --example sakubun_eval -- tests/data/heldout_gendai.tsv`。
+
+use yatate_core::sakubun::{bungoka, kenten, Omosa};
+
+fn surfaces(path: &str) -> Vec<String> {
+    std::fs::read_to_string(path)
+        .unwrap()
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+        .filter_map(|l| l.split('\t').nth(1).map(str::to_string))
+        .collect()
+}
+
+#[test]
+fn 本物の文語の仮名遣ひを変へない() {
+    let lines = surfaces("tests/data/heldout_bungo.tsv");
+    assert!(lines.len() >= 300);
+    let touched: Vec<_> = lines
+        .iter()
+        .filter(|l| bungoka(l).kaki.iter().any(|k| k.rule == "kana"))
+        .collect();
+    // 一行だけ方言の写し（「大笑えだ」= おほわれえだ）がある。それより増えたら規則が文語を壊してゐる
+    assert!(
+        touched.len() <= 1,
+        "仮名遣ひの段が文語を書き換へた: {touched:?}"
+    );
+}
+
+#[test]
+fn 二度掛けても変はらない() {
+    for path in [
+        "tests/data/heldout_bungo.tsv",
+        "tests/data/heldout_gendai.tsv",
+    ] {
+        for l in surfaces(path) {
+            let once = bungoka(&l).text;
+            let twice = bungoka(&once);
+            assert_eq!(twice.text, once, "{l}: {:?}", twice.kaki);
+        }
+    }
+}
+
+/// 口語の文末・補助動詞・現代の助動詞（R10・R2・R5）の数。
+fn kougo(text: &str) -> usize {
+    kenten(text)
+        .iter()
+        .filter(|k| k.omosa == Omosa::Error && matches!(k.rule, "R10" | "R2" | "R5"))
+        .count()
+}
+
+#[test]
+fn 現代の文の口語が減る() {
+    let lines = surfaces("tests/data/heldout_gendai.tsv");
+    let before: usize = lines.iter().map(|l| kougo(l)).sum();
+    let after: usize = lines.iter().map(|l| kougo(&bungoka(l).text)).sum();
+    assert!(before >= 50, "物差しが小さすぎる: {before}");
+    // 精度優先で、語の同定が要る形（促音便の過去など）は残す。それでも八割は消える
+    assert!(
+        after * 5 <= before,
+        "口語の残り {after}/{before}（八割は消えるはず）"
+    );
+}
+
+#[test]
+#[cfg(feature = "gendai")]
+fn 変換して確定した文を文語にする() {
+    use yatate_core::bunsetsu::{commit, segment};
+    for (yomi, want) in [
+        ("きょうはいいてんきです", "今日はよき天氣なり"),
+        ("ほんをよみます", "本を讀む"),
+        ("かぜがつよかった", "風が強かりけり"),
+    ] {
+        let committed = commit(&segment(yomi));
+        assert_eq!(bungoka(&committed).text, want, "{yomi} → {committed}");
+    }
+}
