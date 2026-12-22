@@ -144,6 +144,13 @@ jobs:
         working-directory: ios
         run: xcodegen generate
 
+      # **アーカイブも配布証明書で署名する（CODE_SIGN_IDENTITY="Apple Distribution"）。**
+      # 自動署名の既定はアーカイブを開発用の証明書（Apple Development）で署名し、書き出しで
+      # 配布用に署名し直す。CI の Mac は毎回まつさらで開発用の証明書の秘密鍵を持たないので、
+      # Xcode が毎回**新しい開発用の証明書を発行**してゐた。v1.0.10（2026-12-22）で
+      # 「Your account has reached the maximum number of certificates」となり止まつた。
+      # 持ち込んだ配布証明書でアーカイブすれば、新たに発行される証明書は無い
+      # （プロファイルは App Store 用のものが API キーで発行・更新される）。
       - name: アーカイブ（配布署名・プロファイルは API キーで自動発行）
         working-directory: ios
         run: |
@@ -156,7 +163,8 @@ jobs:
             -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_${{ secrets.ASC_KEY_ID }}.p8" \
             -authenticationKeyID "${{ secrets.ASC_KEY_ID }}" \
             -authenticationKeyIssuerID "${{ secrets.ASC_ISSUER_ID }}" \
-            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            CODE_SIGN_IDENTITY="Apple Distribution"
 
       - name: App Store 用に書き出し
         run: |
