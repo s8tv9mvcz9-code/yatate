@@ -626,6 +626,15 @@ mod tests {
     }
 
     #[test]
+    fn henkan_reads_jion_kanazukai() {
+        // 字音仮名遣ひ・撥音を「む」と書く綴り（核の字音の表と照合）
+        for (yomi, want) in [("かむがへる", "考へる"), ("こむがう", "金剛")] {
+            let r = call("henkan", &json!({ "yomi": yomi })).unwrap();
+            assert_eq!(sc(&r)["text"], want, "{yomi}");
+        }
+    }
+
+    #[test]
     fn henkan_accepts_katakana_and_segmentation() {
         let r = call(
             "henkan",
