@@ -113,8 +113,56 @@ def changed(base, rows, sides):
             print(f'  {mark} [{r["set"]}/{r["split"]}] {o["got"]} → {r["got"]}  （期待 {r["want"]}）')
 
 
+def load(path: str) -> list[dict]:
+    rows = [json.loads(l) for l in open(path, encoding="utf-8") if l.strip()]
+    for r in rows:
+        if r["set"].startswith("heldout"):
+            r["split"] = split_of(r["id"])
+        elif r["set"] in ("setsuzoku", "jion"):
+            r["split"] = "graph"
+        else:
+            r["split"] = "kanmon"
+    return rows
+
+
+def compare(before: str, after: str) -> None:
+    """二つの shizen_eval の出力（別の枝で回したもの）を比べる。ほかの作業の直しを測る口。
+
+        (cd core && cargo run -q --release --features kenkyu --example shizen_eval) > 前.jsonl
+        （直しの枝で）同じことをして 後.jsonl
+        python3 kenkyu/shizen/shizen.py compare 前.jsonl 後.jsonl
+    """
+    b, a = load(before), load(after)
+    sides = ("renshu", "fuu")
+    sb, sa = summarize(b, sides), summarize(a, sides)
+    for k in sb:
+        x, y = sb[k], sa.get(k, sb[k])
+        print(f'  {k:24s} 文 {x["ok"]:3d}→{y["ok"]:3d}/{x["n"]:3d}  字 {x["char"]:6.2f}→{y["char"]:6.2f}%  欠け {x["kake"]:4.1f}→{y["kake"]:4.1f}%')
+    for name, rows in (("前", b), ("後", a)):
+        j = [r for r in rows if r["set"] == "jion"]
+        by = {}
+        for r in j:
+            by.setdefault(r["id"], [0, 0])
+            by[r["id"]][0] += r["dist"] == 0
+            by[r["id"]][1] += 1
+        g = [r for r in rows if r["set"] == "setsuzoku"]
+        far = sum(not edge_ok(r) for r in g) / max(len(g), 1)
+        print(f"  {name}: 字音の届き " + " ".join(f"{k} {x}/{n}" for k, (x, n) in by.items())
+              + f"・接続の距離 {far:.3f}")
+    # 関門 — 前が当ててゐた文を後が落としたもの（普段 70・文語 30・見てゐない旧字・新字の全部）
+    bm = {(r["set"], r["q"]): r for r in b}
+    lost = [r for r in a if r["set"] != "jion" and r["set"] != "setsuzoku"
+            and (r["set"], r["q"]) in bm and bm[(r["set"], r["q"])]["dist"] == 0 and r["dist"] != 0]
+    print(f"  前が当てて後が落とした文: {len(lost)}")
+    for r in lost:
+        print(f'    {r["set"]}: {r["q"]} → {r["got"]}（期待 {r["want"]}）')
+
+
 def main() -> None:
     mode, *vals = sys.argv[1:]
+    if mode == "compare":
+        compare(*vals)
+        return
     sides = ("renshu",) if mode == "sweep" else ("renshu", "fuu")
     base = run(0)
     a, n = truth_alarm(base, sides)
