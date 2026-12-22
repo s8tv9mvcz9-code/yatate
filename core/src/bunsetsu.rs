@@ -596,6 +596,13 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
         .into_iter()
         .map(|w| (w.surface.to_string(), heads_cost(&w), true))
         .collect();
+    // 格子が採つた語は必ず候補に入れる。読みだけで引き直すと、後ろの字を見て起こした語
+    // （「行か｜う」の「行か」——長音の前半だけを直した綴り）が引けないことがある。
+    if let Some(w) = &head.word {
+        if !heads.iter().any(|(s, _, _)| s == w.surface) {
+            heads.push((w.surface.to_string(), heads_cost(w), true));
+        }
+    }
     let kana_cost = UNKNOWN_CHAR_COST * head.yomi.chars().count() as i32;
     if !heads.iter().any(|(s, _, _)| *s == head.yomi) {
         heads.push((head.yomi.clone(), kana_cost, false));
@@ -968,6 +975,17 @@ mod tests {
             let got = compose(&segment(yomi));
             assert!(got.starts_with(head), "{yomi} → {got}");
         }
+    }
+
+    #[test]
+    fn 推量の長音は二語に跨つても引ける() {
+        // 「でせう」は現代語の「でしょ｜う」、「蒙らう」は「蒙ろ｜う」——長音を畳んだ一字が
+        // 二語に跨る。前半だけを直せないと「消化」「老」のやうな一語に化けてゐた。
+        let got = compose(&segment("むじつでせうか"));
+        assert!(got.ends_with("でせうか"), "{got}");
+        let got = compose(&segment("ごめんかうむらう"));
+        assert!(got.ends_with("らう"), "{got}");
+        assert!(!got.contains('老'), "{got}");
     }
 
     #[test]

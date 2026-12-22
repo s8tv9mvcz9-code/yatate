@@ -128,7 +128,7 @@ pub fn lookup(yomi: &str) -> Vec<Word> {
     kana_variants(yomi, true, &mut |_, modern| {
         for mut w in gendai::lookup(modern)
             .into_iter()
-            .filter_map(|w| respell(w, yomi, modern))
+            .filter_map(|w| respell(w, yomi, modern, false))
         {
             w.cost += KANAZUKAI_PENALTY;
             extra.push(w);
@@ -428,10 +428,16 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
     }
     kana_variants(rest, false, &mut |end, modern| {
         let hist = &rest[..end];
-        for mut w in gendai::lookup(modern)
-            .into_iter()
-            .filter_map(|w| respell(w, hist, modern))
-        {
+        for mut w in gendai::lookup(modern).into_iter().filter_map(|w| {
+            // 仮名だけの付属語（「でしょ」「だろ」）は打ち手の綴りそのままが表記になる。
+            // 長音の前半だけを直した綴り（「でせ」）は respell の逆引きでは辿れない。
+            if w.pos == Pos::Fuzoku && w.surface == modern {
+                let mut w = w;
+                w.surface = intern(hist.to_string());
+                return Some(w);
+            }
+            respell(w, hist, modern, rest[end..].starts_with('う'))
+        }) {
             w.cost += KANAZUKAI_PENALTY;
             out.push((end, w));
         }
@@ -648,7 +654,10 @@ pub fn katsuyo(yomi: &str) -> Vec<Word> {
 ///   届くのは綴りの誤りを拾つただけである（「まゐる」で「マイル」）。
 /// - **文語の辞書が別の綴りで知つてゐる語は採らない**（[`misspelt`]）。「ゐま」を「いま」と
 ///   直せば「今」が引けるが、「今」の歴史的仮名遣ひは「いま」であつて「ゐま」ではない。
-fn respell(mut w: Word, hist: &str, modern: &str) -> Option<Word> {
+///
+/// `before_u` は打ち手の綴りでこの語のすぐ後ろが「う」であること。「行かう」の「か」は
+/// 現代語の「行こ」の「こ」に当たる（長音「かう」の前半だけが直る）。
+fn respell(mut w: Word, hist: &str, modern: &str, before_u: bool) -> Option<Word> {
     if (1288..=1293).contains(&w.lcid) || w.surface.chars().any(is_katakana) {
         return None;
     }
@@ -675,9 +684,11 @@ fn respell(mut w: Word, hist: &str, modern: &str) -> Option<Word> {
         let tail = (0..hc.len()).rev().find_map(|j| {
             let head: String = hc[..j].iter().collect();
             let tail: String = hc[j..].iter().collect();
-            (to_modern(&tail, j == 0).contains(&t)
-                && to_modern(&head, true).iter().any(|m| m == rk))
-            .then_some(tail)
+            // 後ろに「う」が続く送り仮名は、長音の前半だけが直ることがある（「行か｜う」→「行こ｜う」）
+            let ok = to_modern(&tail, j == 0).contains(&t)
+                || (before_u
+                    && to_modern(&format!("{tail}う"), j == 0).contains(&format!("{t}う")));
+            (ok && to_modern(&head, true).iter().any(|m| m == rk)).then_some(tail)
         })?;
         if tail != t {
             let k: String = k.iter().collect();
@@ -927,10 +938,19 @@ fn kana_steps(cs: &[char], head: bool, out: &mut Vec<(usize, String)>) {
     if u_like(n1) {
         if let Some(&(_, o)) = A_TO_O.iter().find(|(k, _)| *k == c && *k != 'こ') {
             out.push((2, format!("{o}う")));
+            // 語中の「…らう」「…さう」は、現代語では未然形の語尾と推量の「う」の二語に分かれる
+            // （「だらう」→「だろ｜う」）。長音を一つの字で畳むと二語に跨るので、前半だけも許す。
+            if !head && n1 == Some('う') {
+                out.push((1, o.to_string()));
+            }
         }
         if let Some(&(_, yo)) = E_TO_YO.iter().find(|(k, _)| *k == c) {
             if !yo.is_empty() {
                 out.push((2, format!("{yo}う")));
+                // 「でせう」→「でしょ｜う」・「ませう」→「ましょ｜う」
+                if !head && n1 == Some('う') {
+                    out.push((1, yo.to_string()));
+                }
             }
         }
     }
