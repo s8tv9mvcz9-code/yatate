@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""青空文庫の旧字旧仮名の作品を文体で分け、文語体の作品で係り受け・接続を学ぶのに件数が足りるかを数へる。
+"""青空文庫の旧字旧仮名の作品で、係り受け・接続を学ぶのに件数が足りるかを数へる。
 
-「旧字旧仮名」は**表記**の区別で、**文体**の区別ではない。漱石のやうな口語の小説も旧字旧仮名で
-入つてゐる。見てゐない作品の採点表（heldout_bungo 320 文）でも、文末が文語のものは 1 割に満たない。
-そこで作品ごとに文末を数へ、文語体の作品だけを選り分けてから、助動詞の形と係り結びの度数を数へる。
+矢立が重く見るのは**歴史的仮名遣ひと旧字**を扱へることで、文語体に限らない（口語体の作品に出る
+「なり」「べき」「ざる」のやうな文語由来の表現も漏らさない）。そこで旧字旧仮名の作品**すべて**で
+助動詞の形と係り結びの度数を数へ、文末で分けた文体（文語体・混在・口語体）ごとの内訳も添へる。
+「旧字旧仮名」は表記の区別で、文体の区別ではない——見てゐない作品の採点表（320 文）でも、
+文末が文語のものは 1 割に満たない。
 
     # Mac（青空文庫へ届く所）で。控へ（作品 ID.txt）があれば通信しない
     python3 kenkyu/shizen/corpus_survey.py --cache ~/aozora-cache --fetch 5000 --out ~/kenkyu_runs/corpus
@@ -141,6 +143,7 @@ def main() -> None:
 
     forms = jodoushi.wanted()
     works, forms_c, kakari_c = [], Counter(), Counter()
+    forms_by = {k: Counter() for k in ("bungo", "kongou", "kougo", "unknown")}
     totals = Counter()
     for bid, text in books(args):
         sents = list(sentences(clean(text)))
@@ -150,9 +153,12 @@ def main() -> None:
         totals[style] += 1
         totals[style + "_sents"] += len(sents)
         totals[style + "_chars"] += chars
-        if style == "bungo":
-            forms_c += count_forms(sents, forms)
-            kakari_c += count_kakari(sents)
+        # 数へるのは**旧字旧仮名の作品すべて**（口語体の作品に出る文語由来の表現も漏らさない）。
+        # 文体ごとの内訳も別に持つ。
+        fc = count_forms(sents, forms)
+        forms_c += fc
+        forms_by[style] += fc
+        kakari_c += count_kakari(sents)
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -175,15 +181,21 @@ def main() -> None:
         "",
         f"- 作品: 文語体 {totals['bungo']}・混在 {totals['kongou']}・口語体 {totals['kougo']}・判定できず {totals['unknown']}",
         f"- 文語体の作品の文 {totals['bungo_sents']:,}・字 {totals['bungo_chars']:,}",
-        f"- 語彙の係り受けの目安（文 {need_sents:,}）に対して {totals['bungo_sents'] / need_sents:.0%}",
+        f"- 旧字旧仮名の作品すべての文 {sum(totals[k + '_sents'] for k in forms_by):,}",
+        f"- 語彙の係り受けの目安（文 {need_sents:,}）に対して "
+        f"{sum(totals[k + '_sents'] for k in forms_by) / need_sents:.0%}",
         "",
-        "## 係り結び（文語体の作品）",
+        "## 係り結び（旧字旧仮名の作品すべて）",
         "",
         *[f"- {k}: {v}" for k, v in sorted(kakari_c.items())],
         "",
-        "## 助動詞の形（文語体の作品・推奨度数は jodoushi_freqs.tsv）",
+        "## 助動詞の形（旧字旧仮名の作品すべて・推奨度数は jodoushi_freqs.tsv）",
         "",
         " ".join(f"{k}:{forms_c[k]}" for k in ["けり"] + forms),
+        "",
+        "## うち口語体・混在の作品に出た文語由来の形",
+        "",
+        " ".join(f"{k}:{forms_by['kougo'][k] + forms_by['kongou'][k]}" for k in ["けり"] + forms),
     ]
     (out / "report.md").write_text("\n".join(rep) + "\n", encoding="utf-8")
     (out / "summary.json").write_text(json.dumps({"totals": totals, "kakari": kakari_c, "forms": forms_c},
