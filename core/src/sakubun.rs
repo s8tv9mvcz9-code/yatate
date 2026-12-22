@@ -42,6 +42,7 @@
 //! 本物の文語（青空文庫の旧字旧仮名）に掛けても仮名遣ひの段が何も変へないことを、
 //! `tests/sakubun.rs` が見てゐない作品 320 行で確かめる。
 
+use crate::generated::kokugo_table as hyou;
 use crate::kyuji::kyuji_of;
 
 /// 直した箇所の一つ。
@@ -180,208 +181,30 @@ fn is_e_row(c: char) -> bool {
 /// 送り仮名なしで「ます」に付く一字の動詞（上一段・カ変・下二段の一字）。
 /// (終止形, 未然形)
 fn one_kanji_verb(c: char) -> Option<(&'static str, &'static str)> {
-    Some(match c {
-        '見' => ("見る", "見"),
-        '着' => ("着る", "着"),
-        '似' => ("似る", "似"),
-        '煮' => ("煮る", "煮"),
-        '干' => ("干る", "干"),
-        '射' => ("射る", "射"),
-        '居' => ("居る", "居"),
-        '出' => ("出づ", "出で"),
-        '来' => ("来たる", "来"),
-        '寝' => ("寝ぬ", "寝"),
-        '得' => ("得", "得"),
-        '経' => ("経", "経"),
-        _ => return None,
-    })
+    let mut buf = [0u8; 4];
+    let c = &*c.encode_utf8(&mut buf);
+    hyou::ICHIJI_DOUSHI
+        .iter()
+        .find(|(k, _, _)| *k == c)
+        .map(|&(_, shushi, mizen)| (shushi, mizen))
 }
 
-// ─────────────────────── 仮名遣ひの語幹表 ───────────────────────
+// ─────────────────────── 國語の規則表 ───────────────────────
+//
+// 語幹・語の綴り・語彙・文末の対応は ssot/kokugo.tsv（出典つき）が元で、
+// core/src/generated/kokugo_table.rs はその写し（hyou::…）。ここには規則の**手順**だけを置く。
 
-/// ワ行五段（歴史的にはハ行四段）の語幹。後ろの い・う・わ・え を ひ・ふ・は・へ へ。
-/// 一字の語幹は漢字一字、二字以上は送り仮名の一部を含む（「向か」「手伝」）。
-const WA_STEMS: &[&str] = &[
-    "思",
-    "言",
-    "云",
-    "謂",
-    "会",
-    "逢",
-    "遭",
-    "合",
-    "買",
-    "使",
-    "遣",
-    "歌",
-    "謡",
-    "笑",
-    "習",
-    "倣",
-    "願",
-    "払",
-    "吸",
-    "洗",
-    "拾",
-    "従",
-    "争",
-    "失",
-    "戦",
-    "闘",
-    "違",
-    "祝",
-    "誘",
-    "救",
-    "扱",
-    "舞",
-    "迷",
-    "追",
-    "負",
-    "問",
-    "酔",
-    "縫",
-    "補",
-    "伴",
-    "養",
-    "行",
-    "構",
-    "叶",
-    "誓",
-    "狙",
-    "敬",
-    "疑",
-    "慕",
-    "漂",
-    "装",
-    "繕",
-    "培",
-    "競",
-    "揃",
-    "賄",
-    "商",
-    "嫌",
-    "幸",
-    "災",
-    "通",
-    "整",
-    "沿",
-    "添",
-    "償",
-    "貰",
-    "伺",
-    "雇",
-    "囲",
-    "匂",
-    "這",
-    "結",
-    "憩",
-    "惑",
-    "奪",
-    "食",
-    "乞",
-    "請",
-    "占",
-    "互",
-    "勢",
-    "患",
-    "煩",
-    "憂",
-    "弔",
-    "繋",
-    "調",
-    "向か",
-    "手伝",
-    "逆ら",
-    "語ら",
-    "計ら",
-    "食ら",
-    "住ま",
-    "仕舞",
-    "振る舞",
-    "味わ",
-    "賑わ",
-    "携わ",
-    "厭",
-];
-
-/// ハ行下二段（現代の下一段）の語幹。後ろの え・わ を へ・は へ（考え→考へ、加わ→加は）。
-const HA_SHIMO_STEMS: &[&str] = &[
-    "考", "教", "与", "加", "答", "伝", "迎", "換", "替", "変", "代", "支", "唱", "捕ら", "捉",
-    "例", "堪", "訴", "備", "抑", "押さ", "数", "称", "蓄", "貯", "鍛", "衰", "控", "仕", "誂",
-    "拵", "震", "終", "弁", "讃", "讚", "銜", "据",
-];
-
-/// ワ行下二段の語幹。後ろの え を ゑ へ（植え→植ゑ）。
-const WA_SHIMO_STEMS: &[&str] = &["植", "飢", "据"];
-
-/// ワ行上一段の語幹。後ろの い を ゐ へ（用いる→用ゐる）。
-const WA_KAMI_STEMS: &[&str] = &["用", "率"];
+/// 一字の表（漢字一字の行）に `c` が在るか。
+fn in_list(list: &[&str], c: char) -> bool {
+    let mut buf = [0u8; 4];
+    let c = &*c.encode_utf8(&mut buf);
+    list.contains(&c)
+}
 
 /// 「味わ」のやうに語幹そのものに現代仮名遣ひの「わ」を含むもの。語幹ごと書き直す。
 fn respell_stem(stem: &str) -> String {
     stem.replace('わ', "は")
 }
-
-/// 漢字一字＋「い」が上一段・上二段の連用形になる語（報いた・悔いた・老いた・強いた）。
-/// 「書いた」のやうなイ音便と取り違へないために除く。
-const KAMI_I: &[char] = &['報', '悔', '老', '用', '率', '強'];
-
-/// 漢字一字＋「い」で終はる形容詞（ク活用）の漢字。**閉じた表**にする——「お爺い」
-/// 「可恐い」のやうな当て字・名詞まで形容詞と見て「お爺し」にしないため。
-/// 「美しい」「柔らかい」のやうに送り仮名を持つ形容詞は表に依らない（[`adj_stem_ok`]）。
-const ADJ_KANJI: &str = "高安長早速古若青赤白黒黑黄黃暗強弱重軽輕痛熱暑寒深浅淺遠近広廣狭狹細太厚薄濃固硬堅鋭銳鈍甘辛苦渋澁酸憎怖惜汚臭丸円圓多無良好善悪惡醜偉酷粗荒清尊貴賢拙遅遲緩永短低旨巧脆儚眩凄疎狡鈍温溫暖";
-
-// ───────────────────────── 語・仮名の表 ─────────────────────────
-
-/// 口語の語彙 → 文語の語彙（どこに在つても直す）。bungo-rag の SYSTEM_PROMPT と R11。
-const GOI: &[(&str, &str)] = &[
-    ("とても", "いと"),
-    ("すごく", "いたく"),
-    ("ちょっと", "いささか"),
-    ("やっぱり", "やはり"),
-];
-
-/// 文頭の口語の接続詞 → 文語（読点まで含めて一致したときだけ）。
-const BUNTOU: &[(&str, &str)] = &[
-    ("ですから、", "されば、"),
-    ("だから、", "されば、"),
-    ("でも、", "されど、"),
-    ("だけど、", "されど、"),
-    ("けれども、", "されど、"),
-    ("けれど、", "されど、"),
-    ("だが、", "されど、"),
-    ("そして、", "かくて、"),
-];
-
-/// 仮名で書かれた語の現代仮名遣ひ → 歴史的仮名遣ひ。
-/// (現代, 歴史的, 前の字が平仮名でないことを要するか)
-const KANA_WORDS: &[(&str, &str, bool)] = &[
-    ("そういう", "さういふ", false),
-    ("こういう", "かういふ", false),
-    ("ああいう", "ああいふ", false),
-    ("どういう", "どういふ", false),
-    ("という", "といふ", false),
-    ("いわゆる", "いはゆる", true),
-    ("ようやく", "やうやく", true),
-    ("ように", "やうに", false),
-    ("ような", "やうな", false),
-    ("ようだ", "やうだ", false),
-    ("ようで", "やうで", false),
-    ("ちょうど", "ちやうど", true),
-    ("でしょう", "でせう", false),
-    ("ましょう", "ませう", false),
-    ("であろう", "であらう", false),
-    ("だろう", "だらう", false),
-    ("まず", "まづ", true),
-    ("いずれ", "いづれ", true),
-    ("なお", "なほ", true),
-    ("ゆえ", "ゆゑ", false),
-    ("おのずから", "おのづから", true),
-    ("おおきな", "おほきな", true),
-    ("おおきい", "おほきい", true),
-    ("とおり", "とほり", false),
-    ("こおり", "こほり", true),
-];
 
 // ───────────────────────── 小道具 ─────────────────────────
 
@@ -444,7 +267,7 @@ impl Book {
 // ───────────────────────── 段一: 語彙 ─────────────────────────
 
 fn goi(s: &mut Chars, book: &mut Book) {
-    for &(from, to) in GOI {
+    for &(from, to) in hyou::GOI {
         let f = chars(from);
         let mut out = Chars::with_capacity(s.len());
         let mut i = 0;
@@ -464,7 +287,7 @@ fn goi(s: &mut Chars, book: &mut Book) {
 
 /// 文頭の接続詞（文の始まりの位置 `head` から）。
 fn buntou(s: &mut Chars, head: usize, book: &mut Book) {
-    for &(from, to) in BUNTOU {
+    for &(from, to) in hyou::BUNTOU {
         let f = chars(from);
         if starts_at(s, head, &f) {
             let mut out = s[..head].to_vec();
@@ -481,7 +304,7 @@ fn buntou(s: &mut Chars, head: usize, book: &mut Book) {
 
 fn kanazukai(s: &mut Chars, book: &mut Book) {
     // 1. 仮名の語
-    for &(from, to, word_start) in KANA_WORDS {
+    for &(from, to, word_start) in hyou::KANA_GO {
         let f = chars(from);
         let mut out = Chars::with_capacity(s.len());
         let mut i = 0;
@@ -504,10 +327,10 @@ fn kanazukai(s: &mut Chars, book: &mut Book) {
 
     // 2. 語幹の後ろの送り仮名（長い語幹から先に当てる）
     let mut stems: Vec<(&str, u8)> = Vec::new();
-    stems.extend(WA_STEMS.iter().map(|s| (*s, 0u8)));
-    stems.extend(HA_SHIMO_STEMS.iter().map(|s| (*s, 1u8)));
-    stems.extend(WA_SHIMO_STEMS.iter().map(|s| (*s, 2u8)));
-    stems.extend(WA_KAMI_STEMS.iter().map(|s| (*s, 3u8)));
+    stems.extend(hyou::HA_YODAN_GOKAN.iter().map(|s| (*s, 0u8)));
+    stems.extend(hyou::HA_SHIMO2_GOKAN.iter().map(|s| (*s, 1u8)));
+    stems.extend(hyou::WA_SHIMO2_GOKAN.iter().map(|s| (*s, 2u8)));
+    stems.extend(hyou::WA_KAMI1_GOKAN.iter().map(|s| (*s, 3u8)));
     stems.sort_by_key(|(s, _)| std::cmp::Reverse(s.chars().count()));
 
     let mut out = Chars::with_capacity(s.len());
@@ -673,7 +496,7 @@ fn verb_of_stem(stem: &[char]) -> Option<Verb> {
 
 /// 打消し「ない」の前が動詞の未然形か（行か・食べ・し・見）。
 fn neg_is_verb(before: &[char]) -> bool {
-    if NAI_ADJ.iter().any(|w| ends(before, w)) {
+    if hyou::NAI_KEIYOUSHI.iter().any(|w| ends(before, w)) {
         return false;
     }
     match before.last() {
@@ -715,7 +538,7 @@ fn adj_stem_ok(stem: &[char]) -> bool {
     }
     let last = stem[n - 1];
     if is_kanji(last) {
-        return ADJ_KANJI.contains(last);
+        return in_list(hyou::KEIYOUSHI_KANJI, last);
     }
     if !matches!(last, 'し' | 'か' | 'さ' | 'た') {
         return false;
@@ -748,33 +571,8 @@ fn bunmatsu(b: &[char]) -> Option<Chars> {
         return Some(r);
     }
 
-    // 指定の打消し
-    for (suf, to) in [
-        ("ではありませんでした", "にあらざりけり"),
-        ("じゃありませんでした", "にあらざりけり"),
-        ("ではなかったです", "にあらざりけり"),
-        ("ではなかった", "にあらざりけり"),
-        ("じゃなかった", "にあらざりけり"),
-        ("ではありません", "にあらず"),
-        ("じゃありません", "にあらず"),
-        ("ではないです", "にあらず"),
-        ("ではない", "にあらず"),
-        ("じゃない", "にあらず"),
-        ("じゃあありません", "にあらず"),
-        ("じゃあない", "にあらず"),
-        // 歴史的仮名遣ひで書かれた口語（ぢやないか）も同じ
-        ("ぢやありませんでした", "にあらざりけり"),
-        ("ぢやなかった", "にあらざりけり"),
-        ("ぢやなかつた", "にあらざりけり"),
-        ("ぢやありません", "にあらず"),
-        ("ぢやない", "にあらず"),
-        ("ぢやあない", "にあらず"),
-        // 「いけない」は「行けない」ではなく禁止
-        ("いけませんでした", "ならざりけり"),
-        ("いけなかった", "ならざりけり"),
-        ("いけません", "ならず"),
-        ("いけない", "ならず"),
-    ] {
+    // 指定の打消し（ssot/kokugo.tsv の「指定否」）
+    for &(suf, to) in hyou::SHITEI_HI {
         if ends(b, suf) {
             let mut r = cut(b, suf.chars().count());
             push(&mut r, to);
@@ -819,22 +617,8 @@ fn bunmatsu(b: &[char]) -> Option<Chars> {
         return Some(v.shushi);
     }
 
-    // 指定（です・だ・である）
-    for (suf, to) in [
-        ("でございます", "なり"),
-        ("でありました", "なりけり"),
-        ("であった", "なりけり"),
-        ("でした", "なりけり"),
-        ("だった", "なりけり"),
-        ("でしょう", "ならむ"),
-        ("でせう", "ならむ"),
-        ("であろう", "ならむ"),
-        ("であらう", "ならむ"),
-        ("だろう", "ならむ"),
-        ("だらう", "ならむ"),
-        ("であります", "なり"),
-        ("である", "なり"),
-    ] {
+    // 指定（ssot/kokugo.tsv の「指定」。です・だ は下で形容詞と分けて扱ふ）
+    for &(suf, to) in hyou::SHITEI {
         if ends(b, suf) {
             let mut r = cut(b, suf.chars().count());
             // 「行くのでした」「行くんだろう」の の・ん は「なり」に呑ませる
@@ -963,24 +747,6 @@ fn nomi(r: &mut Chars) {
     }
 }
 
-/// 「無い」で終はつても動詞の打消しではない形容詞（かたじけない・情けない）。
-const NAI_ADJ: &[&str] = &[
-    "辱け",
-    "忝け",
-    "かたじけ",
-    "情け",
-    "あっけ",
-    "あつけ",
-    "そっけ",
-    "そつけ",
-    "味気",
-    "呆気",
-    "しどけ",
-    "あどけ",
-    "せわし",
-    "やるせ",
-];
-
 /// 「かった」で終はる（形容詞・打消し・願望の過去）。
 fn katta(b: &[char]) -> Option<Chars> {
     if ends(b, "なかった") {
@@ -1084,7 +850,7 @@ fn kako(b: &[char]) -> Option<Chars> {
             }
         }
         // 「行った」は上で「行き」に取つた（おこなつた は戻さない）
-        for stem in WA_STEMS.iter().filter(|s| **s != "行") {
+        for stem in hyou::HA_YODAN_GOKAN.iter().filter(|s| **s != "行") {
             if ends(&r, stem) {
                 let mut out = cut(&r, stem.chars().count());
                 push(&mut out, &respell_stem(stem));
@@ -1098,7 +864,7 @@ fn kako(b: &[char]) -> Option<Chars> {
     // イ音便: 書いた → 書きけり（漢字の直後の い だけ）
     if p == 'い' {
         if r.last()
-            .is_some_and(|&c| is_kanji(c) && !KAMI_I.contains(&c))
+            .is_some_and(|&c| is_kanji(c) && !in_list(hyou::I_RENYOU_KANJI, c))
         {
             push(&mut r, "きけり");
             return Some(r);
@@ -1150,24 +916,13 @@ fn shushi(b: &[char]) -> Option<Chars> {
 
 /// 文の中ほどの口語の繋ぎ（読点の前）を文語へ。
 fn setsuzoku(s: &mut Chars, book: &mut Book) {
-    const PAIRS: &[(&str, &str)] = &[
-        ("ですけれども、", "なれど、"),
-        ("ですけれど、", "なれど、"),
-        ("ですけど、", "なれど、"),
-        ("でしたが、", "なりしが、"),
-        ("ですが、", "なれど、"),
-        ("ですから、", "なれば、"),
-        ("ですので、", "なれば、"),
-        ("なので、", "なれば、"),
-        ("だが、", "なれど、"),
-    ];
     let mut out = Chars::with_capacity(s.len());
     let mut i = 0;
     'scan: while i < s.len() {
         // 文頭（読点の直後・文の始まり）の「だが、」は文頭の段が受け持つ
         let mid = i > 0 && !is_opener(s[i - 1]) && s[i - 1] != '、';
         if mid {
-            for &(from, to) in PAIRS {
+            for &(from, to) in hyou::TSUNAGI {
                 let f = chars(from);
                 if starts_at(s, i, &f) {
                     push(&mut out, to);
@@ -1544,8 +1299,9 @@ pub fn kenten(text: &str) -> Vec<Kizu> {
     for (i, w) in t.windows(2).enumerate() {
         let (a, b) = (w[0], w[1]);
         let a_s = a.to_string();
-        let wa = WA_STEMS.contains(&a_s.as_str()) && matches!(b, 'い' | 'う' | 'わ' | 'え');
-        let ha = HA_SHIMO_STEMS.contains(&a_s.as_str()) && matches!(b, 'え' | 'わ');
+        let wa =
+            hyou::HA_YODAN_GOKAN.contains(&a_s.as_str()) && matches!(b, 'い' | 'う' | 'わ' | 'え');
+        let ha = hyou::HA_SHIMO2_GOKAN.contains(&a_s.as_str()) && matches!(b, 'え' | 'わ');
         if wa || ha {
             out.push(Kizu {
                 rule: "Y1",

@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""
+gen_kokugo_tables.py — 國語の規則表（ssot/kokugo.tsv）を核の Rust の表へ焼く。
+
+生成物: core/src/generated/kokugo_table.rs
+SSOT:   ssot/kokugo.tsv（種別・元・先・補・出典）
+
+手書き禁止 — 再実行で常に上書きされる。CI は再生成して `git diff --exit-code` する。
+表の行が形を外れてゐたら（欄の数・知らない種別・知らない出典・同じ種別に同じ元が二つ）止まる。
+通信しない。
+"""
+from __future__ import annotations
+
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(ROOT, "ssot", "kokugo.tsv")
+OUT = os.path.join(ROOT, "core", "src", "generated", "kokugo_table.rs")
+
+SOURCES = {"契沖", "宣長", "文法", "bungo-rag", "矢立"}
+
+# 種別 → (Rust の名, 形)。形: "str" 元だけ / "pair" 元・先 / "kana" 元・先・語頭 / "triple" 元・先・補 / "list" 元・先をコンマで割る
+KINDS = {
+    "ハ四語幹": ("HA_YODAN_GOKAN", "str"),
+    "ハ下二語幹": ("HA_SHIMO2_GOKAN", "str"),
+    "ワ下二語幹": ("WA_SHIMO2_GOKAN", "str"),
+    "ワ上一語幹": ("WA_KAMI1_GOKAN", "str"),
+    "イ連用漢字": ("I_RENYOU_KANJI", "str"),
+    "形容詞漢字": ("KEIYOUSHI_KANJI", "str"),
+    "ナイ形容詞": ("NAI_KEIYOUSHI", "str"),
+    "一字動詞": ("ICHIJI_DOUSHI", "triple"),
+    "語彙": ("GOI", "pair"),
+    "文頭": ("BUNTOU", "pair"),
+    "仮名語": ("KANA_GO", "kana"),
+    "繋ぎ": ("TSUNAGI", "pair"),
+    "指定否": ("SHITEI_HI", "pair"),
+    "指定": ("SHITEI", "pair"),
+    "助動詞": ("JODOUSHI", "list"),
+}
+
+
+def read_rows(path: str = SRC) -> list[list[str]]:
+    rows = []
+    seen = set()
+    with open(path, encoding="utf-8") as f:
+        for n, line in enumerate(f, 1):
+            line = line.rstrip("\n")
+            if not line or line.startswith("#"):
+                continue
+            cols = line.split("\t")
+            if len(cols) != 5:
+                sys.exit(f"{path}:{n}: 欄が {len(cols)} 個（種別・元・先・補・出典の 5 個のはず）")
+            kind, a, _, _, src = cols
+            if kind not in KINDS:
+                sys.exit(f"{path}:{n}: 知らない種別「{kind}」")
+            if src not in SOURCES:
+                sys.exit(f"{path}:{n}: 知らない出典「{src}」（{'・'.join(sorted(SOURCES))}）")
+            if not a:
+                sys.exit(f"{path}:{n}: 元が空")
+            if (kind, a) in seen:
+                sys.exit(f"{path}:{n}: 種別「{kind}」に「{a}」が二度ある")
+            seen.add((kind, a))
+            rows.append(cols)
+    return rows
+
+
+def rs(s: str) -> str:
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def main() -> None:
+    rows = read_rows()
+    out = [
+        "// 自動生成 — 手で編集しないこと。",
+        "// SSOT: ssot/kokugo.tsv（scripts/gen_kokugo_tables.py が生成）",
+        "//",
+        "// 各行の出典は SSOT の最後の欄にある（契沖・宣長・文法・bungo-rag・矢立）。",
+        "",
+    ]
+    for kind, (name, shape) in KINDS.items():
+        sel = [r for r in rows if r[0] == kind]
+        out.append(f"/// {kind}（{len(sel)} 行）。順は SSOT のまま。")
+        out.append("#[rustfmt::skip]  // 一行一規則・行末に出典の形を SSOT と揃へて置く")
+        if shape == "str":
+            out.append(f"pub static {name}: &[&str] = &[")
+            out += [f"    {rs(r[1])}, // {r[4]}" for r in sel]
+        elif shape == "pair":
+            out.append(f"pub static {name}: &[(&str, &str)] = &[")
+            out += [f"    ({rs(r[1])}, {rs(r[2])}), // {r[4]}" for r in sel]
+        elif shape == "triple":
+            out.append(f"pub static {name}: &[(&str, &str, &str)] = &[")
+            out += [f"    ({rs(r[1])}, {rs(r[2])}, {rs(r[3])}), // {r[4]}" for r in sel]
+        elif shape == "kana":
+            out.append(f"pub static {name}: &[(&str, &str, bool)] = &[")
+            out += [
+                f"    ({rs(r[1])}, {rs(r[2])}, {'true' if r[3] == '語頭' else 'false'}), // {r[4]}"
+                for r in sel
+            ]
+        elif shape == "list":
+            out.append(f"pub static {name}: &[(&str, &[&str])] = &[")
+            for r in sel:
+                forms = ", ".join(rs(x) for x in r[2].split(",") if x)
+                out.append(f"    ({rs(r[1])}, &[{forms}]), // {r[4]}")
+        out += ["];", ""]
+    with open(OUT, "w", encoding="utf-8") as f:
+        f.write("\n".join(out).rstrip("\n") + "\n")
+    print(f"wrote {os.path.relpath(OUT, ROOT)}（{len(rows)} 行）")
+
+
+if __name__ == "__main__":
+    main()
