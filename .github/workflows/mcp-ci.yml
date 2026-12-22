@@ -82,3 +82,7 @@ jobs:
         env:
           YATATE_MCP_BIN: mcp/target/debug/yatate-mcp
         run: python3 -m unittest agent/test_agent.py -v
+
+      # 書記の頁（縦書きのチャット）を node だけで走らせる（npm を使はない）
+      - name: 書記の頁の試験
+        run: node agent/test_page.mjs

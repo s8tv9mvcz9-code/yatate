@@ -184,10 +184,11 @@ class McpClient:
         headers = {
             "Content-Type": "application/json",
             "Accept": "application/json, text/event-stream",
-            "Authorization": f"Bearer {self.token}",
             "MCP-Protocol-Version": MCP_VERSION,
             "Mcp-Method": method,
         }
+        if self.token:  # yatate-mcp が --require-token で起きてゐるときだけ要る
+            headers["Authorization"] = f"Bearer {self.token}"
         if name is not None:
             headers["Mcp-Name"] = name if name.isascii() else "=?base64?" + _b64(name) + "?="
         req = urllib.request.Request(self.url, data=body, headers=headers, method="POST")
@@ -265,6 +266,63 @@ class Foundry:
             raise FoundryError(f"Foundry につながらない: {type(e).__name__}") from None
 
 
+# ── ふりがなと出典 ───────────────────────────────────────────
+
+MAX_GLOSSES = 24
+SOURCE_NAMES = {"aozora": "青空文庫", "azookey": "azooKey 辭書", "jion": "字音の表", "kyuji": "舊字の表"}
+
+
+def has_kanji(s: str) -> bool:
+    return any("\u4e00" <= c <= "\u9fff" or "\u3400" <= c <= "\u4dbf" or c in "々〆" for c in s)
+
+
+def trim_kana(surface: str, yomi: str) -> Tuple[str, str]:
+    """表記と読みの頭と尻に共通する仮名を落とす（今日は／けふは → 今日／けふ）。"""
+    while surface and yomi and surface[-1] == yomi[-1] and not has_kanji(surface[-1]):
+        surface, yomi = surface[:-1], yomi[:-1]
+    while surface and yomi and surface[0] == yomi[0] and not has_kanji(surface[0]):
+        surface, yomi = surface[1:], yomi[1:]
+    return surface, yomi
+
+
+def _gloss(surface: Any, yomi: Any, source: Any = None) -> Optional[Dict[str, str]]:
+    if not isinstance(surface, str) or not isinstance(yomi, str) or not has_kanji(surface):
+        return None
+    s, y = trim_kana(surface, yomi)
+    if not s or not y or not has_kanji(s):
+        return None
+    g = {"surface": s, "yomi": y, "full": surface, "lookup": yomi}
+    if isinstance(source, str) and source:
+        g["source"] = SOURCE_NAMES.get(source, source)
+    return g
+
+
+def collect_glosses(sc: Dict[str, Any]) -> List[Dict[str, str]]:
+    """道具の結果から（表記・読み・出典）を拾ふ。候補にふりがな・出典の欄が増えればそれを優先する
+    （furigana・yomi／source・shutten のどちらの名でも受ける）。"""
+    out: List[Optional[Dict[str, str]]] = []
+    kind = sc.get("kind")
+
+    def src(c: Dict[str, Any]) -> Any:
+        return c.get("shutten") or c.get("source")
+
+    if kind == "henkan":
+        for seg in sc.get("segments", []):
+            cands = seg.get("candidates", [])
+            ch = seg.get("chosen", 0)
+            # 選ばれた候補を先に、残りは上位 2 つまで（同じ字面は先に出た読みを採る）
+            order = ([cands[ch]] if 0 <= ch < len(cands) else []) + [c for i, c in enumerate(cands[:3]) if i != ch]
+            for c in order:
+                out.append(_gloss(c.get("surface"), c.get("furigana") or c.get("yomi") or seg.get("yomi"), src(c)))
+    elif kind == "hokan":
+        for c in sc.get("candidates", []):
+            out.append(_gloss(c.get("surface"), c.get("furigana") or c.get("yomi"), src(c)))
+    elif kind == "jibiki":
+        for w in sc.get("words", []):
+            out.append(_gloss(w.get("surface"), w.get("furigana") or w.get("yomi"), src(w)))
+    return [g for g in out if g]
+
+
 # ── 書記 ─────────────────────────────────────────────────────
 
 MODEL_TOOLS = ["henkan", "hokan", "sakubun", "kenten", "kyuji", "jibiki"]
@@ -316,7 +374,8 @@ class Kakite:
                 msgs.append({"role": h["role"], "content": h["content"][:MAX_MESSAGE]})
         msgs.append({"role": "user", "content": message})
         used: List[Dict[str, Any]] = []
-        text = self._loop(msgs, used, log)
+        gl: List[Dict[str, str]] = []
+        text = self._loop(msgs, used, log, gl)
         # 仕上げ — 検点で咎めが残れば、具体的な咎めを返して直させる（上限つき）
         fixes = 0
         kizu = self._kenten(text, used)
@@ -325,7 +384,7 @@ class Kakite:
             log(f"檢點の咎め {len(kizu)} 件 — 直させる（{fixes}/{MAX_FIX}）")
             # 直前の答へは _loop が既に msgs の末尾（assistant）へ積んである
             msgs.append({"role": "user", "content": "檢點で次の咎めが出た。直した全文だけを書く（説明しない）。\n" + "\n".join(kizu)})
-            text = self._loop(msgs, used, log)
+            text = self._loop(msgs, used, log, gl)
             kizu = self._kenten(text, used)
         # 最後に旧字の 1:1 置き換へを機械で掛ける（一対多の字は置き換へない）
         final = self.mcp.call("kyuji", {"text": text})
@@ -334,12 +393,45 @@ class Kakite:
         used.append({"tool": "kyuji", "args": {"text": "（答へ全体）"}})
         return {
             "answer": text,
+            "glosses": self._glosses(text, gl),
             "remaining_kizu": kizu,
             "ambiguous": sc.get("ambiguous", []),
             "tools": used,
             "cost_usd": round(float(self.ledger.data["total_usd"]) - before, 6),
             **self.ledger.summary(),
         }
+
+    def _glosses(self, answer: str, gl: List[Dict[str, str]]) -> List[Dict[str, str]]:
+        """答へに現れる語だけを残し、出典の無い語は字引で引いて補ふ（道具は手元なので費用は掛からない）。"""
+        out: List[Dict[str, str]] = []
+        seen = set()
+        # 同じ字面は先に拾つた読みを採る（変換で選ばれた候補が先に来る）。並びは長い字面から
+        first: Dict[str, Dict[str, str]] = {}
+        for g in gl:
+            first.setdefault(g["surface"], g)
+        for g in sorted(first.values(), key=lambda g: -len(g["surface"])):
+            key = g["surface"]
+            if key in seen or key not in answer:
+                continue
+            seen.add(key)
+            out.append(dict(g))
+            if len(out) >= MAX_GLOSSES:
+                break
+        for g in out:
+            if g.get("source") or not g.get("lookup"):
+                g.pop("lookup", None)
+                continue
+            try:
+                r = self.mcp.call("jibiki", {"yomi": g.pop("lookup"), "limit": 50})
+                for w in r.get("structuredContent", {}).get("words", []):
+                    if w.get("surface") == g["full"]:
+                        g["source"] = SOURCE_NAMES.get(w.get("source", ""), w.get("source", ""))
+                        break
+            except McpError:
+                pass
+        for g in out:
+            g.pop("full", None)
+        return out
 
     def _kenten(self, text: str, used: List[Dict[str, Any]]) -> List[str]:
         if not text.strip():
@@ -354,7 +446,7 @@ class Kakite:
             if k.get("omosa") == "error" and k.get("rule") != "R1"
         ]
 
-    def _loop(self, msgs: List[Dict[str, Any]], used: List[Dict[str, Any]], log: Callable[[str], None]) -> str:
+    def _loop(self, msgs: List[Dict[str, Any]], used: List[Dict[str, Any]], log: Callable[[str], None], gl: Optional[List[Dict[str, str]]] = None) -> str:
         for _ in range(MAX_ROUNDS):
             r = self._call_model(msgs)
             content = r.get("content", [])
@@ -373,6 +465,8 @@ class Kakite:
                     try:
                         res = self.mcp.call(name, args)
                         out, err = tool_text(res), bool(res.get("isError"))
+                        if gl is not None and not err:
+                            gl.extend(collect_glosses(res.get("structuredContent") or {}))
                     except McpError as e:
                         out, err = str(e), True
                 results.append({"type": "tool_result", "tool_use_id": c.get("id"), "content": out, "is_error": err})
@@ -431,7 +525,9 @@ def mcp_token(path: Optional[str]) -> str:
     try:
         return p.read_text("utf-8").strip()
     except OSError:
-        raise SystemExit(f"yatate-mcp の合言葉が無い（{p}）。`yatate-mcp token` で作る。")
+        if path:
+            raise SystemExit(f"yatate-mcp の合言葉が読めない（{p}）。")
+        return ""  # LAN の yatate-mcp は既定で合言葉を求めない
 
 
 def own_token() -> str:
@@ -470,23 +566,58 @@ def peer_ok(addr: str, extra: List[Any]) -> bool:
     return any(ip.version == n.version and ip in n for n in LAN + extra)
 
 
+# 康熙字典以來の活字の字形を出す書體（一點明體 I.Ming、IPA フォント使用許諾）。在れば /font/kouki.ttf で配る。
+# 書體はリポジトリに入れない（約 26MB）。ios/scripts/fetch-font.sh で取る。
+FONT_PATH = Path(os.environ.get("YATATE_AGENT_FONT") or Path.home() / "yatate-fonts" / "I.Ming-8.10.ttf")
 PAGE = (Path(__file__).with_name("kakite.html")).read_text("utf-8") if Path(__file__).with_name("kakite.html").exists() else ""
 
 
-def make_handler(get_kakite: Callable[[], Kakite], token: str, extra: List[Any]):
+LAN_SUFFIXES = (".local", ".lan", ".home.arpa", ".internal", ".localhost")
+
+
+def host_ok(host: Optional[str], extra_hosts: List[str]) -> bool:
+    """Host の名が LAN のものか（番地そのもの・localhost・.local など）。よその名は DNS rebinding とみて断る。"""
+    if not host:
+        return True
+    h = host.strip().lower()
+    if h.startswith("["):
+        name = h[1:].split("]", 1)[0]
+    elif h.count(":") == 1:
+        name = h.split(":", 1)[0]
+    else:
+        name = h
+    name = name.rstrip(".")
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        pass
+    return name == "localhost" or name.endswith(LAN_SUFFIXES) or name in [x.lower() for x in extra_hosts]
+
+
+def make_handler(
+    get_kakite: Callable[[], Kakite],
+    token: str,
+    extra: List[Any],
+    require_token: bool = False,
+    hosts: Optional[List[str]] = None,
+):
+    hosts = hosts or []
+
     class H(BaseHTTPRequestHandler):
         server_version = "yatate-agent/" + VERSION
 
         def log_message(self, fmt: str, *a: Any) -> None:  # 問ひの中身は記録しない
             sys.stderr.write(f"yatate-agent: {self.address_string()} {self.command} {self.path.split('?')[0]}\n")
 
-        def _send(self, code: int, body: bytes, ctype: str = "application/json; charset=utf-8") -> None:
+        def _send(self, code: int, body: bytes, ctype: str = "application/json; charset=utf-8",
+                  cache: str = "no-store") -> None:
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", cache)
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'")
+            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; font-src 'self'")
             self.end_headers()
             self.wfile.write(body)
 
@@ -497,9 +628,15 @@ def make_handler(get_kakite: Callable[[], Kakite], token: str, extra: List[Any])
             if not peer_ok(self.client_address[0], extra):
                 self.close_connection = True
                 return False
+            if not host_ok(self.headers.get("Host"), hosts):
+                self._json(403, {"error": "よその名から"})
+                return False
             return True
 
         def _authed(self) -> bool:
+            # 既定では合言葉を求めない（LAN の私的な番地だけが此処まで来る）
+            if not require_token:
+                return True
             a = self.headers.get("Authorization", "")
             given = a[7:].strip() if a[:7].lower() == "bearer " else ""
             return bool(given) and hmac.compare_digest(given.encode(), token.encode())
@@ -512,6 +649,11 @@ def make_handler(get_kakite: Callable[[], Kakite], token: str, extra: List[Any])
                 self._send(200, b"ok\n", "text/plain")
             elif path == "/":
                 self._send(200, PAGE.encode("utf-8"), "text/html; charset=utf-8")
+            elif path == "/font/kouki.ttf":
+                if FONT_PATH.is_file():
+                    self._send(200, FONT_PATH.read_bytes(), "font/ttf", cache="public, max-age=31536000, immutable")
+                else:
+                    self._json(404, {"error": "書體が無い"})
             elif path == "/spent":
                 if not self._authed():
                     self._json(401, {"error": "合言葉が要る"})
@@ -529,6 +671,10 @@ def make_handler(get_kakite: Callable[[], Kakite], token: str, extra: List[Any])
             origin = self.headers.get("Origin")
             if origin and origin != f"http://{self.headers.get('Host', '')}":
                 self._json(403, {"error": "知らない頁から"})
+                return
+            # application/json に限る — よその頁は事前の問ひ合はせ（CORS）無しにはこの型で送れない
+            if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
+                self._json(415, {"error": "application/json で送る"})
                 return
             if not self._authed():
                 self._json(401, {"error": "合言葉が要る"})
@@ -570,6 +716,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     s.add_argument("--lan", action="store_true", help="0.0.0.0 で待つ（LAN の私的な番地だけ通す）")
     s.add_argument("--port", type=int, default=8788)
     s.add_argument("--allow-cidr", action="append", default=[])
+    s.add_argument("--allow-host", action="append", default=[], help="Host として許す名（番地・localhost・.local の他に）")
+    s.add_argument("--require-token", action="store_true", help="LAN からも書記の合言葉を求める")
     sub.add_parser("spent", help="使つた額")
     sub.add_parser("token", help="書記の合言葉を見せる")
     args = ap.parse_args(argv)
@@ -596,9 +744,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     k.tools()  # yatate-mcp に届くことを起こす時に確かめる
     extra = [ipaddress.ip_network(c, strict=False) for c in args.allow_cidr]
     host = "0.0.0.0" if args.lan else "127.0.0.1"
-    srv = ThreadingHTTPServer((host, args.port), make_handler(lambda: k, own_token(), extra))
+    tok = own_token() if args.require_token else ""
+    srv = ThreadingHTTPServer((host, args.port), make_handler(lambda: k, tok, extra, args.require_token, args.allow_host))
     print(f"yatate-agent {VERSION} — http://{host}:{args.port}/ で待つ（{k.foundry.deployment}・yatate-mcp {args.mcp_url}）", file=sys.stderr)
-    print(f"  合言葉は `python3 agent/yatate_agent.py token`。予算 通算 {args.budget} USD・一日 {args.daily} USD", file=sys.stderr)
+    if args.require_token:
+        print("  合言葉を求める（`python3 agent/yatate_agent.py token`）。", file=sys.stderr)
+    else:
+        print("  LAN の私的な番地からは合言葉なしで通す（外の番地は切る）。", file=sys.stderr)
+    print(f"  予算 通算 {args.budget} USD・一日 {args.daily} USD", file=sys.stderr)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

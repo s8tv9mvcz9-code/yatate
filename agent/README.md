@@ -54,8 +54,8 @@ Foundry の番地・鍵・配置名は、次の順で読む（鍵は画面にも
 2. `--env-file`（既定 `~/bungo-rag/.env`）の `CHAT_ENDPOINT`・`CHAT_API_KEY`・`CHAT_DEPLOYMENT`
    — bungo-rag と同じ Foundry の Claude（`…/anthropic`・`claude-haiku-4-5`）をそのまま借りる
 
-yatate-mcp は `--mcp-url`（既定 `http://127.0.0.1:8787/mcp`）、合言葉は `YATATE_MCP_TOKEN` か
-`~/.config/yatate-mcp/token`。
+yatate-mcp は `--mcp-url`（既定 `http://127.0.0.1:8787/mcp`）。yatate-mcp が `--require-token` で起きてゐるときだけ、
+合言葉を `YATATE_MCP_TOKEN` か `~/.config/yatate-mcp/token` から読んで付ける。
 
 ## 使ふ
 
@@ -64,18 +64,31 @@ python3 agent/yatate_agent.py ask "かむがへる を使つて、秋の夕べ�
 python3 agent/yatate_agent.py spent                 # 使つた額
 python3 agent/yatate_agent.py serve                 # http://127.0.0.1:8788/ で待つ（この Mac だけ）
 python3 agent/yatate_agent.py serve --lan           # LAN の私的な番地だけ通す
-python3 agent/yatate_agent.py token                 # 書記の合言葉（頁の最初に一度入れる）
+python3 agent/yatate_agent.py serve --lan --require-token   # 合言葉も求める（token で見る）
 ```
 
-`serve` の頁（`kakite.html`）は外の資源を読まず、問ひは同じ番地の `/ask` へだけ送る。
-`/ask` は `Authorization: Bearer <書記の合言葉>`（yatate-mcp の合言葉とは別）を求め、
-知らない `Origin` は 403、上限に届けば 402 を返す。
+`serve` の頁（`kakite.html`）は**縦書きのチャット**。打つのも縦、読むのも縦。頁は右から
+「見出しの帯 ｜ やり取り ｜ 筆」と並び、やり取りは右から左へ流れ、書記の吹き出しは上へ、書き手の吹き出しは下へ寄る。
+筆（入力欄）は左端の縦書きの欄（`contenteditable="plaintext-only"`。iPhone の Safari で縦に打てる）で、
+その下に送るボタン。改行は改行、⌘／Ctrl＋改行でも送る。書いてゐる間は点の吹き出しが出る。
+iPhone に合はせて 16px・safe-area の余白・`100dvh` を取る。答へに使つた語には**ふりがな**（`<ruby>`。
+右上の「ふりがな」で出し入れ）を添へ、吹き出しの下に**出典**（青空文庫・azooKey 辭書・字音の表 など）と使つた道具を並べる。
+
+ふりがなと出典は `/ask` の返り値の `glosses`（`[{surface, yomi, source}]`）に載る。書記は道具の結果から拾ふ:
+変換の文節の読み・補完と字引の読み。候補に `furigana`・`shutten`（または `source`）の欄があればそれを優先し、
+出典の無い語は字引で引いて補ふ（道具は手元なので費用は掛からない）。答へに現れる語だけを残す。
+
+頁は外の資源を読まず、問ひは同じ番地の `/ask` へだけ送る。**LAN の私的な番地からは合言葉なしで通す**
+（外の番地は切る）。合言葉が無くても、よその頁（Origin）・よその名（Host。DNS rebinding よけ）・JSON でない本文は断り、
+予算の上限に届けば 402 を返す。`--require-token` で起こすと書記の合言葉（yatate-mcp とは別。`token` で見る）を求め、
+頁は番地の後に `#tok=合言葉` を付けて一度開けば覚える。
 
 ## 試験
 
 ```bash
 (cd mcp && cargo build)
 YATATE_MCP_BIN=mcp/target/debug/yatate-mcp python3 -m unittest agent/test_agent.py
+node agent/test_page.mjs        # 頁（偽の DOM と偽の fetch）
 ```
 
 Foundry は偽物（台本どほりに答へる）、yatate-mcp は本物を起こす。鍵も費用も要らない。

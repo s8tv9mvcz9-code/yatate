@@ -155,6 +155,27 @@ class TestLedger(unittest.TestCase):
         )
 
 
+class TestGloss(unittest.TestCase):
+    def test_trim(self):
+        self.assertEqual(ya.trim_kana("今日は", "けふは"), ("今日", "けふ"))
+        self.assertEqual(ya.trim_kana("お茶", "おちや"), ("茶", "ちや"))
+        self.assertEqual(ya.trim_kana("考へる", "かんがへる"), ("考", "かんが"))
+
+    def test_collect_takes_future_fields(self):
+        # 核と鍵盤の側で候補に furigana・shutten が載れば、それを優先する
+        sc = {"kind": "henkan", "segments": [{"yomi": "こむがう", "chosen": 0, "candidates": [
+            {"surface": "金剛", "furigana": "こむがう", "shutten": "jion"},
+            {"surface": "混合"},
+            {"surface": "こむがう"},
+        ]}]}
+        gl = ya.collect_glosses(sc)
+        self.assertEqual(gl[0]["surface"], "金剛")
+        self.assertEqual(gl[0]["yomi"], "こむがう")
+        self.assertEqual(gl[0]["source"], "字音の表")
+        self.assertEqual([g["surface"] for g in gl], ["金剛", "混合"])  # 仮名だけの候補は拾はない
+        self.assertEqual(ya.collect_glosses({"kind": "jibiki", "words": [{"surface": "天氣", "yomi": "てんき", "source": "aozora"}]})[0]["source"], "青空文庫")
+
+
 class TestKakite(Base):
     def test_tools_then_kenten_fix_then_kyuji(self):
         k = self.kakite()
@@ -186,6 +207,12 @@ class TestKakite(Base):
         self.assertAlmostEqual(r["cost_usd"], 0.00425, places=6)
         self.assertEqual(self.ledger.data["calls"], 3)
         self.assertEqual(self.ff.headers[0].get("anthropic-version"), "2023-06-01")
+        # 答へに使つた語のふりがな（変換の読みから）と出典（字引で補ふ）
+        g = {x["surface"]: x for x in r["glosses"]}
+        self.assertEqual(g["考"]["yomi"], "かむが")
+        self.assertIn(g["考"].get("source"), ("青空文庫", "azooKey 辭書"))
+        self.assertTrue(all(x["surface"] in r["answer"] for x in r["glosses"]))
+        self.assertTrue(all(set(x) <= {"surface", "yomi", "source"} for x in r["glosses"]))
 
     def test_budget_stops_before_call(self):
         k = self.kakite(budget=0.001)
@@ -215,16 +242,22 @@ class TestServe(Base):
     def setUp(self):
         self.k = Base.kakite(self)
         self.agent_token = "agent-own-token-0123456789"
-        H = ya.make_handler(lambda: self.k, self.agent_token, [])
-        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
-        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
-        self.base = f"http://127.0.0.1:{self.srv.server_address[1]}"
+        self.servers = []
+        self.base = self.start(require_token=False)
+
+    def start(self, require_token):
+        H = ya.make_handler(lambda: self.k, self.agent_token, [], require_token)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.servers.append(srv)
+        return f"http://127.0.0.1:{srv.server_address[1]}"
 
     def tearDown(self):
-        self.srv.shutdown()
+        for s in self.servers:
+            s.shutdown()
 
-    def post(self, body, headers):
-        req = urllib.request.Request(self.base + "/ask", data=json.dumps(body).encode(), headers={"Content-Type": "application/json", **headers}, method="POST")
+    def post(self, body, headers, base=None):
+        req = urllib.request.Request((base or self.base) + "/ask", data=json.dumps(body).encode(), headers={"Content-Type": "application/json", **headers}, method="POST")
         try:
             with urllib.request.urlopen(req) as r:
                 return r.status, json.loads(r.read())
@@ -232,21 +265,59 @@ class TestServe(Base):
             return e.code, json.loads(e.read())
 
     def test_ask_and_guards(self):
+        # LAN の私的な番地からは合言葉なしで通る（予算の歯止めはそのまま効く）
         self.ff.script = [text("けふは良き天氣なり。")]
-        auth = {"Authorization": "Bearer " + self.agent_token}
-        self.assertEqual(self.post({"message": "x"}, {})[0], 401)
-        self.assertEqual(self.post({"message": "x"}, {**auth, "Origin": "http://evil.example"})[0], 403)
-        code, j = self.post({"message": "天気を一言"}, auth)
+        code, j = self.post({"message": "天気を一言"}, {})
         self.assertEqual(code, 200, j)
         self.assertEqual(j["answer"], "けふは良き天氣なり。")
         self.assertIn("spent_usd", j)
-        code, j = self.post({"message": ""}, auth)
-        self.assertEqual(code, 400)
+        self.assertEqual(j["budget_usd"], 10.0)
+        # 合言葉が無くても、よその頁・よその名（DNS rebinding）・JSON でない本文は断る
+        self.assertEqual(self.post({"message": "x"}, {"Origin": "http://evil.example"})[0], 403)
+        self.assertEqual(self.post({"message": "x"}, {"Host": "evil.example:8788"})[0], 403)
+        self.assertEqual(self.post({"message": "x"}, {"Content-Type": "text/plain"})[0], 415)
+        self.assertEqual(self.post({"message": ""}, {})[0], 400)
         with urllib.request.urlopen(self.base + "/") as r:
             page = r.read().decode()
         self.assertIn("矢立の書記", page)
         for bad in ("http://", "https://", "<script src", "innerHTML"):
             self.assertNotIn(bad, page)
+
+    def test_font(self):
+        # 康熙字典の字形の書體 — 在れば同じ番地から配り、無ければ 404（頁はヒラギノに落ちる）
+        import tempfile
+        old = ya.FONT_PATH
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                ya.FONT_PATH = Path(d) / "none.ttf"
+                with self.assertRaises(urllib.error.HTTPError) as e:
+                    urllib.request.urlopen(self.base + "/font/kouki.ttf")
+                self.assertEqual(e.exception.code, 404)
+                ya.FONT_PATH = Path(d) / "f.ttf"
+                ya.FONT_PATH.write_bytes(b"\x00\x01\x00\x00font")
+                with urllib.request.urlopen(self.base + "/font/kouki.ttf") as r:
+                    self.assertEqual(r.read(), b"\x00\x01\x00\x00font")
+                    self.assertEqual(r.headers["Content-Type"], "font/ttf")
+                    self.assertIn("font-src 'self'", r.headers["Content-Security-Policy"])
+        finally:
+            ya.FONT_PATH = old
+        with urllib.request.urlopen(self.base + "/") as r:
+            self.assertIn('url("/font/kouki.ttf")', r.read().decode())
+
+    def test_require_token(self):
+        base = self.start(require_token=True)
+        self.ff.script = [text("答へ。")]
+        self.assertEqual(self.post({"message": "x"}, {}, base)[0], 401)
+        self.assertEqual(self.post({"message": "x"}, {"Authorization": "Bearer wrong"}, base)[0], 401)
+        code, j = self.post({"message": "x"}, {"Authorization": "Bearer " + self.agent_token}, base)
+        self.assertEqual(code, 200, j)
+
+    def test_hosts(self):
+        for ok in ("192.168.1.10:8788", "127.0.0.1", "[::1]:8788", "mac-mini.local", "localhost:8788", None):
+            self.assertTrue(ya.host_ok(ok, []), ok)
+        self.assertTrue(ya.host_ok("mac-mini:8788", ["mac-mini"]))
+        for ng in ("evil.example", "evil.example:8788", "192.168.1.10.nip.io", "local.evil.com"):
+            self.assertFalse(ya.host_ok(ng, []), ng)
 
     def test_peer(self):
         self.assertTrue(ya.peer_ok("192.168.1.3", []))

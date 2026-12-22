@@ -141,6 +141,10 @@ jobs:
       - name: 核を Apple の静的ライブラリへ組む
         run: ./scripts/build-apple-ffi.sh --release
 
+      # 候補は康熙字典以來の活字の字形で出す。取れなければリリースを止める（黙つてヒラギノで出さない）
+      - name: 候補の書體（一點明體）を取る
+        run: ios/scripts/fetch-font.sh
+
       - name: プロジェクト生成
         working-directory: ios
         run: xcodegen generate

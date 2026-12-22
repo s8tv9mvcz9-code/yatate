@@ -9,6 +9,10 @@ use yatate_mcp::proto::{self, MODERN};
 const TOKEN: &str = "test-token-0123456789abcdef";
 
 fn start(allow_loopback: bool) -> SocketAddr {
+    start_with(allow_loopback, true)
+}
+
+fn start_with(allow_loopback: bool, require_token: bool) -> SocketAddr {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = l.local_addr().unwrap();
     let allow = if allow_loopback {
@@ -18,6 +22,8 @@ fn start(allow_loopback: bool) -> SocketAddr {
         vec![guard::Cidr::parse("10.0.0.0/8").unwrap()]
     };
     let g = Guard {
+        require_token,
+        hosts: Vec::new(),
         token: TOKEN.into(),
         allow,
         origins: vec!["http://localhost:6274".into()],
@@ -58,8 +64,13 @@ fn send(addr: SocketAddr, raw: &str) -> (u16, String, Vec<u8>) {
 
 fn post(addr: SocketAddr, headers: &[(&str, &str)], body: &Value) -> (u16, Value) {
     let b = body.to_string();
+    let host = if headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("host")) {
+        String::new()
+    } else {
+        "Host: 127.0.0.1\r\n".to_string()
+    };
     let mut raw = format!(
-        "POST /mcp HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nConnection: close\r\nContent-Length: {}\r\n",
+        "POST /mcp HTTP/1.1\r\n{host}Content-Type: application/json\r\nAccept: application/json, text/event-stream\r\nConnection: close\r\nContent-Length: {}\r\n",
         b.len()
     );
     for (k, v) in headers {
@@ -185,6 +196,27 @@ fn guard_refuses() {
     assert_eq!(c, 404);
     let (c, _, b) = send(a, "GET /healthz HTTP/1.1\r\nConnection: close\r\n\r\n");
     assert_eq!((c, b.as_slice()), (200, &b"ok\n"[..]));
+}
+
+#[test]
+fn lan_needs_no_token_by_default() {
+    let a = start_with(true, false);
+    let call = modern_call("kyuji", json!({ "text": "国" }));
+    let h = [
+        ("MCP-Protocol-Version", MODERN),
+        ("Mcp-Method", "tools/call"),
+        ("Mcp-Name", "kyuji"),
+    ];
+    let (code, v) = post(a, &h, &call);
+    assert_eq!(code, 200, "{v}");
+    assert_eq!(v["result"]["structuredContent"]["text"], "國");
+    // 合言葉を求めなくても、よその名（DNS rebinding）と知らない頁は断る
+    let mut evil = h.to_vec();
+    evil.push(("Host", "evil.example:8787"));
+    assert_eq!(post(a, &evil, &call).0, 403);
+    let mut evil = h.to_vec();
+    evil.push(("Origin", "http://evil.example"));
+    assert_eq!(post(a, &evil, &call).0, 403);
 }
 
 #[test]
