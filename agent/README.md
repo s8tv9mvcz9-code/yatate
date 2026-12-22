@@ -115,3 +115,16 @@ node agent/test_page.mjs        # 頁（偽の DOM と偽の fetch）
 ```
 
 Foundry は偽物（台本どほりに答へる）、yatate-mcp は本物を起こす。鍵も費用も要らない。
+
+### 見た目（本物の瀏覽器で撮る）
+
+```bash
+pip install playwright==1.66.1 && python -m playwright install --with-deps webkit chromium
+ios/scripts/fetch-font.sh ~/yatate-fonts          # 書體（無くても動く）
+YATATE_MCP_BIN=mcp/target/debug/yatate-mcp python3 agent/shots.py --out shots
+```
+
+書記の頁と文机を WebKit・Chromium で iPhone の縱置き（390×844）・橫置き（844×390）、iPad の縱置き（820×1180）・
+橫置き（1180×820）、机の上（1280×800）に開き、明暗の兩方で、縱書きの問ひを打つて答へを受け、文机で原稿（縱・橫）まで
+進めて撮る。見出し・筆・送る釦・吹き出し・文机の中身が畫面の外へはみ出せば終了符號 1。CI（MCP CI の shots）が
+毎回撮り、繪は成果物 `yatate-shots` に上がる。iPhone の切り缺き（safe-area）は瀏覽器では眞似られないので測らない。

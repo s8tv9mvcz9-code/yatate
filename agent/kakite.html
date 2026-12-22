@@ -44,7 +44,10 @@
   header, #log, form { writing-mode: vertical-rl; }
 
   /* 見出しの帯（右端） */
-  header { flex: none; display: flex; align-items: center; gap: .7em; padding: .9em .45em; border-left: 1px solid var(--waku); }
+  /* 背の低い畫面（iPhone の横置き）では收まらない分を左の列へ折り返す（見出しと釦は割らない） */
+  header { flex: none; display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: .7em .4em;
+           padding: .9em .45em; border-left: 1px solid var(--waku); max-block-size: 9em; }
+  header h1, header button { flex: none; white-space: nowrap; }
   header h1 { margin: 0; font: 600 1.05em var(--mincho); letter-spacing: .3em; }
   header .sp { flex: 1; }
   header button { font: .78em var(--gothic); padding: .7em .3em; border: 1px solid var(--waku); border-radius: 999px;
@@ -87,7 +90,8 @@
   @keyframes kesshou { from { filter: blur(5px); opacity: .25; } 60% { filter: blur(1px); opacity: .9; } to { filter: none; opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { .moya, .kesshou .bubble { animation: none; } }
   /* 墨の氣配 — 打ちかけの文の次の一字を、五十音の行の墨の濃淡で（筆の帯の中、入力欄の脇） */
-  #kehai { flex: none; display: flex; flex-wrap: wrap; gap: .18em; align-content: flex-start; max-block-size: 3.4em; }
+  #kehai { flex: 0 1 auto; min-inline-size: 0; display: flex; flex-wrap: wrap; gap: .18em; align-content: flex-start;
+           max-block-size: 3.4em; overflow: hidden; }
   #kehai span { font: .74em/1 var(--mincho); padding: .32em .22em; border-radius: .3em; color: var(--sumi);
                 background: color-mix(in srgb, var(--sumi) calc(var(--ink) * 42%), var(--kami)); transition: background .25s; }
   #kehai span[data-hi="1"] { color: var(--kami); }
@@ -123,11 +127,26 @@
           padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   #desk-bar { flex: none; display: flex; align-items: center; gap: .8em; padding: .5em .9em; border-bottom: 1px solid var(--waku); }
   #desk-bar b { font: 600 1em var(--mincho); letter-spacing: .2em; }
-  #desk-note { flex: 1; font: .75em var(--gothic); color: var(--usu); }
+  #desk-note { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+               font: .75em var(--gothic); color: var(--usu); }
+  #desk-close { flex: none; }
   #desk-close { font: .85em var(--gothic); padding: .4em 1em; border: 1px solid var(--waku); border-radius: 999px;
                 background: transparent; color: var(--sumi); }
   #desk-body { flex: 1; min-block-size: 0; display: flex; }
   #desk-body iframe { flex: 1; inline-size: 100%; block-size: 100%; border: 0; background: var(--kami); }
+  /* iPhone の横置きなど背の低い畫面 — 吹き出しは縦いつぱいまで使ひ、帯の餘白を詰める */
+  @media (max-height: 500px) {
+    .bubble, .meta, details.yurai { max-inline-size: 92%; }
+    .bubble { padding: .7em .55em; }
+    header { padding: .6em .35em; }
+    form { padding: .5em .45em; }
+    #log { padding: .5em .8em; gap: .7em; }
+  }
+  /* 幅の狹い畫面（iPhone の縦置き）— 入力欄を廣げすぎず、やり取りの幅を殘す */
+  @media (max-width: 500px) {
+    #q { max-block-size: 5.6em; }
+    .bubble, .meta, details.yurai { max-inline-size: min(88%, 34em); }
+  }
   [hidden] { display: none !important; }
 </style>
 </head>
