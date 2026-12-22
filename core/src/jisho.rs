@@ -130,11 +130,11 @@ pub fn lookup(yomi: &str) -> Vec<Word> {
             .into_iter()
             .filter_map(|w| respell(w, yomi, modern, false))
         {
-            w.cost += KANAZUKAI_PENALTY;
+            w.cost += kanazukai_penalty(w.surface, yomi);
             extra.push(w);
         }
     });
-    extra.extend(katsuyo(yomi));
+    extra.extend(katsuyo_any(yomi));
     for w in extra {
         if !out.iter().any(|e| {
             e.surface == w.surface && e.pos == w.pos && e.lcid == w.lcid && e.rcid == w.rcid
@@ -400,12 +400,12 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
     // 文語の活用形（二段の動詞・ク／シク活用の形容詞）。辞書の前方一致とは別に、
     // 読みの切れ目ごとに語尾の形を見て引く（[`katsuyo`]）。
     for (i, _) in rest.char_indices().skip(1).take(MAX_PREFIX_CHARS) {
-        for w in katsuyo(&rest[..i]) {
+        for w in katsuyo_any(&rest[..i]) {
             out.push((i, w));
         }
     }
     if rest.chars().count() <= MAX_PREFIX_CHARS {
-        for w in katsuyo(rest) {
+        for w in katsuyo_any(rest) {
             out.push((rest.len(), w));
         }
     }
@@ -438,7 +438,7 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
             }
             respell(w, hist, modern, rest[end..].starts_with('う'))
         }) {
-            w.cost += KANAZUKAI_PENALTY;
+            w.cost += kanazukai_penalty(w.surface, hist);
             out.push((end, w));
         }
     });
@@ -509,6 +509,31 @@ pub fn modern_prefixes(tail: &str) -> Vec<String> {
 }
 
 // ── 文語の活用 ─────────────────────────────────────────
+
+/// [`katsuyo`] を、撥音を「む」と書く古い綴りでも引く（「かむがふ」→ 考ふ）。
+fn katsuyo_any(yomi: &str) -> Vec<Word> {
+    let mut out = katsuyo(yomi);
+    let cs: Vec<char> = yomi.chars().collect();
+    let folded: String = cs
+        .iter()
+        .enumerate()
+        .map(|(i, &c)| {
+            if c == 'む' && i > 0 && cs.get(i + 1).copied().is_some_and(hatsuon_follows) {
+                'ん'
+            } else {
+                c
+            }
+        })
+        .collect();
+    if folded != yomi {
+        for mut w in katsuyo(&folded) {
+            w.yomi = intern(yomi.to_string());
+            w.cost += KANAZUKAI_PENALTY;
+            out.push(w);
+        }
+    }
+    out
+}
 
 /// 文語の活用形を普段の言葉の辞書から起こした語に足す費用。
 ///
@@ -866,6 +891,184 @@ fn bungo_readings(surface: &str) -> &'static [&'static str] {
         .unwrap_or(&[])
 }
 
+/// 読みを現代仮名遣ひへ直して引いた語に足す費用。打ち手の綴りがその漢語の**字音仮名遣ひ**に
+/// 適つてゐれば（[`jion::fit`]・「こむがう」の「金剛」）足さない——その綴りは現代の綴りへ
+/// 畳んだ書き誤りではなく、その語の正しい歴史的仮名遣ひだからである。
+///
+/// 逆に、打ち手の綴りが字音仮名遣ひの書き分けを含むのに、どの字の割り振りでも韻尾に
+/// 適はない漢語（「こむがう」の「混合」——合は -p で「がふ」）には [`JION_MISFIT`] を足す。
+fn kanazukai_penalty(surface: &str, hist: &str) -> i32 {
+    match jion::judge(surface, hist) {
+        // 一字の語（「樣」やう）は仮名で書くことも多いので、字音に適つても軽くしない
+        // 語の尻の「ぢ」「づ」だけが歴史的な書き分けの語（「しぢ」支持）は軽くしない——文語では
+        // 「ぢや」「づつ」の頭であることの方が遙かに多い（「金絲ぢや」が「金支持や」に割れた）
+        jion::Judge::Fit if surface.chars().count() >= 2 && !jion::only_tail_ji(hist) => 0,
+        jion::Judge::Fit => KANAZUKAI_PENALTY,
+        jion::Judge::Misfit => KANAZUKAI_PENALTY + JION_MISFIT,
+        jion::Judge::Unknown => KANAZUKAI_PENALTY,
+    }
+}
+
+/// 字音仮名遣ひの書き分けを含む綴りなのに、漢語のどの字の韻尾にも適はないときに足す費用。
+pub const JION_MISFIT: i32 = 600;
+
+/// 字音仮名遣ひ — 漢語の綴りが、各字の歴史的な読みに適つてゐるか。
+///
+/// 字音仮名遣ひは和語の仮名遣ひとは別の体系で、開合（「がう」と「がふ」・「かう」と「こう」）を
+/// 書き分ける（本居宣長『字音仮字用格』）。普段の言葉の辞書は現代の読みで引くので、畳むと同じになる
+/// 語（「こんがう」の金剛と「こんがふ」の混合）を取り違へる。そこで字ごとの歴史的な読みの表
+/// `core/data/jion.tsv`（研究の `kenkyu/shizen/jion.py` が青空文庫のルビから学び、ルビに出なかつた
+/// 字音を韻尾から起こしたもの・-m の字の「む」の古字音を含む）で、打ち手の綴りを字ごとに割り振る。
+///
+/// - **適ふ**（[`Judge::Fit`]）— どの字の割り当ても表の読みに当たる割り振りが在る。
+/// - **適はない**（[`Judge::Misfit`]）— 字はみな表に在り、綴りは歴史的仮名遣ひに特有の書き分け
+///   （ふ・む・あ段／え段＋う・くわ・ゐゑをぢづ）を含むのに、どう割り振つても当たらない。
+/// - それ以外は分からない（[`Judge::Unknown`]）。
+pub mod jion {
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
+
+    const DATA: &str = include_str!("../data/jion.tsv");
+
+    fn table() -> &'static HashMap<char, Vec<&'static str>> {
+        static T: OnceLock<HashMap<char, Vec<&'static str>>> = OnceLock::new();
+        T.get_or_init(|| {
+            let mut m: HashMap<char, Vec<&'static str>> = HashMap::new();
+            for l in DATA
+                .lines()
+                .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            {
+                let mut cols = l.split('\t');
+                let (Some(k), Some(r)) = (cols.next(), cols.next()) else {
+                    continue;
+                };
+                let mut cs = k.chars();
+                if let (Some(c), None) = (cs.next(), cs.next()) {
+                    if !r.is_empty() {
+                        m.entry(c).or_default().push(r);
+                    }
+                }
+            }
+            m
+        })
+    }
+
+    /// 字 `c` の歴史的な読み（表に無ければ `None`）。
+    pub fn readings(c: char) -> Option<&'static [&'static str]> {
+        table().get(&c).map(Vec::as_slice)
+    }
+
+    fn is_kanji(c: char) -> bool {
+        matches!(c, '\u{4E00}'..='\u{9FA5}')
+    }
+
+    const A_DAN: &str = "あかさたなはまやらわがざだばぱ";
+    const E_DAN: &str = "えけせてねへめれゑげぜでべぺ";
+
+    /// 歴史的仮名遣ひに特有の書き分けを含む綴りか。
+    fn distinctive(hs: &[char]) -> bool {
+        hs.iter().enumerate().any(|(i, &c)| {
+            let pv = i.checked_sub(1).map(|j| hs[j]);
+            (i > 0 && matches!(c, 'ふ' | 'む'))
+                || (c == 'う' && pv.is_some_and(|p| A_DAN.contains(p) || E_DAN.contains(p)))
+                || (c == 'わ' && matches!(pv, Some('く' | 'ぐ')))
+                || "ゐゑをぢづ".contains(c)
+        })
+    }
+
+    /// 歴史的な書き分けが語の尻の「ぢ」「づ」だけか。
+    pub fn only_tail_ji(hist: &str) -> bool {
+        let hs: Vec<char> = hist.chars().collect();
+        matches!(hs.last(), Some('ぢ' | 'づ')) && !distinctive(&hs[..hs.len() - 1])
+    }
+
+    /// 漢語と綴りの見立て。
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum Judge {
+        Fit,
+        Misfit,
+        Unknown,
+    }
+
+    /// 漢語 `surface` を綴り `hist` で書くのを見立てる。
+    pub fn judge(surface: &str, hist: &str) -> Judge {
+        let ks: Vec<char> = surface.chars().collect();
+        let hs: Vec<char> = hist.chars().collect();
+        if ks.is_empty() || ks.len() > 6 || !ks.iter().all(|&c| is_kanji(c)) {
+            return Judge::Unknown;
+        }
+        let Some(rs): Option<Vec<&[&str]>> = ks.iter().map(|&c| readings(c)).collect() else {
+            return Judge::Unknown;
+        };
+        // (字の番号, 綴りの位置) を深さ優先で
+        let mut stack = vec![(0usize, 0usize)];
+        while let Some((i, j)) = stack.pop() {
+            if i == ks.len() {
+                if j == hs.len() {
+                    return Judge::Fit;
+                }
+                continue;
+            }
+            for r in rs[i] {
+                let n = r.chars().count();
+                if j + n <= hs.len() && hs[j..j + n].iter().copied().eq(r.chars()) {
+                    stack.push((i + 1, j + n));
+                }
+            }
+        }
+        // 適はない — ただし表の読みが足りないだけ（「腸」に「ちやう」が無い）なのか、打ち手の綴りが
+        // その語の字音と食ひ違ふ（「合」は「がふ」なのに「がう」）のかを分ける。後者だけを咎める:
+        // どの字の割り当ても、表の読みと**現代の綴りへ畳めば同じ**になる割り振りが在るとき。
+        let folds = |seg: &[char], r: &str| -> bool {
+            // 字の尻の「む」は撥音と畳む（金 こむ → こん）
+            let seg: String = match seg.split_last() {
+                Some((&'む', head)) if !head.is_empty() => {
+                    head.iter().chain(['ん'].iter()).collect()
+                }
+                _ => seg.iter().collect(),
+            };
+            let a = super::to_modern(&seg, false);
+            let b = super::to_modern(r, false);
+            a.iter().any(|x| b.contains(x))
+        };
+        let mut stack = vec![(0usize, 0usize)];
+        while let Some((i, j)) = stack.pop() {
+            if i == ks.len() {
+                if j == hs.len() && distinctive(&hs) {
+                    return Judge::Misfit;
+                }
+                continue;
+            }
+            for n in 1..=4.min(hs.len() - j) {
+                if rs[i].iter().any(|r| folds(&hs[j..j + n], r)) {
+                    stack.push((i + 1, j + n));
+                }
+            }
+        }
+        Judge::Unknown
+    }
+
+    /// 字音仮名遣ひに適ふか（[`judge`] が [`Judge::Fit`]）。
+    pub fn fit(surface: &str, hist: &str) -> bool {
+        judge(surface, hist) == Judge::Fit
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::{judge, Judge};
+
+        #[test]
+        fn 字音仮名遣ひに適ふ綴り() {
+            assert_eq!(judge("金剛", "こむがう"), Judge::Fit); // 金 こむ（-m の古字音）・剛 がう
+            assert_eq!(judge("金剛", "こんがう"), Judge::Fit);
+            assert_eq!(judge("混合", "こむがう"), Judge::Misfit); // 混 こん・合 がふ
+            assert_eq!(judge("混合", "こんがう"), Judge::Misfit);
+            assert_eq!(judge("混合", "こんがふ"), Judge::Fit);
+            assert_eq!(judge("金剛", "こんごう"), Judge::Unknown); // 現代仮名遣ひ
+        }
+    }
+}
+
 /// 読みを現代仮名遣ひへ直して普段の言葉の辞書を引いた語に足す費用。
 ///
 /// 直した読みは打ち手の書いた読みそのものではないので、少しだけ重くする
@@ -930,6 +1133,15 @@ fn sokuon_follows(c: char) -> bool {
     "かきくけこさしすせそたちつてとぱぴぷぺぽがぎぐげござじずぜぞだぢづでどばびぶべぼ".contains(c)
 }
 
+/// 撥音の後に立つ字（か・さ・た・な・ま・ば・ぱ・が・ざ・だ行）か。「む」を撥音と読む綴りの見分けに使ふ。
+///
+/// 助詞の頭になる字（と・に・の・も・は）は除く——文語では推量の「む」に「と」「に」が続く
+/// （「いでむと」「行かむに」）ので、そこで撥音に読むと「遺伝と」のやうに崩れる。
+fn hatsuon_follows(c: char) -> bool {
+    "かきくけこがぎぐげごさしすせそざじずぜぞたちつてだぢづでどなぬねばびぶべぼぱぴぷぺぽまみむめゐゑを"
+        .contains(c)
+}
+
 fn small(c: char) -> Option<char> {
     match c {
         'や' => Some('ゃ'),
@@ -960,6 +1172,10 @@ fn kana_steps(cs: &[char], head: bool, out: &mut Vec<(usize, String)>) {
         'ふ' if !head => Some("う"),
         'へ' if !head => Some("え"),
         'ほ' if !head => Some("お"),
+        // 撥音を「む」と書く古い綴り（かむがへ→かんがえ）。語中で、後ろに子音で始まる字（と
+        // ゐゑを）が続く時だけ。読みの尻の「む」（きようかむ→共感）は辞書を引くときだけ直す
+        // （[`kana_variants`]。送り仮名の書き直しに使ふ綴りでは直さない——「なむ」が崩れる）
+        'む' if !head && n1.is_some_and(hatsuon_follows) => Some("ん"),
         _ => None,
     };
     if let Some(m) = one {
@@ -1052,6 +1268,11 @@ pub fn kana_variants(rest: &str, whole: bool, f: &mut dyn FnMut(usize, &str)) {
         steps.clear();
         steps.push((1, chars[i].to_string()));
         kana_steps(&chars[i..], i == 0, &mut steps);
+        // 読みの尻の「む」を撥音と読む（漢語の古字音「きようかむ」→ 共感）。直した道には費用が
+        // 乗るので、動詞・助動詞の「む」（読む・行かむ）は直さない道が勝つ
+        if i > 0 && i + 1 == chars.len() && full && chars[i] == 'む' {
+            steps.push((1, "ん".to_string()));
+        }
         for (k, m) in steps.drain(..) {
             let next = format!("{modern}{m}");
             if !gendai::any_with_prefix(&next) {
