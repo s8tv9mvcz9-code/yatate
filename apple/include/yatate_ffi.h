@@ -141,6 +141,8 @@ char *yatate_kyuji_table(void);
 char *yatate_kehai_field(const char *prev);
 uint32_t yatate_kehai_min_evidence(void);
 char *yatate_segment(const char *yomi);
+/** 文の補完。一行一候補「表記\t読み」。yomi が空なら確定した文 context の続き。 */
+char *yatate_yosoku(const char *context, const char *yomi, size_t limit);
 
 /* ── 位置から原器の文字を引く ────────────────────────────── */
 

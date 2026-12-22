@@ -1,0 +1,112 @@
+//! 文の補完（`src/hokan.rs`）を縛る。
+//!
+//! 個々の例は必ず当てる。打鍵の節約率は採点表（普段の文 70・文語 30）で**下限**を縛る
+//! （一覧と見てゐない作品の数字は `cargo run --release --example hokan_eval -- 表.tsv`）。
+#![cfg(feature = "gendai")]
+
+use yatate_core::hokan::{self, hyouka, kanazukai, yosoku, Kanazukai, Yosoku};
+use yatate_core::kyuji::to_kyuji;
+
+/// 候補の表記（比べやすいやう旧字体へ直す）。
+fn surfaces(context: &str, yomi: &str) -> Vec<String> {
+    yosoku(context, yomi, 8)
+        .into_iter()
+        .map(|y| to_kyuji(&y.surface))
+        .collect()
+}
+
+#[test]
+fn 打ちかけの語を伸ばす() {
+    for (yomi, want) in [
+        ("かんがへ", "考へる"),
+        ("しよぎやう", "諸行無常"),
+        ("くう", "空気"),
+    ] {
+        let got = surfaces("", yomi);
+        assert!(got.contains(&to_kyuji(want)), "{yomi}: {got:?}");
+    }
+}
+
+#[test]
+fn 伸ばした語の読みは打ち手の綴りで始まる() {
+    for y in yosoku("", "かんがへ", 8) {
+        assert!(y.yomi.starts_with("かんがへ"), "{y:?}");
+        assert!(
+            y.yomi.chars().count() > 4,
+            "打つた読みより先まで書く: {y:?}"
+        );
+    }
+}
+
+#[test]
+fn 打ちかけの前は変換と同じ格子で書く() {
+    let got = surfaces("", "きょうはいいて");
+    assert!(got.contains(&to_kyuji("今日はいい天気")), "{got:?}");
+}
+
+#[test]
+fn 確定した文の続きを出す() {
+    let got = surfaces("空氣は", "");
+    assert!(got.iter().any(|s| s == "水"), "{got:?}");
+    // 末尾が自立語のまま確定したなら、間の助詞を添へる
+    for y in yosoku("雨", "", 8) {
+        assert!(!y.surface.starts_with('雨') || y.surface.len() > 3, "{y:?}");
+        assert!(
+            ["の", "が", "を", "に", "は", "と", "も", "へ", "で"]
+                .iter()
+                .any(|p| y.surface.starts_with(p)),
+            "{y:?}"
+        );
+    }
+}
+
+#[test]
+fn 句点の後と仮名だけの文脈では続きを出さない() {
+    assert!(yosoku("雨が降る。", "", 8).is_empty());
+    assert!(yosoku("こんにちは", "", 8).is_empty());
+}
+
+#[test]
+fn 仮名遣ひを書き換へない() {
+    // 現代仮名遣ひの文では現代の送り仮名、歴史的仮名遣ひの文では歴史的な送り仮名
+    let shin = surfaces("私はそう思う。", "かんが");
+    assert!(shin.iter().any(|s| s == "考える"), "{shin:?}");
+    assert!(!shin.iter().any(|s| s == "考へる"), "{shin:?}");
+    let kyu = surfaces("我は思ふ。", "おも");
+    assert!(!kyu.iter().any(|s| s.ends_with('う')), "{kyu:?}");
+    // 分からないうちは、どちらで書いても同じ送り仮名の語しか伸ばさない
+    assert_eq!(kanazukai("おも"), Kanazukai::Fumei);
+    for s in surfaces("", "おも") {
+        assert!(!s.ends_with('う') && !s.ends_with('ふ'), "{s}");
+    }
+}
+
+#[test]
+fn 同じ入力には同じ候補() {
+    assert_eq!(yosoku("空氣は", "み", 8), yosoku("空氣は", "み", 8));
+}
+
+fn measure(path: &str) -> hyouka::Tally {
+    let text = std::fs::read_to_string(path).expect("採点表");
+    let ask = |c: &str, y: &str, n: usize| -> Vec<Yosoku> { hokan::yosoku(c, y, n) };
+    hyouka::run(&text, 5, &ask, false)
+}
+
+#[test]
+fn 打鍵の節約率の下限() {
+    // 測つた値（普段 7.5%・文語 4.1%）から数打ぶん下げた下限
+    let gendai = measure("tests/data/gendai_cases.tsv");
+    assert!(gendai.saving() >= 0.065, "普段の文: {gendai:?}");
+    let bungo = measure("tests/data/bungo_cases.tsv");
+    assert!(bungo.saving() >= 0.035, "文語: {bungo:?}");
+}
+
+#[test]
+fn 区切りの揃へ() {
+    let s: Vec<char> = "空氣は水のやうに".chars().collect();
+    let r: Vec<char> = "くうきはみづのやうに".chars().collect();
+    let b = hyouka::align(&s, &r).expect("揃ふ");
+    assert!(b.contains(&(2, 3)), "{b:?}"); // 空氣｜は
+    assert!(b.contains(&(4, 6)), "{b:?}"); // 水｜の
+    assert_eq!(b.last(), Some(&(s.len(), r.len())));
+}

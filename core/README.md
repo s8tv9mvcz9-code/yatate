@@ -17,6 +17,7 @@
 | `jisho` | 辞書引き — 読み → 表記・費用（整数の対数）。文語の収穫辞書と、普段の言葉の辞書（`gendai`・azooKey 由来・品詞の連接つき）を合はせて引く | **核**（表は `core/data/jisho.tsv` と `core/data/azookey/`） |
 | `rensetsu` | 語の二つ組 — 自立語 A の次に自立語 B が来やすいか（青空文庫から数へた強さ） | **核**（表は `core/data/rensetsu.tsv`） |
 | `bunsetsu` | 格子探索・文節分割・区切り修正・読みの被覆検査 | **核**（設計は `docs/ime/artifacts.md`） |
+| `hokan` | 文の補完 — 打ちかけの語を伸ばす予測と、確定した文の続き（変換と同じ格子・語の二つ組で引く） | **核**（設計は `docs/ime/hokan.md`） |
 | `generated/` | 機械生成の表。**手で編集しない** | — |
 
 ## ここに入れてよいもの・いけないもの
@@ -71,6 +72,7 @@ python3 scripts/import_azookey_dict.py /tmp/azd/Dictionary --commit $(git -C /tm
 python3 scripts/gen_jisho_tables.py && python3 scripts/check_artifacts.py --update
 cargo run --release --example henkan_eval -- tests/data/gendai_cases.tsv   # 採点表の一覧
 cargo run --release --example bungo_eval -- tests/data/bungo_cases.tsv     # 文語の採点表の一覧
+cargo run --release --example hokan_eval -- tests/data/heldout_bungo.tsv  # 文の補完の打鍵の節約率
 ```
 
 ### 変換の模型（2026-12-20 の二度目の取り込み）

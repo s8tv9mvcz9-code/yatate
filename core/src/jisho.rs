@@ -445,6 +445,69 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
     out
 }
 
+/// 文語の収穫辞書から、読みが `prefix` で**始まる**語をすべて `f` へ渡す（予測に使ふ）。
+pub fn bungo_prefix(prefix: &str, f: &mut dyn FnMut(Word)) {
+    if prefix.is_empty() {
+        return;
+    }
+    let i = JISHO.partition_point(|(k, _)| *k < prefix);
+    for (k, _) in JISHO[i..].iter().take_while(|(k, _)| k.starts_with(prefix)) {
+        for w in lookup_bungo(k) {
+            f(w);
+        }
+    }
+}
+
+/// 文語の収穫辞書の全語を `f` へ渡す（補完の逆引きの索引を一度だけ組むのに使ふ）。
+pub fn bungo_for_each(f: &mut dyn FnMut(Word)) {
+    for (k, _) in bungo_rows() {
+        for w in lookup_bungo(k) {
+            f(w);
+        }
+    }
+}
+
+/// 歴史的仮名遣ひの綴り `tail` を**語の頭として**現代仮名遣ひへ直した綴りのうち、
+/// 普段の言葉の辞書に**それで始まる**読みが有るものを返す（`tail` そのものも含む）。
+///
+/// 打ちかけの語（「かんがへ」）を伸ばすのに使ふ——「かんがえ」で始まる「考える」を引き、
+/// 送り仮名は [`respell`] で打ち手の綴りへ戻す。
+pub fn modern_prefixes(tail: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    if !gendai::enabled() || tail.is_empty() {
+        return out;
+    }
+    let chars: Vec<char> = tail.chars().collect();
+    let mut stack: Vec<(usize, String)> = vec![(0, String::new())];
+    let mut steps = Vec::new();
+    while let Some((i, modern)) = stack.pop() {
+        if i == chars.len() {
+            if !out.contains(&modern) {
+                out.push(modern);
+            }
+            continue;
+        }
+        steps.clear();
+        steps.push((1, chars[i].to_string()));
+        kana_steps(&chars[i..], i == 0, &mut steps);
+        // 末尾の「つ」は後ろの字がまだ打たれてゐないが、促音でありうる（「なつ」→「なっ」）
+        if i + 1 == chars.len() && chars[i] == 'つ' {
+            steps.push((1, "っ".to_string()));
+        }
+        for (k, m) in steps.drain(..) {
+            let next = format!("{modern}{m}");
+            if gendai::any_with_prefix(&next) {
+                stack.push((i + k, next));
+            }
+        }
+        if stack.len() > 64 {
+            break;
+        }
+    }
+    out.sort();
+    out
+}
+
 // ── 文語の活用 ─────────────────────────────────────────
 
 /// 文語の活用形を普段の言葉の辞書から起こした語に足す費用。
@@ -657,7 +720,7 @@ pub fn katsuyo(yomi: &str) -> Vec<Word> {
 ///
 /// `before_u` は打ち手の綴りでこの語のすぐ後ろが「う」であること。「行かう」の「か」は
 /// 現代語の「行こ」の「こ」に当たる（長音「かう」の前半だけが直る）。
-fn respell(mut w: Word, hist: &str, modern: &str, before_u: bool) -> Option<Word> {
+pub(crate) fn respell(mut w: Word, hist: &str, modern: &str, before_u: bool) -> Option<Word> {
     if (1288..=1293).contains(&w.lcid) || w.surface.chars().any(is_katakana) {
         return None;
     }
@@ -742,7 +805,7 @@ fn to_modern(s: &str, head: bool) -> Vec<String> {
 }
 
 /// 書き直した表記を `'static` にする。同じ表記は一度しか確保しない（打つ語の数で頭打ち）。
-fn intern(s: String) -> &'static str {
+pub(crate) fn intern(s: String) -> &'static str {
     use std::collections::BTreeSet;
     use std::sync::{Mutex, OnceLock};
     static POOL: OnceLock<Mutex<BTreeSet<&'static str>>> = OnceLock::new();
@@ -1156,6 +1219,42 @@ pub mod gendai {
         lo.min(b.len())
     }
 
+    /// 一行を語へ。読み・表記・費用・品詞・品詞ID が揃はなければ `None`。
+    fn parse_line(line: &'static str) -> Option<Word> {
+        let mut cols = line.split('\t');
+        let (Some(k), Some(surface), Some(cost), Some(pos), Some(cid), mid) = (
+            cols.next(),
+            cols.next(),
+            cols.next(),
+            cols.next(),
+            cols.next(),
+            cols.next(),
+        ) else {
+            return None;
+        };
+        let (l, r) = cid.split_once(',').unwrap_or((cid, cid));
+        let mid = mid.and_then(|m| m.parse::<u16>().ok()).unwrap_or(NO_MID);
+        let (Ok(cost), Ok(lcid), Ok(rcid)) =
+            (cost.parse::<i32>(), l.parse::<u16>(), r.parse::<u16>())
+        else {
+            return None;
+        };
+        Some(Word {
+            yomi: k,
+            surface,
+            cost,
+            pos: if pos == "付" {
+                Pos::Fuzoku
+            } else {
+                Pos::Jiritsu
+            },
+            lcid,
+            rcid,
+            mid,
+            bungo: false,
+        })
+    }
+
     /// 読みちやうどで引く（並びは表の順＝費用の昇順・表記の昇順）。
     pub fn lookup(yomi: &str) -> Vec<Word> {
         let mut out = Vec::new();
@@ -1167,43 +1266,53 @@ pub mod gendai {
         while at < b.len() {
             let end = line_end(b, at);
             let line = &DATA[at..end];
-            let mut cols = line.split('\t');
-            let (Some(k), Some(surface), Some(cost), Some(pos), Some(cid), mid) = (
-                cols.next(),
-                cols.next(),
-                cols.next(),
-                cols.next(),
-                cols.next(),
-                cols.next(),
-            ) else {
-                break;
-            };
-            if k != yomi {
+            if line.split('\t').next() != Some(yomi) {
                 break;
             }
-            let (l, r) = cid.split_once(',').unwrap_or((cid, cid));
-            let mid = mid.and_then(|m| m.parse::<u16>().ok()).unwrap_or(NO_MID);
-            if let (Ok(cost), Ok(lcid), Ok(rcid)) =
-                (cost.parse::<i32>(), l.parse::<u16>(), r.parse::<u16>())
-            {
-                out.push(Word {
-                    yomi: k,
-                    surface,
-                    cost,
-                    pos: if pos == "付" {
-                        Pos::Fuzoku
-                    } else {
-                        Pos::Jiritsu
-                    },
-                    lcid,
-                    rcid,
-                    mid,
-                    bungo: false,
-                });
+            if let Some(w) = parse_line(line) {
+                out.push(w);
             }
             at = end + 1;
         }
         out
+    }
+
+    /// 読みが `prefix` で**始まる**語を表の順（読みの昇順）にすべて `f` へ渡す（予測に使ふ）。
+    ///
+    /// 読みの昇順に並んだ表なので、`prefix` の下限から読みが外れる所までの一続きを舐めるだけで済む。
+    /// 一字の前方（「か」）でも一万数千行で、一打ごとに舐めても一ミリ秒ほど。
+    pub fn scan_prefix(prefix: &str, f: &mut dyn FnMut(Word)) {
+        if !enabled() || prefix.is_empty() {
+            return;
+        }
+        let b = DATA.as_bytes();
+        let mut at = lower_bound(prefix.as_bytes());
+        while at < b.len() {
+            if !key_at(b, at).starts_with(prefix.as_bytes()) {
+                break;
+            }
+            let end = line_end(b, at);
+            if let Some(w) = parse_line(&DATA[at..end]) {
+                f(w);
+            }
+            at = end + 1;
+        }
+    }
+
+    /// 表の全行を順に `f` へ渡す（補完の逆引きの索引を一度だけ組むのに使ふ）。
+    pub fn for_each(f: &mut dyn FnMut(Word)) {
+        if !enabled() {
+            return;
+        }
+        let b = DATA.as_bytes();
+        let mut at = START;
+        while at < b.len() {
+            let end = line_end(b, at);
+            if let Some(w) = parse_line(&DATA[at..end]) {
+                f(w);
+            }
+            at = end + 1;
+        }
     }
 
     /// 読みちやうどの語が有るか。
