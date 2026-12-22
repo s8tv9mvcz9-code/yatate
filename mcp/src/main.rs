@@ -3,7 +3,8 @@
 //! ```text
 //! yatate-mcp stdio                     同じ機械の客から子として起こされる（合言葉なし）
 //! yatate-mcp serve                     127.0.0.1:8787 で待つ（この機械だけ）
-//! yatate-mcp serve --lan               0.0.0.0:8787 で待つ（LAN の私的な番地だけ通す）
+//! yatate-mcp serve --lan               0.0.0.0:8787 で待つ（LAN の私的な番地だけ通す・合言葉は求めない）
+//! yatate-mcp serve --lan --require-token  合言葉も求める
 //! yatate-mcp token [--rotate]          合言葉を見せる（--rotate で作り直す）
 //! ```
 
@@ -16,12 +17,13 @@ const DEFAULT_PORT: u16 = 8787;
 
 const USAGE: &str = "使ひ方:
   yatate-mcp stdio
-  yatate-mcp serve [--lan] [--listen 番地:港] [--port 港] [--token-file 道]
-                   [--allow-cidr 範囲]... [--allow-origin 頁]...
+  yatate-mcp serve [--lan] [--listen 番地:港] [--port 港] [--require-token] [--token-file 道]
+                   [--allow-cidr 範囲]... [--allow-origin 頁]... [--allow-host 名]...
   yatate-mcp token [--token-file 道] [--rotate]
 
-合言葉は環境変数 YATATE_MCP_TOKEN か、--token-file（既定 ~/.config/yatate-mcp/token）から読む。
-ファイルが無ければ作る（権限 600）。";
+LAN の私的な番地からは合言葉を求めない（外の番地は切る）。--require-token を付けると、
+環境変数 YATATE_MCP_TOKEN か --token-file（既定 ~/.config/yatate-mcp/token。無ければ作る・権限 600）の
+合言葉を Authorization: Bearer で求める。";
 
 fn default_token_file() -> PathBuf {
     let home = std::env::var_os("HOME").unwrap_or_else(|| ".".into());
@@ -138,6 +140,8 @@ fn serve(rest: &[String]) -> ExitCode {
     let mut file = default_token_file();
     let mut allow = guard::default_lan();
     let mut origins = Vec::new();
+    let mut hosts = Vec::new();
+    let mut require_token = false;
     let mut it = rest.iter();
     while let Some(a) = it.next() {
         let mut val = |name: &str| it.next().cloned().ok_or(format!("{name} に値が要る"));
@@ -159,6 +163,11 @@ fn serve(rest: &[String]) -> ExitCode {
                     .ok_or(format!("範囲が読めない: {v}"))
             }),
             "--allow-origin" => val("--allow-origin").map(|v| origins.push(v)),
+            "--allow-host" => val("--allow-host").map(|v| hosts.push(v)),
+            "--require-token" => {
+                require_token = true;
+                Ok(())
+            }
             other => Err(format!("知らない引数: {other}")),
         };
         if let Err(m) = r {
@@ -172,12 +181,16 @@ fn serve(rest: &[String]) -> ExitCode {
             format!("127.0.0.1:{port}")
         }
     });
-    let (token, created) = match load_token(&file, false) {
-        Ok(t) => t,
-        Err(e) => {
-            eprintln!("yatate-mcp: 合言葉を用意できなかつた: {e}");
-            return ExitCode::FAILURE;
+    let (token, created) = if require_token {
+        match load_token(&file, false) {
+            Ok(t) => t,
+            Err(e) => {
+                eprintln!("yatate-mcp: 合言葉を用意できなかつた: {e}");
+                return ExitCode::FAILURE;
+            }
         }
+    } else {
+        (String::new(), false)
     };
     let listener = match TcpListener::bind(&addr) {
         Ok(l) => l,
@@ -200,11 +213,17 @@ fn serve(rest: &[String]) -> ExitCode {
     } else {
         eprintln!("  この機械の中だけ。LAN へ出すには --lan を付ける。");
     }
-    if created {
-        eprintln!("  合言葉を新しく作つた: {}", file.display());
+    if require_token {
+        if created {
+            eprintln!("  合言葉を新しく作つた: {}", file.display());
+        }
+        eprintln!("  合言葉を求める。`yatate-mcp token` で見られる。客には Authorization: Bearer <合言葉> を付けさせる。");
+    } else {
+        eprintln!("  合言葉は求めない（外の番地は切る。求めるなら --require-token）。");
     }
-    eprintln!("  合言葉は `yatate-mcp token` で見られる。客には Authorization: Bearer <合言葉> を付けさせる。");
     let g = Guard {
+        require_token,
+        hosts,
         token,
         allow,
         origins,

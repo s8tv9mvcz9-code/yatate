@@ -242,16 +242,22 @@ class TestServe(Base):
     def setUp(self):
         self.k = Base.kakite(self)
         self.agent_token = "agent-own-token-0123456789"
-        H = ya.make_handler(lambda: self.k, self.agent_token, [])
-        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
-        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
-        self.base = f"http://127.0.0.1:{self.srv.server_address[1]}"
+        self.servers = []
+        self.base = self.start(require_token=False)
+
+    def start(self, require_token):
+        H = ya.make_handler(lambda: self.k, self.agent_token, [], require_token)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.servers.append(srv)
+        return f"http://127.0.0.1:{srv.server_address[1]}"
 
     def tearDown(self):
-        self.srv.shutdown()
+        for s in self.servers:
+            s.shutdown()
 
-    def post(self, body, headers):
-        req = urllib.request.Request(self.base + "/ask", data=json.dumps(body).encode(), headers={"Content-Type": "application/json", **headers}, method="POST")
+    def post(self, body, headers, base=None):
+        req = urllib.request.Request((base or self.base) + "/ask", data=json.dumps(body).encode(), headers={"Content-Type": "application/json", **headers}, method="POST")
         try:
             with urllib.request.urlopen(req) as r:
                 return r.status, json.loads(r.read())
@@ -259,21 +265,38 @@ class TestServe(Base):
             return e.code, json.loads(e.read())
 
     def test_ask_and_guards(self):
+        # LAN の私的な番地からは合言葉なしで通る（予算の歯止めはそのまま効く）
         self.ff.script = [text("けふは良き天氣なり。")]
-        auth = {"Authorization": "Bearer " + self.agent_token}
-        self.assertEqual(self.post({"message": "x"}, {})[0], 401)
-        self.assertEqual(self.post({"message": "x"}, {**auth, "Origin": "http://evil.example"})[0], 403)
-        code, j = self.post({"message": "天気を一言"}, auth)
+        code, j = self.post({"message": "天気を一言"}, {})
         self.assertEqual(code, 200, j)
         self.assertEqual(j["answer"], "けふは良き天氣なり。")
         self.assertIn("spent_usd", j)
-        code, j = self.post({"message": ""}, auth)
-        self.assertEqual(code, 400)
+        self.assertEqual(j["budget_usd"], 10.0)
+        # 合言葉が無くても、よその頁・よその名（DNS rebinding）・JSON でない本文は断る
+        self.assertEqual(self.post({"message": "x"}, {"Origin": "http://evil.example"})[0], 403)
+        self.assertEqual(self.post({"message": "x"}, {"Host": "evil.example:8788"})[0], 403)
+        self.assertEqual(self.post({"message": "x"}, {"Content-Type": "text/plain"})[0], 415)
+        self.assertEqual(self.post({"message": ""}, {})[0], 400)
         with urllib.request.urlopen(self.base + "/") as r:
             page = r.read().decode()
         self.assertIn("矢立の書記", page)
         for bad in ("http://", "https://", "<script src", "innerHTML"):
             self.assertNotIn(bad, page)
+
+    def test_require_token(self):
+        base = self.start(require_token=True)
+        self.ff.script = [text("答へ。")]
+        self.assertEqual(self.post({"message": "x"}, {}, base)[0], 401)
+        self.assertEqual(self.post({"message": "x"}, {"Authorization": "Bearer wrong"}, base)[0], 401)
+        code, j = self.post({"message": "x"}, {"Authorization": "Bearer " + self.agent_token}, base)
+        self.assertEqual(code, 200, j)
+
+    def test_hosts(self):
+        for ok in ("192.168.1.10:8788", "127.0.0.1", "[::1]:8788", "mac-mini.local", "localhost:8788", None):
+            self.assertTrue(ya.host_ok(ok, []), ok)
+        self.assertTrue(ya.host_ok("mac-mini:8788", ["mac-mini"]))
+        for ng in ("evil.example", "evil.example:8788", "192.168.1.10.nip.io", "local.evil.com"):
+            self.assertFalse(ya.host_ok(ng, []), ng)
 
     def test_peer(self):
         self.assertTrue(ya.peer_ok("192.168.1.3", []))
