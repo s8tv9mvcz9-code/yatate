@@ -473,6 +473,15 @@ fn backtrack(yomi: &str, slots: &[Slot], pos: usize, si: usize) -> Vec<PathNode>
     out
 }
 
+/// 前に書いた文 `context` を文脈にして読みを文節へ分ける。区切りは [`segment`] と同じで、
+/// 文節ごとに、同じ読みの漢字の候補（同音の語）を文脈——前に書いた文と、同じ入力の他の文節——に
+/// 合ふ方へ選び直す（[`crate::bunmyaku`]）。仮名と漢字の別は変へない。文脈が空なら [`segment`] と同じ。
+pub fn segment_in(context: &str, yomi: &str) -> Vec<Bunsetsu> {
+    let mut segs = segment(yomi);
+    crate::bunmyaku::erabu(context, &mut segs);
+    segs
+}
+
 /// 格子を前から張る。`seed` は位置 0 の状態（文頭、または前の文脈を引き継いだ状態）。
 fn forward(yomi: &str, fixed: bool, seed: State) -> Vec<Slot> {
     let n = yomi.len();
@@ -997,7 +1006,6 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
         Some(w) => w.surface.to_string(),
         None => head.yomi.clone(),
     };
-
     let mut candidates: Vec<Cand> = Vec::new();
     let mut chosen = 0;
     for (surface, cost, in_jisho) in heads {
@@ -1076,6 +1084,8 @@ pub fn segment(yomi: &str) -> Vec<Bunsetsu> {
     if !group.is_empty() {
         out.push(build(&group));
     }
+    // 同じ読みの語を、係り先・係り元の語で選ぶ規則（國語の規則表の「語の組」）
+    crate::bunmyaku::kumi(&mut out);
     out
 }
 

@@ -276,6 +276,22 @@ final class KeyboardStateTests: XCTestCase {
         XCTAssertNil(s.yurai)
     }
 
+    func testHomophoneFollowsWhatYatateWroteBefore() throws {
+        let s = KeyboardState()
+        let f = Field()
+        f.attach(s)
+        for ch in "へんくわん" { s.tap(String(ch), from: .gyo("は")) }
+        s.convert()
+        XCTAssertEqual(s.candidates[s.chosen], "変換", "文脈が無ければ普段の頻度で")
+        let i = try XCTUnwrap(s.candidates.firstIndex(of: "返還"), "\(s.candidates)")
+        s.choose(i)
+        s.commit()
+        XCTAssertEqual(f.text, "返還")
+        for ch in "へんくわん" { s.tap(String(ch), from: .gyo("は")) }
+        s.convert()
+        XCTAssertEqual(s.candidates[s.chosen], "返還", "前に書いた同じ語を選ぶ")
+    }
+
     func testYuraiOfAKyujiCandidate() throws {
         let y = try XCTUnwrap(Yurai.shiraberu(yomi: "がくかう", surface: "学校"))
         XCTAssertEqual(y.surface, "學校")

@@ -68,6 +68,7 @@ pub fn list() -> Vec<Value> {
                 "type": "object",
                 "properties": {
                     "yomi": { "type": "string", "description": "歴史的仮名遣ひの読み（ひらがな。カタカナは平仮名へ寄せる）。200 字まで。" },
+                    "context": { "type": "string", "description": "前に書いた文（任意）。同じ読みの語（同音の語）は、この文に在る方を選ぶ（「返還を求め」の後の へんくわん → 返還）。" },
                     "segmentation": {
                         "type": "array", "items": { "type": "string" },
                         "description": "区切りを固定するときの文節ごとの読み。繋げると yomi に一致しなければならない。"
@@ -385,8 +386,10 @@ fn henkan(args: &Value) -> Out {
     if yomi.is_empty() {
         return Err(ToolError("読みが空。".into()));
     }
+    let context = str_arg(args, "context", false)?;
+    check_len(context, MAX_TEXT, "文脈")?;
     let segs = match args.get("segmentation") {
-        None | Some(Value::Null) => bunsetsu::segment(&yomi),
+        None | Some(Value::Null) => bunsetsu::segment_in(context, &yomi),
         Some(Value::Array(parts)) => {
             let mut ps = Vec::with_capacity(parts.len());
             for p in parts {
@@ -907,6 +910,18 @@ mod tests {
         assert_eq!(c["surface"], "學校");
         assert_eq!(c["yurai"]["rubi"][0]["moji"], "學");
         assert!(call("yurai", &json!({ "yomi": "こむがう" })).unwrap()["isError"] == true);
+    }
+
+    #[test]
+    fn henkan_reads_context_for_homophones() {
+        let r = call("henkan", &json!({ "yomi": "へんくわん" })).unwrap();
+        assert_eq!(sc(&r)["text"], "變換");
+        let r = call(
+            "henkan",
+            &json!({ "yomi": "へんくわん", "context": "領土の返還を求め、" }),
+        )
+        .unwrap();
+        assert_eq!(sc(&r)["text"], "返還");
     }
 
     #[test]
