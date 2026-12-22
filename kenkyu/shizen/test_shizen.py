@@ -42,9 +42,9 @@ class Shizen(unittest.TestCase):
         self.assertEqual(out, (HERE / "setsuzoku.tsv").read_text(encoding="utf-8"))
 
     def test_字音の表と探り文は起こし直しても同じ(self):
-        before = [(HERE / n).read_text(encoding="utf-8") for n in ("jion.tsv", "jion_table.tsv")]
+        before = [(HERE / n).read_text(encoding="utf-8") for n in ("jion.tsv", "../../core/data/jion.tsv")]
         subprocess.run([sys.executable, str(HERE / "jion.py")], check=True, capture_output=True)
-        after = [(HERE / n).read_text(encoding="utf-8") for n in ("jion.tsv", "jion_table.tsv")]
+        after = [(HERE / n).read_text(encoding="utf-8") for n in ("jion.tsv", "../../core/data/jion.tsv")]
         self.assertEqual(before, after)
 
     def test_字音を現代仮名遣ひへ畳む(self):
