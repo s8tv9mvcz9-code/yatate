@@ -127,6 +127,9 @@ fn 字音仮名遣ひと古い表記で打つても届く() {
     }
     // 補完でも、打ちかけから届く
     assert!(surfaces("", "かむがへ").contains(&to_kyuji("考へる")));
+    // 語の尻の「ぢ」だけで字音に当たる語が「ぢや」を割らない（「金支持や」にしない）
+    let got = commit(&segment("こいつはきんしぢやありませんか"));
+    assert!(got.contains("ぢや"), "{got}");
 }
 
 #[test]

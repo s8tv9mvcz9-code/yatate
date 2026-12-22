@@ -900,7 +900,9 @@ fn bungo_readings(surface: &str) -> &'static [&'static str] {
 fn kanazukai_penalty(surface: &str, hist: &str) -> i32 {
     match jion::judge(surface, hist) {
         // 一字の語（「樣」やう）は仮名で書くことも多いので、字音に適つても軽くしない
-        jion::Judge::Fit if surface.chars().count() >= 2 => 0,
+        // 語の尻の「ぢ」「づ」だけが歴史的な書き分けの語（「しぢ」支持）は軽くしない——文語では
+        // 「ぢや」「づつ」の頭であることの方が遙かに多い（「金絲ぢや」が「金支持や」に割れた）
+        jion::Judge::Fit if surface.chars().count() >= 2 && !jion::only_tail_ji(hist) => 0,
         jion::Judge::Fit => KANAZUKAI_PENALTY,
         jion::Judge::Misfit => KANAZUKAI_PENALTY + JION_MISFIT,
         jion::Judge::Unknown => KANAZUKAI_PENALTY,
@@ -972,6 +974,12 @@ pub mod jion {
                 || (c == 'わ' && matches!(pv, Some('く' | 'ぐ')))
                 || "ゐゑをぢづ".contains(c)
         })
+    }
+
+    /// 歴史的な書き分けが語の尻の「ぢ」「づ」だけか。
+    pub fn only_tail_ji(hist: &str) -> bool {
+        let hs: Vec<char> = hist.chars().collect();
+        matches!(hs.last(), Some('ぢ' | 'づ')) && !distinctive(&hs[..hs.len() - 1])
     }
 
     /// 漢語と綴りの見立て。
