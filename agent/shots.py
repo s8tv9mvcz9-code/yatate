@@ -97,7 +97,25 @@ MEASURE_KAKITE = r"""
     if (rs.length !== 1) bad.push("くの字点「" + k.textContent + "」が列の境で割れる（" + rs.length + " 片）");
     else if (Math.abs(rs[0].height - 2 * fs) > fs * 0.25) bad.push("くの字点「" + k.textContent + "」の高さが二字分でない " + Math.round(rs[0].height) + " / " + fs);
   }
-  return { bad, log: [log.width, log.height].map(Math.round), q: [q.width, q.height].map(Math.round), kunoji: ks.length };
+  // 診斷 — 字ごとの矩形（瀏覽器ごとの違ひを數で見る）
+  const diag = [];
+  const charRects = (node) => {
+    const out = [];
+    const t = node.firstChild;
+    if (!t || t.nodeType !== 3) return out;
+    for (let i = 0; i < t.data.length; i++) {
+      const rg = document.createRange(); rg.setStart(t, i); rg.setEnd(t, i + 1);
+      const b = rg.getBoundingClientRect();
+      out.push([t.data[i], Math.round(b.width * 10) / 10, Math.round(b.height * 10) / 10]);
+    }
+    return out;
+  };
+  for (const k of ks) {
+    const b = k.getBoundingClientRect();
+    diag.push({ kunoji: k.textContent, rect: [b.width, b.height].map((x) => Math.round(x * 10) / 10), chars: charRects(k),
+                kouki: document.fonts.check("17px Kouki", k.textContent), fs: getComputedStyle(k).fontSize, wm: getComputedStyle(k).writingMode });
+  }
+  return { bad, log: [log.width, log.height].map(Math.round), q: [q.width, q.height].map(Math.round), kunoji: ks.length, diag };
 }
 """
 
@@ -201,6 +219,8 @@ def shoot(pw, kind, out: Path, ff, base: str, scheme: str) -> list:
                 page.screenshot(path=str(out / f"{tag}-1-kakite.png"))
                 page.locator("#log .row.kakite .bubble").nth(2).screenshot(path=str(out / f"{tag}-5-yakumono-kakite.png"))
                 failures += [f"{tag} 書記: {b}" for b in m["bad"]]
+                if m["bad"]:
+                    print(f"{tag} 診斷: {json.dumps(m['diag'], ensure_ascii=False)}")
                 # 文机 — 三つ目（約物の入つた）答へから開く。答へは檢點の欄に入るので、舊字の道具に掛けて原稿へ足す
                 page.locator("#log .to-desk").nth(2).click()
                 frame = page.frame_locator("#desk-body iframe")
