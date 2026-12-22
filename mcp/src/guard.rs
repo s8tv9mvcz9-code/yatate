@@ -1,12 +1,15 @@
 //! 門番 — LAN の中だけ・合言葉（トークン）を持つ客だけ・知らない頁（Origin）からは入れない。
 //!
-//! 三つ重ねる:
+//! 重ねるもの:
 //!
 //! 1. **相手の番地** … 既定は自分（loopback）と LAN の私的な番地だけ
 //!    （10/8・172.16/12・192.168/16・169.254/16・fc00::/7・fe80::/10）。外の番地は門前で切る。
 //!    `--allow-cidr` で足せる（Tailscale の 100.64/10 など）。
-//! 2. **合言葉** … `Authorization: Bearer <token>`。比べるのは時間の一定な比較で。
-//! 3. **Origin** … 見出しに Origin が在り、許した頁でなければ 403（DNS rebinding よけ。MCP の約束）。
+//! 2. **Host** … 番地そのもの・localhost・`.local` などの LAN の名だけ。よその名で来たら 403
+//!    （DNS rebinding — よその頁がその名を LAN の番地へ向け替へて、ブラウザ越しに叩くのを止める）。
+//! 3. **Origin** … 見出しに Origin が在り、許した頁でなければ 403（MCP の約束）。
+//! 4. **合言葉** … 既定では求めない（ヒロさんの方針「LAN から合言葉は必要としない」。外の番地は 1 で切る）。
+//!    `--require-token` を付けたときだけ `Authorization: Bearer <token>` を時間の一定な比較で検める。
 
 use std::net::IpAddr;
 
@@ -84,7 +87,11 @@ pub fn default_lan() -> Vec<Cidr> {
 /// 門番の設定。
 #[derive(Debug, Clone)]
 pub struct Guard {
+    /// 合言葉を求めるか（既定は求めない）。
+    pub require_token: bool,
     pub token: String,
+    /// Host として許す名（番地・localhost・`.local` などの LAN の名の他に）。
+    pub hosts: Vec<String>,
     pub allow: Vec<Cidr>,
     /// 許す Origin（`http://192.168.1.5:3000` の形で完全一致）。空なら Origin 付きの要求は全て断る。
     pub origins: Vec<String>,
@@ -97,6 +104,8 @@ pub enum Deny {
     Peer,
     /// 合言葉が無い・違ふ（401）。
     Token,
+    /// よその名で来た（403。DNS rebinding よけ）。
+    Host,
     /// 知らない頁から（403）。
     Origin,
 }
@@ -106,8 +115,38 @@ impl Guard {
         self.allow.iter().any(|c| c.contains(ip))
     }
 
-    /// 見出しを検める。`auth` は Authorization の値、`origin` は Origin の値。
-    pub fn check(&self, auth: Option<&str>, origin: Option<&str>) -> Result<(), Deny> {
+    /// Host の名が LAN のものか。番地そのもの・localhost・`.local`・`.lan`・`.home.arpa`・`.internal` と、
+    /// `hosts` に足した名。見出しが無ければ通す（ブラウザは必ず付けるので、rebinding は此処で捕まる）。
+    pub fn host_ok(&self, host: Option<&str>) -> bool {
+        let Some(h) = host else { return true };
+        let h = h.trim().to_ascii_lowercase();
+        // 港を外す（[v6]:港・v4:港・名:港）
+        let name = if let Some(rest) = h.strip_prefix('[') {
+            rest.split(']').next().unwrap_or("").to_string()
+        } else if h.matches(':').count() == 1 {
+            h.split(':').next().unwrap_or("").to_string()
+        } else {
+            h.clone()
+        };
+        let name = name.trim_end_matches('.');
+        name.parse::<IpAddr>().is_ok()
+            || name == "localhost"
+            || [".local", ".lan", ".home.arpa", ".internal", ".localhost"]
+                .iter()
+                .any(|s| name.ends_with(s))
+            || self.hosts.iter().any(|a| a.eq_ignore_ascii_case(name))
+    }
+
+    /// 見出しを検める。`auth` は Authorization の値、`origin` は Origin の値、`host` は Host の値。
+    pub fn check(
+        &self,
+        auth: Option<&str>,
+        origin: Option<&str>,
+        host: Option<&str>,
+    ) -> Result<(), Deny> {
+        if !self.host_ok(host) {
+            return Err(Deny::Host);
+        }
         if let Some(o) = origin {
             if !self.origins.iter().any(|a| a == o) {
                 return Err(Deny::Origin);
@@ -121,6 +160,9 @@ impl Guard {
                     .map(|_| a[7..].trim())
             })
             .unwrap_or("");
+        if !self.require_token {
+            return Ok(());
+        }
         if self.token.is_empty() || !ct_eq(given.as_bytes(), self.token.as_bytes()) {
             return Err(Deny::Token);
         }
@@ -150,6 +192,8 @@ mod tests {
 
     fn g() -> Guard {
         Guard {
+            require_token: true,
+            hosts: vec!["mac-mini".into()],
             token: "abc123".into(),
             allow: default_lan(),
             origins: vec!["http://localhost:6274".into()],
@@ -197,24 +241,68 @@ mod tests {
     #[test]
     fn token_and_origin() {
         let g = g();
-        assert_eq!(g.check(Some("Bearer abc123"), None), Ok(()));
-        assert_eq!(g.check(Some("bearer  abc123 "), None), Ok(()));
-        assert_eq!(g.check(Some("Bearer abc124"), None), Err(Deny::Token));
-        assert_eq!(g.check(Some("abc123"), None), Err(Deny::Token));
-        assert_eq!(g.check(None, None), Err(Deny::Token));
+        assert_eq!(g.check(Some("Bearer abc123"), None, None), Ok(()));
+        assert_eq!(g.check(Some("bearer  abc123 "), None, None), Ok(()));
+        assert_eq!(g.check(Some("Bearer abc124"), None, None), Err(Deny::Token));
+        assert_eq!(g.check(Some("abc123"), None, None), Err(Deny::Token));
+        assert_eq!(g.check(None, None, None), Err(Deny::Token));
         assert_eq!(
-            g.check(Some("Bearer abc123"), Some("http://evil.example")),
+            g.check(Some("Bearer abc123"), Some("http://evil.example"), None),
             Err(Deny::Origin)
         );
         assert_eq!(
-            g.check(Some("Bearer abc123"), Some("http://localhost:6274")),
+            g.check(Some("Bearer abc123"), Some("http://localhost:6274"), None),
             Ok(())
         );
         let empty = Guard {
             token: String::new(),
             ..g
         };
-        assert_eq!(empty.check(Some("Bearer "), None), Err(Deny::Token));
+        assert_eq!(empty.check(Some("Bearer "), None, None), Err(Deny::Token));
+    }
+
+    #[test]
+    fn no_token_by_default_on_lan() {
+        let open = Guard {
+            require_token: false,
+            ..g()
+        };
+        assert_eq!(open.check(None, None, Some("192.168.1.10:8787")), Ok(()));
+        // 合言葉を求めなくても Origin と Host は検める
+        assert_eq!(
+            open.check(None, Some("http://evil.example"), None),
+            Err(Deny::Origin)
+        );
+        assert_eq!(
+            open.check(None, None, Some("evil.example:8787")),
+            Err(Deny::Host)
+        );
+    }
+
+    #[test]
+    fn hosts() {
+        let g = g();
+        for ok in [
+            "192.168.1.10:8787",
+            "127.0.0.1",
+            "[::1]:8787",
+            "[fe80::1]",
+            "localhost:8787",
+            "Mac-mini.local:8787",
+            "mac-mini",
+            "router.home.arpa",
+        ] {
+            assert!(g.host_ok(Some(ok)), "{ok}");
+        }
+        assert!(g.host_ok(None));
+        for ng in [
+            "evil.example",
+            "evil.example:8787",
+            "192.168.1.10.nip.io",
+            "local.evil.com",
+        ] {
+            assert!(!g.host_ok(Some(ng)), "{ng}");
+        }
     }
 
     #[test]

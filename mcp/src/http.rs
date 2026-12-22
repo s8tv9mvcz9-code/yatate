@@ -225,12 +225,22 @@ pub fn serve(req: &Request, guard: &Guard) -> Response {
     if path != "/mcp" {
         return Response::text(404, "not found\n");
     }
-    match guard.check(req.header("authorization"), req.header("origin")) {
+    match guard.check(
+        req.header("authorization"),
+        req.header("origin"),
+        req.header("host"),
+    ) {
         Ok(()) => {}
         Err(Deny::Origin) => {
             return Response::json(
                 403,
                 &proto::error(&Value::Null, -32600, "Forbidden origin", None),
+            )
+        }
+        Err(Deny::Host) => {
+            return Response::json(
+                403,
+                &proto::error(&Value::Null, -32600, "Forbidden host", None),
             )
         }
         Err(_) => {
