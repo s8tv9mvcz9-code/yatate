@@ -697,6 +697,12 @@ pub static JION_BO: &[(&str, &str)] = &[
     ("以", "あ"), // 宣長
 ];
 
+/// 助動詞の境（1 行）。順は SSOT のまま。
+#[rustfmt::skip]  // 一行一規則・行末に出典の形を SSOT と揃へて置く
+pub static JODOUSHI_SAKAI: &[(&str, &str, &str)] = &[
+    ("た", "やう・よう", "いきしちにひみりゐぎじぢびいえけせてねへめれゑげぜでべっ"), // 文法
+];
+
 /// 踊り字（14 行）。順は SSOT のまま。
 #[rustfmt::skip]  // 一行一規則・行末に出典の形を SSOT と揃へて置く
 pub static ODORIJI: &[(&str, &str, &str)] = &[

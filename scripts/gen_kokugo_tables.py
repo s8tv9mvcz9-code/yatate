@@ -43,6 +43,7 @@ KINDS = {
     "助動詞": ("JODOUSHI", "list"),
     "字音韻": ("JION_IN", "list"),
     "字音母": ("JION_BO", "pair"),
+    "助動詞の境": ("JODOUSHI_SAKAI", "triple"),
     "踊り字": ("ODORIJI", "triple"),
     "語の組": ("GO_NO_KUMI", "triple"),
 }

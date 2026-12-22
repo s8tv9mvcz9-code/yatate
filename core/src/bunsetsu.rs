@@ -1092,9 +1092,44 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
     if !group.is_empty() {
         out.push(build(&group));
     }
+    // 連用形の後の助動詞を漢語に呑ませない（國語の規則表の「助動詞の境」）
+    sakaime(&mut out);
     // 同じ読みの語を、係り先・係り元の語で選ぶ規則（國語の規則表の「語の組」）
     crate::bunmyaku::kumi(&mut out);
     out
+}
+
+/// 助動詞の境（國語の規則表の「助動詞の境」・出典 文法）— 連用形の後の助動詞の読みを、次の文節の漢語に
+/// 呑ませない（「させたやうだ」が させ｜多樣だ になるのを させた｜やうだ へ）。
+///
+/// 前の文節の選ばれた形が連用形の語尾（補）で終はり、次の文節の読みが「助動詞（元）＋続く語（先）」で
+/// 始まるのに、その文節の形が助動詞で始まらない（漢語に呑まれてゐる）とき、助動詞を前の文節へ戻して組み直す。
+/// 組み直した前の文節が助動詞で終はらなければ何もしない。読みを繋げれば入力に戻る約束はそのまま。
+fn sakaime(segs: &mut [Bunsetsu]) {
+    use crate::generated::kokugo_table::JODOUSHI_SAKAI;
+    for i in 1..segs.len() {
+        let last = segs[i - 1].surface().chars().last();
+        let cur = &segs[i];
+        let hit = JODOUSHI_SAKAI.iter().find(|&&(aux, nexts, ends)| {
+            cur.yomi.starts_with(aux)
+                && nexts
+                    .split('・')
+                    .any(|n| cur.yomi[aux.len()..].starts_with(n))
+                && last.is_some_and(|c| ends.contains(c))
+                && !cur.surface().starts_with(aux)
+        });
+        let Some(&(aux, _, _)) = hit else {
+            continue;
+        };
+        let rest = &segs[i].yomi[aux.len()..];
+        let joined = format!("{}{}", segs[i - 1].yomi, aux);
+        if let (Some(a), Some(b)) = (one(&joined), one(rest)) {
+            if a.surface().ends_with(aux) {
+                segs[i - 1] = a;
+                segs[i] = b;
+            }
+        }
+    }
 }
 
 /// 読みを**一つの文節として**組む（区切りを固定して組み直すときに使ふ）。
@@ -1336,6 +1371,22 @@ mod tests {
             assert_eq!(coverage_error(y, &segs), None, "{y}");
             assert_eq!(compose(&segs), want, "{y}");
         }
+    }
+
+    #[test]
+    fn 連用形の後の助動詞を漢語に呑ませない() {
+        // 多樣（たやう）が字音の規則に適つても、連用形＋た＋やう を させ｜多樣 にしない（助動詞の境）
+        for (y, want) in [
+            ("きがへさせたやうだね", "着替へさせたやうだね"),
+            ("いひたやうなり", "言ひたやうなり"),
+            ("ねかせたやうだ", "寝かせたやうだ"),
+        ] {
+            let segs = segment(y);
+            assert_eq!(coverage_error(y, &segs), None, "{y}");
+            assert_eq!(compose(&segs), want, "{y}");
+        }
+        // 前が連用形でなければ触らない
+        assert!(compose(&segment("ものはたやうなり")).contains("多様"));
     }
 
     #[test]
