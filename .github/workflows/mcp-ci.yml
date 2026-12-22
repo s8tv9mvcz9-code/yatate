@@ -1,15 +1,18 @@
 name: MCP CI
 # 矢立の MCP サーバ（mcp/）— 道具・門番・新旧の MCP・本物の TCP・文机の画面を ubuntu で見る（課金 1 倍）。
+# 書記（agent/）も此処で見る — Foundry は偽物、yatate-mcp は本物（鍵も費用も要らない）。
 # 核（core/）を変へても道具の結果が変はるので、引き金に core/** を含める。
 on:
   push:
     paths:
       - "mcp/**"
+      - "agent/**"
       - "core/**"
       - ".github/workflows/mcp-ci.yml"
   pull_request:
     paths:
       - "mcp/**"
+      - "agent/**"
       - "core/**"
       - ".github/workflows/mcp-ci.yml"
   workflow_dispatch:
@@ -54,3 +57,28 @@ jobs:
         run: |
           cargo build
           node ui/test_ui.mjs target/debug/yatate-mcp
+
+  # 書記は Mac の python3 で走るので、macOS の /usr/bin/python3 と同じ下限の 3.9 で回す（標準ライブラリだけ）。
+  # 3.9 は ubuntu-latest（26.04）向けに配られてゐないので、この段だけ 24.04 で回す。
+  agent:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust ツールチェーン
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+
+      - name: yatate-mcp を組む
+        working-directory: mcp
+        run: cargo build
+
+      - name: 書記の試験（偽の Foundry・本物の yatate-mcp）
+        env:
+          YATATE_MCP_BIN: mcp/target/debug/yatate-mcp
+        run: python3 -m unittest agent/test_agent.py -v
