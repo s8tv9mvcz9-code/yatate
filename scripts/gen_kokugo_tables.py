@@ -39,6 +39,7 @@ KINDS = {
     "指定": ("SHITEI", "pair"),
     "文末の助動詞": ("JI", "pair"),
     "音便の行": ("ONBIN_GYOU", "pair"),
+    "音便の文脈": ("ONBIN_BUNMYAKU", "list"),
     "敬体": ("KEITAI", "pair"),
     "助動詞": ("JODOUSHI", "list"),
     "字音韻": ("JION_IN", "list"),
