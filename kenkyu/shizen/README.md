@@ -131,7 +131,7 @@ python3 -m unittest kenkyu/shizen/test_shizen.py
 ヒロさんの方針「先達を敬ひ契沖を称して、AI 時代のメリットを活かして実現」に沿つて、矢立が拠つてゐる仕事と、
 読んで設計に効いたものを挙げる。
 
-**筆頭は契沖**である。『和字正濫鈔』（元禄八年刊）で、仮名遣ひの拠り所を定家以来の伝へではなく
+**筆頭は契沖**である。『和字正濫鈔』（元禄八年〈一六九五〉刊。国立国会図書館の書誌と久田行雄の論文による）で、仮名遣ひの拠り所を定家以来の伝へではなく
 『萬葉集』『日本書紀』などの古い文献の実例に求めた。今の歴史的仮名遣ひはこの方法の上に立つ。
 同書は約二千語を収め、その多くに典拠を添へる（北海道教育大学の科研課題が先行の仮名遣ひ書と語を照らし合はせてゐる）。
 矢立の物差しが「規則を手で書かず、実例（青空文庫のルビ・活用表）から起こして測る」のも、この方法を
@@ -152,7 +152,9 @@ python3 -m unittest kenkyu/shizen/test_shizen.py
 （接続の探り文・字音の探り文）、ルビから字の字音を学び（`jion.py`）、作業を並べて回して、直すたびに
 同じ関門で測る。規則を置き換へるのではなく、規則がどこまで届いてゐるかを数で見えるやうにする。
 
-出典: [『和字正濫鈔』の再検討（科研 20K21954・久田行雄）](https://kaken.nii.ac.jp/en/grant/KAKENHI-PROJECT-20K21954)・
+出典: [和字正濫鈔 卷1-5（国立国会図書館サーチ・元禄8[1695]・中河五郎兵衛）](https://ndlsearch.ndl.go.jp/en/books/R000000050-I000086720)・
+[近世仮名遣い研究史における『和字正濫鈔』の再検討（久田行雄・北海道教育大学語学文学会）](https://hokkyodai.repo.nii.ac.jp/record/10727/files/gogakubungaku-60-04.pdf)・
+[『和字正濫鈔』の再検討（科研 20K21954・久田行雄）](https://kaken.nii.ac.jp/en/grant/KAKENHI-PROJECT-20K21954)・
 [現代仮名遣い 前書き（文化庁）](https://www.bunka.go.jp/kokugo_nihongo/sisaku/joho/joho/kijun/naikaku/gendaikana/maegaki.html)・
 [これまでの国語施策について（第 6 期国語審議会）](https://www.bunka.go.jp/kokugo_nihongo/sisaku/joho/joho/kakuki/06/tosin02/index.html)・
 [送り仮名の付け方（第 10 期国語審議会）](https://www.bunka.go.jp/kokugo_nihongo/sisaku/joho/joho/kakuki/10/tosin01/02.html)・
