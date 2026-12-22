@@ -82,3 +82,32 @@ fn 変換して確定した文を文語にする() {
         assert_eq!(bungoka(&committed).text, want, "{yomi} → {committed}");
     }
 }
+
+/// 文末に音便（っ・ん）の口語が残つてゐるか。辞書の語幹の表で決まるはずの形を数へる。
+fn onbin_left(text: &str) -> bool {
+    [
+        "った",
+        "って",
+        "んだ",
+        "んで",
+        "ください",
+        "そうだ",
+        "そうです",
+    ]
+    .iter()
+    .any(|p| text.contains(p))
+}
+
+#[test]
+fn 音便の文末を辞書の語幹で文語にする() {
+    let lines = surfaces("tests/data/sakubun_onbin.tsv");
+    assert_eq!(lines.len(), 40);
+    let before = lines.iter().filter(|l| onbin_left(l)).count();
+    let left: Vec<String> = lines
+        .iter()
+        .map(|l| bungoka(l).text)
+        .filter(|t| onbin_left(t))
+        .collect();
+    assert!(before >= 35, "物差しが小さすぎる: {before}");
+    assert!(left.is_empty(), "音便の口語が残つた: {left:?}");
+}
