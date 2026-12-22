@@ -1011,6 +1011,72 @@ mod tests {
         assert_eq!(sc(&r)["pattern"]["kind"], "plain");
     }
 
+    /// 約物（踊り字・くの字点・二の字点）は文を返す道具を素通りする（落とさず、書き換へず、並びも崩さない）
+    const YAKUMONO: &str = "いよ〳〵花の咲きにけり。こゝろゞゝし、ミヽヾ、人々〻、ます〴〵〱〲。";
+
+    #[test]
+    fn yakumono_pass_through_text_tools() {
+        for name in ["kyuji", "kenten", "sakubun", "fudezukue", "jouchou"] {
+            let r = call(name, &json!({ "text": YAKUMONO })).unwrap();
+            assert_eq!(r["isError"], false, "{name}");
+            assert_eq!(sc(&r)["text"], YAKUMONO, "{name}");
+        }
+        // 檢點は約物を咎めない
+        let r = call("kenten", &json!({ "text": YAKUMONO })).unwrap();
+        assert_eq!(sc(&r)["kizu"], json!([]));
+        // 舊字にしても約物はそのまま（字の數も同じ）
+        let r = call("kyuji", &json!({ "text": "国々の学びいよ〳〵" })).unwrap();
+        assert_eq!(sc(&r)["text"], "國々の學びいよ〳〵");
+        let r = call("kehai", &json!({ "text": "いよ〳〵" })).unwrap();
+        assert_eq!(r["isError"], false);
+    }
+
+    /// 一點明體はくの字点の上下を em の枠の端まで描く — 縱に一字分づつ隙間なく積めば一つに繋がる。
+    /// 頁（書記・文机）はこれを頼りに、くの字点を二字分の高さの一つの升に積む
+    #[test]
+    fn jigata_kunoji_halves_meet_at_em_edges() {
+        if crate::jigata::font().is_none() {
+            return; // 書體の無い所（CI の mcp の段）では測れない。shots の段が書體を取つて頁で見る
+        }
+        let r = call("jigata", &json!({ "text": "ゝゞヽヾ〻〳〴〵〱〲々〆" })).unwrap();
+        let gs = sc(&r)["glyphs"].as_array().unwrap().clone();
+        assert!(
+            gs.iter().all(|g| g["d"].as_str().unwrap().starts_with('M')),
+            "書體に約物の字形がある"
+        );
+        let ys = |c: &str| -> (f64, f64) {
+            let g = gs.iter().find(|g| g["moji"] == c).unwrap();
+            let nums: Vec<f64> = g["d"]
+                .as_str()
+                .unwrap()
+                .split(|ch: char| !(ch.is_ascii_digit() || ch == '.' || ch == '-'))
+                .filter_map(|t| t.parse().ok())
+                .collect();
+            let y: Vec<f64> = nums.iter().skip(1).step_by(2).copied().collect();
+            (
+                y.iter().cloned().fold(f64::MAX, f64::min),
+                y.iter().cloned().fold(f64::MIN, f64::max),
+            )
+        };
+        let (asc, desc) = (
+            sc(&r)["ascender"].as_f64().unwrap(),
+            sc(&r)["descender"].as_f64().unwrap(),
+        );
+        // SVG の y は下向き（-asc が枠の上、-desc が枠の下）
+        for upper in ["〳", "〴"] {
+            assert!(
+                (ys(upper).1 - -desc).abs() < 1.0,
+                "{upper} の下の端が枠の下に屆く: {:?}",
+                ys(upper)
+            );
+        }
+        assert!(
+            (ys("〵").0 - -asc).abs() < 1.0,
+            "〵 の上の端が枠の上に屆く: {:?}",
+            ys("〵")
+        );
+    }
+
     #[test]
     fn jigata_needs_font_or_says_where() {
         let r = call("jigata", &json!({ "text": "漢" })).unwrap();

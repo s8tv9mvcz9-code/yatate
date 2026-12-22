@@ -84,9 +84,14 @@ object Core {
     private external fun nativeChosen(ptr: Long): Int
     private external fun nativeGojuon(): String
     private external fun nativeLines(): String
+    private external fun nativeYurai(yomi: String, surface: String): String
+    private external fun nativeCandidateYurai(ptr: Long, index: Int): String
 
     /// 五十音の地図を核から組む。
     fun layout(): Layout = parseLayout(nativeGojuon(), nativeLines())
+
+    /// 読み `yomi` で表記 `surface` の候補の由来（ふりがなと出典）。表記が空なら null。
+    fun yurai(yomi: String, surface: String): Yurai? = parseYurai(nativeYurai(yomi, surface))
 
     /// 一つの入力欄ぶんの状態機械。**閉ぢ忘れると Rust 側が漏れる。**
     class Session : AutoCloseable {
@@ -117,6 +122,10 @@ object Core {
             get() = nativeCandidates(alive()).let {
                 if (it.isEmpty()) emptyList() else it.split('\n')
             }
+
+        /// 注目文節の `index` 番の候補の由来（長押しで見せる）。選びはしない。
+        /// 読みは核がその文節の読みを使ふので、殻は番号だけ渡す。候補が無ければ null。
+        fun candidateYurai(index: Int): Yurai? = parseYurai(nativeCandidateYurai(alive(), index))
 
         /// 注目文節が未確定文字列の何文字目から何文字か（下線を引き分けるため）。
         val focusRange: Pair<Int, Int>
@@ -172,4 +181,57 @@ internal fun parseLayout(gojuonTsv: String, linesTsv: String): Layout {
         }
     }
     return Layout(first, second)
+}
+
+// ── 候補の由来（ふりがなと出典）──────────────────────────
+//
+// 候補を長押しすると、その候補の字ごとの読み（歴史的仮名遣ひ）と、どの辞書・どの規則
+// （契沖・宣長・文語文法・『廣韻』の音韻地位と國語の規則表の行・新字体→旧字体の対応表）に
+// 拠つたかを見せる。**頭脳は核に在る**（core/src/yurai.rs）。端末の中だけで決まり、通信しない。
+//
+// 核が吐く形（Apple の殻の `yatate_yurai` と同じ）:
+//   表記（舊字體） \t 読み
+//   ruby \t 字 \t 読み          読みが空なら仮名（振らない）
+//   src  \t 種類 \t 出典の名 \t 中身
+
+/// ふりがなの一区切り。`yomi` が空なら仮名（振らない）。
+data class Rubi(val moji: String, val yomi: String)
+
+/// 出典の一行。
+data class Shutten(
+    /// 種類（jisho・kanazukai・katsuyo・jion・reigai・kokugo・kyuji）。
+    val kind: String,
+    /// 出典の名。
+    val mei: String,
+    /// この候補で何に拠つたか。
+    val naiyou: String,
+)
+
+/// 候補ひとつの由来。
+data class Yurai(
+    /// 確定する表記（舊字體）。
+    val surface: String,
+    /// 打ち手の読み（歴史的仮名遣ひ）。
+    val yomi: String,
+    val rubi: List<Rubi>,
+    val shutten: List<Shutten>,
+)
+
+/// 由来の TSV を読む。一行目が無い（表記が空だつた）なら null。
+///
+/// `parseLayout` と同じく `object` の外に置き、JVM の単体試験から叩けるやうにしてある。
+/// 知らない行・列の足りない行は黙つて捨てる（核が行を足しても古い殻が落ちない）。
+internal fun parseYurai(tsv: String): Yurai? {
+    val rows = tsv.lineSequence().filter { it.isNotEmpty() }.map { it.split('\t') }.toList()
+    val head = rows.firstOrNull() ?: return null
+    if (head.size < 2) return null
+    val rubi = ArrayList<Rubi>()
+    val shutten = ArrayList<Shutten>()
+    for (row in rows.drop(1)) {
+        when {
+            row[0] == "ruby" && row.size >= 3 -> rubi.add(Rubi(row[1], row[2]))
+            row[0] == "src" && row.size >= 4 -> shutten.add(Shutten(row[1], row[2], row[3]))
+        }
+    }
+    return Yurai(head[0], head[1], rubi, shutten)
 }
