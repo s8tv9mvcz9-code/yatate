@@ -92,6 +92,15 @@ pub fn yosoku_with(context: &str, yomi: &str, limit: usize, len_bonus: i32) -> V
     } else {
         nobasu(yomi, &cx, mode, limit * 4)
     };
+    // 歴史的仮名遣ひで書いてゐる打ち手には、口語の形（作文の咎め・`sakubun::kenten` の
+    // 確かな方）を含む候補を出さない——作文の機能と同じ物差しで「文語として崩れてゐる」を見る
+    if mode == Kanazukai::Kyu {
+        out.retain(|y| {
+            !crate::sakubun::kenten(&to_kyuji(&y.surface))
+                .iter()
+                .any(|k| k.omosa == crate::sakubun::Omosa::Error && k.rule != "R1")
+        });
+    }
     // 省ける字数で並べ直す（同点は元の費用・表記の順）
     let saved = |y: &Yosoku| y.yomi.chars().count() as i32 - typed;
     out.sort_by(|a, b| {
@@ -157,10 +166,14 @@ fn kana_ok(w: &Word, pred: &str, mode: Kanazukai) -> bool {
     )
 }
 
-/// 表記の末尾の平仮名のうち、後ろ `n` 字。
-fn okuri_tail(surface: &str, n: usize) -> String {
-    let okuri: Vec<char> = surface.chars().rev().take_while(|&c| is_hira(c)).collect();
-    okuri.iter().take(n).rev().collect()
+/// 表記の平仮名のうち、打ち手がまだ打つてゐないもの（読みの残り `rest` 字ぶん）。
+///
+/// 表記の平仮名を後ろから `rest` 字まで採る。送り仮名だけでなく語中の仮名も数へる
+/// （「かんが」から伸ばした「考え方」の「え」）。打たれた部分の仮名（「かんがへ」から伸ばした
+/// 「考へる」の「へ」）は打ち手の綴りなので含めない。
+fn untyped_kana(surface: &str, rest: usize) -> String {
+    let hira: Vec<char> = surface.chars().filter(|&c| is_hira(c)).collect();
+    hira[hira.len().saturating_sub(rest)..].iter().collect()
 }
 
 /// 予測・続きに出さない語（人名・地名・片仮名語・記号・長すぎる表記）。
@@ -181,15 +194,17 @@ fn nobasu(yomi: &str, cx: &Context, mode: Kanazukai, limit: usize) -> Vec<Yosoku
     // 読みだけを別に覚えておく（打つたびに文字列を確保して漏らさないため）。
     let mut reading: HashMap<(String, usize, usize), String> = HashMap::new();
     let mut complete = |tail: &str| -> Vec<Word> {
-        let tail_chars = tail.chars().count();
         let mut out: Vec<Word> = Vec::new();
         // 文語の収穫辞書 — 読みは歴史的仮名遣ひ。打ちかけで始まる読みをそのまま伸ばす。
         jisho::bungo_prefix(tail, &mut |w| {
             if w.yomi.len() <= tail.len() || unwanted(&w) {
                 return;
             }
-            let pred = w.yomi.chars().count() - tail_chars;
-            if !kana_ok(&w, &okuri_tail(w.surface, pred), mode) {
+            if !kana_ok(
+                &w,
+                &untyped_kana(w.surface, w.yomi.chars().count() - tail.chars().count()),
+                mode,
+            ) {
                 return;
             }
             reading.insert(
@@ -231,7 +246,7 @@ fn nobasu(yomi: &str, cx: &Context, mode: Kanazukai, limit: usize) -> Vec<Yosoku
                         None => continue,
                     }
                 };
-                if !kana_ok(&w, &okuri_tail(w.surface, rest.chars().count()), mode) {
+                if !kana_ok(&w, &untyped_kana(w.surface, rest.chars().count()), mode) {
                     continue;
                 }
                 reading.insert(
@@ -390,7 +405,7 @@ fn reps(key: u32) -> &'static [Word] {
         });
         gendai::for_each(&mut |w| {
             let Some(id) = usable(&w) else { return };
-            let okuri = okuri_tail(w.surface, usize::MAX);
+            let okuri = untyped_kana(w.surface, usize::MAX);
             let slot = if okuri.chars().any(|c| UNSAFE_KANA.contains(c)) {
                 &mut other[id]
             } else {
@@ -441,7 +456,7 @@ fn tsuzuki(cx: &Context, tail: &Tail, mode: Kanazukai, limit: usize) -> Vec<Yoso
     let mut rough: Vec<(i32, Word)> = Vec::new();
     for (b, strength) in rensetsu::partners(tail.key) {
         for w in reps(b) {
-            if !kana_ok(w, &okuri_tail(w.surface, usize::MAX), mode) {
+            if !kana_ok(w, &untyped_kana(w.surface, usize::MAX), mode) {
                 continue;
             }
             rough.push((w.cost - strength.min(bunsetsu::RENSETSU_CAP), *w));
