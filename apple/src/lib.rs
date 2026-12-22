@@ -1065,6 +1065,30 @@ pub unsafe extern "C" fn yatate_segment(yomi: *const c_char) -> *mut c_char {
     out(s)
 }
 
+// ── 文の補完（打ちかけの文の続き） ────────────────────────
+
+/// 文の補完の候補。一行一候補の TSV: `表記\t読み`（費用の昇順・表記は新字体のまま。確定で旧字体へ）。
+///
+/// `context` は入力欄のカーソルより前の確定した文、`yomi` は打つてゐる読み（空なら確定後の続き）。
+/// 最初の一回は続きの索引を組むので数十ミリ秒かかる。殻は鍵盤を出した時に裏で一度呼んでおく。
+///
+/// # Safety
+/// `context`・`yomi` は NUL 終端の UTF-8 か `NULL`。返り値は [`yatate_string_free`] へ。
+#[no_mangle]
+pub unsafe extern "C" fn yatate_yosoku(
+    context: *const c_char,
+    yomi: *const c_char,
+    limit: usize,
+) -> *mut c_char {
+    let context = unsafe { as_str(context) }.unwrap_or("");
+    let yomi = unsafe { as_str(yomi) }.unwrap_or("");
+    let mut s = String::new();
+    for y in yatate_core::hokan::yosoku(context, yomi, limit.min(32)) {
+        let _ = writeln!(s, "{}\t{}", y.surface, y.yomi);
+    }
+    out(s)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1096,6 +1120,15 @@ mod tests {
     }
 
     const HARE: &str = "udg^yo2^^ot^4"; // けふはよきてんきなり
+
+    #[test]
+    fn 補完は表記と読みの組を返す() {
+        let (ctx, yomi) = (c(""), c("かんがへ"));
+        let got = unsafe { take(yatate_yosoku(ctx.as_ptr(), yomi.as_ptr(), 8)) };
+        assert!(got.lines().any(|l| l == "考へる\tかんがへる"), "{got}");
+        let none = unsafe { take(yatate_yosoku(std::ptr::null(), std::ptr::null(), 8)) };
+        assert_eq!(none, "");
+    }
 
     #[test]
     fn 打鍵が仮名になる() {

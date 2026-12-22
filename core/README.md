@@ -18,6 +18,7 @@
 | `rensetsu` | 語の二つ組 — 自立語 A の次に自立語 B が来やすいか（青空文庫から数へた強さ） | **核**（表は `core/data/rensetsu.tsv`） |
 | `sakubun` | 作文 — 現代の文を文語体へ（文末・仮名遣ひ・語彙・連体・旧字体）と、口語の残りの検点。bungo-rag の作文の機械で決まる部分 | **核**（規則の出所は bungo-rag の `SYSTEM_PROMPT` と `app/linter.py`） |
 | `bunsetsu` | 格子探索・文節分割・区切り修正・読みの被覆検査 | **核**（設計は `docs/ime/artifacts.md`） |
+| `hokan` | 文の補完 — 打ちかけの語を伸ばす予測と、確定した文の続き（変換と同じ格子・語の二つ組で引く） | **核**（設計は `docs/ime/hokan.md`） |
 | `generated/` | 機械生成の表。**手で編集しない** | — |
 
 ## ここに入れてよいもの・いけないもの
@@ -72,6 +73,7 @@ python3 scripts/import_azookey_dict.py /tmp/azd/Dictionary --commit $(git -C /tm
 python3 scripts/gen_jisho_tables.py && python3 scripts/check_artifacts.py --update
 cargo run --release --example henkan_eval -- tests/data/gendai_cases.tsv   # 採点表の一覧
 cargo run --release --example bungo_eval -- tests/data/bungo_cases.tsv     # 文語の採点表の一覧
+cargo run --release --example hokan_eval -- tests/data/heldout_bungo.tsv  # 文の補完の打鍵の節約率
 ```
 
 ### 変換の模型（2026-12-20 の二度目の取り込み）
@@ -124,6 +126,16 @@ cargo run --release --example bungo_eval -- tests/data/bungo_cases.tsv     # 文
 | 文語 30 行 | 15 | 15 |
 | 見てゐない作品・旧字旧仮名 320 行 | 34 行・字 61.5% | **48 行・字 67.2%** |
 | 見てゐない作品・新字新仮名 600 行 | 52 行・字 63.5% | 52 行・字 63.5% |
+
+### 係り受けの待ちと、助動詞の活用形（2026-12-22）
+
+連接も意味も二つ組も**隣の二語**しか見ないので、「靜か**に**なつた」を「靜かに夏他」、「山の上**に**くもあり」を
+「山の上に蜘蛛蟻」に崩しても、格助詞が受け手（用言）を失つたことに気付かなかつた。格子の状態に
+小さな段（格助詞を置いた・その後に体言が来た）を足し、受け手の無いまま文末・句点に着く道を重くする
+（`KAKARI_PENALTY`。格助詞で言ひさす「御冗談を」は重くしない）。あはせて、収穫辞書に無かつた文語の助動詞の
+活用形（「ける」「けれ」「つる」「べけれ」…36 形）を活用表から足した。物差しと数字は
+[`kenkyu/shizen/`](../kenkyu/shizen/README.md)（作品で分けた封の側で、普段の文は 33→34 文、文語は字 70.60→70.53% でほぼ横ばい、
+受け手の無い係りのある文は 2〜3% → 0）。
 
 ### 語の二つ組（2026-12-20 の三度目）
 

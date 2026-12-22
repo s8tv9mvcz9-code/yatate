@@ -212,8 +212,68 @@ final class KeyboardStateTests: XCTestCase {
         s.pickSuggestion(0)
         XCTAssertEqual(f.inserts.last, ref.commit().committed, "一度押せば確定する（旧字も定まる）")
         XCTAssertTrue(s.isEmpty)
-        XCTAssertEqual(s.suggestions, [], "確定すれば候補は消える")
+        XCTAssertFalse(s.suggestions.contains(yomi), "確定すれば打つてゐた読みの候補は消える")
+        XCTAssertEqual(
+            s.suggestions,
+            Hokan.yosoku(context: f.text, yomi: "", limit: KeyboardState.maxYosoku).map(\.surface),
+            "確定した後は、確定した文の続き（文の補完）が並ぶ")
         XCTAssertTrue(s.canUndo, "押して確定したものも取り消せる")
+    }
+
+    // ── 文の補完 ─────────────────────────────────────────────
+
+    func testCompletionExtendsTheWordBeingTyped() throws {
+        let s = KeyboardState()
+        let f = Field()
+        f.attach(s)
+        for ch in "かんがへ" { s.tap(String(ch), from: .gyo("か")) }
+        let i = try XCTUnwrap(s.suggestions.firstIndex(of: "考へる"), "\(s.suggestions)")
+        XCTAssertEqual(s.suggestions.last, "かんがへ", "末尾は仮名のまま")
+        s.pickSuggestion(i)
+        XCTAssertEqual(f.inserts.last, "考へる", "打つた読みより先まで一度で書く")
+        XCTAssertEqual(f.marked, "", "印付きの未確定は残らない")
+        XCTAssertTrue(s.isEmpty)
+        XCTAssertTrue(s.canUndo)
+        s.undoCommit()
+        XCTAssertEqual(f.text, "", "取り消せば欄から消える")
+        XCTAssertEqual(s.preedit.isEmpty, false, "読みへ戻して変換し直す")
+    }
+
+    func testContinuationFollowsWhatYatateWrote() throws {
+        let s = KeyboardState()
+        let f = Field()
+        f.attach(s)
+        for ch in "くうきは" { s.tap(String(ch), from: .gyo("か")) }
+        s.convert()
+        s.commit()
+        let written = f.text
+        XCTAssertFalse(written.isEmpty)
+        let want = Hokan.yosoku(context: written, yomi: "", limit: KeyboardState.maxYosoku)
+        XCTAssertEqual(s.suggestions, want.map(\.surface), "確定した直後は続きが並ぶ")
+        guard let first = want.first else { return }
+        s.pickSuggestion(0)
+        XCTAssertEqual(f.text, written + toKyuji(first.surface), "押せば続きを書く")
+        XCTAssertTrue(s.isEmpty)
+    }
+
+    func testContinuationDoesNotReadTextYatateDidNotWrite() {
+        let s = KeyboardState()
+        let f = Field()
+        f.attach(s)
+        f.text = "空氣は"  // 他の鍵盤で打つた文・元から欄に在つた文
+        s.contextChanged()
+        XCTAssertEqual(s.suggestions, [], "矢立が書いてゐない文は補完の材料にしない")
+    }
+
+    func testNoContinuationAfterASentenceEnds() {
+        let s = KeyboardState()
+        let f = Field()
+        f.attach(s)
+        for ch in "あめがふる" { s.tap(String(ch), from: .gyo("あ")) }
+        s.commit()
+        s.typeChar("。")
+        XCTAssertEqual(f.text.last, "。")
+        XCTAssertEqual(s.suggestions, [], "句点の後は続きを出さない")
     }
 
     func testOtherSuggestionChoosesTheFirstSegmentCandidate() throws {

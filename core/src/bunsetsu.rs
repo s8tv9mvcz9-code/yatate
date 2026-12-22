@@ -83,6 +83,10 @@ struct State {
     /// 直前の自立語の二つ組の表の番号（無ければ [`rensetsu::NO_WORD`]）。意味 ID と同じく
     /// 付属語（と仮名だけの自立語）を透かして引き継ぐ。状態を分ける鍵に入る（[`Slot`]）。
     ctx: u32,
+    /// **受け手を待つ係り**の段 — 0: 無い、1: 格助詞（を・に・へ・が…）を置いたばかり、
+    /// 2: その後に用言（動詞・形容詞・助動詞）でない自立語が来た。文末で 2 なら
+    /// [`KAKARI_PENALTY`] を足す（1 のまま終はる「御冗談を」「封筒にて」は省略の言ひさしとして許す）。
+    pend: u8,
     cost: i32,
     /// 来た道: (前の位置, 前の状態の番号, 語, 語の開始位置)
     back: Option<(usize, usize, Option<Word>)>,
@@ -219,6 +223,121 @@ fn head(prev: &State, kind: Kind, fixed: bool) -> i32 {
     conn(prev.kind, kind)
 }
 
+// ── 係り受けの待ち ─────────────────────────────────────────
+//
+// 連接の表も語の二つ組も**隣り合ふ二語**しか見ない。ところが文の自然さには、離れた語の
+// あひだの依存がある——「事**を**」は後のどこかで用言（「した」）に受けられねばならず、
+// 「靜か**に**なつた」の「なつた」を名詞「夏」「他」に崩すと、「に」は受け手を失ふ。
+// 研究（因果グラフ）の言葉で言へば、文は「係る文節 → 受ける文節」の疎なグラフで、
+// 格助詞はかならず用言への辺を一本要る。その辺が欠けた道を、文末で重くする。
+//
+// 状態に小さな段（0: 待ち無し・1: 格助詞を置いたばかり・2: その後に体言が来た）を足すだけで、
+// 格子は最短路のまま解ける。格助詞で言ひさす文（「御冗談を」「封筒にて」）は 1 のまま終はるので
+// 重くしない。読点で待ちを解く（台詞の「他には唯今どうも、へい、へい」のやうな、読点で区切つた
+// 言ひさしを崩さないため）。正しく当てた文 149 のうち、この物差しが欠けありと言つた文は 0。
+
+/// 受け手（用言）を見ないまま文末・句点に着いたときの費用。
+/// 値は見てゐない作品の採点表の**半分（作品で分けた練習の側）**だけで決めた（`kenkyu/shizen/`）。
+pub const KAKARI_PENALTY: i32 = 2000;
+
+pub(crate) mod kakari {
+    use super::KAKARI_PENALTY;
+    use crate::jisho::{gendai, Pos, Word};
+
+    /// 研究用 — 環境変数 `YATATE_KAKARI` で費用を差し替へる（機能 `kenkyu` のときだけ）。
+    fn penalty() -> i32 {
+        #[cfg(feature = "kenkyu")]
+        {
+            static V: std::sync::OnceLock<i32> = std::sync::OnceLock::new();
+            *V.get_or_init(|| {
+                std::env::var("YATATE_KAKARI")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(KAKARI_PENALTY)
+            })
+        }
+        #[cfg(not(feature = "kenkyu"))]
+        {
+            KAKARI_PENALTY
+        }
+    }
+
+    /// 格助詞（azooKey の品詞 ID）— から・が・で・と・に・にて・へ・より・を。「の」（153）は
+    /// 体言に係るので入れない。
+    const KAKU_CIDS: [u16; 9] = [147, 148, 149, 150, 151, 152, 154, 155, 156];
+
+    /// ID を持たない文語の付属語のうち、格助詞として係るもの。
+    const KAKU_BUNGO: [&str; 6] = ["を", "に", "へ", "より", "から", "にて"];
+
+    /// この語が受け手を待つ係りを起こすか。
+    pub(super) fn sets(w: &Word) -> bool {
+        if w.pos != Pos::Fuzoku {
+            return false;
+        }
+        if w.rcid == gendai::NO_CID {
+            return KAKU_BUNGO.contains(&w.surface);
+        }
+        KAKU_CIDS.contains(&w.rcid)
+    }
+
+    /// この語が待つてゐる係りを受けるか（用言・助動詞）。
+    /// 品詞の分からない語（ID を持たない文語の語）は**受けたとみなす**——分からないのに
+    /// 重くすると、正しい文語を崩す方に倒れるため。
+    pub(super) fn takes(w: &Word) -> bool {
+        let c = w.lcid;
+        if c == gendai::NO_CID {
+            return !sets(w);
+        }
+        match w.pos {
+            // 形容詞（13〜146）・動詞（561〜1280）
+            Pos::Jiritsu => (13..=146).contains(&c) || (561..=1280).contains(&c),
+            // 動詞を含む複合の助詞（「という」「について」…・160〜254）・助動詞（370〜554）・
+            // 補助の動詞など（868〜940）
+            Pos::Fuzoku => {
+                (160..=254).contains(&c) || (370..=554).contains(&c) || (868..=940).contains(&c)
+            }
+        }
+    }
+
+    /// 名詞・代名詞・接尾など（1283〜1314）。副詞（1281・1282）・感動詞・接続詞・連体詞は
+    /// 係りの受け手を探す途中に挟まつても構はないので、待ちを深めない。
+    fn is_noun(w: &Word) -> bool {
+        w.pos == Pos::Jiritsu && (1283..=1314).contains(&w.lcid)
+    }
+
+    /// 語を置いた後の待ちの段。
+    pub(super) fn after_word(pend: u8, w: &Word) -> u8 {
+        if sets(w) {
+            1
+        } else if takes(w) {
+            0
+        } else if pend > 0 && is_noun(w) {
+            2
+        } else {
+            pend
+        }
+    }
+
+    /// 辞書に無い一字を置いたときの（費用, 待ちの段）。句点で待ちが残れば費用を足して閉ぢ、
+    /// 読点で待ちを解き、仮名は用言の一部かもしれないので受けたとみなす。
+    pub(super) fn after_char(pend: u8, ch: Option<char>, fixed: bool) -> (i32, u8) {
+        match ch {
+            Some('。') | Some('．') => (at_end(pend, fixed), 0),
+            Some('、') | Some('，') => (0, 0),
+            _ => (0, 0),
+        }
+    }
+
+    /// 文末の費用。区切りを外から決めた文節（`fixed`）は文末ではないので数へない。
+    pub(super) fn at_end(pend: u8, fixed: bool) -> i32 {
+        if pend == 2 && !fixed {
+            penalty()
+        } else {
+            0
+        }
+    }
+}
+
 /// 最短路の一節点。
 struct PathNode {
     yomi: String,
@@ -248,7 +367,7 @@ fn node_kind(w: &Option<Word>) -> Kind {
 struct Slot {
     states: Vec<State>,
     /// （種別・右ID）→ その組の状態の番号（[`CTX_BEAM`] 本まで）。
-    groups: std::collections::HashMap<(usize, u16), Vec<usize>>,
+    groups: std::collections::HashMap<(usize, u16, u8), Vec<usize>>,
 }
 
 /// 同じ（種別・右ID）で、二つ組の番号の違ふ状態を幾つまで持つか。
@@ -257,7 +376,10 @@ pub const CTX_BEAM: usize = 2;
 
 /// 状態の集まりへ、より安い道なら入れる。
 fn relax(slot: &mut Slot, cand: State) {
-    let group = slot.groups.entry((cand.kind, cand.cid)).or_default();
+    let group = slot
+        .groups
+        .entry((cand.kind, cand.cid, cand.pend))
+        .or_default();
     if let Some(&i) = group.iter().find(|&&i| slot.states[i].ctx == cand.ctx) {
         if cand.cost < slot.states[i].cost {
             slot.states[i] = cand;
@@ -292,18 +414,70 @@ fn best_path(yomi: &str, fixed: bool) -> Vec<PathNode> {
         return Vec::new();
     }
     let n = yomi.len();
-    let mut slots: Vec<Slot> = vec![Slot::default(); n + 1];
-    relax(
-        &mut slots[0],
+    let slots = forward(yomi, fixed, State::bos());
+
+    // 終端で最も安い状態を採る。同点は種別の番号・右ID の順（決定的にするため）。
+    let Some(end) = slots[n]
+        .states
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.kind != BOS)
+        .min_by(|(_, a), (_, b)| {
+            (a.cost + eos(a, fixed) + kakari::at_end(a.pend, fixed))
+                .cmp(&(b.cost + eos(b, fixed) + kakari::at_end(b.pend, fixed)))
+                .then(a.kind.cmp(&b.kind))
+                .then(a.cid.cmp(&b.cid))
+                .then(a.pend.cmp(&b.pend))
+                .then(a.mid.cmp(&b.mid))
+                .then(a.ctx.cmp(&b.ctx))
+        })
+        .map(|(i, _)| i)
+    else {
+        return Vec::new();
+    };
+    backtrack(yomi, &slots, n, end)
+}
+
+impl State {
+    /// 文頭の状態。
+    fn bos() -> Self {
         State {
             kind: BOS,
             cid: gendai::NO_CID,
             mid: gendai::NO_MID,
             ctx: rensetsu::NO_WORD,
+            pend: 0,
             cost: 0,
             back: None,
-        },
-    );
+        }
+    }
+}
+
+/// 位置 `pos` の状態 `si` から文頭まで辿り、節点の並びを返す。
+fn backtrack(yomi: &str, slots: &[Slot], pos: usize, si: usize) -> Vec<PathNode> {
+    let mut out: Vec<PathNode> = Vec::new();
+    let (mut pos, mut si) = (pos, si);
+    while pos > 0 {
+        let Some((p, psi, word)) = slots[pos].states[si].back else {
+            break;
+        };
+        out.push(PathNode {
+            yomi: yomi[p..pos].to_string(),
+            word,
+            kind: node_kind(&word),
+        });
+        pos = p;
+        si = psi;
+    }
+    out.reverse();
+    out
+}
+
+/// 格子を前から張る。`seed` は位置 0 の状態（文頭、または前の文脈を引き継いだ状態）。
+fn forward(yomi: &str, fixed: bool, seed: State) -> Vec<Slot> {
+    let n = yomi.len();
+    let mut slots: Vec<Slot> = vec![Slot::default(); n + 1];
+    relax(&mut slots[0], seed);
 
     for pos in 0..n {
         if !yomi.is_char_boundary(pos) || slots[pos].states.is_empty() {
@@ -339,6 +513,7 @@ fn best_path(yomi: &str, fixed: bool) -> Vec<PathNode> {
                         cid: w.rcid,
                         mid,
                         ctx,
+                        pend: kakari::after_word(prev.pend, w),
                         cost,
                         back: Some((pos, si, Some(*w))),
                     },
@@ -353,7 +528,9 @@ fn best_path(yomi: &str, fixed: bool) -> Vec<PathNode> {
                     .next()
                     .and_then(|c| punct(&prev, c, fixed))
                     .unwrap_or_else(|| head(&prev, kind, fixed));
-                let cost = prev.cost + into + UNKNOWN_CHAR_COST;
+                let first = rest.chars().next();
+                let (close, pend) = kakari::after_char(prev.pend, first, fixed);
+                let cost = prev.cost + into + UNKNOWN_CHAR_COST + close;
                 relax(
                     &mut slots[pos + ch_len],
                     State {
@@ -365,6 +542,7 @@ fn best_path(yomi: &str, fixed: bool) -> Vec<PathNode> {
                             .unwrap_or(gendai::NO_CID),
                         mid: prev.mid,
                         ctx: rensetsu::NO_WORD,
+                        pend,
                         cost,
                         back: Some((pos, si, None)),
                     },
@@ -373,41 +551,223 @@ fn best_path(yomi: &str, fixed: bool) -> Vec<PathNode> {
         }
     }
 
-    // 終端で最も安い状態を採る。同点は種別の番号・右ID の順（決定的にするため）。
-    let Some(end) = slots[n]
-        .states
-        .iter()
-        .enumerate()
-        .filter(|(_, s)| s.kind != BOS)
-        .min_by(|(_, a), (_, b)| {
-            (a.cost + eos(a, fixed))
-                .cmp(&(b.cost + eos(b, fixed)))
-                .then(a.kind.cmp(&b.kind))
-                .then(a.cid.cmp(&b.cid))
-                .then(a.mid.cmp(&b.mid))
-                .then(a.ctx.cmp(&b.ctx))
-        })
-        .map(|(i, _)| i)
-    else {
-        return Vec::new();
-    };
+    slots
+}
 
-    let mut out: Vec<PathNode> = Vec::new();
-    let (mut pos, mut si) = (n, end);
-    while pos > 0 {
-        let Some((p, psi, word)) = slots[pos].states[si].back else {
-            break;
-        };
-        out.push(PathNode {
-            yomi: yomi[p..pos].to_string(),
-            word,
-            kind: node_kind(&word),
-        });
-        pos = p;
-        si = psi;
+// ── 予測（打ちかけの語を伸ばす）・続き（確定した文の次の語） ─────────
+//
+// 文の補完（`crate::hokan`）が使ふ格子の口。費用の数へ方は変換と**同じもの**を使ふ
+// ——予測だけ別の模型で並べると、変換の候補と予測の候補とで言葉の好みが食ひ違ふ。
+
+/// 前の文脈 — 確定した文の末尾から読み取つた、格子の文頭に置く状態の材料。
+#[derive(Clone, Copy, Debug)]
+pub struct Context {
+    /// 直前の語（品詞 ID の連接に使ふ）。分からなければ `None`（文頭として扱ふ）。
+    pub prev: Option<Word>,
+    /// 直前の自立語の二つ組の番号（[`rensetsu::word_id`]・無ければ [`rensetsu::NO_WORD`]）。
+    pub ctx: u32,
+    /// 直前の意味を持つ自立語の意味 ID（無ければ [`gendai::NO_MID`]）。
+    pub mid: u16,
+}
+
+impl Default for Context {
+    fn default() -> Self {
+        Context {
+            prev: None,
+            ctx: rensetsu::NO_WORD,
+            mid: gendai::NO_MID,
+        }
     }
-    out.reverse();
+}
+
+impl Context {
+    fn seed(&self) -> State {
+        let mut s = State::bos();
+        if let Some(w) = self.prev {
+            s.kind = node_kind(&Some(w)) as usize;
+            s.cid = w.rcid;
+        }
+        s.ctx = self.ctx;
+        s.mid = self.mid;
+        s
+    }
+
+    /// 語 `w` を置く費用（語そのものの費用は含めない）— 連接・意味の繋がり・二つ組。
+    pub fn step(&self, w: &Word) -> i32 {
+        let st = self.seed();
+        let id = match w.pos {
+            Pos::Jiritsu => rensetsu::word_id(w.surface),
+            Pos::Fuzoku => rensetsu::NO_WORD,
+        };
+        let (mm, _) = meaning(&st, w);
+        let (pp, _) = pair(&st, w, id);
+        link(&st, w.lcid, node_kind(&Some(*w)), false, w.bungo) + mm + pp
+    }
+
+    /// 語 `w` を置いた後の文脈。
+    pub fn then(&self, w: &Word) -> Context {
+        let st = self.seed();
+        let id = match w.pos {
+            Pos::Jiritsu => rensetsu::word_id(w.surface),
+            Pos::Fuzoku => rensetsu::NO_WORD,
+        };
+        let (_, mid) = meaning(&st, w);
+        let (_, ctx) = pair(&st, w, id);
+        Context {
+            prev: Some(*w),
+            ctx,
+            mid,
+        }
+    }
+}
+
+/// 予測の一候補 — 読みの頭（`yomi[..at]`）を格子で書いた表記と、そこから伸ばした語。
+#[derive(Clone, Debug)]
+pub struct Open {
+    /// 読みの頭の表記（新字体のまま）。伸ばした語が読みの頭から始まるなら空。
+    pub head: String,
+    /// 伸ばした語の始まる位置（読みのバイト位置）。
+    pub at: usize,
+    /// 伸ばした語。`yomi` は打ちかけの綴りを頭に含む、語全体の読み。
+    pub word: Word,
+    /// 道全体の費用（小さいほど確からしい）。
+    pub cost: i32,
+}
+
+/// 読み `yomi` の**末尾の打ちかけ**を語の頭とみて、伸ばした道を安い順に返す。
+///
+/// 格子は変換と同じに張り、読みの末尾 `max_tail` 字以内で終はる各位置から、残りの綴りで
+/// 始まる語（`complete` が返す・読みは残りより長い）を一つ置く。頭の側は各位置の状態のうち
+/// 最も安く繋がるものを採る。`limit` 本まで。
+pub fn open_end(
+    yomi: &str,
+    cx: &Context,
+    max_tail: usize,
+    limit: usize,
+    complete: &mut dyn FnMut(&str) -> Vec<Word>,
+) -> Vec<Open> {
+    if yomi.is_empty() || limit == 0 {
+        return Vec::new();
+    }
+    let slots = forward(yomi, false, cx.seed());
+    // (費用, 位置, 状態の番号, 語)
+    let mut found: Vec<(i32, usize, usize, Word)> = Vec::new();
+    let starts: Vec<usize> = yomi
+        .char_indices()
+        .map(|(i, _)| i)
+        .filter(|&i| yomi[i..].chars().count() <= max_tail)
+        .collect();
+    for pos in starts {
+        if slots[pos].states.is_empty() {
+            continue;
+        }
+        let tail = &yomi[pos..];
+        for w in complete(tail) {
+            let id = match w.pos {
+                Pos::Jiritsu => rensetsu::word_id(w.surface),
+                Pos::Fuzoku => rensetsu::NO_WORD,
+            };
+            let kind = node_kind(&Some(w));
+            let best = slots[pos]
+                .states
+                .iter()
+                .enumerate()
+                // 辞書に無い仮名を残した頭（「しよ｜下」）からは伸ばさない。句読点は辞書に無くてよい
+                .filter(|(_, st)| {
+                    st.cost < INF && (st.kind != Kind::Unknown as usize || punct_cid_of(st.cid))
+                })
+                .map(|(si, st)| {
+                    let (mm, _) = meaning(st, &w);
+                    let (pp, _) = pair(st, &w, id);
+                    let c = st.cost
+                        + link(st, w.lcid, kind, false, w.bungo)
+                        + w.cost()
+                        + mm
+                        + pp
+                        + closure(w.rcid) * CLOSURE_PERMILLE / 1000;
+                    (c, si)
+                })
+                .min();
+            if let Some((c, si)) = best {
+                found.push((c, pos, si, w));
+            }
+        }
+    }
+    found.sort_by(|a, b| {
+        a.0.cmp(&b.0)
+            .then(a.1.cmp(&b.1))
+            .then_with(|| a.3.surface.cmp(b.3.surface))
+            .then_with(|| a.3.yomi.cmp(b.3.yomi))
+    });
+    let mut out: Vec<Open> = Vec::new();
+    for (cost, pos, si, word) in found {
+        let head: String = backtrack(yomi, &slots, pos, si)
+            .iter()
+            .map(|nd| match &nd.word {
+                Some(w) => w.surface,
+                None => nd.yomi.as_str(),
+            })
+            .collect();
+        let full = format!("{head}{}", word.surface);
+        if out
+            .iter()
+            .any(|o| format!("{}{}", o.head, o.word.surface) == full)
+        {
+            continue;
+        }
+        out.push(Open {
+            head,
+            at: pos,
+            word,
+            cost,
+        });
+        if out.len() >= limit {
+            break;
+        }
+    }
     out
+}
+
+/// 伸ばした語の後ろに文節の切れ目が来る費用の重み（千分率）。
+pub const CLOSURE_PERMILLE: i32 = 1000;
+
+/// 伸ばした語の後ろへ、文末・句読点・よく来る助詞・助動詞のどれかが繋がる最も安い費用。
+///
+/// 予測は語の頭しか打たれてゐないので、「欲しかろ」（「う」しか続かない形）のやうな
+/// 活用の途中の形も「星影」と同じ顔で並ぶ。打ち手が選ぶのは文節がそこで切れる形なので、
+/// 後ろに何かが素直に続く形ほど前に置く。品詞 ID を持たない語（文語の収穫辞書）は 0。
+fn closure(rcid: u16) -> i32 {
+    use std::sync::OnceLock;
+    static TABLE: OnceLock<Vec<i32>> = OnceLock::new();
+    let t = TABLE.get_or_init(|| {
+        let followers: Vec<u16> = [
+            "の", "が", "を", "に", "は", "と", "も", "で", "た", "て", "ない", "ます",
+        ]
+        .iter()
+        .flat_map(|p| jisho::lookup(p))
+        .filter(|w| w.pos == Pos::Fuzoku && w.lcid != gendai::NO_CID)
+        .map(|w| w.lcid)
+        .chain([gendai::EOS_CID, PUNCT_KUTEN_CID, PUNCT_TOUTEN_CID])
+        .collect();
+        let raw: Vec<Option<i32>> = (0..gendai::CID_COUNT as u16)
+            .map(|r| {
+                followers
+                    .iter()
+                    .filter_map(|&f| gendai::connection(r, f))
+                    .min()
+            })
+            .collect();
+        // 最も素直に続く品詞を 0 とする差だけを数へる
+        let floor = raw.iter().flatten().copied().min().unwrap_or(0);
+        raw.into_iter()
+            .map(|c| c.map_or(0, |c| c - floor))
+            .collect()
+    });
+    t.get(rcid as usize).copied().unwrap_or(0)
+}
+
+fn punct_cid_of(cid: u16) -> bool {
+    cid == PUNCT_KUTEN_CID || cid == PUNCT_TOUTEN_CID
 }
 
 /// 調べ物用 — 最短路と、指定した語の並びの費用を内訳つきで出す。API ではない。
@@ -425,6 +785,7 @@ pub mod debug {
             cid: gendai::NO_CID,
             mid: gendai::NO_MID,
             ctx: rensetsu::NO_WORD,
+            pend: 0,
             cost: 0,
             back: None,
         };
@@ -471,11 +832,31 @@ pub mod debug {
                 cid,
                 mid,
                 ctx,
+                pend: 0,
                 cost: total,
                 back: None,
             };
         }
         (total, rows)
+    }
+
+    /// 格子が採る最短路で、受け手の無いまま句点・文末に着いた係りの数（自然さの物差しの一つ）。
+    pub fn dangling(yomi: &str) -> usize {
+        let mut pend = 0;
+        let mut n = 0;
+        for node in best_path(yomi, false) {
+            match &node.word {
+                Some(w) => pend = kakari::after_word(pend, w),
+                None => {
+                    let ch = node.yomi.chars().next();
+                    if pend == 2 && matches!(ch, Some('。') | Some('．')) {
+                        n += 1;
+                    }
+                    pend = kakari::after_char(pend, ch, false).1;
+                }
+            }
+        }
+        n + usize::from(pend == 2)
     }
 
     /// 格子が採る最短路。
@@ -587,6 +968,7 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
             cid: w.rcid,
             mid: gendai::NO_MID,
             ctx: rensetsu::NO_WORD,
+            pend: 0,
             cost: 0,
             back: None,
         };
@@ -1167,5 +1549,31 @@ mod tests {
         let mut segs = segment("てんきなり");
         let n = offer(&mut segs, &[("てんきなり", vec!["天氣なり"])]);
         assert_eq!(n, 0, "天気なり と 天氣なり は同じ語");
+    }
+
+    #[test]
+    #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
+    fn 格助詞は受け手の用言を待つ() {
+        // 「に」の後が体言だけで終はる道（「蜘蛛」「蟻」）を、受け手の在る道（「あり」）へ戻す
+        assert_eq!(commit(&segment("やまのうへにくもあり")), "山の上に雲あり");
+        assert_eq!(commit(&segment("じがいをした")), "自害をした");
+        assert_eq!(debug::dangling("じがいをした"), 0);
+    }
+
+    #[test]
+    #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
+    fn 格助詞で言ひさす文は崩さない() {
+        // 格助詞で終はる言ひさしは受け手が無くても自然——待ちの段 1 のまま終はるので重くしない
+        assert_eq!(commit(&segment("ごじようだんを")), "御冗談を");
+        assert_eq!(commit(&segment("ふうとうにて")), "封筒にて");
+    }
+
+    #[test]
+    #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
+    fn 文語の助動詞の活用形が立つ() {
+        // 収穫辞書に無かつた「けれ」「べけれ」「つる」（文法の活用表から足した形）
+        assert_eq!(commit(&segment("みえけれ")), "見えけれ");
+        assert_eq!(commit(&segment("おもふべけれ")), "思ふべけれ");
+        assert_eq!(commit(&segment("かきつる")), "書きつる");
     }
 }

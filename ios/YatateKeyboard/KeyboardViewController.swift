@@ -55,6 +55,9 @@ final class KeyboardViewController: UIInputViewController {
         // （RequestsOpenAccess も false のまま。YatateCore/Kouai.swift）。
         state.hasFullAccess = { [weak self] in self?.hasFullAccess ?? false }
 
+        // 文の補完の索引を裏で組んでおく（最初の一回だけ数十ミリ秒かかる）
+        Hokan.warm()
+
         let host = UIHostingController(rootView: FutakudariView(state: state))
         addChild(host)
         host.view.translatesAutoresizingMaskIntoConstraints = false
@@ -98,6 +101,9 @@ final class KeyboardViewController: UIInputViewController {
         if id != documentID {
             leaveDocument()
             documentID = id
+        } else {
+            // カーソルが動いた・欄の文が変はつた — 確定した直後の続きを出し直す
+            state.contextChanged()
         }
     }
 

@@ -97,10 +97,19 @@ public final class KeyboardState: ObservableObject {
     static let writtenLimit = 400
     /// 打つてゐる間の候補を作るための、もう一つの核。本物の状態には触れない。
     private let scout = Henkan()
-    /// `suggestions` の各々を確定する手 — 先頭文節で選ぶ候補の番号（nil は仮名のまま）。
-    private var suggestionPicks: [Int?] = []
+    /// `suggestions` の一つを押した時の手。
+    private enum Pick: Equatable {
+        /// 変換して、先頭文節でこの番号の候補を選んで確定する（nil は仮名のまま確定）。
+        case candidate(Int?)
+        /// 文の補完 — この表記を確定する（打つてゐる読みは捨てる）。
+        case yosoku(Yosoku)
+    }
+    /// `suggestions` の各々を確定する手。
+    private var suggestionPicks: [Pick] = []
     /// 打つてゐる間の候補の数の上限。
     public static let maxSuggestions = 8
+    /// 候補の列に混ぜる文の補完の数（打つてゐる間・確定した直後とも）。
+    public static let maxYosoku = 4
 
     public var isEmpty: Bool { preedit.isEmpty }
 
@@ -144,6 +153,7 @@ public final class KeyboardState: ObservableObject {
         if henkan.isComposing { commit() }
         forgetCommit()
         send(text)
+        redraw()
     }
 
     public func delete() {
@@ -151,9 +161,32 @@ public final class KeyboardState: ObservableObject {
             forgetCommit()
             onDeleteBackward()
             unnoteWritten(1)
+            redraw()
             return
         }
         run { $0.backspace() }
+    }
+
+    /// 入力欄の文が外から変はつた（カーソルを動かした等）— 確定した直後の続きを出し直す。
+    public func contextChanged() {
+        guard !henkan.isComposing else { return }
+        redraw()
+    }
+
+    /// 入力欄へ文を送り、矢立が書いた段落の記録へ足す。
+    private func send(_ text: String) {
+        onInsert(text)
+        noteWritten(text)
+    }
+
+    /// 補完が読む文脈 — **矢立が自分で書いた**今の段落（`written`）。
+    ///
+    /// 入力欄の文（`contextBefore`）は読まない。他の鍵盤で打つた文や元から欄に在つた文を
+    /// 補完の材料にしないため（「文語」と同じ境界・docs/privacy.md）。
+    /// 記録した文がカーソルの直前にそのまま在る時だけ使ふ（カーソルを動かしてゐれば文脈にしない）。
+    private func context() -> String {
+        guard !written.isEmpty, contextBefore()?.hasSuffix(written) == true else { return "" }
+        return written
     }
 
     /// 変換 — 未変換なら文節へ分け、変換中なら次の候補へ（macOS・Windows の Space）。
@@ -213,16 +246,28 @@ public final class KeyboardState: ObservableObject {
         }
     }
 
-    /// 打つてゐる間の候補を押した時 — その形で確定する。
+    /// 打つてゐる間・確定した直後の候補を押した時 — その形で確定する。
     public func pickSuggestion(_ index: Int) {
         guard henkan.phase == .kana, suggestionPicks.indices.contains(index) else { return }
-        let pick = suggestionPicks[index]
         lastKey = nil
-        run { h in
-            guard let pick else { return h.commit() }  // 仮名のまま
-            guard h.convert() == .update else { return h.commit() }
-            _ = h.choose(pick)
-            return h.commit()
+        switch suggestionPicks[index] {
+        case .candidate(let pick):
+            run { h in
+                guard let pick else { return h.commit() }  // 仮名のまま
+                guard h.convert() == .update else { return h.commit() }
+                _ = h.choose(pick)
+                return h.commit()
+            }
+        case .yosoku(let y):
+            // 補完は打つた読みより先まで書くので、核の未確定は捨てて表記を直に送る
+            // （印付きの未確定は送つた文で置き換はる）。旧字体は確定のここで定める。
+            henkan.reset()
+            let text = toKyuji(y.surface)
+            send(text)
+            shownMarked = ""
+            lastCommit = (text, y.yomi)
+            canUndo = true
+            redraw()
         }
     }
 
@@ -231,14 +276,19 @@ public final class KeyboardState: ObservableObject {
     /// もう一つの核で同じ読みを変換し、先頭文節の候補ごとに「その候補＋後ろの文節の既定」を
     /// 並べる（文節が一つなら候補そのもの）。先頭は変換を押した時の既定の形、あとは核の
     /// 費用順、末尾に仮名のままを置く。
-    private func makeSuggestions() -> ([String], [Int?]) {
+    ///
+    /// 文の補完（打ちかけの語を伸ばした形）は既定の形のすぐ後ろに `maxYosoku` 本まで混ぜる。
+    /// 読みが空（確定した直後）なら、確定した文の続きだけを並べる。
+    private func makeSuggestions() -> ([String], [Pick]) {
         guard henkan.phase == .kana else { return ([], []) }
         let yomi = henkan.yomi
-        guard !yomi.isEmpty else { return ([], []) }
+        guard !yomi.isEmpty else {
+            let next = Hokan.yosoku(context: context(), yomi: "", limit: Self.maxYosoku)
+            return (next.map(\.surface), next.map { .yosoku($0) })
+        }
         scout.reset()
         scout.insertKana(yomi)
-        var words: [String] = []
-        var picks: [Int?] = []
+        var conv: [(String, Int)] = []
         if scout.convert() == .update {
             let segs = scout.segments
             let rest = segs.dropFirst().map(\.surface).joined()
@@ -247,20 +297,29 @@ public final class KeyboardState: ObservableObject {
             let order = [scout.chosen] + cands.indices.filter { $0 != scout.chosen }
             for i in order where cands.indices.contains(i) {
                 let w = cands[i].surface + rest
-                if !words.contains(w) {
-                    words.append(w)
-                    picks.append(i)
-                }
-                if words.count >= Self.maxSuggestions { break }
+                if !conv.contains(where: { $0.0 == w }) { conv.append((w, i)) }
+                if conv.count >= Self.maxSuggestions { break }
             }
         }
-        if !words.contains(yomi) {
-            words.append(yomi)
-            picks.append(nil)
-        } else if let i = words.firstIndex(of: yomi) {
-            picks[i] = nil  // 仮名のままの候補は仮名の確定で済ませる
-        }
         scout.reset()
+        var words: [String] = []
+        var picks: [Pick] = []
+        func add(_ w: String, _ p: Pick) {
+            guard !words.contains(w), words.count < Self.maxSuggestions else { return }
+            words.append(w)
+            picks.append(p)
+        }
+        if let first = conv.first { add(first.0, .candidate(first.1)) }
+        for y in Hokan.yosoku(context: context(), yomi: yomi, limit: Self.maxYosoku) {
+            add(y.surface, .yosoku(y))
+        }
+        for c in conv.dropFirst() { add(c.0, .candidate(c.1)) }
+        if let i = words.firstIndex(of: yomi) {
+            picks[i] = .candidate(nil)  // 仮名のままの候補は仮名の確定で済ませる
+        } else {
+            words.append(yomi)
+            picks.append(.candidate(nil))
+        }
         return (words, picks)
     }
 
@@ -289,13 +348,7 @@ public final class KeyboardState: ObservableObject {
         lastBungoka = (target, r.text)
         written = r.text
         canUndo = true
-    }
-
-    /// 入力欄へ文を送り、矢立が書いた段落の記録へ足す。**欄へ書く道はここを通す**
-    /// （文の補完で選んだ文も、ここを通れば「文語」で書き直せる）。
-    private func send(_ text: String) {
-        onInsert(text)
-        noteWritten(text)
+        redraw()
     }
 
     /// 欄へ送つた文を、矢立が書いた段落の記録へ足す（改行で段落を改める）。
@@ -328,10 +381,13 @@ public final class KeyboardState: ObservableObject {
             for _ in 0..<b.rewritten.count { onDeleteBackward() }
             onInsert(b.original)
             written = b.original
+            redraw()
             return
         }
         guard let last = lastCommit, !henkan.isComposing else { return }
         forgetCommit()
+        // 消してよいかは入力欄そのもので確かめる（補完の文脈のやうに送つた文を足して読まない
+        // ——足すと、打ち手が後から書き足した時に別の文を消してしまふ）
         guard let before = contextBefore(), before.hasSuffix(last.text) else { return }
         for _ in 0..<last.text.count { onDeleteBackward() }
         unnoteWritten(last.text.count)
@@ -349,7 +405,10 @@ public final class KeyboardState: ObservableObject {
         guard
             henkan.isComposing || !shownMarked.isEmpty || lastCommit != nil
                 || lastBungoka != nil || !written.isEmpty
-        else { return }
+        else {
+            redraw()  // 前の欄の続きの候補を消す
+            return
+        }
         henkan.reset()
         shownMarked = ""
         forgetCommit()

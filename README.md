@@ -42,6 +42,7 @@
 | [fuzukue](docs/ime/fuzukue.md) | 紙面ステートマシン（macOS 版の先行像） |
 | [interaction](docs/ime/interaction.md) | 候補 UI・触覚・先行研究との位置づけ |
 | [protocol](docs/ime/protocol.md) | 変換 API の契約（任意のサーバ校合を使ふ場合） |
+| [hokan](docs/ime/hokan.md) | 文の補完 — 打ちかけの語の予測と、確定した文の続き（端末の中だけ） |
 | [kouai](docs/ime/kouai.md) | サーバ校合（T2）への差し込み口と、繋ぐために決めること |
 | [roadmap](docs/ime/roadmap.md) | 工程・リスク・ライセンス整理 |
 

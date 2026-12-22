@@ -1,14 +1,14 @@
 {
  "_comment": "自動生成（cargo run --bin gen-vectors）— 手で編集しないこと。核（core/src/bunsetsu.rs・core/src/jisho.rs）がロジックの SSOT である。",
  "source": "core/src/bunsetsu.rs",
- "jisho_entries": 11866, "max_yomi_chars": 16,
+ "jisho_entries": 11902, "max_yomi_chars": 16,
  "queries": [
   {"query": "けふはよきてんきなり",
    "yomi_list": ["けふは", "よき", "てんきなり"],
    "compose": "今日は良き天気なり", "commit": "今日は良き天氣なり",
    "segments": [
     {"yomi": "けふは", "chosen": 0,
-     "candidates": [{"surface": "今日は", "cost": 2161, "in_jisho": true}, {"surface": "強は", "cost": 5144, "in_jisho": true}, {"surface": "橋は", "cost": 5360, "in_jisho": true}, {"surface": "けふは", "cost": 5462, "in_jisho": true}, {"surface": "鏡は", "cost": 5572, "in_jisho": true}, {"surface": "協は", "cost": 5616, "in_jisho": true}, {"surface": "共は", "cost": 5631, "in_jisho": true}, {"surface": "境は", "cost": 5771, "in_jisho": true}, {"surface": "教は", "cost": 5779, "in_jisho": true}, {"surface": "狂は", "cost": 5813, "in_jisho": true}, {"surface": "経は", "cost": 6080, "in_jisho": true}, {"surface": "供は", "cost": 6189, "in_jisho": true}, {"surface": "凶は", "cost": 6461, "in_jisho": true}, {"surface": "響は", "cost": 6499, "in_jisho": true}, {"surface": "峡は", "cost": 6938, "in_jisho": true}, {"surface": "杏は", "cost": 6947, "in_jisho": true}, {"surface": "香は", "cost": 6984, "in_jisho": true}, {"surface": "挟は", "cost": 7191, "in_jisho": true}, {"surface": "饗は", "cost": 7301, "in_jisho": true}]},
+     "candidates": [{"surface": "今日は", "cost": 2161, "in_jisho": true}, {"surface": "けふは", "cost": 5462, "in_jisho": true}, {"surface": "鏡は", "cost": 5572, "in_jisho": true}, {"surface": "協は", "cost": 5616, "in_jisho": true}, {"surface": "強は", "cost": 5744, "in_jisho": true}, {"surface": "橋は", "cost": 5960, "in_jisho": true}, {"surface": "経は", "cost": 6080, "in_jisho": true}, {"surface": "供は", "cost": 6189, "in_jisho": true}, {"surface": "共は", "cost": 6231, "in_jisho": true}, {"surface": "境は", "cost": 6371, "in_jisho": true}, {"surface": "教は", "cost": 6379, "in_jisho": true}, {"surface": "狂は", "cost": 6413, "in_jisho": true}, {"surface": "凶は", "cost": 6461, "in_jisho": true}, {"surface": "峡は", "cost": 6938, "in_jisho": true}, {"surface": "杏は", "cost": 6947, "in_jisho": true}, {"surface": "香は", "cost": 6984, "in_jisho": true}, {"surface": "響は", "cost": 7099, "in_jisho": true}, {"surface": "挟は", "cost": 7191, "in_jisho": true}, {"surface": "饗は", "cost": 7301, "in_jisho": true}]},
     {"yomi": "よき", "chosen": 0,
      "candidates": [{"surface": "良き", "cost": 3581, "in_jisho": true}, {"surface": "よき", "cost": 4114, "in_jisho": true}, {"surface": "善き", "cost": 6063, "in_jisho": true}, {"surface": "佳き", "cost": 6193, "in_jisho": true}, {"surface": "予期", "cost": 6315, "in_jisho": true}, {"surface": "好き", "cost": 6668, "in_jisho": true}, {"surface": "ヨキ", "cost": 7489, "in_jisho": true}]},
     {"yomi": "てんきなり", "chosen": 0,
@@ -16,15 +16,15 @@
    ]},
   {"query": "やまのうへにくもあり",
    "yomi_list": ["やまの", "うへに", "くも", "あり"],
-   "compose": "山の上に蜘蛛蟻", "commit": "山の上に蜘蛛蟻",
+   "compose": "山の上に雲あり", "commit": "山の上に雲あり",
    "segments": [
     {"yomi": "やまの", "chosen": 0,
      "candidates": [{"surface": "山の", "cost": 2219, "in_jisho": true}, {"surface": "病まの", "cost": 4645, "in_jisho": true}, {"surface": "止まの", "cost": 4836, "in_jisho": true}, {"surface": "やまの", "cost": 4904, "in_jisho": true}, {"surface": "ヤマの", "cost": 5295, "in_jisho": true}, {"surface": "耶麻の", "cost": 5410, "in_jisho": true}, {"surface": "疚の", "cost": 5744, "in_jisho": true}]},
     {"yomi": "うへに", "chosen": 0,
      "candidates": [{"surface": "上に", "cost": 2133, "in_jisho": true}, {"surface": "うへに", "cost": 4835, "in_jisho": true}, {"surface": "植へに", "cost": 5946, "in_jisho": true}, {"surface": "飢へに", "cost": 6390, "in_jisho": true}]},
-    {"yomi": "くも", "chosen": 1,
+    {"yomi": "くも", "chosen": 0,
      "candidates": [{"surface": "雲", "cost": 3894, "in_jisho": true}, {"surface": "蜘蛛", "cost": 4382, "in_jisho": true}, {"surface": "組も", "cost": 4654, "in_jisho": true}, {"surface": "汲も", "cost": 5361, "in_jisho": true}, {"surface": "くも", "cost": 5850, "in_jisho": true}, {"surface": "曇", "cost": 6021, "in_jisho": true}, {"surface": "クモ", "cost": 6525, "in_jisho": true}, {"surface": "酌も", "cost": 7123, "in_jisho": true}]},
-    {"yomi": "あり", "chosen": 3,
+    {"yomi": "あり", "chosen": 0,
      "candidates": [{"surface": "あり", "cost": 3120, "in_jisho": true}, {"surface": "有り", "cost": 4744, "in_jisho": true}, {"surface": "アリ", "cost": 5366, "in_jisho": true}, {"surface": "蟻", "cost": 5406, "in_jisho": true}, {"surface": "在り", "cost": 5862, "in_jisho": true}, {"surface": "愛里", "cost": 6996, "in_jisho": true}]}
    ]},
   {"query": "はなのいろはうつくしき",
@@ -151,6 +151,6 @@
   {"query": "けふはよきてんきなり", "op": "split", "at": 2,
    "yomi_list": ["けふ", "は", "よき", "てんきなり"], "compose": "今日は良き天気なり"},
   {"query": "やまのうへにくもあり", "op": "split", "at": 1,
-   "yomi_list": ["や", "まの", "うへに", "くも", "あり"], "compose": "や間の上に蜘蛛蟻"}
+   "yomi_list": ["や", "まの", "うへに", "くも", "あり"], "compose": "や間の上に雲あり"}
  ]
 }

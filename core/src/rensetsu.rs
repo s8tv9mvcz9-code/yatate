@@ -87,6 +87,34 @@ pub fn strength(a: u32, b: u32) -> i32 {
     }
 }
 
+/// A の次に来た B の並び（B の番号・強さ）。表に無ければ空。補完（`crate::hokan`）が使ふ。
+pub fn partners(a: u32) -> impl Iterator<Item = (u32, i32)> {
+    let (lo, hi) = if a >= KANA_ONLY {
+        (0, 0)
+    } else {
+        (
+            PAIRS.partition_point(|&(x, _, _)| x < a),
+            PAIRS.partition_point(|&(x, _, _)| x <= a),
+        )
+    };
+    PAIRS[lo..hi].iter().map(|&(_, b, s)| (b, s as i32))
+}
+
+/// 表の語の数（番号はこれ未満）。
+pub fn word_count() -> usize {
+    WORDS.len()
+}
+
+/// 番号 → 表記の鍵（旧字体の漢字の並び）。
+pub fn key_of(id: u32) -> Option<&'static str> {
+    WORDS.get(id as usize).copied()
+}
+
+/// 漢字か（語の鍵に入る字か）。補完が文脈の末尾の語を読むのに使ふ。
+pub fn is_key_char(c: char) -> bool {
+    is_kanji(c)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
