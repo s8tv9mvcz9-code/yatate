@@ -1089,9 +1089,39 @@ pub unsafe extern "C" fn yatate_yosoku(
     out(s)
 }
 
+// ── 候補の由来（ふりがなと出典） ────────────────────────
+
+/// 候補の由来。一行目が `表記（舊字體）\t読み`、続いて `ruby\t字\t読み`（読みが空なら仮名）と
+/// `src\t種類\t出典の名\t中身` の行（`yatate_core::yurai`）。
+///
+/// # Safety
+/// `yomi`・`surface` は NUL 終端の UTF-8 か `NULL`。返り値は [`yatate_string_free`] へ。
+#[no_mangle]
+pub unsafe extern "C" fn yatate_yurai(yomi: *const c_char, surface: *const c_char) -> *mut c_char {
+    let yomi = unsafe { as_str(yomi) }.unwrap_or("");
+    let surface = unsafe { as_str(surface) }.unwrap_or("");
+    if surface.is_empty() {
+        return out(String::new());
+    }
+    out(yatate_core::yurai::to_tsv(&yatate_core::yurai::shiraberu(
+        yomi, surface,
+    )))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn 由来はふりがなと出典を返す() {
+        let (y, s) = (c("こむがう"), c("金剛"));
+        let got = unsafe { take(yatate_yurai(y.as_ptr(), s.as_ptr())) };
+        assert!(got.starts_with("金剛\tこむがう\n"), "{got}");
+        assert!(got.contains("\nruby\t剛\tがう\n"), "{got}");
+        assert!(got.contains("\nsrc\tjion\t"), "{got}");
+        let none = unsafe { take(yatate_yurai(std::ptr::null(), std::ptr::null())) };
+        assert_eq!(none, "");
+    }
 
     /// C の文字列を Rust へ戻して読む（Swift がやることと同じ形でなぞる）。
     ///

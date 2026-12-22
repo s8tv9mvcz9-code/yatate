@@ -54,6 +54,11 @@ use crate::generated::kokugo_table::{JION_BO, JION_IN};
 
 /// 韻と地位から型を引く（表の同じ韻の中で上から、条件の合ふ最初の行）。
 fn kata(c: &Chii) -> Vec<&'static str> {
+    kisoku(c).map_or_else(Vec::new, |(_, k)| k.to_vec())
+}
+
+/// 当たる規則の行（表の元＝韻と条件、型）。
+fn kisoku(c: &Chii) -> Option<(&'static str, &'static [&'static str])> {
     let ru = c.sei == '入';
     for (key, k) in JION_IN {
         let mut cs = key.chars();
@@ -75,10 +80,10 @@ fn kata(c: &Chii) -> Vec<&'static str> {
             };
         }
         if ok && has_ru == ru {
-            return k.to_vec();
+            return Some((key, k));
         }
     }
-    Vec::new()
+    None
 }
 
 /// 母 → 声の行（呉音・漢音の両方）。`0` は声が無い、`w` は合口の わ行。
@@ -222,6 +227,11 @@ fn shiri(head: String, rest: &str, out: &mut Vec<String>) {
 
 /// 地位から字音仮名遣ひ（呉音・漢音、清濁）を起こす。
 pub fn okosu(c: &Chii) -> Vec<String> {
+    okosu_with(c, None)
+}
+
+/// 型を一つに限つて起こす（`only` が `Some` のとき）。
+fn okosu_with(c: &Chii, only: Option<&str>) -> Vec<String> {
     let mut out = Vec::new();
     let base = gyou(c.bo);
     let mut gs: Vec<char> = base.chars().collect();
@@ -230,7 +240,7 @@ pub fn okosu(c: &Chii) -> Vec<String> {
         gs.extend(nigori(g).chars());
     }
     let ks = kata(c);
-    for k in &ks {
+    for k in ks.iter().filter(|k| only.map_or(true, |o| o == **k)) {
         for &g in &gs {
             // 牙喉音・声の無い字の合口は「くわ」「わ」だけ（回 くわい、光 くわう、火 くわ）。
             // 同じ韻の開いた型（梅 ばい・方 はう）は脣・舌・歯の声のためのもの。
@@ -284,6 +294,36 @@ pub fn chii(c: char) -> Vec<Chii> {
         .filter(|k| t.contains_key(k))
         .unwrap_or(c);
     t.get(&k).cloned().unwrap_or_default()
+}
+
+/// 字 `c` を読み `r` に起こした規則: 音韻地位の描述（「見開一唐平」）、規則表の元（「唐開」）、型（「アう」）。
+pub fn kotowari(c: char, r: &str) -> Option<(String, &'static str, &'static str)> {
+    for ch in chii(c) {
+        let Some((key, ks)) = kisoku(&ch) else {
+            continue;
+        };
+        for k in ks {
+            if okosu_with(&ch, Some(k)).iter().any(|x| x == r) {
+                return Some((ch.byousha(), key, k));
+            }
+        }
+    }
+    None
+}
+
+impl Chii {
+    /// 描述（「見開一唐平」）。類（A・B・C）は落とす。
+    pub fn byousha(&self) -> String {
+        let mut s = String::new();
+        s.push(self.bo);
+        if let Some(k) = self.ko {
+            s.push(k);
+        }
+        s.push(self.to);
+        s.push(self.yun);
+        s.push(self.sei);
+        s
+    }
 }
 
 /// 字 `c` の、規則で起こした字音仮名遣ひ。
@@ -354,6 +394,8 @@ mod tests {
         assert!(has('学', "がく"));
         assert!(has('国', "こく"));
         assert!(has('会', "くわい"));
-        assert!(!has('証', "しやう")); // 證（蒸韻）の新字体。『廣韻』の別字「証」の地位は採らない
+        assert!(!has('証', "しやう"));
+        let (d, key, k) = kotowari('剛', "がう").unwrap();
+        assert_eq!((d.as_str(), key, k), ("見開一唐平", "唐", "アう")); // 證（蒸韻）の新字体。『廣韻』の別字「証」の地位は採らない
     }
 }

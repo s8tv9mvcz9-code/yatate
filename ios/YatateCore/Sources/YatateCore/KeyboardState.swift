@@ -59,6 +59,8 @@ public final class KeyboardState: ObservableObject {
     @Published public var canUndo = false
     /// 打つてゐる間の候補（変換を押す前から並ぶ。押せばその形で確定する）。
     @Published public var suggestions: [String] = []
+    /// 長押しした候補の由来（ふりがなと出典）。`nil` なら見せてゐない。
+    @Published public var yurai: Yurai? = nil
 
     /// 入力欄へ文字を送る（未確定の印が付いてゐれば、それと**置き換へて**確定する）。
     public var onInsert: (String) -> Void = { _ in }
@@ -271,6 +273,31 @@ public final class KeyboardState: ObservableObject {
         }
     }
 
+    /// 変換中の候補（注目文節の `index` 番）を**長押しした**時 — その候補の由来を見せる。選びはしない。
+    public func showYurai(candidate index: Int) {
+        guard henkan.phase == .henkan else { return }
+        let cands = henkan.candidates
+        let segs = henkan.segments
+        guard cands.indices.contains(index), segs.indices.contains(henkan.focus) else { return }
+        yurai = Yurai.shiraberu(yomi: segs[henkan.focus].yomi, surface: cands[index].surface)
+    }
+
+    /// 打つてゐる間・確定した直後の候補を長押しした時 — その候補の由来を見せる。
+    public func showYurai(suggestion index: Int) {
+        guard henkan.phase == .kana, suggestions.indices.contains(index),
+            suggestionPicks.indices.contains(index)
+        else { return }
+        switch suggestionPicks[index] {
+        case .yosoku(let y):
+            yurai = Yurai.shiraberu(yomi: y.yomi, surface: y.surface)
+        case .candidate:
+            yurai = Yurai.shiraberu(yomi: henkan.yomi, surface: suggestions[index])
+        }
+    }
+
+    /// 由来の欄を閉ぢる。
+    public func closeYurai() { yurai = nil }
+
     /// 仮名の段の読みから、打つてゐる間の候補を作る。
     ///
     /// もう一つの核で同じ読みを変換し、先頭文節の候補ごとに「その候補＋後ろの文節の既定」を
@@ -445,6 +472,7 @@ public final class KeyboardState: ObservableObject {
     }
 
     private func redraw() {
+        yurai = nil  // 打てば由来の欄は閉ぢる（見てゐた候補はもう無いかもしれない）
         preedit = henkan.preedit
         converting = henkan.phase == .henkan
         candidates = henkan.candidates.map(\.surface)
