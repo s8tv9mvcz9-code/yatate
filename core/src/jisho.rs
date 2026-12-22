@@ -535,6 +535,47 @@ fn katsuyo_any(yomi: &str) -> Vec<Word> {
     out
 }
 
+/// 語をどこから引いたか（候補の出典を見せるため）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Hiki {
+    /// 文語の収穫辞書（青空文庫のルビ）に、この読みと表記のまま在る。
+    Bungo,
+    /// 普段の言葉の辞書（azooKey）に、この読みのまま在る。
+    Gendai,
+    /// 歴史的仮名遣ひの読みを現代仮名遣ひ（中身）へ畳んで普段の言葉の辞書を引いた。
+    Kanazukai(String),
+    /// 普段の言葉の辞書の語から、文語の活用形を起こした。
+    Katsuyo,
+}
+
+/// 読み `yomi` で表記 `surface`（新字体）の語が、どこから引けるか。引けなければ `None`。
+pub fn hiki(yomi: &str, surface: &str) -> Option<Hiki> {
+    if lookup_bungo(yomi).iter().any(|w| w.surface == surface) {
+        return Some(Hiki::Bungo);
+    }
+    if gendai::lookup(yomi).iter().any(|w| w.surface == surface) {
+        return Some(Hiki::Gendai);
+    }
+    let mut found = None;
+    kana_variants(yomi, true, &mut |_, modern| {
+        if found.is_none()
+            && gendai::lookup(modern)
+                .into_iter()
+                .filter_map(|w| respell(w, yomi, modern, false))
+                .any(|w| w.surface == surface)
+        {
+            found = Some(Hiki::Kanazukai(modern.to_string()));
+        }
+    });
+    if found.is_some() {
+        return found;
+    }
+    katsuyo_any(yomi)
+        .iter()
+        .any(|w| w.surface == surface)
+        .then_some(Hiki::Katsuyo)
+}
+
 /// 文語の活用形を普段の言葉の辞書から起こした語に足す費用。
 ///
 /// 現代語の終止形の費用に足す。現代語に同じ形が在る（「受け」「高く」）ときはそちらが立つので、
@@ -1083,6 +1124,40 @@ pub mod jion {
             }
         }
         Judge::Unknown
+    }
+
+    /// 漢語 `surface` の綴り `hist` を字ごとに割り振る（ふりがなに使ふ）。割り振れなければ `None`。
+    pub fn split(surface: &str, hist: &str) -> Option<Vec<&'static str>> {
+        let ks: Vec<char> = surface.chars().collect();
+        let hs: Vec<char> = hist.chars().collect();
+        if ks.is_empty() || !ks.iter().all(|&c| is_kanji(c)) {
+            return None;
+        }
+        let rs: Vec<&[Box<str>]> = ks.iter().map(|&c| readings(c)).collect::<Option<_>>()?;
+        fn go(
+            rs: &[&'static [Box<str>]],
+            hs: &[char],
+            i: usize,
+            j: usize,
+            path: &mut Vec<&'static str>,
+        ) -> bool {
+            if i == rs.len() {
+                return j == hs.len();
+            }
+            for r in rs[i] {
+                let n = r.chars().count();
+                if j + n <= hs.len() && hs[j..j + n].iter().copied().eq(r.chars()) {
+                    path.push(r);
+                    if go(rs, hs, i + 1, j + n, path) {
+                        return true;
+                    }
+                    path.pop();
+                }
+            }
+            false
+        }
+        let mut path = Vec::new();
+        go(&rs, &hs, 0, 0, &mut path).then_some(path)
     }
 
     /// 字音仮名遣ひに適ふか（[`judge`] が [`Judge::Fit`]）。

@@ -63,22 +63,27 @@ struct FutakudariView: View {
             workingStrip
             candidateStrip  // 常に置く — 出たり消えたりすると鍵の高さが揺れて押し違へる
             Group {
-                switch state.men {
-                case .kana:
-                    ZStack {
-                        HStack(spacing: 5) {
-                            functionColumn
-                            gyoColumn(Gojuon.secondLine)  // 第二の行（は ま や ら わ）
-                            gyoColumn(Gojuon.firstLine)  // 第一の行（あ か さ た な）— 画面右端
+                if let y = state.yurai {
+                    // 候補を長押しした — 鍵の場所にその候補の由来を出す（高さは変へない）
+                    yuraiPanel(y)
+                } else {
+                    switch state.men {
+                    case .kana:
+                        ZStack {
+                            HStack(spacing: 5) {
+                                functionColumn
+                                gyoColumn(Gojuon.secondLine)  // 第二の行（は ま や ら わ）
+                                gyoColumn(Gojuon.firstLine)  // 第一の行（あ か さ た な）— 画面右端
+                            }
+                            hitsumyaku  // 筆脈 — 最有力の一手への淡い一画
                         }
-                        hitsumyaku  // 筆脈 — 最有力の一手への淡い一画
+                        .coordinateSpace(name: "yatate")
+                        .onPreferenceChange(KeyFramePreference.self) { frames = $0 }
+                    case .eisu:
+                        gridPanel(eisuRows, shiftable: true)
+                    case .kigou:
+                        gridPanel(kigouRows, shiftable: false)
                     }
-                    .coordinateSpace(name: "yatate")
-                    .onPreferenceChange(KeyFramePreference.self) { frames = $0 }
-                case .eisu:
-                    gridPanel(eisuRows, shiftable: true)
-                case .kigou:
-                    gridPanel(kigouRows, shiftable: false)
                 }
             }
             .frame(maxHeight: .infinity)
@@ -154,35 +159,87 @@ struct FutakudariView: View {
                 }
                 segmentKey("縮", action: state.shrinkFocus)
                 segmentKey("伸", action: state.growFocus)
-                candidateList(state.candidates, chosen: state.chosen, pick: state.pickCandidate)
+                candidateList(
+                    state.candidates, chosen: state.chosen, pick: state.pickCandidate,
+                    detail: { state.showYurai(candidate: $0) })
             } else {
-                candidateList(state.suggestions, chosen: nil, pick: state.pickSuggestion)
+                candidateList(
+                    state.suggestions, chosen: nil, pick: state.pickSuggestion,
+                    detail: { state.showYurai(suggestion: $0) })
             }
         }
         .frame(height: 40)
     }
 
-    private func candidateList(_ words: [String], chosen: Int?, pick: @escaping (Int) -> Void)
-        -> some View
-    {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(Array(words.enumerated()), id: \.offset) { i, surface in
-                        Button { pick(i) } label: {
-                            Text(surface)
-                                .font(.system(size: 18))
-                                .padding(.horizontal, 10).padding(.vertical, 5)
-                                .frame(minWidth: 40, minHeight: 34)
-                                .background(
-                                    i == chosen
-                                        ? Color.accentColor.opacity(0.28) : Sumi.key(scheme),
-                                    in: RoundedRectangle(cornerRadius: 6))
-                                .foregroundStyle(.primary)
-                        }
+    /// 候補は**押せば選ぶ**、**長押しすればその候補の由来**（ふりがなと出典）を見せる。
+    private func candidateList(
+        _ words: [String], chosen: Int?, pick: @escaping (Int) -> Void,
+        detail: @escaping (Int) -> Void
+    ) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(Array(words.enumerated()), id: \.offset) { i, surface in
+                    Text(surface)
+                        .font(.system(size: 18))
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .frame(minWidth: 40, minHeight: 34)
+                        .background(
+                            i == chosen
+                                ? Color.accentColor.opacity(0.28) : Sumi.key(scheme),
+                            in: RoundedRectangle(cornerRadius: 6))
+                        .foregroundStyle(.primary)
+                        .contentShape(Rectangle())
+                        .onTapGesture { pick(i) }
+                        .onLongPressGesture(minimumDuration: 0.45) { detail(i) }
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityHint("長押しでふりがなと出典")
+                }
+            }
+            .padding(.horizontal, 4)
+        }
+    }
+
+    /// 候補の由来 — 字ごとのふりがな（歴史的仮名遣ひ）と、拠つた辞書・規則。押せば閉ぢる。
+    private func yuraiPanel(_ y: Yurai) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .bottom, spacing: 1) {
+                ForEach(Array(y.rubi.enumerated()), id: \.offset) { _, r in
+                    VStack(spacing: 0) {
+                        Text(r.yomi.isEmpty ? " " : r.yomi)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                        Text(r.moji).font(.system(size: 24))
                     }
                 }
-                .padding(.horizontal, 4)
+                Spacer()
+                Button(action: state.closeYurai) {
+                    Text("閉ぢる")
+                        .font(.system(size: 15, weight: .semibold))
+                        .padding(.horizontal, 12).padding(.vertical, 4)
+                        .background(Color.accentColor.opacity(0.15))
+                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                }
             }
+            ScrollView(.vertical, showsIndicators: true) {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(y.shutten.enumerated()), id: \.offset) { _, s in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(s.mei).font(.system(size: 12, weight: .semibold))
+                            Text(s.naiyou).font(.system(size: 13))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    if y.shutten.isEmpty {
+                        Text("辞書にも規則にも当たらない形（仮名のまま・打ち手の綴りのまま）")
+                            .font(.system(size: 13)).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Sumi.slip(scheme), in: RoundedRectangle(cornerRadius: 8))
     }
 
     private func segmentKey(_ label: String, action: @escaping () -> Void) -> some View {

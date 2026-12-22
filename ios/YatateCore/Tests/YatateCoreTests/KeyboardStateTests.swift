@@ -256,6 +256,33 @@ final class KeyboardStateTests: XCTestCase {
         XCTAssertTrue(s.isEmpty)
     }
 
+    func testLongPressShowsFuriganaAndSources() throws {
+        let s = KeyboardState()
+        let f = Field()
+        f.attach(s)
+        for ch in "こむがう" { s.tap(String(ch), from: .gyo("か")) }
+        let i = try XCTUnwrap(s.suggestions.firstIndex(of: "金剛"), "\(s.suggestions)")
+        s.showYurai(suggestion: i)
+        let y = try XCTUnwrap(s.yurai)
+        XCTAssertEqual(y.rubi, [Rubi(moji: "金", yomi: "こむ"), Rubi(moji: "剛", yomi: "がう")])
+        XCTAssertTrue(y.shutten.contains { $0.kind == "jion" }, "字音の規則が出典に出る")
+        XCTAssertEqual(f.text, "", "長押しは確定しない")
+        s.tap("あ", from: .gyo("あ"))
+        XCTAssertNil(s.yurai, "打てば閉ぢる")
+        s.convert()
+        s.showYurai(candidate: s.chosen)
+        XCTAssertNotNil(s.yurai, "変換中の候補も長押しで見られる")
+        s.closeYurai()
+        XCTAssertNil(s.yurai)
+    }
+
+    func testYuraiOfAKyujiCandidate() throws {
+        let y = try XCTUnwrap(Yurai.shiraberu(yomi: "がくかう", surface: "学校"))
+        XCTAssertEqual(y.surface, "學校")
+        XCTAssertTrue(y.shutten.contains { $0.kind == "kyuji" && $0.naiyou == "学→學" })
+        XCTAssertNil(Yurai.shiraberu(yomi: "", surface: ""))
+    }
+
     func testContinuationDoesNotReadTextYatateDidNotWrite() {
         let s = KeyboardState()
         let f = Field()

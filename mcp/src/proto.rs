@@ -33,7 +33,7 @@ pub const SHUTTEN_MD: &str = include_str!("../SHUTTEN.md");
 pub const INSTRUCTIONS: &str = "矢立（やたて）— 國語を旧字旧仮名のまま扱ふための道具。既定は旧字旧仮名（歴史的仮名遣ひ・旧字体）。\
 仮名の読みを漢字仮名交じりへは henkan、打ちかけの続きは hokan、現代の文を文語体へは sakubun、\
 文語に残つた口語・新字体の検めは kenten、新字体→旧字体は kyuji、読みから表記を引くのは jibiki、\
-作業の画面は fudezukue。どれも決定的で、外へ通信せず、言語モデルを使はない。\
+候補のふりがなと出典（拠つた辞書・規則）は yurai（各道具の候補にも yurai として付く）、作業の画面は fudezukue。どれも決定的で、外へ通信せず、言語モデルを使はない。\
 辞書と統計は先達の仕事に拠る（青空文庫・azooKey 辞書ほか。資源 yatate://shutten）。";
 
 /// HTTP の見出しのうち、本文と照らし合はせるもの。stdio では全て `None`。

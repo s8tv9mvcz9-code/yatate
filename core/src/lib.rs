@@ -34,6 +34,7 @@ pub mod kyuji;
 pub mod rensetsu;
 pub mod sakubun;
 pub mod session;
+pub mod yurai;
 
 pub use bunsetsu::{coverage_error, segment, Bunsetsu, Cand};
 pub use composer::Composer;

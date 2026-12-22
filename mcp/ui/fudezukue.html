@@ -71,6 +71,11 @@
   .genko.yoko .masu { border-left: none; border-right: 1px solid color-mix(in srgb, var(--shu) 22%, transparent);
                       border-bottom: 1px solid color-mix(in srgb, var(--shu) 35%, transparent); }
   .masu.br { display: block; height: 0; width: 0; border: none; }
+  /* 由來 — ふりがなと出典 */
+  .rubi { font: 1.5em/2 var(--mincho); }
+  .rubi rt { font: .42em var(--gothic); color: var(--usuzumi); letter-spacing: .05em; }
+  .yurai ul.list b { font-weight: 600; color: var(--ai); margin-right: .4em; }
+  button.yu { font: .7em var(--gothic); padding: 0 .3em; margin-left: .2em; border: 1px solid var(--waku); border-radius: 3px; background: var(--kami2); color: var(--usuzumi); cursor: pointer; }
   footer { padding: .3em .9em .8em; color: var(--usuzumi); font-size: .76em; }
   [hidden] { display: none !important; }
 </style>
@@ -204,6 +209,7 @@
   let last = null;          // いま見せてゐる結果（structuredContent）
   let pick = 0;             // 變換で選んでゐる文節
   let outText = "";         // 「原稿へ」で足す文
+  let peek = -1;            // 補完・字引で由來を見てゐる候補
 
   function setTab(t) {
     if (!TABS[t]) return;
@@ -260,6 +266,7 @@
     }
     if (TABS[s.kind]) setTab(s.kind);
     if (s.kind === "henkan") pick = 0;
+    peek = -1;
     render();
   }
 
@@ -270,10 +277,29 @@
     body.replaceChildren();
     $("out").hidden = !s;
     if (!s) return;
-    $("out-title").textContent = TABS[s.kind] ? TABS[s.kind].label + "の結果" : "結果";
-    ({ henkan: renderHenkan, hokan: renderHokan, sakubun: renderSakubun, kenten: renderKenten, kyuji: renderKyuji, jibiki: renderJibiki }[s.kind] || (() => {}))(s, body);
+    $("out-title").textContent = TABS[s.kind] ? TABS[s.kind].label + "の結果" : s.kind === "yurai" ? "由來" : "結果";
+    ({ henkan: renderHenkan, hokan: renderHokan, sakubun: renderSakubun, kenten: renderKenten, kyuji: renderKyuji, jibiki: renderJibiki, yurai: renderYurai }[s.kind] || (() => {}))(s, body);
     $("to-genko").hidden = !outText;
     $("copy").hidden = !outText;
+  }
+
+  // 候補の由來 — 字ごとのふりがな（歷史的假名遣ひ）と、據つた辭書・規則
+  function yuraiView(y) {
+    const box = el("div", { class: "yurai" });
+    const r = el("div", { class: "rubi" });
+    for (const x of y.rubi || []) r.append(x.yomi ? el("ruby", {}, x.moji, el("rt", {}, x.yomi)) : el("span", {}, x.moji));
+    const ul = el("ul", { class: "list" });
+    for (const x of y.shutten || []) ul.append(el("li", {}, el("b", {}, x.mei), x.naiyou));
+    if (!(y.shutten || []).length) ul.append(el("li", { class: "note" }, "辭書にも規則にも當たらない形（假名のまま）"));
+    box.append(r, ul);
+    return box;
+  }
+  function yuraiPanel(y) { return el("div", { class: "panel" }, el("h2", {}, "由來 — ふりがなと出典"), yuraiView(y)); }
+  function yuraiButton(j) { return el("button", { class: "yu", title: "ふりがなと出典", onclick: () => { peek = peek === j ? -1 : j; render(); } }, "由"); }
+
+  function renderYurai(s, body) {
+    outText = s.surface;
+    body.append(yuraiView(s));
   }
 
   function henkanText(s) { return s.segments.map((g) => g.candidates[g.chosen].surface).join(""); }
@@ -295,6 +321,8 @@
           onclick: () => { g.chosen = j; render(); } }, el("span", { class: "n" }, j + 1), c.surface));
       });
       body.append(cands);
+      const c = g.candidates[g.chosen];
+      if (c && c.yurai) body.append(yuraiPanel(c.yurai));
       const row = el("div", { class: "row", style: "margin-top:.45em" });
       row.append(
         el("button", { class: "act", onclick: () => resegment(pick, -1), title: "この文節を一字縮める" }, "◀ 縮"),
@@ -327,9 +355,11 @@
     body.append(el("div", { class: "note" }, "書き手の假名遣ひ：" + kz));
     const cands = el("div", { class: "cands" });
     if (!s.candidates.length) cands.append(el("span", { class: "note" }, "候補なし"));
-    s.candidates.forEach((c, j) => cands.append(el("button", { class: "cand", title: c.yomi,
-      onclick: () => { addGenko(c.surface); $("yomi").value = ""; } }, el("span", { class: "n" }, j + 1), c.surface)));
-    body.append(cands, el("div", { class: "note" }, "選ぶと原稿へ足す。"));
+    s.candidates.forEach((c, j) => cands.append(el("span", {}, el("button", { class: "cand", title: c.yomi,
+      onclick: () => { addGenko(c.surface); $("yomi").value = ""; } }, el("span", { class: "n" }, j + 1), c.surface), yuraiButton(j))));
+    body.append(cands, el("div", { class: "note" }, "選ぶと原稿へ足す。「由」でふりがなと出典。"));
+    const c = s.candidates[peek];
+    if (c && c.yurai) body.append(yuraiPanel(c.yurai));
   }
 
   function renderSakubun(s, body) {
@@ -392,9 +422,11 @@
     outText = "";
     const cands = el("div", { class: "cands" });
     if (!s.words.length) cands.append(el("span", { class: "note" }, "辭書に無い"));
-    s.words.forEach((w) => cands.append(el("button", { class: "cand", title: (w.source === "aozora" ? "青空文庫" : "azooKey") + "・" + w.pos,
-      onclick: () => addGenko(w.surface) }, w.surface)));
-    body.append(cands, el("div", { class: "note" }, "選ぶと原稿へ足す。"));
+    s.words.forEach((w, j) => cands.append(el("span", {}, el("button", { class: "cand", title: (w.source === "aozora" ? "青空文庫" : "azooKey") + "・" + w.pos,
+      onclick: () => addGenko(w.surface) }, w.surface), yuraiButton(j))));
+    body.append(cands, el("div", { class: "note" }, "選ぶと原稿へ足す。「由」でふりがなと出典。"));
+    const w = s.words[peek];
+    if (w && w.yurai) body.append(yuraiPanel(w.yurai));
   }
 
   // ── 原稿 ─────────────────────────────────────────────────

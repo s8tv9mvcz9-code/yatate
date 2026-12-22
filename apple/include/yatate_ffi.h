@@ -147,6 +147,10 @@ char *yatate_segment(const char *yomi);
 /** 文の補完。一行一候補「表記\t読み」。yomi が空なら確定した文 context の続き。 */
 char *yatate_yosoku(const char *context, const char *yomi, size_t limit);
 
+/* 候補の由来（ふりがなと出典）。一行目 `表記\t読み`、続いて `ruby\t字\t読み`・`src\t種類\t名\t中身`。
+ * 返り値は yatate_string_free へ。 */
+char *yatate_yurai(const char *yomi, const char *surface);
+
 /* ── 位置から原器の文字を引く ────────────────────────────── */
 
 uint32_t yatate_genki_of_mac(uint16_t mac);
