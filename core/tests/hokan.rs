@@ -110,3 +110,38 @@ fn 区切りの揃へ() {
     assert!(b.contains(&(4, 6)), "{b:?}"); // 水｜の
     assert_eq!(b.last(), Some(&(s.len(), r.len())));
 }
+
+#[test]
+fn 字音仮名遣ひと古い表記で打つても届く() {
+    use yatate_core::bunsetsu::{commit, segment};
+    // 打ち手が選べる綴りとして受ける（誤りとして畳まない）
+    for (yomi, want) in [
+        ("こむがう", "金剛"), // -m の古字音・開音
+        ("こんがう", "金剛"), // 「混合」は こんがふ
+        ("こんがふ", "混合"),
+        ("きようかむ", "共感"),
+        ("かむがへる", "考へる"), // 和語の撥音の古い綴り
+        ("かむがふ", "考ふ"),
+    ] {
+        assert_eq!(commit(&segment(yomi)), to_kyuji(want), "{yomi}");
+    }
+    // 補完でも、打ちかけから届く
+    assert!(surfaces("", "かむがへ").contains(&to_kyuji("考へる")));
+}
+
+#[test]
+fn 字音の探り文の下限() {
+    // kenkyu/shizen/jion.tsv（研究の物差し）。測つた値: 字音 218/300・古字音 7/11・和語 3/3
+    let text = std::fs::read_to_string("../kenkyu/shizen/jion.tsv").expect("探り文");
+    let (mut n, mut ok) = (0, 0);
+    for line in text
+        .lines()
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+    {
+        let c: Vec<&str> = line.split('\t').collect();
+        n += 1;
+        let got = yatate_core::bunsetsu::commit(&yatate_core::bunsetsu::segment(c[0]));
+        ok += usize::from(to_kyuji(&got) == to_kyuji(c[1]));
+    }
+    assert!(ok * 100 >= n * 70, "{ok}/{n}");
+}

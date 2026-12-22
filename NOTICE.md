@@ -25,6 +25,12 @@
   （手順は [`scripts/import_azookey_dict.py`](./scripts/import_azookey_dict.py)）。
   iOS・macOS・Windows の矢立はこの辞書を組み込んで配布する。
 
+- **ToJyutping（粵拼の讀み）** — https://github.com/CanCLID/ToJyutping
+  Copyright (c) 2024 Cantonese Computational Linguistics Infrastructure Development Workgroup.
+  Licensed under the **BSD 2-Clause License**。字の字音の表 `core/data/jion.tsv` のうち、
+  ルビに出なかつた字音（度数 0 の行の一部）を、粵拼の**韻尾の類**と現代の読みから起こすのに使つた
+  （`kenkyu/shizen/jion.py --jyutping`）。粵拼そのものは同梱しない。
+
 ## 第三者ソフトウェア
 
 現時点でリポジトリに同梱してゐる第三者コードは無い。
