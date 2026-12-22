@@ -21,6 +21,7 @@ on:
       - "scripts/gen_bigram_tables.py"
       - "scripts/gen_jisho_tables.py"
       - "scripts/gen_rensetsu_tables.py"
+      - "scripts/gen_kokugo_tables.py"
       - "scripts/import_azookey_dict.py"
       - "scripts/gen_parity_vectors.py"
       - "scripts/check_artifacts.py"
@@ -39,6 +40,7 @@ on:
       - "scripts/gen_bigram_tables.py"
       - "scripts/gen_jisho_tables.py"
       - "scripts/gen_rensetsu_tables.py"
+      - "scripts/gen_kokugo_tables.py"
       - "scripts/import_azookey_dict.py"
       - "scripts/gen_parity_vectors.py"
       - "scripts/check_artifacts.py"
@@ -119,6 +121,7 @@ jobs:
       #   表（データが SSOT）    : core/data/kana_bigram.txt → core/src/generated/kana_bigram.rs
       #   表（データが SSOT）    : core/data/jisho.tsv       → core/src/generated/jisho_table.rs
       #   表（データが SSOT）    : core/data/rensetsu.tsv    → core/src/generated/rensetsu_table.rs
+      #   表（國語の規則）       : ssot/kokugo.tsv           → core/src/generated/kokugo_table.rs
       #   ベクトル（Python）     : ssot/kyuji.py           → core/vectors/kyuji.json
       #   ベクトル（核がSSOT）   : core/src/*.rs           → core/vectors/{gojuon,kehai,genki,bunsetsu}.json
       #
@@ -132,6 +135,7 @@ jobs:
           python3 scripts/gen_bigram_tables.py
           python3 scripts/gen_jisho_tables.py
           python3 scripts/gen_rensetsu_tables.py
+          python3 scripts/gen_kokugo_tables.py
           python3 scripts/gen_parity_vectors.py
           cargo run --quiet --manifest-path core/Cargo.toml --bin gen-vectors
           git diff --exit-code -- core/src/generated core/vectors core/data

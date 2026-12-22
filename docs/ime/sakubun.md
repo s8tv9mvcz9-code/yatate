@@ -13,6 +13,14 @@
 | アプリ | `ios/Sources/View/SakubunView.swift` | 「作文」の頁 — 書いて「文語にする」、直した所と残つた口語を見せる |
 | 鍵盤 | `KeyboardState.bungokaBeforeCursor` | 作業帯の「文語」 — **矢立が書いた今の段落だけ**を書き直す。直後なら「取消」で戻る |
 
+**規則の元は一枚の表 `ssot/kokugo.tsv`** — 語幹（ハ行四段・ハ行下二段…）・仮名の語・語彙・文頭・繋ぎ・
+文末の指定・一字の動詞・形容詞の漢字・文語の助動詞の活用形を、一行一規則・**最後の欄に出典**
+（契沖・宣長・文法・bungo-rag・矢立）で置く。核は `scripts/gen_kokugo_tables.py` が焼いた写し
+（`core/src/generated/kokugo_table.rs`）を引き、`sakubun.rs` には手順だけが残る。
+活用の探り（`kenkyu/shizen/jodoushi.py`）も同じ表の「助動詞」の行を読む。
+字音の規則（韻尾・開合から起こすもの）も同じ表へ種別を足して置く約束にしてある。
+学習や探り文（heldout・`setsuzoku.tsv`・`jion.tsv`）は、この規則の穴を見つけて測る側に回る。
+
 段の順は 文頭の接続詞 → 語彙 → 仮名遣ひ → 繋ぎ → 連体 → 文末 →（全体に）旧字体。
 
 ## 2. 表記の向き
