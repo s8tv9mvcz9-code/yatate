@@ -153,7 +153,7 @@ def modern_readings() -> dict[str, set]:
     return m
 
 
-def from_jyutping(table, jdir: str) -> int:
+def from_jyutping(table, jdir: str, derived: set) -> int:
     import sys
     sys.path.insert(0, jdir)
     import ToJyutping  # noqa: E402
@@ -171,6 +171,7 @@ def from_jyutping(table, jdir: str) -> int:
                 for h in outs[0]:
                     if h not in table[ch]:
                         table[ch][h] = 0
+                        derived.add((ch, h))
                         n += 1
     return n
 
@@ -263,10 +264,18 @@ def main() -> None:
                 and not any(ch in INVARIANT_NG for ch in y):
             table[s1].setdefault(y, 0)
     # 韻尾から起こした字音（粵拼の讀みの在り処を引数で渡したときだけ・`--jyutping DIR`）
+    # 起こした行には四つ目の欄「韻尾」を付けて表に残す。--jyutping を渡さない起こし直し（CI・試験）は、
+    # 表に残つたその行をそのまま引き継ぐ（粵拼の在り処が無くても同じ表になる）。
     import sys
+    derived: set = set()
     if "--jyutping" in sys.argv:
-        n = from_jyutping(table, sys.argv[sys.argv.index("--jyutping") + 1])
+        n = from_jyutping(table, sys.argv[sys.argv.index("--jyutping") + 1], derived)
         print(f"韻尾から起こした字音 {n}")
+    elif TABLE.exists():
+        for c in rows(TABLE):
+            if len(c) >= 4 and c[3] == "韻尾" and c[1] not in table[c[0]]:
+                table[c[0]][c[1]] = 0
+                derived.add((c[0], c[1]))
     # 古字音: -m の字（M_KANJI）の「…ん」の字音は「…む」とも書く。度数 0 の行として足す
     # （ルビには殆ど出ないが、打ち手が選べる綴りとして核が引けるやうに）。
     for k in M_KANJI:
@@ -276,10 +285,12 @@ def main() -> None:
     # （core/src/jisho.rs の jion）とこの物差しが**同じ一枚**を使ふ。
     with open(TABLE, "w", encoding="utf-8") as f:
         f.write("# 字<TAB>歴史的な字音（またはルビの読み）<TAB>度数 — kenkyu/shizen/jion.py が core/data/jisho.tsv から学ぶ（手で直さない）\n")
-        f.write("# 度数 0 の行は古字音（-m の字の「む」）。並びは字の昇順（UTF-8 のバイト順・核の二分探索の前提）。\n")
+        f.write("# 度数 0 の行はルビに出なかつた読み（四つ目の欄「韻尾」は韻尾から起こした字音・無ければ普段の言葉の辞書の\n")
+        f.write("# 書き方の変はらない読みか、-m の字の古字音「む」）。並びは字の昇順（UTF-8 のバイト順）。\n")
         for k in sorted(table, key=lambda c: c.encode("utf-8")):
             for r, n in sorted(table[k].items(), key=lambda kv: (-kv[1], kv[0])):
-                f.write(f"{k}\t{r}\t{n}\n")
+                mark = "\t韻尾" if (k, r) in derived else ""
+                f.write(f"{k}\t{r}\t{n}{mark}\n")
 
     cats = Counter(l.split("\t")[2] for l in out[1:])
     print(f"字 {len(table)}・探り文 {dict(cats)}")
