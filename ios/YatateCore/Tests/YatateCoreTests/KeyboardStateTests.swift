@@ -239,26 +239,40 @@ final class KeyboardStateTests: XCTestCase {
         XCTAssertEqual(s.preedit.isEmpty, false, "読みへ戻して変換し直す")
     }
 
-    func testContinuationFollowsTheTextInTheField() throws {
+    func testContinuationFollowsWhatYatateWrote() throws {
         let s = KeyboardState()
         let f = Field()
         f.attach(s)
-        f.text = "空氣は"
-        s.contextChanged()
-        let want = Hokan.yosoku(context: "空氣は", yomi: "", limit: KeyboardState.maxYosoku)
-        XCTAssertFalse(want.isEmpty, "試験の前提: 続きが出る")
-        XCTAssertEqual(s.suggestions, want.map(\.surface))
+        for ch in "くうきは" { s.tap(String(ch), from: .gyo("か")) }
+        s.convert()
+        s.commit()
+        let written = f.text
+        XCTAssertFalse(written.isEmpty)
+        let want = Hokan.yosoku(context: written, yomi: "", limit: KeyboardState.maxYosoku)
+        XCTAssertEqual(s.suggestions, want.map(\.surface), "確定した直後は続きが並ぶ")
+        guard let first = want.first else { return }
         s.pickSuggestion(0)
-        XCTAssertEqual(f.text, "空氣は" + toKyuji(want[0].surface), "押せば続きを書く")
+        XCTAssertEqual(f.text, written + toKyuji(first.surface), "押せば続きを書く")
         XCTAssertTrue(s.isEmpty)
+    }
+
+    func testContinuationDoesNotReadTextYatateDidNotWrite() {
+        let s = KeyboardState()
+        let f = Field()
+        f.attach(s)
+        f.text = "空氣は"  // 他の鍵盤で打つた文・元から欄に在つた文
+        s.contextChanged()
+        XCTAssertEqual(s.suggestions, [], "矢立が書いてゐない文は補完の材料にしない")
     }
 
     func testNoContinuationAfterASentenceEnds() {
         let s = KeyboardState()
         let f = Field()
         f.attach(s)
-        f.text = "雨が降る。"
-        s.contextChanged()
+        for ch in "あめがふる" { s.tap(String(ch), from: .gyo("あ")) }
+        s.commit()
+        s.typeChar("。")
+        XCTAssertEqual(f.text.last, "。")
         XCTAssertEqual(s.suggestions, [], "句点の後は続きを出さない")
     }
 
@@ -302,5 +316,52 @@ final class KeyboardStateTests: XCTestCase {
         XCTAssertFalse(s.suggestions.isEmpty, "仮名の段でも候補の列が埋まる")
         s.convert()
         XCTAssertFalse(s.candidates.isEmpty, "変換中は注目文節の候補")
+    }
+
+    // 文語 — 矢立が書いた段落を文語へ書き直し、取消で戻せる
+    private func typeAndCommit(_ s: KeyboardState, _ kana: String) {
+        for ch in kana { s.tap(String(ch), from: .gyo("あ")) }
+        s.convert()
+        s.commit()
+    }
+
+    func testBungokaRewritesWhatYatateWroteAndCanBeUndone() throws {
+        let s = KeyboardState()
+        let f = Field()
+        f.attach(s)
+        f.text = "前から在つた文です。"
+        typeAndCommit(s, "きょうはいいてんきです")
+        let written = String(f.text.dropFirst("前から在つた文です。".count))
+        XCTAssertFalse(written.isEmpty)
+        s.bungokaBeforeCursor()
+        let want = bungoka(written).text
+        XCTAssertNotEqual(want, written, "試験の前提: 書いた文が文語化で変はる")
+        XCTAssertEqual(f.text, "前から在つた文です。" + want, "矢立が書いた所だけを書き直す")
+        XCTAssertTrue(s.canUndo)
+        s.undoCommit()
+        XCTAssertEqual(f.text, "前から在つた文です。" + written)
+        XCTAssertFalse(s.canUndo)
+    }
+
+    func testBungokaDoesNotTouchTextYatateDidNotWrite() {
+        let s = KeyboardState()
+        let f = Field()
+        f.attach(s)
+        f.text = "今日はいい天気です。"
+        s.bungokaBeforeCursor()
+        XCTAssertEqual(f.text, "今日はいい天気です。")
+        XCTAssertEqual(f.inserts, [], "元から欄に在つた文には触らない")
+        XCTAssertFalse(s.canUndo)
+    }
+
+    func testBungokaStopsWhenTheFieldChangedBehindIt() {
+        let s = KeyboardState()
+        let f = Field()
+        f.attach(s)
+        typeAndCommit(s, "きょうはいいてんきです")
+        f.text += "（他の鍵盤で足した字）"
+        let before = f.text
+        s.bungokaBeforeCursor()
+        XCTAssertEqual(f.text, before, "記録した文がカーソルの直前に無ければ何もしない")
     }
 }

@@ -130,6 +130,9 @@ void yatate_genki_reset(YatateGenkiHandle *h);
 /* ── 表（すべて核から起こす） ────────────────────────────── */
 
 char *yatate_to_kyuji(const char *text);
+char *yatate_bungoka(const char *text);
+char *yatate_bungoka_kaki(const char *text);
+char *yatate_kenten(const char *text);
 char *yatate_type_keys(const char *keys);
 char *yatate_kagi_table(void);
 char *yatate_genki_planes(void);

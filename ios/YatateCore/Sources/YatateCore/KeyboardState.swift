@@ -81,6 +81,20 @@ public final class KeyboardState: ObservableObject {
     private var shownMarked = ""
     /// 直前の確定（取り消し用）— 確定した文と、その読み。
     private var lastCommit: (text: String, yomi: String)? = nil
+    /// 直前の文語化（取り消し用）— 書き直す前の文と、書き直した文。
+    private var lastBungoka: (original: String, rewritten: String)? = nil
+    /// **矢立が自分で書いた**今の段落（最後の改行より後ろ）。「文語」はここだけを書き直す。
+    ///
+    /// 入力欄の文を読んで書き直すのではなく、自前の記録を書き直す——他の鍵盤で打つた文や、
+    /// 元から欄に在つた文には触らない。欄の前の文を見るのは、記録した文がカーソルの直前に
+    /// **そのまま在るか**を確かめるためだけ（取消と同じ。在らなければ何もしない）。
+    private var written = "" {
+        didSet { canBungoka = !written.isEmpty }
+    }
+    /// 「文語」で書き直せる文が在るか（矢立が書いた段落が空でないか）。
+    @Published public private(set) var canBungoka = false
+    /// 記録の上限（字）。文語化は文の尻を見るので、古い頭は落としてよい。
+    static let writtenLimit = 400
     /// 打つてゐる間の候補を作るための、もう一つの核。本物の状態には触れない。
     private let scout = Henkan()
     /// `suggestions` の一つを押した時の手。
@@ -96,8 +110,6 @@ public final class KeyboardState: ObservableObject {
     public static let maxSuggestions = 8
     /// 候補の列に混ぜる文の補完の数（打つてゐる間・確定した直後とも）。
     public static let maxYosoku = 4
-    /// 直前に入力欄へ送つた文。欄の文脈（`contextBefore`）へまだ映つてゐなければ足して読む。
-    private var lastSent = ""
 
     public var isEmpty: Bool { preedit.isEmpty }
 
@@ -147,8 +159,8 @@ public final class KeyboardState: ObservableObject {
     public func delete() {
         guard henkan.isComposing else {
             forgetCommit()
-            lastSent = ""
             onDeleteBackward()
+            unnoteWritten(1)
             redraw()
             return
         }
@@ -161,17 +173,20 @@ public final class KeyboardState: ObservableObject {
         redraw()
     }
 
-    /// 入力欄へ文を送り、続きを読むために覚えておく。
+    /// 入力欄へ文を送り、矢立が書いた段落の記録へ足す。
     private func send(_ text: String) {
         onInsert(text)
-        lastSent = text
+        noteWritten(text)
     }
 
-    /// 補完が読む文脈 — 入力欄のカーソルより前の文（いま送つた文がまだ映つてゐなければ足す）。
+    /// 補完が読む文脈 — **矢立が自分で書いた**今の段落（`written`）。
+    ///
+    /// 入力欄の文（`contextBefore`）は読まない。他の鍵盤で打つた文や元から欄に在つた文を
+    /// 補完の材料にしないため（「文語」と同じ境界・docs/privacy.md）。
+    /// 記録した文がカーソルの直前にそのまま在る時だけ使ふ（カーソルを動かしてゐれば文脈にしない）。
     private func context() -> String {
-        let before = contextBefore() ?? ""
-        if lastSent.isEmpty || before.hasSuffix(lastSent) { return before }
-        return before + lastSent
+        guard !written.isEmpty, contextBefore()?.hasSuffix(written) == true else { return "" }
+        return written
     }
 
     /// 変換 — 未変換なら文節へ分け、変換中なら次の候補へ（macOS・Windows の Space）。
@@ -314,18 +329,68 @@ public final class KeyboardState: ObservableObject {
         run { $0.commit() }
     }
 
+    /// 文語 — 矢立が書いた今の段落を文語体へ書き直す（作文。core/src/sakubun.rs）。
+    ///
+    /// 未確定があれば先に確定してから書き直す。書き直すのは**矢立が自分で書いた文だけ**で、
+    /// それがカーソルの直前にそのまま在る時に限る。何も変はらなければ欄に触らない。
+    /// 書き直した直後なら「取消」で元の文へ戻せる。
+    public func bungokaBeforeCursor() {
+        if henkan.isComposing { commit() }
+        let target = written
+        guard !target.isEmpty, let before = contextBefore(), before.hasSuffix(target) else {
+            return
+        }
+        let r = bungoka(target)
+        guard r.changed, r.text != target else { return }
+        for _ in 0..<target.count { onDeleteBackward() }
+        onInsert(r.text)
+        lastCommit = nil
+        lastBungoka = (target, r.text)
+        written = r.text
+        canUndo = true
+        redraw()
+    }
+
+    /// 欄へ送つた文を、矢立が書いた段落の記録へ足す（改行で段落を改める）。
+    private func noteWritten(_ text: String) {
+        written += text
+        if let nl = written.lastIndex(of: "\n") {
+            written = String(written[written.index(after: nl)...])
+        }
+        if written.count > Self.writtenLimit {
+            written = String(written.suffix(Self.writtenLimit))
+        }
+    }
+
+    /// 欄から消した字数だけ、記録の尻も削る。
+    private func unnoteWritten(_ count: Int) {
+        written = String(written.dropLast(count))
+    }
+
     /// 直前の確定を取り消し、読みへ戻して変換し直す。
     ///
     /// 確定した文がカーソルの直前に**そのまま在る時だけ**消す（打ち手が後から書き足したり
     /// カーソルを動かしたりしてゐれば、別の文を消してしまふので何もしない）。
     public func undoCommit() {
+        // 直前が文語化なら、書き直した文を元の文へ戻す（同じく、そのまま在る時だけ）
+        if let b = lastBungoka {
+            forgetCommit()
+            guard !henkan.isComposing, let before = contextBefore(),
+                before.hasSuffix(b.rewritten)
+            else { return }
+            for _ in 0..<b.rewritten.count { onDeleteBackward() }
+            onInsert(b.original)
+            written = b.original
+            redraw()
+            return
+        }
         guard let last = lastCommit, !henkan.isComposing else { return }
         forgetCommit()
         // 消してよいかは入力欄そのもので確かめる（補完の文脈のやうに送つた文を足して読まない
         // ——足すと、打ち手が後から書き足した時に別の文を消してしまふ）
         guard let before = contextBefore(), before.hasSuffix(last.text) else { return }
         for _ in 0..<last.text.count { onDeleteBackward() }
-        lastSent = ""
+        unnoteWritten(last.text.count)
         henkan.reset()
         _ = henkan.insertKana(last.yomi)
         _ = henkan.convert()
@@ -337,20 +402,24 @@ public final class KeyboardState: ObservableObject {
     /// 未確定は**捨てる**。印付きで出してゐた文は、欄を離れた時点で OS が印を外して
     /// 仮名のまま欄に残してゐるので、打つた字は失はれない。新しい欄へは何も送らない。
     public func documentChanged() {
-        lastSent = ""
-        guard henkan.isComposing || !shownMarked.isEmpty || lastCommit != nil else {
+        guard
+            henkan.isComposing || !shownMarked.isEmpty || lastCommit != nil
+                || lastBungoka != nil || !written.isEmpty
+        else {
             redraw()  // 前の欄の続きの候補を消す
             return
         }
         henkan.reset()
         shownMarked = ""
         forgetCommit()
+        written = ""
         lastKey = nil
         redraw()
     }
 
     private func forgetCommit() {
         lastCommit = nil
+        lastBungoka = nil
         canUndo = false
     }
 
@@ -366,6 +435,7 @@ public final class KeyboardState: ObservableObject {
                 forgetCommit()
             } else {
                 lastCommit = (text, yomi)
+                lastBungoka = nil
                 canUndo = true
             }
         } else if henkan.isComposing {

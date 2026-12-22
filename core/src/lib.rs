@@ -31,6 +31,7 @@ pub mod kagi;
 pub mod kehai;
 pub mod kyuji;
 pub mod rensetsu;
+pub mod sakubun;
 pub mod session;
 
 pub use bunsetsu::{coverage_error, segment, Bunsetsu, Cand};
@@ -42,4 +43,5 @@ pub use jisho::{Pos, Word};
 pub use kagi::{genki_of_code, genki_of_hid, genki_of_mac, genki_of_scan, Kagi, KAGI};
 pub use kehai::{field, ActionField, KeyId};
 pub use kyuji::{kyuji_stream, to_kyuji, to_kyuji_body, KyujiStream, POINT_MARKER};
+pub use sakubun::{bungoka, kenten, Kaki, Kizu, Omosa, Sakubun};
 pub use session::{KeyAction, Session};

@@ -2,6 +2,7 @@ import SwiftUI
 
 /// 文語 IME「矢立」の器。
 ///   矢立 … 有効化の案内と鍵盤の作法（YatateGuideView）
+///   作文 … 現代の文を文語体へ書き直す（SakubunView — 核の core/src/sakubun.rs。通信しない）
 ///   文机 … 紙面ステートマシンの稽古場（FuzukueView — docs/ime/fuzukue.md）
 ///   原器 … ハード鍵盤の稽古場（GenkiHardKeyboardView）
 ///
@@ -16,6 +17,8 @@ struct RootView: View {
         TabView {
             YatateGuideView()
                 .tabItem { Label("矢立", systemImage: "keyboard") }
+            SakubunView()
+                .tabItem { Label("作文", systemImage: "pencil.and.outline") }
             FuzukueView()
                 .tabItem { Label("文机", systemImage: "square.grid.3x3") }
             GenkiHardKeyboardView()
