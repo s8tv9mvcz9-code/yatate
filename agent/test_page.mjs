@@ -18,6 +18,8 @@ const css = html.match(/<style>([\s\S]*)<\/style>/)[1];
 
 // 縦書きのチャットの骨組み（CSS）
 assert.match(css, /#log\s*\{[^}]*writing-mode:\s*vertical-rl/, "やり取りは縦書き");
+assert.match(css, /form\s*\{[^}]*writing-mode:\s*vertical-rl/, "送る欄も縦書き");
+assert.match(css, /textarea, input\s*\{[^}]*writing-mode:\s*vertical-rl/, "打つ欄も縦書き");
 assert.match(css, /\.row\.mine\s*\{[^}]*align-items:\s*flex-end/, "書き手の吹き出しは下へ");
 assert.match(css, /\.row\.kakite\s*\{[^}]*align-items:\s*flex-start/, "書記の吹き出しは上へ");
 assert.match(css, /safe-area-inset-bottom/, "iPhone の下の余白");

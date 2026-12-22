@@ -28,8 +28,11 @@
   * { box-sizing: border-box; }
   html, body { height: 100%; }
   body { margin: 0; background: var(--kami); color: var(--sumi); font-family: var(--gothic);
-         -webkit-text-size-adjust: 100%; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
-  header { flex: none; display: flex; align-items: center; gap: .6em; padding: calc(.5em + env(safe-area-inset-top)) .9em .45em;
+         -webkit-text-size-adjust: 100%; height: 100dvh; overflow: hidden;
+         /* 上に題、右にやり取り、左に送る欄（どちらも縦書き。右から左へ読み進めて送る欄に着く） */
+         display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto 1fr auto;
+         grid-template-areas: "h h" "f l" "foot foot"; }
+  header { grid-area: h; display: flex; align-items: center; gap: .6em; padding: calc(.5em + env(safe-area-inset-top)) .9em .45em;
            border-bottom: 1px solid var(--waku); }
   header h1 { margin: 0; font: 600 1.05em var(--mincho); letter-spacing: .2em; }
   header .sp { flex: 1; }
@@ -38,7 +41,7 @@
   header button[aria-pressed="true"] { background: var(--sumi); color: var(--kami); border-color: var(--sumi); }
 
   /* やり取り — 縦書き。右から左へ流れ、横に送る */
-  #log { flex: 1; min-height: 0; writing-mode: vertical-rl; overflow-x: auto; overflow-y: hidden;
+  #log { grid-area: l; min-width: 0; min-height: 0; writing-mode: vertical-rl; overflow-x: auto; overflow-y: hidden;
          padding: 1em .8em; display: flex; flex-direction: column; gap: .9em;
          -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
   .row { display: flex; flex-direction: column; max-block-size: none; }
@@ -64,11 +67,14 @@
   @keyframes dot { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
   .hello { color: var(--usu); font: .95em/1.9 var(--mincho); }
 
-  /* 入力欄 — 下に固定。打つのは横書き（iPhone の入力に合はせる） */
-  form { flex: none; display: flex; gap: .5em; align-items: flex-end; padding: .55em .7em calc(.55em + env(safe-area-inset-bottom));
-         border-top: 1px solid var(--waku); background: var(--kami); }
-  textarea, input { flex: 1; font: 16px/1.5 var(--mincho); padding: .55em .8em; border: 1px solid var(--waku); border-radius: 1.2em;
-                    background: var(--kakite); color: var(--sumi); resize: none; max-height: 8.5em; }
+  /* 入力欄 — 左に立てた帯。打つのも縦書き（上から下へ書き、行は右から左へ送る） */
+  form { grid-area: f; writing-mode: vertical-rl; display: flex; gap: .5em; align-items: flex-end;
+         padding: .7em .55em calc(.7em + env(safe-area-inset-bottom)) calc(.55em + env(safe-area-inset-left));
+         border-right: 1px solid var(--waku); background: var(--kami); min-height: 0; }
+  textarea, input { writing-mode: vertical-rl; flex: 1; min-inline-size: 0; font: 16px/1.7 var(--mincho); padding: .8em .55em;
+                    border: 1px solid var(--waku); border-radius: 1.2em; background: var(--kakite); color: var(--sumi);
+                    resize: none; inline-size: auto; block-size: 2.9em; max-block-size: 8.5em; letter-spacing: .05em; }
+  input[type=password] { letter-spacing: 0; }
   form button { flex: none; inline-size: 2.6em; block-size: 2.6em; border-radius: 50%; border: none; background: var(--mine);
                 color: var(--mine-t); font: 600 .95em var(--mincho); }
   form button:disabled { opacity: .4; }
@@ -198,7 +204,8 @@
   }
 
   // 入力欄を内容に合はせて伸ばす
-  const grow = () => { const t = $("q"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 136) + "px"; };
+  // 縦書きなので、行が増えると横へ広がる（幅を伸ばす）
+  const grow = () => { const t = $("q"); t.style.width = "auto"; t.style.width = Math.min(t.scrollWidth || t.scrollHeight, 136) + "px"; };
   $("q").addEventListener("input", grow);
   $("q").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.isComposing) send(e); });
   $("form").addEventListener("submit", send);
