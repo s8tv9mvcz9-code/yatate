@@ -940,12 +940,6 @@ fn small(c: char) -> Option<char> {
 }
 
 /// 一歩の書き換への候補 — (消費する字数, 現代仮名遣ひの綴り)。`head` は語頭か。
-/// 撥音の後に立てる仮名か（子音の頭。あ行・や行・わ行・小書き・「ん」の前には撥音の「む」を読まない）。
-fn hatsuon_follows(c: char) -> bool {
-    ('\u{3041}'..='\u{3096}').contains(&c)
-        && !"ぁあぃいぅうぇえぉおゃやゅゆょよゎわゐゑをんっむ".contains(c)
-}
-
 fn kana_steps(cs: &[char], head: bool, out: &mut Vec<(usize, String)>) {
     let c = cs[0];
     let n1 = cs.get(1).copied();
@@ -966,10 +960,6 @@ fn kana_steps(cs: &[char], head: bool, out: &mut Vec<(usize, String)>) {
         'ふ' if !head => Some("う"),
         'へ' if !head => Some("え"),
         'ほ' if !head => Some("お"),
-        // 撥音を「む」と書いた古い綴り（かむがへる＝考へる・こむがう＝金剛・なむぢ＝汝）。
-        // 撥音は語頭に立たず、子音の前にしか来ないので、語中で子音の頭の仮名が続くときだけ
-        // 「ん」と読み替へる（「つむぎ」「あゆむ」の語末・「むら」の語頭は変へない）
-        'む' if !head && n1.is_some_and(hatsuon_follows) => Some("ん"),
         _ => None,
     };
     if let Some(m) = one {

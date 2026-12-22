@@ -205,24 +205,3 @@ fn 綴りの誤りから語を立てない() {
     // （「居室」は「ゐま」で知られてゐるが、「きよしつ」もその読みである）
     assert_eq!(compose(&segment("きよしつ")), "居室");
 }
-
-#[test]
-fn 撥音をむと書いた綴りも読む() {
-    // 古い綴りでは撥音を「む」と書く（かむがへる＝かんがへる）
-    for (yomi, want) in [("かむがへる", "考へる"), ("かむがへて", "考へて")] {
-        let segs = segment(yomi);
-        assert_eq!(commit(&segs), want, "{yomi}");
-        assert_eq!(coverage_error(yomi, &segs), None, "{yomi}");
-    }
-    // 「こむがう」は金剛を候補に出す（混合と同じ現代の読みに寄るので一番には立たない —
-    // 剛＝がう・合＝がふ の字音を見分けるには漢字ごとの字音仮名遣ひの表が要る）
-    let segs = segment("こむがう");
-    assert!(
-        segs.len() == 1 && segs[0].candidates.iter().any(|c| c.surface == "金剛"),
-        "{:?}",
-        segs
-    );
-    // 語末・語頭の「む」は撥音にしない
-    assert_eq!(commit(&segment("つむぎ")), "紡ぎ");
-    assert_eq!(commit(&segment("あゆむ")), "歩む");
-}
