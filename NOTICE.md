@@ -25,11 +25,11 @@
   （手順は [`scripts/import_azookey_dict.py`](./scripts/import_azookey_dict.py)）。
   iOS・macOS・Windows の矢立はこの辞書を組み込んで配布する。
 
-- **ToJyutping（粵拼の讀み）** — https://github.com/CanCLID/ToJyutping
-  Copyright (c) 2024 Cantonese Computational Linguistics Infrastructure Development Workgroup.
-  Licensed under the **BSD 2-Clause License**。字の字音の表 `core/data/jion.tsv` のうち、
-  ルビに出なかつた字音（度数 0 の行の一部）を、粵拼の**韻尾の類**と現代の読みから起こすのに使つた
-  （`kenkyu/shizen/jion.py --jyutping`）。粵拼そのものは同梱しない。
+- **TshetUinh.js（『廣韻』の音韻地位の資料）** — https://github.com/nk2028/tshet-uinh-js
+  Copyright (c) nk2028. Licensed under the **MIT License**。字ごとの『廣韻』の音韻地位
+  （母・呼・等・類・韻・聲）を `core/data/kouin.tsv` に焼いた（核の辞書に出る字とその舊字體だけ。
+  手順は [`scripts/gen_kouin.mjs`](./scripts/gen_kouin.mjs)）。字音仮名遣ひはこの地位から
+  國語の規則表 `ssot/kokugo.tsv`（「字音韻」「字音母」）で起こす。『廣韻』そのものは公有。
 
 ## 第三者ソフトウェア
 
