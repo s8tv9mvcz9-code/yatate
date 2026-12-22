@@ -506,6 +506,7 @@ class Kakite:
         text = sc.get("text", text)
         used.append({"tool": "kyuji", "args": {"text": "（答へ全体）"}})
         return {
+            "jouchou": self.jouchou(text),
             "answer": text,
             "glosses": self._glosses(text, gl),
             "remaining_kizu": kizu,
@@ -514,6 +515,20 @@ class Kakite:
             "cost_usd": round(float(self.ledger.data["total_usd"]) - before, 6),
             **self.ledger.summary(),
         }
+
+    def jouchou(self, text: str) -> Optional[Dict[str, Any]]:
+        """答への情調の色（yatate-mcp の jouchou）。色は添へもの——取れなければ None で、頁は無地。"""
+        try:
+            sc = self.mcp.call("jouchou", {"text": text[:4000]}).get("structuredContent") or {}
+        except (McpError, OSError, ValueError):
+            return None
+        keys = ("hex", "name", "strength", "moods", "pattern")
+        return {k: sc[k] for k in keys if k in sc} or None
+
+    def kehai(self, text: str) -> Dict[str, Any]:
+        """打ちかけの文の墨の氣配（yatate-mcp の kehai）。言語モデルは呼ばない（費用 0）。"""
+        sc = self.mcp.call("kehai", {"text": text[-200:]}).get("structuredContent") or {}
+        return {k: sc.get(k) for k in ("empty", "gyo", "extra", "peak", "prev")}
 
     def _glosses(self, answer: str, gl: List[Dict[str, str]]) -> List[Dict[str, str]]:
         """答へに現れる語だけを残し、出典の無い語は字引で引いて補ふ（道具は手元なので費用は掛からない）。"""
@@ -699,7 +714,7 @@ LAN_SUFFIXES = (".local", ".lan", ".home.arpa", ".internal", ".localhost")
 CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'self'; font-src 'self'"
 
 # 文机（iframe）から頁を通して呼べる道具 — どれも核の中で決まる読むだけの道具で、費用は掛からない
-PAGE_TOOLS = ("henkan", "hokan", "sakubun", "kenten", "kyuji", "jibiki", "yurai", "fudezukue")
+PAGE_TOOLS = ("henkan", "hokan", "sakubun", "kenten", "kyuji", "jibiki", "yurai", "kehai", "jouchou", "jigata", "fudezukue")
 MAX_TOOL_BODY = 64 * 1024
 UI_URI = "ui://yatate/fudezukue.html"
 MAX_UI_BYTES = 1024 * 1024
@@ -875,6 +890,20 @@ def make_handler(
                     self._json(402, {"error": str(e)})
                 except (ValueError, McpError, FoundryError) as e:
                     self._json(400 if isinstance(e, ValueError) else 502, {"error": str(e)})
+            elif path == "/kehai":
+                # 墨の氣配 — 打つたびに呼ばれる。模型は呼ばない（費用 0）
+                req = self._post_ok(64 * 1024)
+                if req is None:
+                    return
+                try:
+                    t = req.get("text", "")
+                    if not isinstance(t, str):
+                        raise ValueError("text は文字列")
+                    self._json(200, get_kakite().kehai(t))
+                except ValueError as e:
+                    self._json(400, {"error": str(e)})
+                except McpError as e:
+                    self._json(502, {"error": str(e)})
             elif path == "/tool":
                 # 文机（iframe の中の MCP Apps の View）の道具の呼び出しを頁が取り次ぐ先。
                 # 読むだけの道具（PAGE_TOOLS）に限り、Foundry は呼ばない（費用は掛からない）

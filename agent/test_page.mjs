@@ -39,7 +39,7 @@ class Text extends Node { constructor(t) { super(); this.data = t; } get textCon
 class El extends Node {
   constructor(tag) {
     super(); this.tagName = tag; this.children = []; this.attrs = {}; this.listeners = {}; this.hidden = false; this.value = "";
-    this.disabled = false; this.className = ""; this.style = {}; this.scrollHeight = 40; this.scrolled = 0;
+    this.disabled = false; this.className = ""; this.style = { setProperty(k, v) { this[k] = v; } }; this.scrollHeight = 40; this.scrolled = 0;
     const self = this;
     this.classList = {
       toggle(c) { const s = new Set(self.className.split(" ").filter(Boolean)); const had = s.has(c); had ? s.delete(c) : s.add(c); self.className = [...s].join(" "); return !had; },
@@ -61,6 +61,9 @@ class El extends Node {
   get textContent() { return this.children.map((c) => c.textContent).join(""); }
   set textContent(t) { this.children = t === "" ? [] : [new Text(String(t))]; }
   get innerText() { return this.textContent; }
+  querySelector(sel) { const c = sel.replace(/^\./, ""); return this.all((e) => e.classList.contains(c))[0] || null; }
+  appendChild(n) { this.append(n); return n; }
+  prepend(...ns) { const keep = this.children; this.children = []; this.append(...ns); this.children.push(...keep); }
   all(pred, out = []) { for (const c of this.children) if (c instanceof El) { if (pred(c)) out.push(c); c.all(pred, out); } return out; }
 }
 class Frag extends El { constructor() { super("#fragment"); } }
@@ -284,15 +287,22 @@ assert.equal(byId.ctx.hidden, true, "添へた文脈は一度で外す");
 assert.equal(talkSaved().length, 4);
 await submit("次");
 assert.equal(JSON.parse(asks()[asks().length - 1].opts.body).context, undefined);
-reply = { status: 200, json: { answer: "承る。", glosses: [], tools: [] } };
+reply = { status: 200, json: { answer: "承る。", glosses: [], tools: [],
+  jouchou: { hex: "#6c848d", strength: 0.5, name: "藍鼠", moods: [{ id: "aishu", label: "哀愁" }] } } };
 release(); await tick();
+{ // 情調の色は吹き出しに滲ませ、殘す（色は #rrggbb だけ通す）
+  const last = rows()[rows().length - 1];
+  assert.ok(/ iro$/.test(last.className) && last.className.includes("kesshou"), last.className);
+  assert.equal(last.style["--iro"], "#6c848d");
+  assert.equal(talkSaved()[talkSaved().length - 1].jouchou.name, "藍鼠");
+}
 // 送る前のやり取りは新しい方から 8 件まで（書記の側の上限と同じ）
 assert.equal(JSON.parse(asks()[asks().length - 1].opts.body).history.length, 4);
 
 // 閉ぢるボタンでも閉ぢる
 const desks = () => sent.filter((s) => s.url === "/fudezukue").length;
 const before = desks();
-rows().filter((r) => r.className === "row kakite").slice(-1)[0].all((e) => e.className === "to-desk")[0].dispatch("click");
+rows().filter((r) => /^row kakite( kesshou)?( iro)?$/.test(r.className)).slice(-1)[0].all((e) => e.className === "to-desk")[0].dispatch("click");
 await tick();
 assert.equal(desks(), before + 1);
 assert.equal(byId.desk.hidden, false);
@@ -306,6 +316,8 @@ boot();
 assert.equal(rows().length, 6, "挨拶は出さず、殘したやり取りを描き直す");
 assert.ok(rows()[0].className.includes("mine"));
 assert.equal(rows()[0].textContent, "かむがへる を使つて一文");
+assert.equal(rows()[5].style["--iro"], "#6c848d", "開き直しても情調の色は戻る");
+assert.ok(!rows()[5].className.includes("kesshou"), "描き直しでは結晶の動きは出さない");
 checkAnswer(rows()[1]);   // ふりがな（字ごとも）・出典・由來・文机へ まで元どほり
 await submit("續き");
 const hist = JSON.parse(asks()[asks().length - 1].opts.body).history;
