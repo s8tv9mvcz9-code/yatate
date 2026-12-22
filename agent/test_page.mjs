@@ -287,7 +287,7 @@ assert.equal(byId.ctx.hidden, true, "添へた文脈は一度で外す");
 assert.equal(talkSaved().length, 4);
 await submit("次");
 assert.equal(JSON.parse(asks()[asks().length - 1].opts.body).context, undefined);
-reply = { status: 200, json: { answer: "承る。", glosses: [], tools: [],
+reply = { status: 200, json: { answer: "いよ〳〵承る〱。", glosses: [], tools: [],
   jouchou: { hex: "#6c848d", strength: 0.5, name: "藍鼠", moods: [{ id: "aishu", label: "哀愁" }] } } };
 release(); await tick();
 { // 情調の色は吹き出しに滲ませ、殘す（色は #rrggbb だけ通す）
@@ -295,6 +295,11 @@ release(); await tick();
   assert.ok(/ iro$/.test(last.className) && last.className.includes("kesshou"), last.className);
   assert.equal(last.style["--iro"], "#6c848d");
   assert.equal(talkSaved()[talkSaved().length - 1].jouchou.name, "藍鼠");
+  // くの字点は一つに括り（列の境で割れない）、〱 は二字分の高さの塊に。文は其のまま殘す
+  const ks = last.all((e) => e.classList.contains("kunoji"));
+  assert.deepEqual(ks.map((e) => [e.className, e.textContent]), [["kunoji", "〳〵"], ["kunoji hitotsu", "〱"]]);
+  assert.ok(last.textContent.includes("いよ〳〵承る〱。"));
+  assert.equal(talkSaved()[talkSaved().length - 1].text, "いよ〳〵承る〱。");
 }
 // 送る前のやり取りは新しい方から 8 件まで（書記の側の上限と同じ）
 assert.equal(JSON.parse(asks()[asks().length - 1].opts.body).history.length, 4);

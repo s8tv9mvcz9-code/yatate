@@ -50,9 +50,15 @@ ANS2 = ("山の端に月の出づるを待ちて、庭の萩の露に袖を濡�
         "やがて月は雲の間より出でて、池の面を白く照らしたり。")
 
 
+ASK3 = "踊り字とくの字点を交へて春の暮れを"
+# 約物の場面 — くの字点（〳〵・〴〵）・踊り字（ゝ・ゞ・ヽ・々）・二の字点（〻）
+ANS3 = ("いよ〳〵春も闌けて、こゝろの花も散りにけり。人々はます〴〵忙しく、"
+        "時〻にのみ思ひ出づ。みすゞの音のかすかなるも、たゞ夢のごとし。")
+
+
 def script():
-    """一つの文脈で問ふ二つの問ひの、偽の Foundry の台本。"""
-    return [tool_use("henkan", {"yomi": "かむがへる"}), text(ANS1), text(ANS2)]
+    """一つの文脈で問ふ三つの問ひの、偽の Foundry の台本。"""
+    return [tool_use("henkan", {"yomi": "かむがへる"}), text(ANS1), text(ANS2), text(ANS3)]
 
 
 # 畫面の中に收まつてゐるかを測る（頁の中で走らせる）。はみ出した要素を名と矩形で返す
@@ -83,7 +89,15 @@ MEASURE_KAKITE = r"""
   if (log.width < 120) bad.push("やり取りの欄が狹すぎる " + Math.round(log.width));
   for (const id of ["log", "form", "q"])
     if (getComputedStyle(document.getElementById(id)).writingMode !== "vertical-rl") bad.push(id + " が縱書きでない");
-  return { bad, log: [log.width, log.height].map(Math.round), q: [q.width, q.height].map(Math.round) };
+  // くの字点 — 一つの列に收まり（列の境で割れない）、上下の半分で二字分の高さ
+  const ks = [...document.querySelectorAll("#log .kunoji:not(.hitotsu)")];
+  if (!ks.length) bad.push("くの字点が括られてゐない");
+  for (const k of ks) {
+    const rs = k.getClientRects(), fs = parseFloat(getComputedStyle(k).fontSize);
+    if (rs.length !== 1) bad.push("くの字点「" + k.textContent + "」が列の境で割れる（" + rs.length + " 片）");
+    else if (Math.abs(rs[0].height - 2 * fs) > fs * 0.25) bad.push("くの字点「" + k.textContent + "」の高さが二字分でない " + Math.round(rs[0].height) + " / " + fs);
+  }
+  return { bad, log: [log.width, log.height].map(Math.round), q: [q.width, q.height].map(Math.round), kunoji: ks.length };
 }
 """
 
@@ -102,7 +116,32 @@ MEASURE_DESK = r"""
   const gb = g.getBoundingClientRect();
   if (gb.height > innerHeight + 1) bad.push("原稿が窓より高い " + Math.round(gb.height) + " > " + innerHeight);
   if (!g.textContent) bad.push("原稿に答へが入つてゐない");
-  return { bad, genko: [gb.width, gb.height].map(Math.round), chars: g.textContent.length };
+  // くの字点 — 二升分の一つの升に、上下の半分が隙閒なく積まれる（縱書き）・並ぶ（橫書き）
+  const yoko = g.classList.contains("yoko");
+  const ni = [...g.querySelectorAll(".masu.ni")];
+  if (!ni.length) bad.push("原稿にくの字点の升が無い");
+  const one = g.querySelector(".masu:not(.ni):not(.br)");
+  const m = one ? one.getBoundingClientRect() : null;
+  for (const c of ni) {
+    const b = c.getBoundingClientRect();
+    const [long, short] = yoko ? [b.width, b.height] : [b.height, b.width];
+    if (m && (Math.abs(long - 2 * (yoko ? m.width : m.height)) > 1.5 || Math.abs(short - (yoko ? m.height : m.width)) > 1.5))
+      bad.push("くの字点の升が二升分でない " + JSON.stringify([b.width, b.height, m.width, m.height].map(Math.round)));
+    const h = [...c.querySelectorAll(".han")].map((x) => x.getBoundingClientRect());
+    if (h.length === 2) {
+      const gap = yoko ? h[1].left - h[0].right : h[1].top - h[0].bottom;
+      if (Math.abs(gap) > 1.5) bad.push("くの字点の上下の半分に隙閒 " + gap.toFixed(1));
+      const off = yoko ? Math.abs(h[0].top - h[1].top) : Math.abs((h[0].left + h[0].right) - (h[1].left + h[1].right)) / 2;
+      if (off > 1.5) bad.push("くの字点の上下の半分がずれる " + off.toFixed(1));
+    }
+  }
+  if (m && !yoko) {   // 升が列の中で揃ふ（くの字点の升で列がずれない）
+    for (const c of g.querySelectorAll(".masu:not(.br)")) {
+      const b = c.getBoundingClientRect();
+      if (Math.abs(b.width - m.width) > 1.5) { bad.push("升の幅が揃はない " + Math.round(b.width)); break; }
+    }
+  }
+  return { bad, genko: [gb.width, gb.height].map(Math.round), chars: g.textContent.length, ni: ni.length };
 }
 """
 
@@ -155,13 +194,15 @@ def shoot(pw, kind, out: Path, ff, base: str, scheme: str) -> list:
                 page.goto(base + "/")
                 ask(page, ASK1, 1)
                 ask(page, ASK2, 2)
+                ask(page, ASK3, 3)
                 page.evaluate("document.fonts.ready.then(() => true)")
                 page.wait_for_timeout(300)
                 m = page.evaluate(MEASURE_KAKITE)
                 page.screenshot(path=str(out / f"{tag}-1-kakite.png"))
+                page.locator("#log .row.kakite .bubble").nth(2).screenshot(path=str(out / f"{tag}-5-yakumono-kakite.png"))
                 failures += [f"{tag} 書記: {b}" for b in m["bad"]]
-                # 文机 — 二つ目（長い方）の答へから開く。答へは檢點の欄に入るので、舊字の道具に掛けて原稿へ足す
-                page.locator("#log .to-desk").nth(1).click()
+                # 文机 — 三つ目（約物の入つた）答へから開く。答へは檢點の欄に入るので、舊字の道具に掛けて原稿へ足す
+                page.locator("#log .to-desk").nth(2).click()
                 frame = page.frame_locator("#desk-body iframe")
                 f = None
                 for _ in range(200):
@@ -182,6 +223,7 @@ def shoot(pw, kind, out: Path, ff, base: str, scheme: str) -> list:
                 frame.locator("#genko-panel").scroll_into_view_if_needed()
                 page.wait_for_timeout(200)
                 page.screenshot(path=str(out / f"{tag}-3-genko.png"))
+                frame.locator("#genko").screenshot(path=str(out / f"{tag}-6-yakumono-genko.png"))
                 failures += [f"{tag} 文机: {b}" for b in d["bad"]]
                 # 橫書きの原稿も窓の幅に收まるか
                 frame.locator("#yoko").click()
@@ -190,7 +232,7 @@ def shoot(pw, kind, out: Path, ff, base: str, scheme: str) -> list:
                 frame.locator("#genko-panel").scroll_into_view_if_needed()
                 page.screenshot(path=str(out / f"{tag}-4-genko-yoko.png"))
                 failures += [f"{tag} 文机（橫書き）: {b}" for b in d2["bad"] if "高い" not in b]
-                print(f"{tag}: 書記 欄{m['log']} 入力{m['q']}　文机 原稿{d['genko']}・{d['chars']} 字　"
+                print(f"{tag}: 書記 欄{m['log']} 入力{m['q']} くの字点{m['kunoji']}　文机 原稿{d['genko']}・{d['chars']} 字・二升{d['ni']}　"
                       + ("はみ出し無し" if not (m["bad"] or d["bad"]) else f"はみ出し {len(m['bad']) + len(d['bad'])}"))
             except Exception as e:  # 一つの畫面の失敗で他を止めない
                 failures.append(f"{tag}: 開けない・測れない: {e}")

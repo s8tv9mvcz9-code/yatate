@@ -68,6 +68,9 @@
   .who { font: .68em var(--gothic); color: var(--usu); margin: 0 0 .25em; letter-spacing: .1em; }
   .row.mine .who { display: none; }
   ruby rt { font: .5em var(--gothic); color: var(--usu); letter-spacing: 0; }
+  /* くの字点 — 上下の半分を字閒を空けずに積み、列の境で割らない。〱〲 は一字で二字分の高さ */
+  .kunoji { letter-spacing: 0; white-space: nowrap; }
+  .kunoji.hitotsu { display: inline-block; inline-size: 2em; text-align: center; }
   body.no-ruby rt { display: none; }
   .meta { font: .66em/1.6 var(--gothic); color: var(--usu); margin-block-start: .5em; max-inline-size: min(80%, 34em); }
   .meta .src { display: block; }
@@ -249,11 +252,25 @@
 
   // 答へに、拾つた語のふりがなを <ruby> で添へる（長い字面から、重ならないやうに）。
   // 由來に字ごとのふりがな（rubi）があれば字ごとに振る（金 こむ・剛 がう）
+  // くの字点（〳〵・〴〵）は上下の半分が離れたり、列の境で割れたりしないやう一つに括る。〱〲 は二字分の高さを取る
+  const KUNOJI = /[\u3033\u3034]\u3035|[\u3031\u3032]/g;
+  function yaku(text) {
+    const frag = document.createDocumentFragment();
+    let at = 0;
+    for (const m of text.matchAll(KUNOJI)) {
+      if (m.index > at) frag.append(text.slice(at, m.index));
+      frag.append(el("span", m[0].length > 1 ? "kunoji" : "kunoji hitotsu", m[0]));
+      at = m.index + m[0].length;
+    }
+    if (at < text.length) frag.append(text.slice(at));
+    return frag;
+  }
+
   function withRuby(text, glosses) {
     const frag = document.createDocumentFragment();
     const gs = (glosses || []).filter((g) => g && g.surface && g.yomi).sort((a, b) => b.surface.length - a.surface.length);
     let i = 0, plain = "";
-    const flush = () => { if (plain) { frag.append(plain); plain = ""; } };
+    const flush = () => { if (plain) { frag.append(yaku(plain)); plain = ""; } };
     while (i < text.length) {
       const g = gs.find((g) => text.startsWith(g.surface, i));
       if (g) {
@@ -277,7 +294,7 @@
     const row = el("div", "row " + kind);
     if (!kind.startsWith("mine")) row.append(el("div", "who", opts.who || "書記"));
     const b = el("div", "bubble");
-    b.append(content instanceof Node ? content : String(content));
+    b.append(content instanceof Node ? content : yaku(String(content)));
     row.append(b);
     if (opts.meta && opts.meta.length) {
       const mm = el("div", "meta");

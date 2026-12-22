@@ -111,6 +111,11 @@ jobs:
       - name: 書體（一點明體）を取る
         run: ios/scripts/fetch-font.sh "$HOME/yatate-fonts"
 
+      # 書體の在る所でだけ測れる字形の試験（くの字点の上下の半分が em の枠の端で繋がる）
+      - name: 字形の試験（書體あり）
+        working-directory: mcp
+        run: cargo test jigata
+
       - name: Playwright（版を固定）と瀏覽器
         run: |
           python -m pip install playwright==1.66.1
