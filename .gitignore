@@ -25,3 +25,4 @@ DerivedData/
 
 # 候補の書體（ios/scripts/fetch-font.sh が取る。約 26MB）
 ios/YatateKeyboard/Fonts/
+android/app/src/main/assets/fonts/

@@ -20,11 +20,13 @@ on:
     paths:
       - "android/**"
       - "core/**"
+      - "ios/scripts/fetch-font.sh"
       - ".github/workflows/android-ci.yml"
   pull_request:
     paths:
       - "android/**"
       - "core/**"
+      - "ios/scripts/fetch-font.sh"
       - ".github/workflows/android-ci.yml"
   workflow_dispatch:
 
@@ -117,6 +119,12 @@ jobs:
           name: yatate-jnilibs
           path: android/app/src/main/jniLibs
 
+      # 候補と由来の書體（一點明體 I.Ming。康熙字典以來の活字の字形）。iOS と同じ取り寄せ
+      # （sha256 を照らす）。**取れなければここで落とし、APK も出さない**（iOS のリリースと同じく、
+      # 黙つて明朝で配らない）。許諾書も同じ所に添へる。
+      - name: 候補の書體（一點明體）を取る
+        run: ios/scripts/fetch-font.sh android/app/src/main/assets/fonts
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -147,6 +155,14 @@ jobs:
               echo "  [OK] lib/$abi/libyatate_android.so"
             else
               echo "::error::APK に $abi の .so が入つてゐない"
+              exit 1
+            fi
+          done
+          for f in I.Ming-8.10.ttf I.Ming-LICENSE.md; do
+            if unzip -l "$apk" | grep -q "assets/fonts/$f"; then
+              echo "  [OK] assets/fonts/$f"
+            else
+              echo "::error::APK に書體の $f が入つてゐない"
               exit 1
             fi
           done

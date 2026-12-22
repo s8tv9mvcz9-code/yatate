@@ -2,7 +2,8 @@
 //!
 //! **何を見せるか・いつ開け閉めするか・どこに置くかは [`crate::yurai_mado`] が決める**
 //! （OS を知らないので Linux で試験してある）。ここは Windows の作法だけ——窓を作り、
-//! 明朝の字体を選び、ふりがなを字の上に載せて描く。
+//! 明朝の字体を選び、ふりがなを字の上に載せて描く。字体は DLL の隣に置いた一點明體
+//! （康熙字典以來の活字の字形）をプロセスに私的に読み込んで先に試し、無ければ游明朝へ落ちる。
 //!
 //! ## なぜ自前の小窓か
 //!
@@ -23,17 +24,19 @@
 
 use std::cell::RefCell;
 use std::ffi::c_void;
+use std::sync::Once;
 
 use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::SIZE;
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    BeginPaint, CreateFontW, CreateSolidBrush, DeleteObject, DrawTextW, EndPaint, FillRect, GetDC,
-    GetDeviceCaps, GetMonitorInfoW, GetTextExtentPoint32W, GetTextFaceW, InvalidateRect,
-    MonitorFromRect, ReleaseDC, SelectObject, SetBkMode, SetTextColor, TextOutW, CLEARTYPE_QUALITY,
-    CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DT_CALCRECT, DT_EDITCONTROL, DT_NOPREFIX, DT_WORDBREAK,
-    FF_ROMAN, FW_NORMAL, FW_SEMIBOLD, HDC, HFONT, LOGPIXELSY, MONITORINFO,
-    MONITOR_DEFAULTTONEAREST, OUT_DEFAULT_PRECIS, PAINTSTRUCT, TRANSPARENT,
+    AddFontResourceExW, BeginPaint, CreateFontW, CreateSolidBrush, DeleteObject, DrawTextW,
+    EndPaint, FillRect, GetDC, GetDeviceCaps, GetMonitorInfoW, GetTextExtentPoint32W, GetTextFaceW,
+    InvalidateRect, MonitorFromRect, ReleaseDC, SelectObject, SetBkMode, SetTextColor, TextOutW,
+    CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DT_CALCRECT, DT_EDITCONTROL,
+    DT_NOPREFIX, DT_WORDBREAK, FF_ROMAN, FR_PRIVATE, FW_NORMAL, FW_SEMIBOLD, HDC, HFONT,
+    LOGPIXELSY, MONITORINFO, MONITOR_DEFAULTTONEAREST, OUT_DEFAULT_PRECIS, PAINTSTRUCT,
+    TRANSPARENT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect, GetCursorPos, IsWindowVisible,
@@ -119,7 +122,30 @@ fn font(face: &str, pt: i32, dpi: i32, bold: bool) -> HFONT {
     }
 }
 
-/// 游明朝が在ればそれを、無ければ ＭＳ 明朝を。GDI は無い字体名にも黙つて代はりを返すので、
+/// 一點明體（DLL の隣の書體）を**このプロセスにだけ**読み込む（`FR_PRIVATE`）。一度だけ。
+///
+/// 窓を初めて出す時に呼ぶ（DLL を読んだ時ではない——TIP は文字を受け取る全アプリへ
+/// 読み込まれるので、由来を見ないプロセスにまで 26MB の書體を開かせない）。
+/// 書體が無い・読めなければ何もしない。[`choose_face`] が名を確かめて游明朝へ落とす。
+/// 外すのはプロセスの終はりに GDI が自ら行ふ。
+fn load_kouki() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let Ok(dll) = crate::registration::module_path(crate::dll::module_handle()) else {
+            return;
+        };
+        let path = yurai_mado::kouki_path(&dll);
+        if !std::path::Path::new(&path).is_file() {
+            return;
+        }
+        // SAFETY: 道は呼出の間生きてゐる。FR_PRIVATE はこのプロセスだけに効く。
+        unsafe {
+            AddFontResourceExW(&HSTRING::from(path), FR_PRIVATE, None);
+        }
+    });
+}
+
+/// 一點明體が在ればそれを、無ければ游明朝、それも無ければ ＭＳ 明朝を。GDI は無い字体名にも黙つて代はりを返すので、
 /// 選ばれた名を読み返して確かめる。
 fn choose_face(hdc: HDC, dpi: i32) -> &'static str {
     for face in MINCHO {
@@ -141,6 +167,7 @@ fn choose_face(hdc: HDC, dpi: i32) -> &'static str {
 }
 
 fn fonts_for(hdc: HDC, dpi: i32) -> Fonts {
+    load_kouki();
     let face = choose_face(hdc, dpi);
     Fonts {
         dpi,

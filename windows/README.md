@@ -123,8 +123,17 @@ iOS は候補を**長押し**して見るが、この殻は**候補窓を描か�
 走査符号（`0x0F`）も原器が位置で引く三鍵と重ならない（試験で縛つてある）。未変換のときは
 今までどほりアプリへ流す。
 
-窓は**焦点を奪はない**最前面の小窓（`WS_EX_NOACTIVATE`）で、字は **游明朝**（無ければ ＭＳ 明朝）。
-焦点を奪へば composition がアプリに打ち切られ、見てゐた候補ごと消えるからである。
+窓は**焦点を奪はない**最前面の小窓（`WS_EX_NOACTIVATE`）。焦点を奪へば composition が
+アプリに打ち切られ、見てゐた候補ごと消えるからである。
+
+字は**康熙字典以來の活字の字形**の **一點明體**（I.Ming 8.10、IPA フォント使用許諾）で組む
+（游明朝・ＭＳ 明朝は JIS の字形なので「漢」の旁の上が廿にならない。iOS の鍵盤と同じ書體）。
+書體は DLL の隣の `I.Ming-8.10.ttf` を、窓を初めて出す時に `AddFontResourceExW(FR_PRIVATE)` で
+**そのプロセスにだけ**読み込む——システムには入れない。GDI の字体名は `I.Ming`（日本語の
+Windows は「一点明朝」と答へる）。書體が無ければ **游明朝**、それも無ければ ＭＳ 明朝に落ちる。
+配布物の zip には書體と許諾書（`I.Ming-LICENSE.md`、改変せずそのまま）が入つてゐて、
+`install.ps1` が DLL の隣へ写す。CI は ubuntu の段で `ios/scripts/fetch-font.sh` を回して取り
+（sha256 を照らす）、取れなければ配布物を出さない。
 置き場は注目文節の下（画面の下へ食み出せば上）で、位置は TSF の `GetTextExt` で問ふ
 （答へないアプリでは鼠の位置に出す）。窓の題に中身を字で入れてあるので、読み上げが拾へる。
 
@@ -173,7 +182,7 @@ CI（[`windows-ci.yml`](../.github/workflows/windows-ci.yml)）が同じ関門�
 # 管理者の PowerShell で
 Expand-Archive yatate-windows-arm64.zip -DestinationPath .\yatate
 cd .\yatate
-.\install.ps1              # 種別の確認 → Program Files へ写す → regsvr32 で登録
+.\install.ps1              # 種別の確認 → Program Files へ写す → regsvr32 で登録 → 書體を DLL の隣へ
 # 取り外しは .\install.ps1 -Uninstall
 ```
 

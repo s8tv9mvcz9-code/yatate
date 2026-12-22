@@ -35,6 +35,13 @@ android {
     sourceSets["main"].jniLibs.srcDirs("src/main/jniLibs")
     sourceSets["test"].java.srcDirs("src/test/kotlin")
 
+    // 候補の書體（一點明體、約 26MB）は ios/scripts/fetch-font.sh が src/main/assets/fonts/ へ置く
+    // （CI が gradle の前に回す。無くても組める——鍵盤は明朝に落ちる）。
+    // 圧縮すると Typeface が開くたびに 26MB を展開して抱へるので、縮めずに入れて写像させる。
+    androidResources {
+        noCompress += listOf("ttf")
+    }
+
     lint {
         abortOnError = false
     }

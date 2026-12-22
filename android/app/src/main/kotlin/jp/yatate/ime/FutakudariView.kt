@@ -37,6 +37,9 @@ import kotlin.math.roundToInt
 // ふりがな（歴史的仮名遣ひ）と、拠つた辞書・規則——を**鍵の場所に**出す（iOS と同じ作法）。
 // 鍵盤の高さは変へない。「閉ぢる」か、次の一打（下段の鍵・外付け鍵盤・候補を選ぶ）で閉ぢる。
 // 由来を決めるのは核（core/src/yurai.rs）で、この View は貰つたものを明朝で描くだけである。
+//
+// 候補と由来の字は**康熙字典以來の活字の字形**（一點明體、[Kouki]）で出す（iOS と同じ）。
+// 書體が資源に無ければ明朝（Typeface.SERIF）に落ちる。
 
 class FutakudariView(context: Context) : View(context) {
 
@@ -120,6 +123,16 @@ class FutakudariView(context: Context) : View(context) {
         textAlign = Paint.Align.CENTER
     }
 
+    /// 康熙字典以來の活字の字形（一點明體）。無ければ明朝。
+    private val kouki: Typeface = Kouki.typeface(context)
+
+    /// 作業帯の候補。量る（[candidateAt]）のも描く（[drawBar]）のもこの筆で。
+    private val candPaint = Paint().apply {
+        isAntiAlias = true
+        typeface = kouki
+        textAlign = Paint.Align.LEFT
+    }
+
     private val paper = Color.rgb(0xF7, 0xF4, 0xEC)
     private val sumi = Color.rgb(0x25, 0x22, 0x1E)
     private val keyFace = Color.rgb(0xFF, 0xFD, 0xF8)
@@ -128,31 +141,31 @@ class FutakudariView(context: Context) : View(context) {
     private val usuzumi = Color.rgb(0x6A, 0x63, 0x58)
     private val slipFace = Color.rgb(0xEC, 0xE3, 0xD0)
 
-    // 由来の欄は**明朝**で描く（ふりがなと出典は書物の文字である）。
+    // 由来の欄は**明朝**（一點明體）で描く（ふりがなと出典は書物の文字である）。
     // StaticLayout は描く時に筆を参照するので、折り返しに使ふ筆は他で書き換へない。
     private val rubyPaint = TextPaint().apply {
         isAntiAlias = true
-        typeface = Typeface.SERIF
+        typeface = kouki
         textAlign = Paint.Align.CENTER
     }
     private val meiPaint = TextPaint().apply {
         isAntiAlias = true
-        typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        typeface = Typeface.create(kouki, Typeface.BOLD)
         color = accent
     }
     private val naiyouPaint = TextPaint().apply {
         isAntiAlias = true
-        typeface = Typeface.SERIF
+        typeface = kouki
         color = sumi
     }
     private val notePaint = TextPaint().apply {
         isAntiAlias = true
-        typeface = Typeface.SERIF
+        typeface = kouki
         color = usuzumi
     }
     private val closePaint = TextPaint().apply {
         isAntiAlias = true
-        typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        typeface = Typeface.create(kouki, Typeface.BOLD)
         textAlign = Paint.Align.CENTER
         color = sumi
     }
@@ -165,6 +178,7 @@ class FutakudariView(context: Context) : View(context) {
         colW = w / 2f
         textPaint.textSize = keyH * 0.46f
         fringePaint.textSize = barH * 0.30f
+        candPaint.textSize = barH * 0.32f
         meiPaint.textSize = keyH * 0.24f
         naiyouPaint.textSize = keyH * 0.28f
         notePaint.textSize = keyH * 0.28f
@@ -208,13 +222,12 @@ class FutakudariView(context: Context) : View(context) {
 
         // 候補（先頭のいくつか）。触れると選べる、長押しで由来。
         if (candidates.isNotEmpty()) {
-            fringePaint.textAlign = Paint.Align.LEFT
             var x = 16f
             candidates.take(4).forEachIndexed { i, c ->
-                fringePaint.color =
+                candPaint.color =
                     if (i == chosenCandidate || i == candPress) accent else usuzumi
-                canvas.drawText(c, x, barH * 0.85f, fringePaint)
-                x += fringePaint.measureText(c) + 28f
+                canvas.drawText(c, x, barH * 0.85f, candPaint)
+                x += candPaint.measureText(c) + 28f
             }
         }
         textPaint.textAlign = Paint.Align.CENTER
@@ -566,7 +579,7 @@ class FutakudariView(context: Context) : View(context) {
         if (candidates.isEmpty() || y < barH * 0.55f) return -1
         var cur = 16f
         candidates.take(4).forEachIndexed { i, c ->
-            val w = fringePaint.measureText(c)
+            val w = candPaint.measureText(c)
             if (x >= cur && x <= cur + w) return i
             cur += w + 28f
         }

@@ -31,7 +31,26 @@ pub const KEY: Vk = VK_TAB;
 
 /// 窓の字は明朝で組む。前から順に試し、無ければ次へ（GDI は無い字体名でも黙つて
 /// 別の字体を返すので、実際に選ばれた名を [`is_same_face`] で確かめて落とす）。
-pub const MINCHO: [&str; 2] = ["Yu Mincho", "MS Mincho"];
+///
+/// 先頭は**康熙字典以來の活字の字形**の一點明體（[`KOUKI_FACE`]）。游明朝・ＭＳ 明朝は JIS の
+/// 字形なので「漢」の旁の上が廿にならない（iOS の鍵盤と同じ理由。`ios/YatateKeyboard/Kouki.swift`）。
+/// 一點明體は DLL の隣に置いた [`KOUKI_FILE`] をこのプロセスにだけ読み込んで使ふ。無ければ游明朝へ落ちる。
+pub const MINCHO: [&str; 3] = [KOUKI_FACE, "Yu Mincho", "MS Mincho"];
+
+/// 一點明體 I.Ming 8.10（IPA フォント使用許諾）。`ios/scripts/fetch-font.sh` が取り、
+/// 配布物では DLL の隣に許諾書（`I.Ming-LICENSE.md`）と並べて置く（改変せずそのまま）。
+pub const KOUKI_FILE: &str = "I.Ming-8.10.ttf";
+/// GDI の字体名（name 表の family、英語）。日本語の Windows は和名「一点明朝」で答へる。
+pub const KOUKI_FACE: &str = "I.Ming";
+
+/// DLL の道から、隣に置いた書體の道を引く。`\` も `/` も区切りと見る（GetModuleFileNameW は
+/// `\` で返すが、試験は Linux で回すので文字列で切る）。区切りが無ければ書體の名だけを返す。
+pub fn kouki_path(dll_path: &str) -> String {
+    match dll_path.rfind(['\\', '/']) {
+        Some(i) => format!("{}{}", &dll_path[..=i], KOUKI_FILE),
+        None => KOUKI_FILE.to_string(),
+    }
+}
 
 /// 字の大きさ（ポイント）。DPI に合はせて殻が画素へ直す。
 pub const MOJI_PT: i32 = 20;
@@ -202,7 +221,15 @@ pub fn is_same_face(want: &str, got: &str) -> bool {
             .flat_map(char::to_lowercase)
             .collect()
     }
-    const ALIASES: [(&str, &str); 2] = [("Yu Mincho", "游明朝"), ("MS Mincho", "ＭＳ 明朝")];
+    // 一點明體は name 表に日本語（一点明朝）・繁體（一點明體）・簡體（一点明体）の名を持つ。
+    // GDI は表示言語の名で答へる。
+    const ALIASES: [(&str, &str); 5] = [
+        ("Yu Mincho", "游明朝"),
+        ("MS Mincho", "ＭＳ 明朝"),
+        (KOUKI_FACE, "一点明朝"),
+        (KOUKI_FACE, "一點明體"),
+        (KOUKI_FACE, "一点明体"),
+    ];
     let (w, g) = (norm(want), norm(got));
     if w == g {
         return true;
@@ -370,6 +397,37 @@ mod tests {
         assert!(!is_same_face("Yu Mincho", "ＭＳ 明朝"));
         assert!(!is_same_face("Yu Mincho", "Yu Gothic"));
         assert!(!is_same_face("MS Mincho", "MS Gothic"));
+        // 一點明體は英名でも三つの和名・漢名でも答へうる
+        for got in ["I.Ming", "一点明朝", "一點明體", "一点明体", "i.ming"] {
+            assert!(is_same_face(KOUKI_FACE, got), "{got}");
+        }
+        assert!(!is_same_face(KOUKI_FACE, "游明朝"));
+        assert!(!is_same_face("Yu Mincho", "一点明朝"));
+    }
+
+    #[test]
+    fn 明朝は一點明體を先に試し_游明朝と_ms_明朝へ落ちる() {
+        assert_eq!(MINCHO[0], KOUKI_FACE);
+        assert_eq!(&MINCHO[1..], ["Yu Mincho", "MS Mincho"]);
+        // 書體の名は iOS の取り寄せ（ios/scripts/fetch-font.sh）と同じ版
+        assert_eq!(KOUKI_FILE, "I.Ming-8.10.ttf");
+    }
+
+    #[test]
+    fn 書體は_dll_の隣に置く() {
+        assert_eq!(
+            kouki_path(r"C:\Program Files\Yatate\yatate_windows.dll"),
+            r"C:\Program Files\Yatate\I.Ming-8.10.ttf"
+        );
+        assert_eq!(
+            kouki_path(r"\\?\C:\矢立\yatate_windows.dll"),
+            r"\\?\C:\矢立\I.Ming-8.10.ttf"
+        );
+        assert_eq!(
+            kouki_path("/tmp/yatate_windows.dll"),
+            "/tmp/I.Ming-8.10.ttf"
+        );
+        assert_eq!(kouki_path("yatate_windows.dll"), "I.Ming-8.10.ttf");
     }
 
     #[test]

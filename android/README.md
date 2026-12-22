@@ -48,12 +48,19 @@ Android は `InputMethodService` が Kotlin だが、**共有ライブラリを�
 
 作業帯の候補は触れると選べる。
 
+候補と由来の欄の字は**康熙字典以來の活字の字形**の **一點明體**（I.Ming 8.10、IPA フォント
+使用許諾）で出す（端末の明朝は今の字形なので「漢」の旁の上が廿にならない。iOS の鍵盤と同じ書體、
+`Kouki.kt`）。書體は約 26MB あるので git に入れず、`ios/scripts/fetch-font.sh` が
+`app/src/main/assets/fonts/` へ許諾書（`I.Ming-LICENSE.md`、改変せずそのまま）ごと置く。
+資源に無ければ明朝（`Typeface.SERIF`）に落ちて組める。APK には縮めずに入れる（開くたびに
+26MB を展開して抱へないやう、写像させる）。
+
 ### 候補の由来（長押し）
 
 作業帯の候補を**長押し（0.45 秒）**すると、行キーの場所にその候補の**由来**が出る
 ——字ごとのふりがな（歴史的仮名遣ひ、金《こむ》剛《がう》）と、拠つた辞書・規則の出典
 （契沖・宣長と『廣韻』・文語文法・國語の規則表・新字体→旧字体の対応表 など）。
-明朝（`Typeface.SERIF`）で描き、出典が欄に収まらなければ縦に滑らせて読む。
+出典が欄に収まらなければ縦に滑らせて読む。
 鍵盤の高さは変へない。「閉ぢる」か、次の一打（下段の鍵・外付け鍵盤・候補を選ぶ）で閉ぢる。
 短く触れれば今までどほり選ぶ（**選ぶのは指を離した時**）。
 
@@ -91,6 +98,7 @@ rustup target add aarch64-linux-android x86_64-linux-android
 cargo ndk -t arm64-v8a -t x86_64 -o ../app/src/main/jniLibs build --release
 
 cd ..
+../ios/scripts/fetch-font.sh app/src/main/assets/fonts   # 候補の書體（無くても組める）
 gradle :app:testDebugUnitTest
 gradle :app:assembleDebug
 ```
@@ -99,7 +107,8 @@ CI が同じ関門を回し、加へて
 
 - **出口表の検査** — `Java_jp_yatate_ime_Core_*` が `.so` に実在するか
   （＝端末で初めて `UnsatisfiedLinkError` に気づくのを防ぐ）
-- **APK の中身の検査** — `lib/arm64-v8a/` と `lib/x86_64/` に `.so` が入つてゐるか
+- **APK の中身の検査** — `lib/arm64-v8a/` と `lib/x86_64/` に `.so` が、`assets/fonts/` に
+  書體と許諾書が入つてゐるか（CI は書體が取れなければ落ち、APK を出さない）
 
 を見る。Windows 殻が実 DLL のエクスポート表を検べ、web 殻が wasm の import を
 検べてゐるのと同じ役回りである。
