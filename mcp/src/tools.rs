@@ -15,6 +15,7 @@ use yatate_core::hokan::{self, Kanazukai};
 use yatate_core::jisho;
 use yatate_core::kyuji::{is_ambiguous, kyuji_of, to_kyuji};
 use yatate_core::sakubun::{bungoka, kenten};
+use yatate_core::yurai::{self, Yurai};
 
 /// 画面の資源。全ての道具が同じ一枚（文机）を指す——場面は `structuredContent.kind` で切り替へる。
 pub const UI_URI: &str = "ui://yatate/fudezukue.html";
@@ -146,6 +147,23 @@ pub fn list() -> Vec<Value> {
             }),
         ),
         mk(
+            "yurai",
+            "由來（ふりがなと出典）",
+            "候補の由来を返す: 表記の字ごとのふりがな（歴史的仮名遣ひ）と、拠つた辞書・規則\
+             （文語の辞書＝青空文庫のルビ／普段の言葉の辞書＝azooKey、契沖の仮名遣ひ、文語の活用、\
+             宣長の字音仮名遣ひ＝『廣韻』の音韻地位と國語の規則表の行、新字体→旧字体の対応表）。\
+             henkan・hokan・jibiki の候補にも同じものが `yurai` として付く。例: こむがう・金剛 → 金 こむ・剛 がう。",
+            json!({
+                "type": "object",
+                "properties": {
+                    "yomi": { "type": "string", "description": "読み（ひらがな。歴史的仮名遣ひのまま）。" },
+                    "surface": { "type": "string", "description": "候補の表記（新字体でも旧字体でもよい）。" }
+                },
+                "required": ["yomi", "surface"],
+                "additionalProperties": false
+            }),
+        ),
+        mk(
             "fudezukue",
             "文机（画面を開く）",
             "矢立の文机（縦書き・升目の作業画面）を開く。変換・補完・作文・検点・旧字を画面の中で続けて使へる。\
@@ -170,6 +188,7 @@ pub fn call(name: &str, args: &Value) -> Option<Value> {
         "kenten" => kenten_tool(args),
         "kyuji" => kyuji(args),
         "jibiki" => jibiki(args),
+        "yurai" => yurai_tool(args),
         "fudezukue" => fudezukue(args),
         _ => return None,
     };
@@ -252,6 +271,51 @@ fn yomi_arg(args: &Value, key: &str, required: bool) -> Result<String, ToolError
     Ok(y)
 }
 
+// ── 由来 ─────────────────────────────────────────────────────
+
+/// 候補の由来（ふりがなと出典）の構造。
+fn yurai_json(y: &Yurai) -> Value {
+    json!({
+        "rubi": y.rubi.iter().map(|r| json!({ "moji": r.moji, "yomi": r.yomi })).collect::<Vec<_>>(),
+        "shutten": y.shutten.iter().map(|s| json!({ "kind": s.kind, "mei": s.mei, "naiyou": s.naiyou })).collect::<Vec<_>>(),
+    })
+}
+
+/// 由来を一行の文に（模型が読む `content` 用）。ふりがなは「金《こむ》剛《がう》」の形。
+fn yurai_text(y: &Yurai) -> String {
+    let rubi: String = y
+        .rubi
+        .iter()
+        .map(|r| {
+            if r.yomi.is_empty() {
+                r.moji.clone()
+            } else {
+                format!("{}《{}》", r.moji, r.yomi)
+            }
+        })
+        .collect();
+    let mut lines = vec![rubi];
+    for s in &y.shutten {
+        lines.push(format!("・{}：{}", s.mei, s.naiyou));
+    }
+    lines.join("\n")
+}
+
+fn yurai_tool(args: &Value) -> Out {
+    let yomi = yomi_arg(args, "yomi", true)?;
+    let surface = str_arg(args, "surface", true)?.trim();
+    if yomi.is_empty() || surface.is_empty() {
+        return Err(ToolError("読みと表記の両方を渡す。".into()));
+    }
+    check_len(surface, MAX_YOMI, "表記")?;
+    let y = yurai::shiraberu(&yomi, surface);
+    let mut v = yurai_json(&y);
+    v["kind"] = json!("yurai");
+    v["yomi"] = json!(yomi);
+    v["surface"] = json!(y.surface);
+    result(yurai_text(&y), v)
+}
+
 // ── 変換 ─────────────────────────────────────────────────────
 
 fn seg_json(s: &Bunsetsu) -> Value {
@@ -263,6 +327,7 @@ fn seg_json(s: &Bunsetsu) -> Value {
             "shinji": c.surface,
             "cost": c.cost,
             "in_jisho": c.in_jisho,
+            "yurai": yurai_json(&yurai::shiraberu(&s.yomi, &c.surface)),
         })).collect::<Vec<_>>(),
     })
 }
@@ -344,6 +409,7 @@ fn hokan_tool(args: &Value) -> Out {
                 "surface": to_kyuji(&y.surface),
                 "shinji": y.surface,
                 "cost": y.cost,
+                "yurai": yurai_json(&yurai::shiraberu(&y.yomi, &y.surface)),
             })
         })
         .collect();
@@ -545,6 +611,7 @@ fn jibiki(args: &Value) -> Out {
             "cost": w.cost,
             "pos": w.pos.tag(),
             "source": if w.bungo { "aozora" } else { "azookey" },
+            "yurai": yurai_json(&yurai::shiraberu(&yomi, w.surface)),
         }));
         if items.len() >= limit {
             break;
@@ -599,6 +666,7 @@ mod tests {
                 "kenten",
                 "kyuji",
                 "jibiki",
+                "yurai",
                 "fudezukue"
             ]
         );
@@ -643,6 +711,33 @@ mod tests {
         .unwrap();
         assert_eq!(r["isError"], false);
         assert_eq!(sc(&r)["segments"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn yurai_gives_furigana_and_sources() {
+        let r = call("yurai", &json!({ "yomi": "こむがう", "surface": "金剛" })).unwrap();
+        let s = sc(&r);
+        assert_eq!(s["kind"], "yurai");
+        assert_eq!(s["rubi"][0]["moji"], "金");
+        assert_eq!(s["rubi"][0]["yomi"], "こむ");
+        assert_eq!(s["rubi"][1]["yomi"], "がう");
+        let kinds: Vec<&str> = s["shutten"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|x| x["kind"].as_str())
+            .collect();
+        assert!(kinds.contains(&"jion"), "{kinds:?}");
+        assert!(r["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("金《こむ》剛《がう》"));
+        // 変換の候補にも同じ由来が付く
+        let r = call("henkan", &json!({ "yomi": "がくかう" })).unwrap();
+        let c = &sc(&r)["segments"][0]["candidates"][0];
+        assert_eq!(c["surface"], "學校");
+        assert_eq!(c["yurai"]["rubi"][0]["moji"], "學");
+        assert!(call("yurai", &json!({ "yomi": "こむがう" })).unwrap()["isError"] == true);
     }
 
     #[test]

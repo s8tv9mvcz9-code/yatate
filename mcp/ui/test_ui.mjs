@@ -130,6 +130,8 @@ try {
   cands[1].click();
   const picked = btns("out-body", "cand")[1].textContent.replace(/^\d+/, "");
   assert.ok(byId["out-body"].textContent.startsWith("今日は" + picked), byId["out-body"].textContent);
+  // 選んだ候補の由來（ふりがなと出典）が出る
+  assert.ok(byId["out-body"].textContent.includes("由來"), "由來の欄");
 
   // 区切りを直す（「伸」— 二番目の文節へ次の頭字を寄せる）→ サーバへ segmentation 付きで問ふ
   btns("out-body").find((b) => b.textContent.startsWith("伸")).click();
@@ -173,6 +175,11 @@ try {
   assert.ok(msg.params.content[0].text.length > 0);
 
   // 道具の誤りは画面に出す
+  // 由來の道具の結果（ふりがなと出典）
+  const yu = (await rpc("tools/call", { name: "yurai", arguments: { yomi: "こむがう", surface: "金剛" } })).result;
+  deliver({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: yu });
+  await until(() => byId["out-body"].textContent.startsWith("金こむ剛がう"), "由來の結果");
+  assert.ok(byId["out-body"].textContent.includes("字音仮名遣ひ"), "字音の出典");
   tabButtons.find((b) => b.dataset.tab === "henkan").click();
   byId["yomi"].value = "漢字";
   byId["run"].click();
