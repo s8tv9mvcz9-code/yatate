@@ -2,81 +2,218 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#f6f1e7">
 <title>矢立の書記</title>
-<!-- 外の資源を読まない一枚。問ひは同じ番地の /ask へだけ送る（CSP connect-src 'self'）。 -->
+<!--
+  矢立の書記 — 縦書きのチャット。外の資源を読まない一枚で、問ひは同じ番地の /ask へだけ送る（CSP connect-src 'self'）。
+  文字は textContent と <ruby> の要素でしか差し込まない（答へには書き手の文が混ざるため）。
+  縦書き: やり取りは右から左へ流れ、新しい吹き出しが左に足される。書き手の吹き出しは下へ、書記の吹き出しは上へ寄せる。
+-->
 <style>
-  :root { color-scheme: light dark; --sumi: light-dark(#1f1a17,#ece6dc); --usu: light-dark(#6b625a,#a89f94);
-          --kami: light-dark(#fbf8f1,#1d1b19); --kami2: light-dark(#f2ede2,#282522); --waku: light-dark(#d9cfbf,#4a443d);
-          --ai: light-dark(#165e83,#7fb2d6); --shu: light-dark(#b7282e,#e06a6a);
-          --mincho: "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif; }
+  :root {
+    color-scheme: light dark;
+    --sumi: light-dark(#1f1a17, #ece6dc);
+    --usu: light-dark(#7a7067, #a89f94);
+    --kami: light-dark(#f6f1e7, #191715);
+    --waku: light-dark(#ddd2c0, #3f3a34);
+    --mine: light-dark(#165e83, #2b5d7a);
+    --mine-t: #fdfaf4;
+    --kakite: light-dark(#fffdf8, #26231f);
+    --shu: light-dark(#b7282e, #e06a6a);
+    --mincho: "Hiragino Mincho ProN", "Hiragino Mincho Pro", "Yu Mincho", "YuMincho", "Noto Serif JP", serif;
+    --gothic: -apple-system, "Hiragino Sans", "Yu Gothic", "Noto Sans JP", system-ui, sans-serif;
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--kami); color: var(--sumi); font: 15px system-ui, sans-serif; }
-  header { padding: .7em 1em .3em; } h1 { margin: 0; font: 600 1.2em var(--mincho); letter-spacing: .15em; }
-  .sub { color: var(--usu); font-size: .8em; }
-  main { padding: .5em 1em 1em; display: grid; gap: .6em; max-width: 46em; }
-  .msg { padding: .5em .7em; border: 1px solid var(--waku); border-radius: 4px; white-space: pre-wrap; }
-  .msg.user { background: var(--kami2); }
-  .msg.kakite { font: 1.15em/1.8 var(--mincho); }
-  .meta { color: var(--usu); font-size: .75em; margin-top: .3em; font-family: system-ui, sans-serif; }
-  textarea, input { width: 100%; font: 1.05em var(--mincho); padding: .45em .55em; border: 1px solid var(--waku);
-                    border-radius: 3px; background: var(--kami); color: var(--sumi); }
-  textarea { min-height: 4em; }
-  button { font: .95em system-ui; padding: .35em 1em; border: 1px solid var(--ai); border-radius: 3px; background: var(--ai); color: var(--kami); }
-  button:disabled { opacity: .5; }
-  .err { color: var(--shu); }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--kami); color: var(--sumi); font-family: var(--gothic);
+         -webkit-text-size-adjust: 100%; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+  header { flex: none; display: flex; align-items: center; gap: .6em; padding: calc(.5em + env(safe-area-inset-top)) .9em .45em;
+           border-bottom: 1px solid var(--waku); }
+  header h1 { margin: 0; font: 600 1.05em var(--mincho); letter-spacing: .2em; }
+  header .sp { flex: 1; }
+  header button { font: .8em var(--gothic); padding: .3em .7em; border: 1px solid var(--waku); border-radius: 999px;
+                  background: transparent; color: var(--sumi); }
+  header button[aria-pressed="true"] { background: var(--sumi); color: var(--kami); border-color: var(--sumi); }
+
+  /* やり取り — 縦書き。右から左へ流れ、横に送る */
+  #log { flex: 1; min-height: 0; writing-mode: vertical-rl; overflow-x: auto; overflow-y: hidden;
+         padding: 1em .8em; display: flex; flex-direction: column; gap: .9em;
+         -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+  .row { display: flex; flex-direction: column; max-block-size: none; }
+  .bubble { max-inline-size: min(78%, 34em); padding: .9em .7em; border-radius: 1.1em; line-height: 1.85;
+            font: 1.1em/1.85 var(--mincho); white-space: pre-wrap; word-break: normal; letter-spacing: .04em;
+            box-shadow: 0 1px 2px light-dark(rgba(60,40,20,.12), rgba(0,0,0,.5)); }
+  .row.kakite { align-items: flex-start; }      /* 上へ寄せる */
+  .row.mine { align-items: flex-end; }          /* 下へ寄せる */
+  .row.kakite .bubble { background: var(--kakite); border: 1px solid var(--waku); border-start-start-radius: .3em; }
+  .row.mine .bubble { background: var(--mine); color: var(--mine-t); border-end-start-radius: .3em; }
+  .who { font: .68em var(--gothic); color: var(--usu); margin: 0 0 .25em; letter-spacing: .1em; }
+  .row.mine .who { display: none; }
+  ruby rt { font: .5em var(--gothic); color: var(--usu); letter-spacing: 0; }
+  .row.mine ruby rt { color: inherit; opacity: .75; }
+  body.no-ruby rt { display: none; }
+  .meta { font: .66em/1.6 var(--gothic); color: var(--usu); margin-block-start: .5em; max-inline-size: min(78%, 34em); }
+  .meta .src { display: block; }
+  .err .bubble { border-color: var(--shu); color: var(--shu); }
+  /* 書いてゐる間 */
+  .typing .bubble { display: flex; gap: .35em; align-items: center; padding: .9em .75em; }
+  .typing i { inline-size: .45em; block-size: .45em; border-radius: 50%; background: var(--usu); animation: dot 1.2s infinite ease-in-out; }
+  .typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
+  @keyframes dot { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+  .hello { color: var(--usu); font: .95em/1.9 var(--mincho); }
+
+  /* 入力欄 — 下に固定。打つのは横書き（iPhone の入力に合はせる） */
+  form { flex: none; display: flex; gap: .5em; align-items: flex-end; padding: .55em .7em calc(.55em + env(safe-area-inset-bottom));
+         border-top: 1px solid var(--waku); background: var(--kami); }
+  textarea, input { flex: 1; font: 16px/1.5 var(--mincho); padding: .55em .8em; border: 1px solid var(--waku); border-radius: 1.2em;
+                    background: var(--kakite); color: var(--sumi); resize: none; max-height: 8.5em; }
+  form button { flex: none; inline-size: 2.6em; block-size: 2.6em; border-radius: 50%; border: none; background: var(--mine);
+                color: var(--mine-t); font: 600 .95em var(--mincho); }
+  form button:disabled { opacity: .4; }
+  #foot { flex: none; font: .66em var(--gothic); color: var(--usu); text-align: center; padding: 0 .5em .3em; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
-<header><h1>矢立の書記</h1><div class="sub">舊字舊假名で書く。表記は矢立の道具が決める。</div></header>
-<main>
-  <div id="tokrow"><input id="tok" type="password" placeholder="合言葉（python3 agent/yatate_agent.py token）" autocomplete="off"></div>
-  <div id="log"></div>
-  <textarea id="q" placeholder="問ひ・頼み（例: この文を文語にして ／ かむがへる を漢字に）"></textarea>
-  <div><button id="go">書かせる</button> <span class="meta" id="spent"></span></div>
-  <div class="err" id="err"></div>
-</main>
+<header>
+  <h1>矢立の書記</h1>
+  <span class="sp"></span>
+  <button type="button" id="ruby" aria-pressed="true" title="ふりがなを出す・隠す">ふりがな</button>
+  <button type="button" id="clear" title="やり取りを消す">白紙</button>
+</header>
+<div id="log" aria-live="polite"></div>
+<form id="form" autocomplete="off">
+  <input id="tok" type="password" placeholder="合言葉（python3 agent/yatate_agent.py token）" hidden>
+  <textarea id="q" rows="1" placeholder="問ひ・頼み（例: かむがへる を使つて秋の夕べを一文で）"></textarea>
+  <button id="go" type="submit" aria-label="送る">送</button>
+</form>
+<div id="foot"></div>
 <script>
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
   const KEY = "yatate-kakite-token";
   const history = [];
-  $("tok").value = localStorage.getItem(KEY) || "";
-  $("tokrow").hidden = !!$("tok").value;
-  const add = (cls, text, meta) => {
-    const d = document.createElement("div");
-    d.className = "msg " + cls;
-    d.textContent = text;
-    if (meta) { const m = document.createElement("div"); m.className = "meta"; m.textContent = meta; d.append(m); }
-    $("log").append(d);
+  const log = $("log");
+
+  const el = (tag, cls, ...kids) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    for (const k of kids) e.append(k instanceof Node ? k : document.createTextNode(String(k)));
+    return e;
   };
-  async function go() {
-    const q = $("q").value.trim();
-    const tok = $("tok").value.trim();
-    if (!q || !tok) return;
-    $("err").textContent = "";
-    $("go").disabled = true;
-    add("user", q);
-    try {
-      const r = await fetch("/ask", { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + tok },
-                                      body: JSON.stringify({ message: q, history }) });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.error || ("" + r.status));
-      localStorage.setItem(KEY, tok); $("tokrow").hidden = true;
-      history.push({ role: "user", content: q }, { role: "assistant", content: j.answer });
-      const tools = j.tools.map((t) => t.tool).join("・");
-      add("kakite", j.answer, "道具: " + tools + (j.remaining_kizu.length ? "　殘る咎め " + j.remaining_kizu.length : ""));
-      $("spent").textContent = "この問ひ " + j.cost_usd.toFixed(4) + " USD　通算 " + j.spent_usd.toFixed(2) + " / " + j.budget_usd + " USD";
-      $("q").value = "";
-    } catch (e) {
-      $("err").textContent = String(e.message || e);
-      if (/合言葉/.test(String(e.message))) { localStorage.removeItem(KEY); $("tokrow").hidden = false; }
-    } finally { $("go").disabled = false; }
+  // 新しい吹き出しが見えるやうに（縦書きでは block の向きが横なので、block の終はり＝左端へ送る）
+  const reveal = (node) => { if (node.scrollIntoView) node.scrollIntoView({ block: "end", inline: "nearest", behavior: "smooth" }); };
+
+  // 答へに、拾つた語のふりがなを <ruby> で添へる（長い字面から、重ならないやうに）
+  function withRuby(text, glosses) {
+    const frag = document.createDocumentFragment();
+    const gs = (glosses || []).filter((g) => g && g.surface && g.yomi).sort((a, b) => b.surface.length - a.surface.length);
+    let i = 0, plain = "";
+    const flush = () => { if (plain) { frag.append(plain); plain = ""; } };
+    while (i < text.length) {
+      const g = gs.find((g) => text.startsWith(g.surface, i));
+      if (g) {
+        flush();
+        const r = el("ruby", null, g.surface);
+        r.append(el("rt", null, g.yomi));
+        frag.append(r);
+        i += g.surface.length;
+      } else { plain += text[i]; i += 1; }
+    }
+    flush();
+    return frag;
   }
-  $("go").addEventListener("click", go);
-  $("q").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) go(); });
+
+  function bubble(kind, content, opts = {}) {
+    const row = el("div", "row " + kind);
+    if (kind !== "mine") row.append(el("div", "who", opts.who || "書記"));
+    const b = el("div", "bubble");
+    if (content instanceof Node) b.append(content); else b.append(String(content));
+    row.append(b);
+    if (opts.meta && opts.meta.length) {
+      const m = el("div", "meta");
+      for (const line of opts.meta) m.append(el("span", "src", line));
+      row.append(m);
+    }
+    log.append(row);
+    reveal(row);
+    return row;
+  }
+
+  function metaLines(j) {
+    const lines = [];
+    const src = new Map();
+    for (const g of j.glosses || []) if (g.source) {
+      if (!src.has(g.source)) src.set(g.source, []);
+      src.get(g.source).push(g.surface + "（" + g.yomi + "）");
+    }
+    for (const [s, ws] of src) lines.push("出典 " + s + "：" + ws.join("・"));
+    if (j.ambiguous && j.ambiguous.length) lines.push("一對多の字：" + j.ambiguous.map((a) => a.char + "→" + a.candidates.join("／")).join("　"));
+    if (j.remaining_kizu && j.remaining_kizu.length) lines.push("殘る咎め " + j.remaining_kizu.length + " 件");
+    const tools = [...new Set((j.tools || []).map((t) => t.tool))];
+    if (tools.length) lines.push("道具：" + tools.join("・"));
+    return lines;
+  }
+
+  function needToken(on) {
+    $("tok").hidden = !on;
+    if (on) $("tok").focus();
+  }
+
+  async function send(ev) {
+    if (ev) ev.preventDefault();
+    const q = $("q").value.trim();
+    const tok = ($("tok").value || localStorage.getItem(KEY) || "").trim();
+    if (!tok) { needToken(true); return; }
+    if (!q) return;
+    $("go").disabled = true;
+    bubble("mine", q);
+    $("q").value = ""; grow();
+    const typing = bubble("kakite typing", el("span", null, el("i"), el("i"), el("i")));
+    try {
+      const r = await fetch("/ask", { method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + tok },
+        body: JSON.stringify({ message: q, history }) });
+      let j = {};
+      try { j = await r.json(); } catch (e) { j = { error: "答へが讀めない（" + r.status + "）" }; }
+      typing.remove();
+      if (!r.ok) {
+        if (r.status === 401) { localStorage.removeItem(KEY); needToken(true); $("q").value = q; }
+        bubble("kakite err", j.error || String(r.status), { who: "誤り" });
+        return;
+      }
+      localStorage.setItem(KEY, tok); needToken(false);
+      history.push({ role: "user", content: q }, { role: "assistant", content: j.answer });
+      bubble("kakite", withRuby(j.answer, j.glosses), { meta: metaLines(j) });
+      $("foot").textContent = "この問ひ " + Number(j.cost_usd || 0).toFixed(4) + " USD ・ 通算 " + Number(j.spent_usd || 0).toFixed(2) + " / " + j.budget_usd + " USD";
+    } catch (e) {
+      typing.remove();
+      bubble("kakite err", "屆かなかつた：" + String(e.message || e), { who: "誤り" });
+    } finally {
+      $("go").disabled = false;
+    }
+  }
+
+  // 入力欄を内容に合はせて伸ばす
+  const grow = () => { const t = $("q"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 136) + "px"; };
+  $("q").addEventListener("input", grow);
+  $("q").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.isComposing) send(e); });
+  $("form").addEventListener("submit", send);
+  $("ruby").addEventListener("click", () => {
+    const on = document.body.classList.toggle("no-ruby");
+    $("ruby").setAttribute("aria-pressed", String(!on));
+  });
+  $("clear").addEventListener("click", () => { history.length = 0; log.replaceChildren(); hello(); });
+
+  function hello() {
+    const row = bubble("kakite", el("span", "hello", "何を書きませうか。舊字舊假名で書き、表記は矢立の道具で確かめます。"));
+    row.classList.add("hello-row");
+  }
+  hello();
+  if (!localStorage.getItem(KEY)) needToken(true);
 })();
 </script>
 </body>
