@@ -43,13 +43,14 @@
 //! `tests/sakubun.rs` が見てゐない作品 320 行で確かめる。
 
 use crate::generated::kokugo_table as hyou;
-use crate::kyuji::kyuji_of;
+use crate::okuri;
+use crate::seiji;
 
 /// 直した箇所の一つ。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Kaki {
     /// どの段で直したか（`"goi"` 語彙・`"kana"` 仮名遣ひ・`"bunmatsu"` 文末・
-    /// `"setsuzoku"` 繋ぎ・`"rentai"` 連体・`"kyuji"` 旧字体）。
+    /// `"setsuzoku"` 繋ぎ・`"rentai"` 連体・`"seiji"` 語で決める正字・`"kyuji"` 旧字体）。
     pub rule: &'static str,
     /// 直す前の形。
     pub from: String,
@@ -538,7 +539,8 @@ fn adj_stem_ok(stem: &[char]) -> bool {
     }
     let last = stem[n - 1];
     if is_kanji(last) {
-        return in_list(hyou::KEIYOUSHI_KANJI, last);
+        // 少い・危い（告示以前の送り方。ssot/kokugo.tsv の「古送り」の形容詞）も形容詞として活用させる
+        return in_list(hyou::KEIYOUSHI_KANJI, last) || okuri::is_furui_keiyoushi(last);
     }
     if !matches!(last, 'し' | 'か' | 'さ' | 'た') {
         return false;
@@ -1124,15 +1126,35 @@ pub fn bungoka(text: &str) -> Sakubun {
     for (a, b) in sentences(&t) {
         out.extend(one_sentence(&t[a..b], &mut book));
     }
-    // 旧字体（1:1）— 変へた字を一つの直しに束ねる
+    // 正字 — 一つの新字が複数の正字に分かれる字は語の表で（弁護 → 辯護）、残りは 1:1 の表で。
+    // 語で決めた直しは語ごとに、1:1 の直しは変へた字を一つに束ねる
     let mut changed: Vec<(char, char)> = Vec::new();
-    for c in out.iter_mut() {
-        if let Some(k) = kyuji_of(*c) {
-            if !changed.iter().any(|&(a, _)| a == *c) {
-                changed.push((*c, k));
+    let mut words: Vec<usize> = Vec::new();
+    let naoshi = seiji::naoshi(&out);
+    for (c, n) in out.iter_mut().zip(naoshi) {
+        let Some(n) = n else { continue };
+        match n.row {
+            Some(r) => {
+                if !words.contains(&r) {
+                    words.push(r);
+                }
             }
-            *c = k;
+            None => {
+                if !changed.iter().any(|&(a, _)| a == *c) {
+                    changed.push((*c, n.to));
+                }
+            }
         }
+        *c = n.to;
+    }
+    for r in words {
+        let (a, b, _) = seiji::row(r);
+        book.add(
+            "seiji",
+            a,
+            &crate::kyuji::to_kyuji(b),
+            "一つの新字が分かれる正字を語に従ひ定める",
+        );
     }
     if !changed.is_empty() {
         let from: String = changed.iter().map(|&(a, _)| a).collect();
@@ -1190,18 +1212,22 @@ pub fn kenten(text: &str) -> Vec<Kizu> {
     let t = chars(text);
     let mut out = Vec::new();
 
-    // R1 新字体
-    for (i, &c) in t.iter().enumerate() {
-        if let Some(k) = kyuji_of(c) {
-            out.push(Kizu {
-                rule: "R1",
-                omosa: Omosa::Error,
-                start: i,
-                len: 1,
-                found: c.to_string(),
-                note: format!("新字体「{c}」→ 旧字体「{k}」"),
-            });
-        }
+    // R1 新字体（一つの新字が分かれる字は、語の表に在る語の中でだけ咎める——予は・欠伸 は咎めない）
+    for (i, (&c, n)) in t.iter().zip(seiji::naoshi(&t)).enumerate() {
+        let Some(n) = n else { continue };
+        let k = n.to;
+        let note = match n.row {
+            Some(r) => format!("新字体「{c}」→ 正字「{k}」（{}）", seiji::row(r).1),
+            None => format!("新字体「{c}」→ 旧字体「{k}」"),
+        };
+        out.push(Kizu {
+            rule: "R1",
+            omosa: Omosa::Error,
+            start: i,
+            len: 1,
+            found: c.to_string(),
+            note,
+        });
     }
 
     let mut lit = |rule: &'static str, omosa: Omosa, pats: &[&str], need_end: bool, note: &str| {

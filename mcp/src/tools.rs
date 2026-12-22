@@ -13,8 +13,9 @@ use serde_json::{json, Value};
 use yatate_core::bunsetsu::{self, Bunsetsu};
 use yatate_core::hokan::{self, Kanazukai};
 use yatate_core::jisho;
-use yatate_core::kyuji::{is_ambiguous, kyuji_of, to_kyuji};
+use yatate_core::kyuji::{is_ambiguous, to_kyuji};
 use yatate_core::sakubun::{bungoka, kenten};
+use yatate_core::seiji;
 use yatate_core::yurai::{self, Yurai};
 
 /// 画面の資源。全ての道具が同じ一枚（文机）を指す——場面は `structuredContent.kind` で切り替へる。
@@ -120,8 +121,9 @@ pub fn list() -> Vec<Value> {
         mk(
             "kyuji",
             "旧字（新字体→旧字体）",
-            "新字体を旧字体へ 1:1 で置き換へる（国→國・学→學）。一対多で決められない字\
-             （弁・予・余・欠・芸）は置き換へず、候補と注を返す。",
+            "新字体を旧字体へ置き換へる（国→國・学→學）。一つの新字が複数の正字に分かれる字\
+             （弁・予・余・欠・芸）は國語の規則表の語に当たれば語の正字へ（弁護→辯護・予定→豫定）、\
+             当たらなければ置き換へず、候補と注を返す。",
             json!({
                 "type": "object",
                 "properties": {
@@ -519,7 +521,7 @@ fn kenten_tool(args: &Value) -> Out {
 
 // ── 旧字 ─────────────────────────────────────────────────────
 
-/// 一対多の新字体の候補と注。表には入れない（`core` が除外してゐる字）ので、
+/// 一対多の新字体の候補と注。語の表（`ssot/kokugo.tsv` の正字語）に当たらなかつた字は
 /// 置き換へずに書き手へ選ばせる。
 fn ambiguous_note(c: char) -> (&'static [&'static str], &'static str) {
     match c {
@@ -546,11 +548,24 @@ fn ambiguous_note(c: char) -> (&'static [&'static str], &'static str) {
 
 fn kyuji(args: &Value) -> Out {
     let text = text_arg(args)?;
-    let out = to_kyuji(text);
+    // 一つの新字が分かれる字は、國語の規則表の語（正字語）に当たれば語の正字へ（弁護 → 辯護）
+    let chars: Vec<char> = text.chars().collect();
+    let naoshi = seiji::naoshi(&chars);
+    let out: String = chars
+        .iter()
+        .zip(&naoshi)
+        .map(|(&c, n)| n.map_or(c, |n| n.to))
+        .collect();
     let mut changed: Vec<(char, char, usize)> = Vec::new();
     let mut ambiguous: Vec<(char, Vec<usize>)> = Vec::new();
-    for (i, c) in text.chars().enumerate() {
-        if let Some(k) = kyuji_of(c) {
+    let mut words: Vec<usize> = Vec::new();
+    for (i, (&c, n)) in chars.iter().zip(&naoshi).enumerate() {
+        if let Some(r) = n.and_then(|n| n.row) {
+            if !words.contains(&r) {
+                words.push(r);
+            }
+        } else if let Some(n) = n {
+            let k = n.to;
             match changed.iter_mut().find(|(a, _, _)| *a == c) {
                 Some(e) => e.2 += 1,
                 None => changed.push((c, k, 1)),
@@ -563,6 +578,10 @@ fn kyuji(args: &Value) -> Out {
         }
     }
     let mut lines = vec![out.clone()];
+    for &r in &words {
+        let (a, b, _) = seiji::row(r);
+        lines.push(format!("・「{a}」は語に従ひ正字「{}」へ", to_kyuji(b)));
+    }
     for (c, at) in &ambiguous {
         let (_, note) = ambiguous_note(*c);
         lines.push(format!(
@@ -577,6 +596,10 @@ fn kyuji(args: &Value) -> Out {
             "before": text,
             "text": out,
             "changed": changed.iter().map(|(a, b, n)| json!({ "from": a.to_string(), "to": b.to_string(), "count": n })).collect::<Vec<_>>(),
+            "seiji": words.iter().map(|&r| {
+                let (a, b, src) = seiji::row(r);
+                json!({ "from": a, "to": to_kyuji(b), "source": src })
+            }).collect::<Vec<_>>(),
             "ambiguous": ambiguous.iter().map(|(c, at)| {
                 let (cands, note) = ambiguous_note(*c);
                 json!({ "char": c.to_string(), "at": at, "candidates": cands, "note": note })
@@ -796,13 +819,26 @@ mod tests {
 
     #[test]
     fn kyuji_leaves_ambiguous() {
-        let r = call("kyuji", &json!({ "text": "国の予定と弁当" })).unwrap();
-        assert_eq!(sc(&r)["text"], "國の予定と弁當");
+        // 表に無い語の曖昧な字（一人称の予・単独の弁）は置き換へず、候補と注を返す
+        let r = call("kyuji", &json!({ "text": "国の予と弁" })).unwrap();
+        assert_eq!(sc(&r)["text"], "國の予と弁");
         let a = sc(&r)["ambiguous"].as_array().unwrap();
         assert_eq!(a.len(), 2);
         assert_eq!(a[0]["char"], "予");
         assert_eq!(a[0]["candidates"][0], "豫");
-        assert_eq!(a[1]["at"], json!([5]));
+        assert_eq!(a[1]["at"], json!([4]));
+    }
+
+    #[test]
+    fn kyuji_resolves_words() {
+        // 語の表（正字語）に当たる語は語の正字へ
+        let r = call("kyuji", &json!({ "text": "国の予定と弁当" })).unwrap();
+        assert_eq!(sc(&r)["text"], "國の豫定と辨當");
+        assert!(sc(&r)["ambiguous"].as_array().unwrap().is_empty());
+        let s = sc(&r)["seiji"].as_array().unwrap();
+        assert_eq!(s[0]["from"], "予定");
+        assert_eq!(s[0]["to"], "豫定");
+        assert_eq!(s[1]["to"], "辨當");
     }
 
     #[test]

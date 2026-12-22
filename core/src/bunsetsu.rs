@@ -23,7 +23,9 @@
 
 use crate::jisho::{self, gendai, Pos, Word, UNKNOWN_CHAR_COST};
 use crate::kyuji::to_kyuji;
+use crate::okuri;
 use crate::rensetsu;
+use crate::seiji::to_seiji;
 
 // ── 接続の費用 ──────────────────────────────────────────────
 //
@@ -1013,11 +1015,24 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
         if is_chosen {
             chosen = candidates.len();
         }
+        // 古い送り仮名（終はる → 終る・静かに → 静に）を、今の送り方のすぐ後ろに並べる
+        // （ssot/kokugo.tsv の「古送り」）。並びの頭は動かさないので、変換の当たり外れは変はらない。
+        let furui = okuri::furui(&full).map(|(s, _)| s);
         candidates.push(Cand {
             surface: full,
             cost,
             in_jisho,
         });
+        if let Some(f) = furui {
+            let k = to_kyuji(&f);
+            if !candidates.iter().any(|c| to_kyuji(&c.surface) == k) {
+                candidates.push(Cand {
+                    surface: f,
+                    cost,
+                    in_jisho,
+                });
+            }
+        }
     }
 
     // **仮名のままの控へを必ず一つ残す。**
@@ -1150,12 +1165,13 @@ pub fn compose(segs: &[Bunsetsu]) -> String {
     segs.iter().map(|s| s.surface()).collect()
 }
 
-/// 確定 — 繋げた上で**旧字体を機械で定める**（`core/src/kyuji.rs`）。
+/// 確定 — 繋げた上で**旧字体を機械で定める**（`core/src/seiji.rs` → `core/src/kyuji.rs`）。
 ///
 /// 辞書は新字体で持つてゐるので、旧字は必ずここで決まる。
 /// 辞書に旧字を混ぜないのは、同じ知識を二か所に置かないためである。
+/// 一つの新字が複数の正字に分かれる字（弁・予・余・欠・芸）は、語の表で定める（弁護 → 辯護・予定 → 豫定）。
 pub fn commit(segs: &[Bunsetsu]) -> String {
-    to_kyuji(&compose(segs))
+    to_seiji(&compose(segs))
 }
 
 // ── 遠くの候補（T2・サーバ校合） ─────────────────────────

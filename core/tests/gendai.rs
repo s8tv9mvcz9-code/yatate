@@ -10,7 +10,7 @@
 
 use yatate_core::bunsetsu::{commit, compose, coverage_error, segment};
 use yatate_core::jisho::{self, gendai};
-use yatate_core::kyuji::to_kyuji;
+use yatate_core::seiji::to_seiji;
 
 #[test]
 fn 普段の言葉が変換される() {
@@ -83,7 +83,8 @@ fn 変換キーを押せば候補が複数立つ() {
     }
 }
 
-/// 採点表を回し、（当たり, 問数, 外れの一覧）を返す。確定は旧字体へ直すので、双方を旧字体へ直して比べる。
+/// 採点表を回し、（当たり, 問数, 外れの一覧）を返す。確定は正字へ直すので、双方を正字へ直して比べる
+/// （天気予報 → 天氣豫報）。
 fn score(text: &str) -> (usize, usize, Vec<String>) {
     let (mut ok, mut n) = (0, 0);
     let mut misses = Vec::new();
@@ -94,7 +95,7 @@ fn score(text: &str) -> (usize, usize, Vec<String>) {
         let (q, want) = line.split_once('\t').expect("読み<TAB>期待");
         let got = commit(&segment(q));
         n += 1;
-        if want.split('|').any(|w| to_kyuji(w) == got) {
+        if want.split('|').any(|w| to_seiji(w) == got) {
             ok += 1;
         } else {
             misses.push(format!("{q} → {got}（期待 {want}）"));
