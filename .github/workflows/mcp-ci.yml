@@ -1,0 +1,56 @@
+name: MCP CI
+# 矢立の MCP サーバ（mcp/）— 道具・門番・新旧の MCP・本物の TCP・文机の画面を ubuntu で見る（課金 1 倍）。
+# 核（core/）を変へても道具の結果が変はるので、引き金に core/** を含める。
+on:
+  push:
+    paths:
+      - "mcp/**"
+      - "core/**"
+      - ".github/workflows/mcp-ci.yml"
+  pull_request:
+    paths:
+      - "mcp/**"
+      - "core/**"
+      - ".github/workflows/mcp-ci.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: mcp-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  mcp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # --component は 1 つずつ渡す（core-ci.yml と同じ注意）
+      - name: Rust ツールチェーン
+        run: |
+          rustup toolchain install stable --profile minimal \
+            --component rustfmt --component clippy
+          rustup default stable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: cargo test（道具・門番・新旧の MCP・本物の TCP）
+        working-directory: mcp
+        run: cargo test --all-targets
+
+      - name: cargo clippy / fmt
+        working-directory: mcp
+        run: |
+          cargo clippy --all-targets -- -D warnings
+          cargo fmt --check
+
+      # 文机の腳本を node だけで走らせる（npm を使はない）。偽のホストが本物のサーバへ取り次ぐ。
+      - name: 文机の画面の試験
+        working-directory: mcp
+        run: |
+          cargo build
+          node ui/test_ui.mjs target/debug/yatate-mcp

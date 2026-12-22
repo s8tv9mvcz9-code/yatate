@@ -1,0 +1,731 @@
+//! 道具（MCP の tools）— 核を呼んで、模型に見せる文と画面に渡す構造の二つに包む。
+//!
+//! どの道具も**決定的**で、外へ通信しない・ファイルを書かない・言語モデルを呼ばない。
+//! 結果は二つに分けて返す（MCP Apps の約束）:
+//!
+//! - `content` … 模型が読む短い文（画面を描けない客でもこれで足りる）
+//! - `structuredContent` … 画面（`ui://yatate/fudezukue.html`）が描く構造。`kind` で場面を分ける
+//!
+//! 既定は**旧字旧仮名**。表記は核の確定と同じく旧字体へ定めてから返す
+//! （`yatate_core::to_kyuji`）。新字体の字面が要るときだけ `shinji` を見る。
+
+use serde_json::{json, Value};
+use yatate_core::bunsetsu::{self, Bunsetsu};
+use yatate_core::hokan::{self, Kanazukai};
+use yatate_core::jisho;
+use yatate_core::kyuji::{is_ambiguous, kyuji_of, to_kyuji};
+use yatate_core::sakubun::{bungoka, kenten};
+
+/// 画面の資源。全ての道具が同じ一枚（文机）を指す——場面は `structuredContent.kind` で切り替へる。
+pub const UI_URI: &str = "ui://yatate/fudezukue.html";
+
+/// 変換に渡せる読みの長さの上限（字）。格子は読みの長さに比例して重くなるので、
+/// 公開の口（LAN）で一度に張れる大きさを縛る。bungo-rag の `MAX_KANA_CHARS` と同じ値。
+pub const MAX_YOMI: usize = 200;
+/// 作文・検点・旧字に渡せる文の長さの上限（字）。bungo-rag の `MAX_MESSAGE_CHARS` と同じ値。
+pub const MAX_TEXT: usize = 4000;
+/// 補完の候補の本数の上限。
+pub const MAX_LIMIT: usize = 20;
+
+/// 道具の誤り（入力が約束に合はない）。`isError: true` の結果として返す
+/// ——JSON-RPC の誤りにしないのは、模型が読んで直せるやうにするため（MCP の tools の約束）。
+#[derive(Debug, PartialEq, Eq)]
+pub struct ToolError(pub String);
+
+type Out = Result<Value, ToolError>;
+
+/// 道具の一覧（`tools/list`）。並びは固定（2026-07-28 は決定的な順を求める）。
+pub fn list() -> Vec<Value> {
+    let ui = json!({ "ui": { "resourceUri": UI_URI }, "ui/resourceUri": UI_URI });
+    let ro = json!({
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+    });
+    let mk = |name: &str, title: &str, desc: &str, schema: Value| {
+        json!({
+            "name": name,
+            "title": title,
+            "description": desc,
+            "inputSchema": schema,
+            "annotations": ro,
+            "_meta": ui,
+        })
+    };
+    vec![
+        mk(
+            "henkan",
+            "変換（仮名→漢字仮名交じり）",
+            "歴史的仮名遣ひの読み（ひらがな）を、旧字旧仮名の漢字仮名交じり文へ変換する。\
+             文節ごとの候補を返すので、候補の選び直しと区切りの直しができる。\
+             例: 「けふはよきてんきなり」→「今日は良き天氣なり」。字音仮名遣ひ（くわ・かう・む）も読む。",
+            json!({
+                "type": "object",
+                "properties": {
+                    "yomi": { "type": "string", "description": "歴史的仮名遣ひの読み（ひらがな。カタカナは平仮名へ寄せる）。200 字まで。" },
+                    "segmentation": {
+                        "type": "array", "items": { "type": "string" },
+                        "description": "区切りを固定するときの文節ごとの読み。繋げると yomi に一致しなければならない。"
+                    }
+                },
+                "required": ["yomi"],
+                "additionalProperties": false
+            }),
+        ),
+        mk(
+            "hokan",
+            "補完（続きの予測）",
+            "打ちかけの読みを語の頭とみて伸ばす（予測）。読みが空なら、確定した文の続きに来やすい語を出す。\
+             書き手の仮名遣ひ（歴史的／現代）を文から見分け、歴史的仮名遣ひの書き手には口語の形を出さない。",
+            json!({
+                "type": "object",
+                "properties": {
+                    "context": { "type": "string", "description": "カーソルより前の確定した文。" },
+                    "yomi": { "type": "string", "description": "打つてゐる読み（ひらがな）。無ければ空。" },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": MAX_LIMIT, "description": "候補の本数（既定 8）。" }
+                },
+                "additionalProperties": false
+            }),
+        ),
+        mk(
+            "sakubun",
+            "作文（現代文→文語体）",
+            "現代の文を旧字旧仮名の文語体へ書き直す（文末・仮名遣ひ・語彙・連体・旧字体）。\
+             直した箇所の一覧も返す。決定的な規則で書き直すので、意味の解釈はしない。",
+            json!({
+                "type": "object",
+                "properties": {
+                    "text": { "type": "string", "description": "現代の文（4000 字まで）。" }
+                },
+                "required": ["text"],
+                "additionalProperties": false
+            }),
+        ),
+        mk(
+            "kenten",
+            "検点（文語の添削）",
+            "文の中に残つた口語・新字体・現代仮名遣ひを位置つきで返す（bungo-rag のリンタと同じ判定）。\
+             本物の旧字旧仮名は咎めない（精度優先）。",
+            json!({
+                "type": "object",
+                "properties": {
+                    "text": { "type": "string", "description": "検める文（4000 字まで）。" }
+                },
+                "required": ["text"],
+                "additionalProperties": false
+            }),
+        ),
+        mk(
+            "kyuji",
+            "旧字（新字体→旧字体）",
+            "新字体を旧字体へ 1:1 で置き換へる（国→國・学→學）。一対多で決められない字\
+             （弁・予・余・欠・芸）は置き換へず、候補と注を返す。",
+            json!({
+                "type": "object",
+                "properties": {
+                    "text": { "type": "string", "description": "置き換へる文（4000 字まで）。" }
+                },
+                "required": ["text"],
+                "additionalProperties": false
+            }),
+        ),
+        mk(
+            "jibiki",
+            "字引（読み→表記）",
+            "読みちやうどで辞書を引き、表記を確からしい順に返す。文語の収穫辞書（青空文庫）と\
+             普段の言葉の辞書（azooKey）を合はせて引き、歴史的仮名遣ひの読みは現代の綴りへ寄せても引く。",
+            json!({
+                "type": "object",
+                "properties": {
+                    "yomi": { "type": "string", "description": "読み（ひらがな）。" },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 50, "description": "本数（既定 20）。" }
+                },
+                "required": ["yomi"],
+                "additionalProperties": false
+            }),
+        ),
+        mk(
+            "fudezukue",
+            "文机（画面を開く）",
+            "矢立の文机（縦書き・升目の作業画面）を開く。変換・補完・作文・検点・旧字を画面の中で続けて使へる。\
+             text を渡すとその文を載せて開く。",
+            json!({
+                "type": "object",
+                "properties": {
+                    "text": { "type": "string", "description": "最初に載せる文（任意）。" }
+                },
+                "additionalProperties": false
+            }),
+        ),
+    ]
+}
+
+/// 道具を呼ぶ。`Ok` は CallToolResult（`isError` を含む）、`Err` は道具の名が無いとき。
+pub fn call(name: &str, args: &Value) -> Option<Value> {
+    let r = match name {
+        "henkan" => henkan(args),
+        "hokan" => hokan_tool(args),
+        "sakubun" => sakubun(args),
+        "kenten" => kenten_tool(args),
+        "kyuji" => kyuji(args),
+        "jibiki" => jibiki(args),
+        "fudezukue" => fudezukue(args),
+        _ => return None,
+    };
+    Some(match r {
+        Ok(v) => v,
+        Err(ToolError(msg)) => json!({
+            "content": [{ "type": "text", "text": msg }],
+            "isError": true
+        }),
+    })
+}
+
+fn result(text: String, structured: Value) -> Out {
+    Ok(json!({
+        "content": [{ "type": "text", "text": text }],
+        "structuredContent": structured,
+        "isError": false
+    }))
+}
+
+// ── 引数 ─────────────────────────────────────────────────────
+
+fn str_arg<'a>(args: &'a Value, key: &str, required: bool) -> Result<&'a str, ToolError> {
+    match args.get(key) {
+        Some(Value::String(s)) => Ok(s),
+        None | Some(Value::Null) if !required => Ok(""),
+        None | Some(Value::Null) => Err(ToolError(format!("引数 {key} が要る。"))),
+        Some(_) => Err(ToolError(format!("引数 {key} は文字列で渡す。"))),
+    }
+}
+
+fn limit_arg(args: &Value, default: usize, max: usize) -> Result<usize, ToolError> {
+    match args.get("limit") {
+        None | Some(Value::Null) => Ok(default),
+        Some(v) => match v.as_u64() {
+            Some(n) if n >= 1 && n as usize <= max => Ok(n as usize),
+            _ => Err(ToolError(format!("limit は 1 から {max} までの整数。"))),
+        },
+    }
+}
+
+fn check_len(s: &str, max: usize, what: &str) -> Result<(), ToolError> {
+    let n = s.chars().count();
+    if n > max {
+        Err(ToolError(format!(
+            "{what}が長すぎる（{n} 字。{max} 字まで）。"
+        )))
+    } else {
+        Ok(())
+    }
+}
+
+/// カタカナを平仮名へ寄せる（ヴ・ヵ・ヶ も）。長音「ー」はそのまま。
+fn to_hira(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            '\u{30A1}'..='\u{30F6}' => char::from_u32(c as u32 - 0x60).unwrap_or(c),
+            _ => c,
+        })
+        .collect()
+}
+
+/// 読みとして受け付ける字か（平仮名・長音・踊り字）。
+fn is_yomi_char(c: char) -> bool {
+    matches!(c, '\u{3041}'..='\u{3096}' | 'ー' | 'ゝ' | 'ゞ')
+}
+
+fn yomi_arg(args: &Value, key: &str, required: bool) -> Result<String, ToolError> {
+    let raw = str_arg(args, key, required)?;
+    let y: String = to_hira(raw.trim())
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    check_len(&y, MAX_YOMI, "読み")?;
+    if let Some(bad) = y.chars().find(|&c| !is_yomi_char(c)) {
+        return Err(ToolError(format!(
+            "読みは仮名で渡す（「{bad}」は仮名でない）。漢字交じりの文は sakubun・kenten・kyuji へ。"
+        )));
+    }
+    Ok(y)
+}
+
+// ── 変換 ─────────────────────────────────────────────────────
+
+fn seg_json(s: &Bunsetsu) -> Value {
+    json!({
+        "yomi": s.yomi,
+        "chosen": s.chosen,
+        "candidates": s.candidates.iter().map(|c| json!({
+            "surface": to_kyuji(&c.surface),
+            "shinji": c.surface,
+            "cost": c.cost,
+            "in_jisho": c.in_jisho,
+        })).collect::<Vec<_>>(),
+    })
+}
+
+fn henkan(args: &Value) -> Out {
+    let yomi = yomi_arg(args, "yomi", true)?;
+    if yomi.is_empty() {
+        return Err(ToolError("読みが空。".into()));
+    }
+    let segs = match args.get("segmentation") {
+        None | Some(Value::Null) => bunsetsu::segment(&yomi),
+        Some(Value::Array(parts)) => {
+            let mut ps = Vec::with_capacity(parts.len());
+            for p in parts {
+                let Some(p) = p.as_str() else {
+                    return Err(ToolError("segmentation は文字列の配列で渡す。".into()));
+                };
+                ps.push(to_hira(p.trim()));
+            }
+            if ps.iter().any(|p| p.is_empty()) || ps.concat() != yomi {
+                return Err(ToolError(
+                    "segmentation を繋げると yomi に一致しなければならない（空の文節も不可）。"
+                        .into(),
+                ));
+            }
+            let refs: Vec<&str> = ps.iter().map(String::as_str).collect();
+            bunsetsu::segment_fixed(&refs)
+        }
+        Some(_) => return Err(ToolError("segmentation は文字列の配列で渡す。".into())),
+    };
+    // 読みの完全被覆 — 落とした・捏造した字が無いことを核の検査で確かめてから返す
+    if let Some(e) = bunsetsu::coverage_error(&yomi, &segs) {
+        return Err(ToolError(format!("変換が読みを覆へなかつた: {e}")));
+    }
+    let text = bunsetsu::commit(&segs);
+    let mut lines = vec![text.clone()];
+    for s in &segs {
+        let alts: Vec<String> = s
+            .candidates
+            .iter()
+            .take(5)
+            .map(|c| to_kyuji(&c.surface))
+            .collect();
+        lines.push(format!("・{}：{}", s.yomi, alts.join("／")));
+    }
+    result(
+        lines.join("\n"),
+        json!({
+            "kind": "henkan",
+            "yomi": yomi,
+            "text": text,
+            "segments": segs.iter().map(seg_json).collect::<Vec<_>>(),
+        }),
+    )
+}
+
+// ── 補完 ─────────────────────────────────────────────────────
+
+fn kanazukai_tag(k: Kanazukai) -> &'static str {
+    match k {
+        Kanazukai::Kyu => "kyu",
+        Kanazukai::Shin => "shin",
+        Kanazukai::Fumei => "fumei",
+    }
+}
+
+fn hokan_tool(args: &Value) -> Out {
+    let context = str_arg(args, "context", false)?;
+    check_len(context, MAX_TEXT, "文脈")?;
+    let yomi = yomi_arg(args, "yomi", false)?;
+    let limit = limit_arg(args, 8, MAX_LIMIT)?;
+    let mode = hokan::kanazukai(&format!("{context}{yomi}"));
+    let ys = hokan::yosoku(context, &yomi, limit);
+    let cands: Vec<Value> = ys
+        .iter()
+        .map(|y| {
+            json!({
+                "yomi": y.yomi,
+                "surface": to_kyuji(&y.surface),
+                "shinji": y.surface,
+                "cost": y.cost,
+            })
+        })
+        .collect();
+    let mode_ja = match mode {
+        Kanazukai::Kyu => "歴史的仮名遣ひ",
+        Kanazukai::Shin => "現代仮名遣ひ",
+        Kanazukai::Fumei => "仮名遣ひ未定",
+    };
+    let list: Vec<String> = ys.iter().map(|y| to_kyuji(&y.surface)).collect();
+    let text = if list.is_empty() {
+        format!("候補なし（{mode_ja}）。")
+    } else {
+        format!("{}（{mode_ja}）", list.join("／"))
+    };
+    result(
+        text,
+        json!({
+            "kind": "hokan",
+            "context": context,
+            "yomi": yomi,
+            "kanazukai": kanazukai_tag(mode),
+            "candidates": cands,
+        }),
+    )
+}
+
+// ── 作文・検点 ───────────────────────────────────────────────
+
+fn text_arg(args: &Value) -> Result<&str, ToolError> {
+    let t = str_arg(args, "text", true)?;
+    check_len(t, MAX_TEXT, "文")?;
+    Ok(t)
+}
+
+fn kizu_json(text: &str) -> Vec<Value> {
+    kenten(text)
+        .into_iter()
+        .map(|k| {
+            json!({
+                "rule": k.rule,
+                "omosa": k.omosa.tag(),
+                "start": k.start,
+                "len": k.len,
+                "found": k.found,
+                "note": k.note,
+            })
+        })
+        .collect()
+}
+
+fn sakubun(args: &Value) -> Out {
+    let before = text_arg(args)?;
+    let r = bungoka(before);
+    // 書き直した後になほ残る咎め（規則で直せなかつた口語）も添へる
+    let kizu = kizu_json(&r.text);
+    let kaki: Vec<Value> = r
+        .kaki
+        .iter()
+        .map(|k| {
+            json!({ "rule": k.rule, "from": k.from, "to": k.to, "note": k.note, "count": k.count })
+        })
+        .collect();
+    let mut lines = vec![r.text.clone()];
+    for k in &r.kaki {
+        lines.push(format!("・{}：{}→{}", k.note, k.from, k.to));
+    }
+    if !kizu.is_empty() {
+        lines.push(format!(
+            "（なほ残る咎め {} 件。kenten で見られる）",
+            kizu.len()
+        ));
+    }
+    result(
+        lines.join("\n"),
+        json!({
+            "kind": "sakubun",
+            "before": before,
+            "text": r.text,
+            "kaki": kaki,
+            "kizu": kizu,
+        }),
+    )
+}
+
+fn kenten_tool(args: &Value) -> Out {
+    let text = text_arg(args)?;
+    let kizu = kizu_json(text);
+    let mut lines = Vec::new();
+    if kizu.is_empty() {
+        lines.push("咎めなし。".to_string());
+    }
+    for k in &kizu {
+        lines.push(format!(
+            "・{}字目「{}」[{} {}] {}",
+            k["start"].as_u64().unwrap_or(0) + 1,
+            k["found"].as_str().unwrap_or(""),
+            k["rule"].as_str().unwrap_or(""),
+            k["omosa"].as_str().unwrap_or(""),
+            k["note"].as_str().unwrap_or("")
+        ));
+    }
+    result(
+        lines.join("\n"),
+        json!({ "kind": "kenten", "text": text, "kizu": kizu }),
+    )
+}
+
+// ── 旧字 ─────────────────────────────────────────────────────
+
+/// 一対多の新字体の候補と注。表には入れない（`core` が除外してゐる字）ので、
+/// 置き換へずに書き手へ選ばせる。
+fn ambiguous_note(c: char) -> (&'static [&'static str], &'static str) {
+    match c {
+        '弁' => (
+            &["辨", "瓣", "辯"],
+            "辨（わきまへる・辨當）／瓣（はなびら・花瓣）／辯（言ふ・辯論）",
+        ),
+        '予' => (
+            &["豫", "予"],
+            "豫（あらかじめ・豫定）／予（われ。もとから予）",
+        ),
+        '余' => (&["餘", "余"], "餘（あまり・餘白）／余（われ。もとから余）"),
+        '欠' => (
+            &["缺", "欠"],
+            "缺（かける・缺席）／欠（あくび。もとから欠）",
+        ),
+        '芸' => (
+            &["藝", "芸"],
+            "藝（わざ・藝術）／芸（香草のうん。もとから芸）",
+        ),
+        _ => (&[], ""),
+    }
+}
+
+fn kyuji(args: &Value) -> Out {
+    let text = text_arg(args)?;
+    let out = to_kyuji(text);
+    let mut changed: Vec<(char, char, usize)> = Vec::new();
+    let mut ambiguous: Vec<(char, Vec<usize>)> = Vec::new();
+    for (i, c) in text.chars().enumerate() {
+        if let Some(k) = kyuji_of(c) {
+            match changed.iter_mut().find(|(a, _, _)| *a == c) {
+                Some(e) => e.2 += 1,
+                None => changed.push((c, k, 1)),
+            }
+        } else if is_ambiguous(c) {
+            match ambiguous.iter_mut().find(|(a, _)| *a == c) {
+                Some(e) => e.1.push(i),
+                None => ambiguous.push((c, vec![i])),
+            }
+        }
+    }
+    let mut lines = vec![out.clone()];
+    for (c, at) in &ambiguous {
+        let (_, note) = ambiguous_note(*c);
+        lines.push(format!(
+            "・「{c}」は一対多のため置き換へず（{} 箇所）: {note}",
+            at.len()
+        ));
+    }
+    result(
+        lines.join("\n"),
+        json!({
+            "kind": "kyuji",
+            "before": text,
+            "text": out,
+            "changed": changed.iter().map(|(a, b, n)| json!({ "from": a.to_string(), "to": b.to_string(), "count": n })).collect::<Vec<_>>(),
+            "ambiguous": ambiguous.iter().map(|(c, at)| {
+                let (cands, note) = ambiguous_note(*c);
+                json!({ "char": c.to_string(), "at": at, "candidates": cands, "note": note })
+            }).collect::<Vec<_>>(),
+        }),
+    )
+}
+
+// ── 字引 ─────────────────────────────────────────────────────
+
+fn jibiki(args: &Value) -> Out {
+    let yomi = yomi_arg(args, "yomi", true)?;
+    if yomi.is_empty() {
+        return Err(ToolError("読みが空。".into()));
+    }
+    let limit = limit_arg(args, 20, 50)?;
+    let mut words = jisho::lookup(&yomi);
+    words.sort_by(|a, b| a.cost.cmp(&b.cost).then(a.surface.cmp(b.surface)));
+    // 同じ表記（旧字へ揃へて）は一つにまとめる——品詞 ID ごとに語が分かれて出るため
+    let mut seen: Vec<String> = Vec::new();
+    let mut items = Vec::new();
+    for w in words {
+        let k = to_kyuji(w.surface);
+        if seen.contains(&k) {
+            continue;
+        }
+        seen.push(k.clone());
+        items.push(json!({
+            "surface": k,
+            "shinji": w.surface,
+            "yomi": w.yomi,
+            "cost": w.cost,
+            "pos": w.pos.tag(),
+            "source": if w.bungo { "aozora" } else { "azookey" },
+        }));
+        if items.len() >= limit {
+            break;
+        }
+    }
+    let text = if items.is_empty() {
+        format!("「{yomi}」は辞書に無い。")
+    } else {
+        items
+            .iter()
+            .map(|i| i["surface"].as_str().unwrap_or("").to_string())
+            .collect::<Vec<_>>()
+            .join("／")
+    };
+    result(
+        text,
+        json!({ "kind": "jibiki", "yomi": yomi, "words": items }),
+    )
+}
+
+// ── 文机 ─────────────────────────────────────────────────────
+
+fn fudezukue(args: &Value) -> Out {
+    let text = str_arg(args, "text", false)?;
+    check_len(text, MAX_TEXT, "文")?;
+    result(
+        "文机を開いた。変換・補完・作文・検点・旧字を画面の中で使へる。".into(),
+        json!({ "kind": "fudezukue", "text": text }),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sc(v: &Value) -> &Value {
+        &v["structuredContent"]
+    }
+
+    #[test]
+    fn list_is_fixed_and_points_at_ui() {
+        let names: Vec<String> = list()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "henkan",
+                "hokan",
+                "sakubun",
+                "kenten",
+                "kyuji",
+                "jibiki",
+                "fudezukue"
+            ]
+        );
+        for t in list() {
+            assert_eq!(t["_meta"]["ui"]["resourceUri"], UI_URI);
+            assert_eq!(t["annotations"]["readOnlyHint"], true);
+            assert_eq!(t["annotations"]["openWorldHint"], false);
+        }
+    }
+
+    #[test]
+    fn henkan_returns_kyuji_and_segments() {
+        let r = call("henkan", &json!({ "yomi": "けふはよきてんきなり" })).unwrap();
+        assert_eq!(r["isError"], false);
+        assert_eq!(sc(&r)["text"], "今日は良き天氣なり");
+        let segs = sc(&r)["segments"].as_array().unwrap();
+        let yomi: String = segs.iter().map(|s| s["yomi"].as_str().unwrap()).collect();
+        assert_eq!(yomi, "けふはよきてんきなり");
+        // 候補の表記は旧字体へ定めてある
+        assert!(segs[2]["candidates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|c| !c["surface"].as_str().unwrap().contains('気')));
+    }
+
+    #[test]
+    fn henkan_reads_jion_kanazukai() {
+        // 字音仮名遣ひ・撥音を「む」と書く綴り（核の字音の表と照合）
+        for (yomi, want) in [("かむがへる", "考へる"), ("こむがう", "金剛")] {
+            let r = call("henkan", &json!({ "yomi": yomi })).unwrap();
+            assert_eq!(sc(&r)["text"], want, "{yomi}");
+        }
+    }
+
+    #[test]
+    fn henkan_accepts_katakana_and_segmentation() {
+        let r = call(
+            "henkan",
+            &json!({ "yomi": "ケフハ", "segmentation": ["けふ", "は"] }),
+        )
+        .unwrap();
+        assert_eq!(r["isError"], false);
+        assert_eq!(sc(&r)["segments"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn henkan_rejects_bad_input() {
+        for args in [
+            json!({}),
+            json!({ "yomi": "" }),
+            json!({ "yomi": "漢字" }),
+            json!({ "yomi": "あ".repeat(MAX_YOMI + 1) }),
+            json!({ "yomi": "けふは", "segmentation": ["けふ"] }),
+            json!({ "yomi": "けふは", "segmentation": ["けふは", ""] }),
+            json!({ "yomi": 3 }),
+        ] {
+            let r = call("henkan", &args).unwrap();
+            assert_eq!(r["isError"], true, "{args}");
+        }
+    }
+
+    #[test]
+    fn unknown_tool_is_none() {
+        assert!(call("nope", &json!({})).is_none());
+    }
+
+    #[test]
+    fn hokan_sees_kanazukai() {
+        let r = call("hokan", &json!({ "context": "我思ふ、ゆゑに", "yomi": "" })).unwrap();
+        assert_eq!(r["isError"], false);
+        assert_eq!(sc(&r)["kanazukai"], "kyu");
+        let r = call("hokan", &json!({ "yomi": "かんがへ", "limit": 3 })).unwrap();
+        let c = sc(&r)["candidates"].as_array().unwrap();
+        assert!(c.len() <= 3);
+        assert!(call("hokan", &json!({ "limit": 0 })).unwrap()["isError"] == true);
+    }
+
+    #[test]
+    fn sakubun_rewrites_and_lists_changes() {
+        let r = call(
+            "sakubun",
+            &json!({ "text": "私は昨日、学校へ行きました。" }),
+        )
+        .unwrap();
+        let t = sc(&r)["text"].as_str().unwrap();
+        assert!(t.contains("學校"), "{t}");
+        assert!(!t.contains("ました"), "{t}");
+        assert!(!sc(&r)["kaki"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn kenten_finds_kogo() {
+        let r = call("kenten", &json!({ "text": "考えている" })).unwrap();
+        let k = sc(&r)["kizu"].as_array().unwrap();
+        assert!(k.iter().any(|k| k["rule"] == "R2"));
+        let r = call("kenten", &json!({ "text": "我思ふ、故に我在り。" })).unwrap();
+        assert!(sc(&r)["kizu"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn kyuji_leaves_ambiguous() {
+        let r = call("kyuji", &json!({ "text": "国の予定と弁当" })).unwrap();
+        assert_eq!(sc(&r)["text"], "國の予定と弁當");
+        let a = sc(&r)["ambiguous"].as_array().unwrap();
+        assert_eq!(a.len(), 2);
+        assert_eq!(a[0]["char"], "予");
+        assert_eq!(a[0]["candidates"][0], "豫");
+        assert_eq!(a[1]["at"], json!([5]));
+    }
+
+    #[test]
+    fn jibiki_dedups_by_kyuji() {
+        let r = call("jibiki", &json!({ "yomi": "てんき" })).unwrap();
+        let w = sc(&r)["words"].as_array().unwrap();
+        assert!(w.iter().any(|w| w["surface"] == "天氣"));
+        let mut s: Vec<&str> = w.iter().map(|w| w["surface"].as_str().unwrap()).collect();
+        let n = s.len();
+        s.sort();
+        s.dedup();
+        assert_eq!(s.len(), n);
+    }
+
+    #[test]
+    fn fudezukue_echoes_text() {
+        let r = call("fudezukue", &json!({ "text": "春はあけぼの" })).unwrap();
+        assert_eq!(sc(&r)["kind"], "fudezukue");
+        assert_eq!(sc(&r)["text"], "春はあけぼの");
+    }
+}
