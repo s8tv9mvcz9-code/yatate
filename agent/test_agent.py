@@ -155,6 +155,27 @@ class TestLedger(unittest.TestCase):
         )
 
 
+class TestGloss(unittest.TestCase):
+    def test_trim(self):
+        self.assertEqual(ya.trim_kana("今日は", "けふは"), ("今日", "けふ"))
+        self.assertEqual(ya.trim_kana("お茶", "おちや"), ("茶", "ちや"))
+        self.assertEqual(ya.trim_kana("考へる", "かんがへる"), ("考", "かんが"))
+
+    def test_collect_takes_future_fields(self):
+        # 核と鍵盤の側で候補に furigana・shutten が載れば、それを優先する
+        sc = {"kind": "henkan", "segments": [{"yomi": "こむがう", "chosen": 0, "candidates": [
+            {"surface": "金剛", "furigana": "こむがう", "shutten": "jion"},
+            {"surface": "混合"},
+            {"surface": "こむがう"},
+        ]}]}
+        gl = ya.collect_glosses(sc)
+        self.assertEqual(gl[0]["surface"], "金剛")
+        self.assertEqual(gl[0]["yomi"], "こむがう")
+        self.assertEqual(gl[0]["source"], "字音の表")
+        self.assertEqual([g["surface"] for g in gl], ["金剛", "混合"])  # 仮名だけの候補は拾はない
+        self.assertEqual(ya.collect_glosses({"kind": "jibiki", "words": [{"surface": "天氣", "yomi": "てんき", "source": "aozora"}]})[0]["source"], "青空文庫")
+
+
 class TestKakite(Base):
     def test_tools_then_kenten_fix_then_kyuji(self):
         k = self.kakite()
@@ -186,6 +207,12 @@ class TestKakite(Base):
         self.assertAlmostEqual(r["cost_usd"], 0.00425, places=6)
         self.assertEqual(self.ledger.data["calls"], 3)
         self.assertEqual(self.ff.headers[0].get("anthropic-version"), "2023-06-01")
+        # 答へに使つた語のふりがな（変換の読みから）と出典（字引で補ふ）
+        g = {x["surface"]: x for x in r["glosses"]}
+        self.assertEqual(g["考"]["yomi"], "かむが")
+        self.assertIn(g["考"].get("source"), ("青空文庫", "azooKey 辭書"))
+        self.assertTrue(all(x["surface"] in r["answer"] for x in r["glosses"]))
+        self.assertTrue(all(set(x) <= {"surface", "yomi", "source"} for x in r["glosses"]))
 
     def test_budget_stops_before_call(self):
         k = self.kakite(budget=0.001)

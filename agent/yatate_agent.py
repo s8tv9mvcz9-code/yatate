@@ -265,6 +265,63 @@ class Foundry:
             raise FoundryError(f"Foundry につながらない: {type(e).__name__}") from None
 
 
+# ── ふりがなと出典 ───────────────────────────────────────────
+
+MAX_GLOSSES = 24
+SOURCE_NAMES = {"aozora": "青空文庫", "azookey": "azooKey 辭書", "jion": "字音の表", "kyuji": "舊字の表"}
+
+
+def has_kanji(s: str) -> bool:
+    return any("\u4e00" <= c <= "\u9fff" or "\u3400" <= c <= "\u4dbf" or c in "々〆" for c in s)
+
+
+def trim_kana(surface: str, yomi: str) -> Tuple[str, str]:
+    """表記と読みの頭と尻に共通する仮名を落とす（今日は／けふは → 今日／けふ）。"""
+    while surface and yomi and surface[-1] == yomi[-1] and not has_kanji(surface[-1]):
+        surface, yomi = surface[:-1], yomi[:-1]
+    while surface and yomi and surface[0] == yomi[0] and not has_kanji(surface[0]):
+        surface, yomi = surface[1:], yomi[1:]
+    return surface, yomi
+
+
+def _gloss(surface: Any, yomi: Any, source: Any = None) -> Optional[Dict[str, str]]:
+    if not isinstance(surface, str) or not isinstance(yomi, str) or not has_kanji(surface):
+        return None
+    s, y = trim_kana(surface, yomi)
+    if not s or not y or not has_kanji(s):
+        return None
+    g = {"surface": s, "yomi": y, "full": surface, "lookup": yomi}
+    if isinstance(source, str) and source:
+        g["source"] = SOURCE_NAMES.get(source, source)
+    return g
+
+
+def collect_glosses(sc: Dict[str, Any]) -> List[Dict[str, str]]:
+    """道具の結果から（表記・読み・出典）を拾ふ。候補にふりがな・出典の欄が増えればそれを優先する
+    （furigana・yomi／source・shutten のどちらの名でも受ける）。"""
+    out: List[Optional[Dict[str, str]]] = []
+    kind = sc.get("kind")
+
+    def src(c: Dict[str, Any]) -> Any:
+        return c.get("shutten") or c.get("source")
+
+    if kind == "henkan":
+        for seg in sc.get("segments", []):
+            cands = seg.get("candidates", [])
+            ch = seg.get("chosen", 0)
+            # 選ばれた候補を先に、残りは上位 2 つまで（同じ字面は先に出た読みを採る）
+            order = ([cands[ch]] if 0 <= ch < len(cands) else []) + [c for i, c in enumerate(cands[:3]) if i != ch]
+            for c in order:
+                out.append(_gloss(c.get("surface"), c.get("furigana") or c.get("yomi") or seg.get("yomi"), src(c)))
+    elif kind == "hokan":
+        for c in sc.get("candidates", []):
+            out.append(_gloss(c.get("surface"), c.get("furigana") or c.get("yomi"), src(c)))
+    elif kind == "jibiki":
+        for w in sc.get("words", []):
+            out.append(_gloss(w.get("surface"), w.get("furigana") or w.get("yomi"), src(w)))
+    return [g for g in out if g]
+
+
 # ── 書記 ─────────────────────────────────────────────────────
 
 MODEL_TOOLS = ["henkan", "hokan", "sakubun", "kenten", "kyuji", "jibiki"]
@@ -316,7 +373,8 @@ class Kakite:
                 msgs.append({"role": h["role"], "content": h["content"][:MAX_MESSAGE]})
         msgs.append({"role": "user", "content": message})
         used: List[Dict[str, Any]] = []
-        text = self._loop(msgs, used, log)
+        gl: List[Dict[str, str]] = []
+        text = self._loop(msgs, used, log, gl)
         # 仕上げ — 検点で咎めが残れば、具体的な咎めを返して直させる（上限つき）
         fixes = 0
         kizu = self._kenten(text, used)
@@ -325,7 +383,7 @@ class Kakite:
             log(f"檢點の咎め {len(kizu)} 件 — 直させる（{fixes}/{MAX_FIX}）")
             # 直前の答へは _loop が既に msgs の末尾（assistant）へ積んである
             msgs.append({"role": "user", "content": "檢點で次の咎めが出た。直した全文だけを書く（説明しない）。\n" + "\n".join(kizu)})
-            text = self._loop(msgs, used, log)
+            text = self._loop(msgs, used, log, gl)
             kizu = self._kenten(text, used)
         # 最後に旧字の 1:1 置き換へを機械で掛ける（一対多の字は置き換へない）
         final = self.mcp.call("kyuji", {"text": text})
@@ -334,12 +392,45 @@ class Kakite:
         used.append({"tool": "kyuji", "args": {"text": "（答へ全体）"}})
         return {
             "answer": text,
+            "glosses": self._glosses(text, gl),
             "remaining_kizu": kizu,
             "ambiguous": sc.get("ambiguous", []),
             "tools": used,
             "cost_usd": round(float(self.ledger.data["total_usd"]) - before, 6),
             **self.ledger.summary(),
         }
+
+    def _glosses(self, answer: str, gl: List[Dict[str, str]]) -> List[Dict[str, str]]:
+        """答へに現れる語だけを残し、出典の無い語は字引で引いて補ふ（道具は手元なので費用は掛からない）。"""
+        out: List[Dict[str, str]] = []
+        seen = set()
+        # 同じ字面は先に拾つた読みを採る（変換で選ばれた候補が先に来る）。並びは長い字面から
+        first: Dict[str, Dict[str, str]] = {}
+        for g in gl:
+            first.setdefault(g["surface"], g)
+        for g in sorted(first.values(), key=lambda g: -len(g["surface"])):
+            key = g["surface"]
+            if key in seen or key not in answer:
+                continue
+            seen.add(key)
+            out.append(dict(g))
+            if len(out) >= MAX_GLOSSES:
+                break
+        for g in out:
+            if g.get("source") or not g.get("lookup"):
+                g.pop("lookup", None)
+                continue
+            try:
+                r = self.mcp.call("jibiki", {"yomi": g.pop("lookup"), "limit": 50})
+                for w in r.get("structuredContent", {}).get("words", []):
+                    if w.get("surface") == g["full"]:
+                        g["source"] = SOURCE_NAMES.get(w.get("source", ""), w.get("source", ""))
+                        break
+            except McpError:
+                pass
+        for g in out:
+            g.pop("full", None)
+        return out
 
     def _kenten(self, text: str, used: List[Dict[str, Any]]) -> List[str]:
         if not text.strip():
@@ -354,7 +445,7 @@ class Kakite:
             if k.get("omosa") == "error" and k.get("rule") != "R1"
         ]
 
-    def _loop(self, msgs: List[Dict[str, Any]], used: List[Dict[str, Any]], log: Callable[[str], None]) -> str:
+    def _loop(self, msgs: List[Dict[str, Any]], used: List[Dict[str, Any]], log: Callable[[str], None], gl: Optional[List[Dict[str, str]]] = None) -> str:
         for _ in range(MAX_ROUNDS):
             r = self._call_model(msgs)
             content = r.get("content", [])
@@ -373,6 +464,8 @@ class Kakite:
                     try:
                         res = self.mcp.call(name, args)
                         out, err = tool_text(res), bool(res.get("isError"))
+                        if gl is not None and not err:
+                            gl.extend(collect_glosses(res.get("structuredContent") or {}))
                     except McpError as e:
                         out, err = str(e), True
                 results.append({"type": "tool_result", "tool_use_id": c.get("id"), "content": out, "is_error": err})

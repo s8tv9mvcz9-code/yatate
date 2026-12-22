@@ -67,7 +67,16 @@ python3 agent/yatate_agent.py serve --lan           # LAN の私的な番地だ�
 python3 agent/yatate_agent.py token                 # 書記の合言葉（頁の最初に一度入れる）
 ```
 
-`serve` の頁（`kakite.html`）は外の資源を読まず、問ひは同じ番地の `/ask` へだけ送る。
+`serve` の頁（`kakite.html`）は**縦書きのチャット**。やり取りは右から左へ流れ、書記の吹き出しは上へ、
+書き手の吹き出しは下へ寄る。入力欄は下に固定（打つのは横書き。iPhone の Safari に合はせ、16px・下の余白を取る）。
+書いてゐる間は点の吹き出しが出る。答へに使つた語には**ふりがな**（`<ruby>`。右上の「ふりがな」で出し入れ）を添へ、
+吹き出しの下に**出典**（青空文庫・azooKey 辭書・字音の表 など）と使つた道具を並べる。
+
+ふりがなと出典は `/ask` の返り値の `glosses`（`[{surface, yomi, source}]`）に載る。書記は道具の結果から拾ふ:
+変換の文節の読み・補完と字引の読み。候補に `furigana`・`shutten`（または `source`）の欄があればそれを優先し、
+出典の無い語は字引で引いて補ふ（道具は手元なので費用は掛からない）。答へに現れる語だけを残す。
+
+頁は外の資源を読まず、問ひは同じ番地の `/ask` へだけ送る。
 `/ask` は `Authorization: Bearer <書記の合言葉>`（yatate-mcp の合言葉とは別）を求め、
 知らない `Origin` は 403、上限に届けば 402 を返す。
 
@@ -76,6 +85,7 @@ python3 agent/yatate_agent.py token                 # 書記の合言葉（頁�
 ```bash
 (cd mcp && cargo build)
 YATATE_MCP_BIN=mcp/target/debug/yatate-mcp python3 -m unittest agent/test_agent.py
+node agent/test_page.mjs        # 頁（偽の DOM と偽の fetch）
 ```
 
 Foundry は偽物（台本どほりに答へる）、yatate-mcp は本物を起こす。鍵も費用も要らない。
