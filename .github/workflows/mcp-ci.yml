@@ -58,11 +58,26 @@ jobs:
           cargo build
           node ui/test_ui.mjs target/debug/yatate-mcp
 
+  # 書記は Mac の python3 で走るので、macOS の /usr/bin/python3 と同じ下限の 3.9 で回す（標準ライブラリだけ）。
+  # 3.9 は ubuntu-latest（26.04）向けに配られてゐないので、この段だけ 24.04 で回す。
+  agent:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust ツールチェーン
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.9"
 
-      # 書記は Mac の python3 で走るので、下限の 3.9 で回す（標準ライブラリだけ）
+      - name: yatate-mcp を組む
+        working-directory: mcp
+        run: cargo build
+
       - name: 書記の試験（偽の Foundry・本物の yatate-mcp）
         env:
           YATATE_MCP_BIN: mcp/target/debug/yatate-mcp
