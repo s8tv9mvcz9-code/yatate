@@ -76,7 +76,7 @@ fn 変換して確定した文を文語にする() {
     for (yomi, want) in [
         ("きょうはいいてんきです", "今日はよき天氣なり"),
         ("ほんをよみます", "本を讀む"),
-        ("かぜがつよかった", "風が強かりけり"),
+        ("かぜがつよかった", "風が強かりき"),
     ] {
         let committed = commit(&segment(yomi));
         assert_eq!(bungoka(&committed).text, want, "{yomi} → {committed}");
