@@ -38,6 +38,8 @@ KINDS = {
     "指定否": ("SHITEI_HI", "pair"),
     "指定": ("SHITEI", "pair"),
     "文末の助動詞": ("JI", "pair"),
+    "音便の行": ("ONBIN_GYOU", "pair"),
+    "敬体": ("KEITAI", "pair"),
     "助動詞": ("JODOUSHI", "list"),
     "字音韻": ("JION_IN", "list"),
     "字音母": ("JION_BO", "pair"),
