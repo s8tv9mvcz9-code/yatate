@@ -392,6 +392,7 @@ class Kakite:
         text = sc.get("text", text)
         used.append({"tool": "kyuji", "args": {"text": "（答へ全体）"}})
         return {
+            "jouchou": self.jouchou(text),
             "answer": text,
             "glosses": self._glosses(text, gl),
             "remaining_kizu": kizu,
@@ -400,6 +401,20 @@ class Kakite:
             "cost_usd": round(float(self.ledger.data["total_usd"]) - before, 6),
             **self.ledger.summary(),
         }
+
+    def jouchou(self, text: str) -> Optional[Dict[str, Any]]:
+        """答への情調の色（yatate-mcp の jouchou）。色は添へもの——取れなければ None で、頁は無地。"""
+        try:
+            sc = self.mcp.call("jouchou", {"text": text[:4000]}).get("structuredContent") or {}
+        except (McpError, OSError, ValueError):
+            return None
+        keys = ("hex", "name", "strength", "moods", "pattern")
+        return {k: sc[k] for k in keys if k in sc} or None
+
+    def kehai(self, text: str) -> Dict[str, Any]:
+        """打ちかけの文の墨の氣配（yatate-mcp の kehai）。言語モデルは呼ばない（費用 0）。"""
+        sc = self.mcp.call("kehai", {"text": text[-200:]}).get("structuredContent") or {}
+        return {k: sc.get(k) for k in ("empty", "gyo", "extra", "peak", "prev")}
 
     def _glosses(self, answer: str, gl: List[Dict[str, str]]) -> List[Dict[str, str]]:
         """答へに現れる語だけを残し、出典の無い語は字引で引いて補ふ（道具は手元なので費用は掛からない）。"""
@@ -665,7 +680,8 @@ def make_handler(
         def do_POST(self) -> None:
             if not self._guard():
                 return
-            if self.path.split("?")[0] != "/ask":
+            route = self.path.split("?")[0]
+            if route not in ("/ask", "/kehai"):
                 self._json(404, {"error": "無い"})
                 return
             origin = self.headers.get("Origin")
@@ -685,6 +701,12 @@ def make_handler(
                 return
             try:
                 req = json.loads(self.rfile.read(n) or b"{}")
+                if route == "/kehai":   # 墨の氣配 — 打つたびに呼ばれる。模型は呼ばない
+                    t = req.get("text", "")
+                    if not isinstance(t, str):
+                        raise ValueError("text は文字列")
+                    self._json(200, get_kakite().kehai(t))
+                    return
                 msg = req.get("message", "")
                 hist = req.get("history") if isinstance(req.get("history"), list) else []
                 if not isinstance(msg, str):
