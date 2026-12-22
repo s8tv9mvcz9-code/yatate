@@ -746,7 +746,14 @@ pub fn katsuyo(yomi: &str) -> Vec<Word> {
 /// `before_u` は打ち手の綴りでこの語のすぐ後ろが「う」であること。「行かう」の「か」は
 /// 現代語の「行こ」の「こ」に当たる（長音「かう」の前半だけが直る）。
 pub(crate) fn respell(mut w: Word, hist: &str, modern: &str, before_u: bool) -> Option<Word> {
-    if (1288..=1293).contains(&w.lcid) || w.surface.chars().any(is_katakana) {
+    if w.surface.chars().any(is_katakana) {
+        return None;
+    }
+    // 人名・地名は、綴りが字ごとの読み（規則で起こした字音・例外の表）にちやうど適ふ二字以上の
+    // 漢字の語に限る（「をかだ」岡田・「ふくをか」福岡）。「やまのうへ」が「山の上」に化けるやうな語は採らない。
+    if (1288..=1293).contains(&w.lcid)
+        && !(w.surface.chars().count() >= 2 && jion::judge(w.surface, hist) == jion::Judge::Fit)
+    {
         return None;
     }
     // 顔文字・記号だけの表記（「ゑがほ」で「(^^)」）は、文語の打ち手が求める物ではない
@@ -916,9 +923,9 @@ pub const JION_MISFIT: i32 = 600;
 ///
 /// 字音仮名遣ひは和語の仮名遣ひとは別の体系で、開合（「がう」と「がふ」・「かう」と「こう」）を
 /// 書き分ける（本居宣長『字音仮字用格』）。普段の言葉の辞書は現代の読みで引くので、畳むと同じになる
-/// 語（「こんがう」の金剛と「こんがふ」の混合）を取り違へる。そこで字ごとの歴史的な読みの表
-/// `core/data/jion.tsv`（研究の `kenkyu/shizen/jion.py` が青空文庫のルビから学び、ルビに出なかつた
-/// 字音を韻尾から起こしたもの・-m の字の「む」の古字音を含む）で、打ち手の綴りを字ごとに割り振る。
+/// 語（「こんがう」の金剛と「こんがふ」の混合）を取り違へる。そこで字ごとの歴史的な読み——『廣韻』の
+/// 音韻地位から國語の規則表で起こした字音（[`crate::kouin`]）と、規則で起こせない読みの例外の表
+/// `core/data/jion.tsv`（慣用音・和語の訓・国字）——で、打ち手の綴りを字ごとに割り振る。
 ///
 /// - **適ふ**（[`Judge::Fit`]）— どの字の割り当ても表の読みに当たる割り振りが在る。
 /// - **適はない**（[`Judge::Misfit`]）— 字はみな表に在り、綴りは歴史的仮名遣ひに特有の書き分け
@@ -926,11 +933,12 @@ pub const JION_MISFIT: i32 = 600;
 /// - それ以外は分からない（[`Judge::Unknown`]）。
 pub mod jion {
     use std::collections::HashMap;
-    use std::sync::OnceLock;
+    use std::sync::{Mutex, OnceLock};
 
     const DATA: &str = include_str!("../data/jion.tsv");
 
-    fn table() -> &'static HashMap<char, Vec<&'static str>> {
+    /// 例外の表（規則で起こせない読み: 慣用音・和語の訓・国字）。
+    fn exceptions() -> &'static HashMap<char, Vec<&'static str>> {
         static T: OnceLock<HashMap<char, Vec<&'static str>>> = OnceLock::new();
         T.get_or_init(|| {
             let mut m: HashMap<char, Vec<&'static str>> = HashMap::new();
@@ -953,9 +961,38 @@ pub mod jion {
         })
     }
 
-    /// 字 `c` の歴史的な読み（表に無ければ `None`）。
-    pub fn readings(c: char) -> Option<&'static [&'static str]> {
-        table().get(&c).map(Vec::as_slice)
+    type Readings = HashMap<char, &'static [Box<str>]>;
+
+    fn table() -> &'static Mutex<Readings> {
+        static T: OnceLock<Mutex<Readings>> = OnceLock::new();
+        T.get_or_init(|| Mutex::new(HashMap::new()))
+    }
+
+    /// 字 `c` の歴史的な読み: 『廣韻』の地位から**規則で**起こした字音（[`crate::kouin`]）と、
+    /// 例外の表の読み。どちらも無ければ `None`。
+    pub fn readings(c: char) -> Option<&'static [Box<str>]> {
+        let mut t = table().lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(&v) = t.get(&c) {
+            return (!v.is_empty()).then_some(v);
+        }
+        let mut v: Vec<Box<str>> = crate::kouin::jion(c)
+            .into_iter()
+            .map(String::into_boxed_str)
+            .collect();
+        for r in exceptions().get(&c).into_iter().flatten() {
+            if !v.iter().any(|x| &**x == *r) {
+                v.push((*r).into());
+            }
+        }
+        // 字ごとに一度だけ作つて持ち続ける（字の数で頭打ち）
+        let v: &'static [Box<str>] = Box::leak(v.into_boxed_slice());
+        t.insert(c, v);
+        (!v.is_empty()).then_some(v)
+    }
+
+    /// 例外の表に載る読み（規則で起こせないもの）。
+    pub fn exception_readings(c: char) -> &'static [&'static str] {
+        exceptions().get(&c).map_or(&[], Vec::as_slice)
     }
 
     fn is_kanji(c: char) -> bool {
@@ -997,7 +1034,7 @@ pub mod jion {
         if ks.is_empty() || ks.len() > 6 || !ks.iter().all(|&c| is_kanji(c)) {
             return Judge::Unknown;
         }
-        let Some(rs): Option<Vec<&[&str]>> = ks.iter().map(|&c| readings(c)).collect() else {
+        let Some(rs): Option<Vec<&[Box<str>]>> = ks.iter().map(|&c| readings(c)).collect() else {
             return Judge::Unknown;
         };
         // (字の番号, 綴りの位置) を深さ優先で

@@ -127,6 +127,16 @@ fn 字音仮名遣ひと古い表記で打つても届く() {
     }
     // 補完でも、打ちかけから届く
     assert!(surfaces("", "かむがへ").contains(&to_kyuji("考へる")));
+    // 『廣韻』の地位から規則で起こした字音で、表に無い語の書き分けも決まる
+    for (yomi, want) in [
+        ("かうがふ", "咬合"), // 咬 かう（肴）・合 がふ（-p）
+        ("くわいしう", "回収"), // 回 くわい（合口）
+        ("せうへい", "招聘"),   // 招 せう（宵）
+        ("をかだ", "岡田"),     // 人名・地名も綴りが字ごとの読みに適へば引く
+        ("ふくをか", "福岡"),
+    ] {
+        assert_eq!(commit(&segment(yomi)), to_kyuji(want), "{yomi}");
+    }
     // 語の尻の「ぢ」だけで字音に当たる語が「ぢや」を割らない（「金支持や」にしない）
     let got = commit(&segment("こいつはきんしぢやありませんか"));
     assert!(got.contains("ぢや"), "{got}");
@@ -134,7 +144,7 @@ fn 字音仮名遣ひと古い表記で打つても届く() {
 
 #[test]
 fn 字音の探り文の下限() {
-    // kenkyu/shizen/jion.tsv（研究の物差し）。測つた値: 字音 218/300・古字音 7/11・和語 3/3
+    // kenkyu/shizen/jion.tsv（研究の物差し）。測つた値（字音を規則で起こして）: 字音 267/300・古字音 10/11・和語 3/3
     let text = std::fs::read_to_string("../kenkyu/shizen/jion.tsv").expect("探り文");
     let (mut n, mut ok) = (0, 0);
     for line in text
@@ -146,5 +156,5 @@ fn 字音の探り文の下限() {
         let got = yatate_core::bunsetsu::commit(&yatate_core::bunsetsu::segment(c[0]));
         ok += usize::from(to_kyuji(&got) == to_kyuji(c[1]));
     }
-    assert!(ok * 100 >= n * 70, "{ok}/{n}");
+    assert!(ok * 100 >= n * 80, "{ok}/{n}");
 }

@@ -37,6 +37,8 @@ KINDS = {
     "指定否": ("SHITEI_HI", "pair"),
     "指定": ("SHITEI", "pair"),
     "助動詞": ("JODOUSHI", "list"),
+    "字音韻": ("JION_IN", "list"),
+    "字音母": ("JION_BO", "pair"),
 }
 
 

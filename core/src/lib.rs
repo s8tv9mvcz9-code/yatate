@@ -29,6 +29,7 @@ pub mod hokan;
 pub mod jisho;
 pub mod kagi;
 pub mod kehai;
+pub mod kouin;
 pub mod kyuji;
 pub mod rensetsu;
 pub mod sakubun;
