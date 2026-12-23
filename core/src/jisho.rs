@@ -167,8 +167,50 @@ fn lookup_exact(yomi: &str) -> Vec<Word> {
         }
     }
     kana_floor(yomi, &az, &mut out);
+    u_onbin(&mut out);
     sort_words(&mut out);
     out
+}
+
+/// 普段の言葉の辞書で、現代の五段ワ行の終止形（歴史的にはハ行四段。品詞 ID 817）の語。
+const WA_GODAN_SHUSHI: u16 = 817;
+/// 同じく、連用形のウ音便（「思うて」「乞うた」の「思う」「乞う」。品詞 ID 810）。
+const WA_GODAN_U_ONBIN: u16 = 810;
+/// ウ音便の形を足すときの、終止形からの重さ（1/256 ビット）。azooKey が両方を持つ「思う」の
+/// 差（4350 − 3374）より軽くする——さもないと「かうて」で名詞「手」（817 → 名詞 −1392）に負ける。
+/// ウ音便の形は「て」「た」の前でだけ安く（810 → 名詞は 5261）、終止形の「買う手」「思う人」は
+/// 今まで通り終止形で取る。
+pub const U_ONBIN_COST: i32 = 300;
+
+/// ハ行四段の連用形のウ音便（思ひて → 思うて、買ひて → 買うて、迷ひて → 迷うて）を、
+/// 終止形と同じ表記で足す。
+///
+/// 文語文法の活用表では、ハ行四段の連用形「ひ」は「て」「た（り）」の前でウ音便「う」になり、
+/// 歴史的仮名遣ひでも「う」と書く（「思ふて」とは書かない）。azooKey の辞書は「思う」「食う」
+/// 「乞う」など数語にしかウ音便の形（品詞 ID 810）を持たず、「かうて」が「買う手」になってゐた。
+/// 終止形（品詞 ID 817）の語ごとに、表記の同じウ音便の形を連用形として足す。
+fn u_onbin(out: &mut Vec<Word>) {
+    let add: Vec<Word> = out
+        .iter()
+        .filter(|w| {
+            w.pos == Pos::Jiritsu
+                && w.lcid == WA_GODAN_SHUSHI
+                && w.rcid == WA_GODAN_SHUSHI
+                && w.surface.ends_with('う')
+        })
+        .filter(|w| {
+            !out.iter().any(|e| {
+                e.surface == w.surface && e.lcid == WA_GODAN_U_ONBIN && e.rcid == WA_GODAN_U_ONBIN
+            })
+        })
+        .map(|w| Word {
+            lcid: WA_GODAN_U_ONBIN,
+            rcid: WA_GODAN_U_ONBIN,
+            cost: w.cost + U_ONBIN_COST,
+            ..*w
+        })
+        .collect();
+    out.extend(add);
 }
 
 /// 文語の収穫辞書の漢字の語が、普段の言葉の辞書の**仮名書き**より安くならないやうにする。
@@ -2097,6 +2139,21 @@ pub fn word_cost(freq: u32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ハ行四段のウ音便を連用形として引く() {
+        // 買う は azooKey の辞書に終止形（817）しか無い。表記の同じウ音便（810）を足す
+        let ws = lookup_exact("かう");
+        assert!(ws
+            .iter()
+            .any(|w| w.surface == "買う" && w.lcid == WA_GODAN_U_ONBIN));
+        // 既に持つ語（思う 810）は二重に足さない
+        let n = lookup_exact("おもう")
+            .iter()
+            .filter(|w| w.surface == "思う" && w.lcid == WA_GODAN_U_ONBIN)
+            .count();
+        assert_eq!(n, 1);
+    }
 
     #[test]
     fn 辞書の語数が表と合ふ() {
