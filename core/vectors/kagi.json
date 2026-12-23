@@ -38,6 +38,9 @@
   {"genki": ",", "code": "Comma", "scan": 51, "mac": 43, "hid": 54},
   {"genki": ".", "code": "Period", "scan": 52, "mac": 47, "hid": 55},
   {"genki": "/", "code": "Slash", "scan": 53, "mac": 44, "hid": 56},
-  {"genki": "c", "code": "KeyC", "scan": 46, "mac": 8, "hid": 6}
+  {"genki": "z", "code": "KeyZ", "scan": 44, "mac": 6, "hid": 29},
+  {"genki": "x", "code": "KeyX", "scan": 45, "mac": 7, "hid": 27},
+  {"genki": "c", "code": "KeyC", "scan": 46, "mac": 8, "hid": 6},
+  {"genki": "n", "code": "KeyN", "scan": 49, "mac": 45, "hid": 17}
  ]
 }
