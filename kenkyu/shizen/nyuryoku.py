@@ -169,7 +169,8 @@ def main() -> None:
         if any(norm(t) == s for t in by_y.get(y, [])) and not (len(s) == 2 and y in (jion.compose(s, rules) or ())):
             same.append((-f, y, s))
     for _, y, s in sorted(same):
-        groups["同じ・和語"].append((y, jion.want(s), "", ""))
+        if len(y) >= 2:  # 一字の読み（よ・き・な）は語として打たれることが少なく、付属語と重なる
+            groups["同じ・和語"].append((y, jion.want(s), "", ""))
 
     order = ["届く・字音", "塞ぐ・字音", "重なる・字音", "同じ・字音", "届く・和語", "塞ぐ・和語", "重なる・和語", "同じ・和語"]
     out = ["# 入力の方針の探り文 — 読み<TAB>期待<TAB>禁<TAB>組<TAB>印（kenkyu/shizen/nyuryoku.py が典拠の規則と用例"
@@ -197,26 +198,29 @@ def score(path: str) -> None:
     import json
     shin = jion.kyuji_to_shinji()
     norm = lambda t: "".join(shin.get(ch, ch) for ch in t)  # noqa: E731
-    ok, tot, miss = Counter(), Counter(), defaultdict(list)
+    ok, tot, first, miss = Counter(), Counter(), Counter(), defaultdict(list)
     for r in map(json.loads, open(path, encoding="utf-8")):
         g = r["group"]
         got = norm(r["got"])
         cands = {norm(c) for c in r["cands"]} | {got}
         wants = [norm(w) for w in r["want"].split("|") if w]
         ngs = [norm(w) for w in r["ng"].split("|") if w]
-        hit = not wants or got in wants
+        # 届く: 期待の語が候補に在れば届く（出力の一番目でなくても、方針が塞ぐのは候補ごと）。出力の一番目に
+        # 当たつたかも別に数へる。禁: 禁の語が出力にも候補にも出ない
+        hit = not wants or any(w in cands for w in wants)
+        top = not wants or got in wants
         leak = [n for n in ngs if any(n in c for c in cands)]
         good = hit and not leak
-        tot[g] += 1
-        ok[g] += good
-        if r["mark"]:
-            tot[g + "（印）"] += 1
-            ok[g + "（印）"] += good
+        for k in [g] + ([g + "（印）"] if r["mark"] else []):
+            tot[k] += 1
+            ok[k] += good
+            first[k] += good and top
         if not good:
             why = ("届かず " + got if not hit else "") + (" 候補に " + "・".join(leak) if leak else "")
             miss[g].append(f"{r['q']} → {why.strip()}")
+    print("組\t正（候補まで）\tうち出力の一番目")
     for g in sorted(tot, key=lambda g: (g.replace("（印）", ""), g)):
-        print(f"{g}\t{ok[g]}/{tot[g]}")
+        print(f"{g}\t{ok[g]}/{tot[g]}\t{first[g]}")
     for g, xs in miss.items():
         print(f"## {g} の外れ {len(xs)}: " + " / ".join(xs[:40]))
 
