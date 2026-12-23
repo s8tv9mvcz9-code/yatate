@@ -35,8 +35,18 @@ fn follows_ok(hinshi: &str, rest: &[char]) -> bool {
                 || s.starts_with("かっ")
                 || s.starts_with("から")
         }
+        // 名詞・副詞（勢ひ・半ば・仰せ）は、後ろに何も無いか助詞の時だけ（勢ひづく のやうな動詞にしない）
+        "名詞" => rest.first().map_or(true, |&c| JOSHI.contains(c)),
         _ => rest.first().is_some_and(|&c| is_hira(c)),
     }
+}
+
+/// 名詞の後ろに立つ助詞の頭（名詞送らず・古送りの名詞の行で使ふ）。
+const JOSHI: &str = "をはがのにもとへやでぞか";
+
+/// 品詞が名詞なら、元そのもの（後ろに何も無い形）にも当てる。
+fn whole_ok(hinshi: &str) -> bool {
+    hinshi == "名詞"
 }
 
 /// 表記 `surface` を古い送り方に書いた形と、当てた行（[`FURU_OKURI`] の添字）。当たらなければ `None`。
@@ -49,13 +59,21 @@ fn follows_ok(hinshi: &str, rest: &[char]) -> bool {
 /// assert_eq!(furui("静かに").unwrap().0, "静に");
 /// assert_eq!(furui("少ない").unwrap().0, "少い");
 /// assert!(furui("暖かい").is_none()); // 形容詞の「暖かい」は形容動詞の行に当てない
+/// assert_eq!(furui("勢ひ").unwrap().0, "勢"); // 名詞は後ろに何も無くても当てる
+/// assert_eq!(furui("仰せを").unwrap().0, "仰を");
+/// assert!(furui("勢ひづく").is_none()); // 動詞にしない
 /// ```
 pub fn furui(surface: &str) -> Option<(String, usize)> {
     let s: Vec<char> = surface.chars().collect();
     let mut best: Option<(usize, usize)> = None; // (行, 元の字数)
     for (row, (moto, _, hinshi)) in FURU_OKURI.iter().enumerate() {
         let m: Vec<char> = moto.chars().collect();
-        if s.len() <= m.len() || best.is_some_and(|(_, n)| n >= m.len()) {
+        let short = if whole_ok(hinshi) {
+            s.len() < m.len()
+        } else {
+            s.len() <= m.len()
+        };
+        if short || best.is_some_and(|(_, n)| n >= m.len()) {
             continue;
         }
         if !s.iter().zip(&m).all(|(&a, &b)| norm(a) == norm(b)) {
@@ -90,7 +108,12 @@ pub fn imano(surface: &str) -> Vec<(String, usize)> {
     let mut out = Vec::new();
     for (row, (moto, saki, hinshi)) in FURU_OKURI.iter().enumerate() {
         let k: Vec<char> = saki.chars().collect();
-        if s.len() <= k.len() || !s.iter().zip(&k).all(|(&a, &b)| norm(a) == norm(b)) {
+        let short = if whole_ok(hinshi) {
+            s.len() < k.len()
+        } else {
+            s.len() <= k.len()
+        };
+        if short || !s.iter().zip(&k).all(|(&a, &b)| norm(a) == norm(b)) {
             continue;
         }
         let rest = &s[k.len()..];
