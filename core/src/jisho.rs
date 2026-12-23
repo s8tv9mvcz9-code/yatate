@@ -425,7 +425,13 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
         if !any_with_prefix(prefix) {
             break;
         }
-        for w in lookup_exact(prefix) {
+        for mut w in lookup_exact(prefix) {
+            // 合口の「くわ」「ぐわ」を求める漢語を、「か」「が」で引いた（「かんおん」の 桓温 は「くわんおん」、
+            // 「はいかい」の 徘徊 は「はいくわい」）。開と合を混ぜない。ただ打ち手が現代仮名遣ひで打つてゐる
+            // 読み（小書きの ゃゅょっ を含む）では咎めない
+            if !modern_style(rest) && jion::lacks_mark(w.surface, prefix) {
+                w.cost += KANAZUKAI_PENALTY + JION_MISFIT;
+            }
             out.push((end, w));
         }
     }
@@ -1256,6 +1262,44 @@ pub mod jion {
         Judge::Unknown
     }
 
+    /// 綴り `hist` が書き分けの字を持たないのに、漢語 `surface` の字音はそれを求める（合口の「くわ」・
+    /// 開の「かう」・入声の「ふ」・ゐゑ を、打ち手が「か」「こう」「う」「い」と書いた）か。
+    /// 現代の綴りと同じ形で打つた読みが、書き分けの違ふ漢語を引いたときに使ふ（「かんおん」で 桓温）。
+    pub fn lacks_mark(surface: &str, hist: &str) -> bool {
+        let hs: Vec<char> = hist.chars().collect();
+        if distinctive(&hs) || judge(surface, hist) != Judge::Unknown {
+            return false;
+        }
+        let ks: Vec<char> = surface.chars().collect();
+        if ks.len() < 2 || ks.len() > 6 || !ks.iter().all(|&c| is_kanji(c)) {
+            return false;
+        }
+        let Some(rs): Option<Vec<&[Box<str>]>> = ks.iter().map(|&c| readings(c)).collect() else {
+            return false;
+        };
+        let mut stack = vec![(0usize, 0usize)];
+        while let Some((i, j)) = stack.pop() {
+            if i == ks.len() {
+                if j == hs.len() {
+                    return true;
+                }
+                continue;
+            }
+            for n in 1..=4.min(hs.len() - j) {
+                let seg: String = hs[j..j + n].iter().collect();
+                if rs[i].iter().any(|r| {
+                    let r: &str = r;
+                    (r.contains("くわ") || r.contains("ぐわ"))
+                        && super::to_modern(r, false).contains(&seg)
+                }) || rs[i].iter().any(|r| **r == *seg)
+                {
+                    stack.push((i + 1, j + n));
+                }
+            }
+        }
+        false
+    }
+
     /// 漢語 `surface` の綴り `hist` を字ごとに割り振る（ふりがなに使ふ）。割り振れなければ `None`。
     pub fn split(surface: &str, hist: &str) -> Option<Vec<&'static str>> {
         let ks: Vec<char> = surface.chars().collect();
@@ -1395,6 +1439,12 @@ fn loose_mu(hist: &str, modern: &str, next: Option<char>) -> bool {
         .count();
     let n = |s: &str| s.chars().filter(|&c| c == 'ん').count();
     n(modern) > n(hist) + justified
+}
+
+/// 読みが現代仮名遣ひで打たれてゐる印（小書きの ゃ・ゅ・ょ・っ・ぁ…）を含むか。歴史的仮名遣ひは
+/// 拗音・促音を大きく書く。
+fn modern_style(rest: &str) -> bool {
+    rest.chars().any(|c| "ゃゅょっぁぃぅぇぉゎ".contains(c))
 }
 
 fn hatsuon_follows(c: char) -> bool {

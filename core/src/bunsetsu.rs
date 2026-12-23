@@ -2220,7 +2220,11 @@ mod tests {
         assert_eq!(compose(&segment("くわんおむ")), "觀音"); // 文語の辞書（ルビ）の表記
         assert_eq!(compose(&segment("くわんおん")), "觀音");
         assert_eq!(compose(&segment("こむがう")), "金剛");
-        // 動詞の「む」は撥音にしない
+        // 合口と開を混ぜない（觀 は見合一桓 くわん、漢 は曉開一寒 かん）
+        assert_eq!(compose(&segment("かんおむ")), "漢音");
+        assert_eq!(compose(&segment("かんおん")), "漢音");
+        assert_eq!(compose(&segment("はいかい")), "俳諧"); // 徘徊 は はいくわい
+                                                           // 動詞の「む」は撥音にしない
         assert_eq!(compose(&segment("よむに")), "読むに");
         assert!(compose(&segment("このふるさとをのがれいでむと")).ends_with("出むと"));
     }

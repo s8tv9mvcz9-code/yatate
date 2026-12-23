@@ -209,6 +209,7 @@ def rule_probes() -> list[str]:
     chars = sorted({ch for _, _, s in gendai for ch in s if KANJI.match(ch)})
     rules = rule_readings(chars)
     jion, douon, seen = [], [], set()
+    by_h: dict[str, str] = {}  # 二字の漢語の、規則で一つに決まる綴り → 語（頻度の高い方）
     for cost, y, s in sorted(gendai):
         if len(s) != 2 or s in seen:
             continue
@@ -216,6 +217,7 @@ def rule_probes() -> list[str]:
         if not comps or len(comps) != 1:
             continue
         h = next(iter(comps))
+        by_h.setdefault(h, s)
         if h == y:
             continue
         seen.add(s)
@@ -245,6 +247,17 @@ def rule_probes() -> list[str]:
             pool = [x for x in jion if has(x[0])]
         for h, s in pool[:KAKIWAKE]:
             out.append(f"{h}\t{want(s)}\t{name}")
+    # 合開の組: 合口の「くわ」「ぐわ」と開の「か」「が」だけが違ふ二語（火事 くわじ・家事 かじ）。
+    # どちらの綴りで打つても、もう一方の語に混ざらないか
+    pairs = [("くわんおむ", "観音"), ("かんおむ", "漢音")]  # ヒロさんの挙げた組
+    for h, s in by_h.items():
+        if "くわ" in h or "ぐわ" in h:
+            k = h.replace("くわ", "か").replace("ぐわ", "が")
+            t = by_h.get(k)
+            if t and t != s:
+                pairs += [(h, s), (k, t)]
+    for h, s in pairs[:KAKIWAKE]:
+        out.append(f"{h}\t{want(s)}\t書き分け合開")
     mu = []
     for h, s in rest:
         m = {x for x in compose(s, rules) or () if "む" in x and fold_one_word(x, s, rules) == h}
