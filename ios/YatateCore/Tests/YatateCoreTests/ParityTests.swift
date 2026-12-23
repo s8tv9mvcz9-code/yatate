@@ -2,7 +2,7 @@
 //
 // ベクトルの出所は二つある（docs/ime/cross-platform.md §6）:
 //
-//   表（旧字 248 字）のロジック   … ssot/kyuji.py が SSOT   → scripts/gen_parity_vectors.py が書く
+//   表（旧字 288 字）のロジック   … ssot/kyuji.py が SSOT   → scripts/gen_parity_vectors.py が書く
 //   五十音の幾何・墨の氣配        … core/（Rust）が SSOT     → cargo run --bin gen-vectors が書く
 //
 // **ここに期待値は一行も書かない。** 書いた瞬間に古くなり、ゲートが嘘をつき始める

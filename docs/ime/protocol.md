@@ -141,7 +141,7 @@ IME は起動時（と日次）に取得してキャッシュし、無ければ�
 
 ## 5. パリティ — 検証器は一つ、実装は二つ
 
-`KANA_INFO`・`constraint_error`・`canon`・旧字表（`app/kyuji.py` の 248 字）は
+`KANA_INFO`・`constraint_error`・`canon`・旧字表（`app/kyuji.py` の 288 字）は
 **Python が SSOT** であり、Swift 移植は写しである。写しが SSOT から逸れる事故は
 このリポジトリで既に一度防ぎ方が確立してゐる（3PF の「振舞ひパリティをゲートで守る」）ので、
 同じ機構を敷く:

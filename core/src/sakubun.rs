@@ -466,6 +466,10 @@ fn verb_of_stem(stem: &[char]) -> Option<Verb> {
             mk("す", "さ", "す", false)
         });
     }
+    // サ変の濁つた形（信じ・感じ・論じ・辨じ — 文語は 信ず・論ず）。恥じ（上二段の 恥づ）は除く
+    if last == 'じ' && body.last().is_some_and(|&p| is_kanji(p) && p != '恥') {
+        return Some(mk("ず", "ぜ", "ずる", false));
+    }
     // 上一段のワ行（用ゐ・率ゐ・てゐ・がゐ）
     if last == 'ゐ' {
         return Some(mk("ゐる", "ゐ", "ゐる", false));
@@ -1964,6 +1968,9 @@ mod tests {
         assert_eq!(b("花を植える。"), "花を植う。");
         assert_eq!(b("朝早く起きる。"), "朝早く起く。");
         assert_eq!(b("それを信じる。"), "それを信ず。");
+        assert_eq!(b("それを信じます。"), "それを信ず。");
+        assert_eq!(b("寒さを感じません。"), "寒さを感ぜず。");
+        assert_eq!(b("身を案じました。"), "身を案じたり。");
     }
 
     #[test]

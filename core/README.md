@@ -47,7 +47,7 @@ cargo run --bin gen-vectors   # 核 → vectors/{gojuon,kehai,genki,bunsetsu}.js
 
 | ファイル | 何を縛るか | 書くのは |
 |---|---|---|
-| `kyuji.json` | 旧字 248 字・境界例・ストリームの分割不変 | `scripts/gen_parity_vectors.py`（Python を実行して書く） |
+| `kyuji.json` | 旧字 288 字・境界例・ストリームの分割不変 | `scripts/gen_parity_vectors.py`（Python を実行して書く） |
 | `gojuon.json` | 全格子 150 通り・逆引き 85 字・読み順 | `cargo run --bin gen-vectors` |
 | `kehai.json` | 代表 12 例の墨・段・峰 | 同上 |
 | `genki.json` | 両面 50 鍵・打鍵列 14 例 | 同上 |
