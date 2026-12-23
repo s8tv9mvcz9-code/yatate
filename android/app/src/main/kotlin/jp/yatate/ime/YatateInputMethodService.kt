@@ -44,6 +44,8 @@ class YatateInputMethodService : InputMethodService() {
         v.onDelete = { deleteOrBackspace() }
         v.onNextCandidate = { op(Op.NEXT_CAND) }
         v.onChooseCandidate = { i -> session?.let { apply(it.choose(i)) } }
+        // 候補の長押し — その候補の由来（ふりがなと出典）を鍵の場所に出す。選びはしない
+        v.onCandidateDetail = { i -> v.yurai = session?.candidateYurai(i) }
         board = v
         return v
     }
@@ -145,6 +147,8 @@ class YatateInputMethodService : InputMethodService() {
             it.preedit = s.preedit
             it.candidates = s.candidates
             it.chosenCandidate = s.chosen
+            // 打てば由来の欄は閉ぢる（見てゐた候補はもう無いかもしれない）
+            it.yurai = null
         }
     }
 }

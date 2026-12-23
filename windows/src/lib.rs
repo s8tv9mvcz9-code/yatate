@@ -11,10 +11,12 @@
 //! | [`Session`]（核から再エクスポート） | **なし** | 打鍵 → 未確定文字列の状態機械 |
 //! | [`keymap`] | **なし**（値のみ） | **JIS 物理鍵盤 → 原器**。配列で動く 3 鍵を物理位置で縛る |
 //! | [`registration`] | 値は無依存／書込は Windows | CLSID・プロファイル・カテゴリ |
+//! | [`yurai_mado`] | **なし** | 候補の由来（ふりがな・出典）の窓——何を見せるか・開閉の鍵・置き場 |
 //! | [`dll`] | Windows | COM の四つの出口（`DllGetClassObject` 等） |
 //! | [`factory`] | Windows | `IClassFactory` |
 //! | [`tip`] | Windows | `ITfTextInputProcessor` ＋ `ITfKeyEventSink` |
 //! | [`edit`] | Windows | 未確定文字列を文書へ置く編集セッション |
+//! | [`mado`] | Windows | 由来の窓を描く（GDI の小窓・明朝体） |
 //!
 //! この切り方が肝である。IME の頭脳（`Session`）は**核に居る**——macOS も Android も
 //! 同じ物を要るからで、殻ごとに書けば三度書くことになる。
@@ -36,6 +38,7 @@
 
 pub mod keymap;
 pub mod registration;
+pub mod yurai_mado;
 
 #[cfg(windows)]
 pub mod dll;
@@ -43,6 +46,8 @@ pub mod dll;
 pub mod edit;
 #[cfg(windows)]
 pub mod factory;
+#[cfg(windows)]
+pub mod mado;
 #[cfg(windows)]
 pub mod tip;
 

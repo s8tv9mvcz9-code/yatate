@@ -19,6 +19,7 @@
 //! 挙動の一致は `core/vectors/*.json`（Python が生成する黄金ベクトル）を
 //! `cargo test` が流して機械的に検査する。
 
+pub mod bunmyaku;
 pub mod bunsetsu;
 pub mod composer;
 pub mod generated;
@@ -31,8 +32,10 @@ pub mod kagi;
 pub mod kehai;
 pub mod kouin;
 pub mod kyuji;
+pub mod okuri;
 pub mod rensetsu;
 pub mod sakubun;
+pub mod seiji;
 pub mod session;
 pub mod yurai;
 
@@ -46,4 +49,5 @@ pub use kagi::{genki_of_code, genki_of_hid, genki_of_mac, genki_of_scan, Kagi, K
 pub use kehai::{field, ActionField, KeyId};
 pub use kyuji::{kyuji_stream, to_kyuji, to_kyuji_body, KyujiStream, POINT_MARKER};
 pub use sakubun::{bungoka, kenten, Kaki, Kizu, Omosa, Sakubun};
+pub use seiji::to_seiji;
 pub use session::{KeyAction, Session};

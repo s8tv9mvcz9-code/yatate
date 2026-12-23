@@ -330,6 +330,16 @@ pub unsafe extern "C" fn yatate_henkan_reset(h: *mut HenkanHandle) {
     }
 }
 
+/// 前に書いた文を渡す（次の変換から、同じ読みの語はこの文に在る方を選ぶ）。
+///
+/// # Safety
+/// `h` は生きてゐる手綱か `NULL`。`context` は NUL 終端の UTF-8 か `NULL`（空として扱ふ）。
+#[no_mangle]
+pub unsafe extern "C" fn yatate_henkan_set_context(h: *mut HenkanHandle, context: *const c_char) {
+    let context = unsafe { as_str(context) }.unwrap_or("");
+    unsafe { with(h, (), |x| x.inner.set_context(context)) }
+}
+
 /// 直前の行為が確定させた文字列を**取る**（取ると空になる）。
 ///
 /// # Safety
@@ -1111,6 +1121,22 @@ pub unsafe extern "C" fn yatate_yurai(yomi: *const c_char, surface: *const c_cha
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn 文脈を渡すと同じ語を選ぶ() {
+        let h = yatate_henkan_new();
+        let (ctx, y) = (c("多くの人材を輩出し"), c("はいしゆつ"));
+        unsafe {
+            yatate_henkan_set_context(h, ctx.as_ptr());
+            yatate_henkan_insert_kana(h, y.as_ptr());
+            yatate_henkan_convert(h);
+            yatate_henkan_commit(h);
+            let got = take(yatate_henkan_take_commit(h));
+            assert_eq!(got, "輩出");
+            yatate_henkan_set_context(std::ptr::null_mut(), ctx.as_ptr());
+            yatate_henkan_free(h);
+        }
+    }
 
     #[test]
     fn 由来はふりがなと出典を返す() {

@@ -53,6 +53,17 @@ class Shizen(unittest.TestCase):
                      ("きふ", "きゅう"), ("てふ", "ちょう"), ("くわ", "か"), ("えう", "よう"), ("いう", "ゆう")]:
             self.assertEqual(jion.fold_one(h), m)
 
+    def test_字音の探り文の綴りは規則で起こせる(self):
+        import jion
+        probes = [l.split("\t") for l in (HERE / "jion.tsv").read_text(encoding="utf-8").splitlines()
+                  if l and not l.startswith("#")]
+        probes = [(h, s.split("|")[0]) for h, s, k in probes if k in ("字音", "字音同音", "古字音")]
+        rules = jion.rule_readings(sorted({c for _, s in probes for c in s}))
+        for h, s in probes:
+            self.assertIn(h, jion.compose(s, rules) or set(), f"{s} {h}")
+        # 強は羣開三陽 → きやう。ルビにあつた「きよう」（強固 きようこ）は探り文に出ない
+        self.assertFalse([h for h, s in probes if "強" in s and "きよう" in h])
+
     def test_活用形は辞書に入つてゐる(self):
         out = subprocess.run([sys.executable, str(HERE / "jodoushi.py"), "1500", "--dry-run"],
                              check=True, capture_output=True, text=True).stdout

@@ -27,6 +27,7 @@ windows-core = "0.62"
 windows-implement = "0.60"
 windows = { version = "0.62", features = [
     "Win32_Foundation",
+    "Win32_Graphics_Gdi",           # 由来の窓を描く（明朝・ふりがな）
     "Win32_System_Com",
     "Win32_System_LibraryLoader",
     "Win32_Security",               # RegCreateKeyExW の SECURITY_ATTRIBUTES
@@ -34,6 +35,7 @@ windows = { version = "0.62", features = [
     "Win32_System_SystemServices",  # DllMain の DLL_PROCESS_ATTACH
     "Win32_UI_Input_KeyboardAndMouse", # 修飾キーの状態・鍵盤種別
     "Win32_UI_TextServices",
+    "Win32_UI_WindowsAndMessaging", # 由来の窓（焦点を奪はない小窓）
 ] }
 
 [profile.release]
