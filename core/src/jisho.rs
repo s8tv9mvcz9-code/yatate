@@ -443,11 +443,38 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
             })
             .filter(|w| gobi_fu_ok(w, hist, modern))
         {
-            w.cost += kanazukai_penalty(&w, hist, modern);
+            // 推量・意志の「う」の前の未然形（行か｜う・食は｜う・歸ら｜う）は、ア段で書くのが歴史的仮名遣ひの
+            // 決まりである（現代の綴り 行こ｜う のオ段は長音を書き換へたもの）。綴りの書き誤りではないので軽くしない
+            w.cost += if ishi_mizen(hist, modern, rest[end..].starts_with('う')) {
+                0
+            } else {
+                kanazukai_penalty(&w, hist, modern)
+            };
             out.push((end, w));
         }
     });
     out
+}
+
+/// 打ち手の綴り `hist` の尻がア段で、現代の綴り `modern` の尻が同じ行のオ段、すぐ後ろが「う」か
+/// （推量・意志の「う」に付く未然形: いか｜う ↔ いこ｜う）。尻の他は同じ綴りであること。
+fn ishi_mizen(hist: &str, modern: &str, before_u: bool) -> bool {
+    const A: &str = "かがさざただなはばぱまやらわ";
+    const O: &str = "こごそぞとどのほぼぽもよろお";
+    if !before_u {
+        return false;
+    }
+    let (Some(h), Some(m)) = (hist.chars().last(), modern.chars().last()) else {
+        return false;
+    };
+    let (hs, ms) = (
+        &hist[..hist.len() - h.len_utf8()],
+        &modern[..modern.len() - m.len_utf8()],
+    );
+    // ハ行四段の未然形「は」は、現代の綴りでワ行の「お」（食は｜う ↔ 食お｜う）
+    let row =
+        A.chars().position(|c| c == h) == O.chars().position(|c| c == m) || (h, m) == ('は', 'お');
+    hs == ms && A.contains(h) && row
 }
 
 /// 文語の収穫辞書から、読みが `prefix` で**始まる**語をすべて `f` へ渡す（予測に使ふ）。
@@ -1040,8 +1067,19 @@ fn bungo_readings(surface: &str) -> &'static [&'static str] {
 /// 漢語の字音にちやうど適ふときは、[`JION_FIT_BONUS`] だけ軽くする。その綴りはその漢語を書くための
 /// 書き分けであり、一字の語に割つた道（兼｜居・居｜人・呼ば｜う）より確かな証だからである。
 /// 人名・地名（品詞 ID 1288〜1293）は軽くしない（「ついたらう」が「繼い太郞」に割れる）。
+///
+/// 促音を大書きの「つ」で書いただけの綴り（まつて ↔ まって・いつた ↔ いった）は、歴史的仮名遣ひの決まり
+/// どほりの書き方なので軽くしない（松｜て が 待つて に勝つてゐた）。
 fn kanazukai_penalty(w: &Word, hist: &str, modern: &str) -> i32 {
     let surface = w.surface;
+    if hist.chars().count() == modern.chars().count()
+        && hist
+            .chars()
+            .zip(modern.chars())
+            .all(|(h, m)| h == m || (h, m) == ('つ', 'っ'))
+    {
+        return 0;
+    }
     match jion::judge(surface, hist) {
         jion::Judge::Fit
             if hist != modern
@@ -1490,6 +1528,13 @@ fn kana_steps(cs: &[char], head: bool, out: &mut Vec<(usize, String)>) {
             // （「だらう」→「だろ｜う」）。長音を一つの字で畳むと二語に跨るので、前半だけも許す。
             if !head && n1 == Some('う') {
                 out.push((1, o.to_string()));
+            }
+        }
+        // 語中の「はう」は、ハ行四段の未然形と推量・意志の「う」（食はう → 食お｜う・言はう → 言お｜う）
+        if c == 'は' && !head {
+            out.push((2, "おう".to_string()));
+            if n1 == Some('う') {
+                out.push((1, "お".to_string()));
             }
         }
         if let Some(&(_, yo)) = E_TO_YO.iter().find(|(k, _)| *k == c) {
