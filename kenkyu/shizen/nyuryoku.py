@@ -13,6 +13,8 @@
 - 重なる・字音 / 重なる・和語: 現代仮名遣ひの綴りが、**別の語の正しい歴史的仮名遣ひ**でもある（こう は 公 の
   綴り、高 は かう）。別の語には届き続け（期待）、元の語には届かない（禁）。塞ぎ過ぎを見る組
 - 同じ・字音 / 同じ・和語: 歴史的仮名遣ひと現代仮名遣ひが同じ綴りの語（恩 おん・山 やま）。届き続ける
+- 届く・一字 / 重なる・一字: 一字の漢語（高 かう）。現代の綴り（こう）は 公・工・功 の正しい綴りでもあるので、
+  そちらには届き、高 には届かない
 
 印「すゐをん」: 字音の表を正字のスレッドが すゐ・をん の側に直す（#72 の後）と、規則で起こす綴りが変はる字
 （ルビの用例が ゐ・を と書き、いまの規則が い・お と起こす字。kenkyu/shizen/yourei.tsv の食い違ひ）を含む語。
@@ -117,6 +119,28 @@ def main() -> None:
         else:
             groups["塞ぐ・字音"].append((y, "", alts([s]), mark(s)))
 
+    # 一字の漢語（高 かう ↔ こう、こう は 公 の綴り）: 一字で打たれ、現代の綴りが別の字の正しい綴りと重なりやすい
+    one = []
+    for cost, y, s in sorted(gendai):
+        if len(s) != 1 or not jion.KANJI.match(s) or s in seen or len(y) < 2:
+            continue
+        rs = rules.get(s, set())
+        hs = sorted(x for x in rs if jion.fold_one(x) == y)
+        if y in rs or len(hs) != 1:
+            continue  # 現代の綴りを畳む前の字音が一つに決まるもの（高 こう ← かう）
+        seen.add(s)
+        h = hs[0]
+        # 別の字は使はれる順（費用の安い順）に
+        other = [t for _, yy, t in sorted(gendai) if yy == y and len(t) == 1 and t != s and y in rules.get(t, set())]
+        other = list(dict.fromkeys(other))
+        if other:
+            one.append((h, y, s, other))
+    for h, y, s, other in one[:N // 2]:
+        # 期待は綴り h を字音に持つ一字（坊・棒・房 は みな ばう）のどれか
+        same_h = [t for _, _, t in sorted(gendai) if len(t) == 1 and h in rules.get(t, set())]
+        groups["届く・一字"].append((h, alts(list(dict.fromkeys([s] + same_h))), "", mark(s)))
+        groups["重なる・一字"].append((y, alts(other[:8]), alts([s]), mark(s)))
+
     # 和語: ハ行四段の動詞（思ふ ↔ 思う）、活用の行の書き分け（教へる ↔ 教える）、契沖の書き分けの語
     wago_src: dict[str, list] = defaultdict(list)
     for line in jion.wago_probes(rules) + jion.katsuyo_probes():
@@ -172,7 +196,8 @@ def main() -> None:
         if len(y) >= 2:  # 一字の読み（よ・き・な）は語として打たれることが少なく、付属語と重なる
             groups["同じ・和語"].append((y, jion.want(s), "", ""))
 
-    order = ["届く・字音", "塞ぐ・字音", "重なる・字音", "同じ・字音", "届く・和語", "塞ぐ・和語", "重なる・和語", "同じ・和語"]
+    order = ["届く・字音", "塞ぐ・字音", "重なる・字音", "同じ・字音", "届く・一字", "重なる・一字",
+             "届く・和語", "塞ぐ・和語", "重なる・和語", "同じ・和語"]
     out = ["# 入力の方針の探り文 — 読み<TAB>期待<TAB>禁<TAB>組<TAB>印（kenkyu/shizen/nyuryoku.py が典拠の規則と用例"
            "から起こす・手で直さない）。期待は出力がどれかに当たれば正、禁は出力にも候補にも出なければ正"]
     seen_q = set()
@@ -199,6 +224,7 @@ def score(path: str) -> None:
     shin = jion.kyuji_to_shinji()
     norm = lambda t: "".join(shin.get(ch, ch) for ch in t)  # noqa: E731
     ok, tot, first, miss = Counter(), Counter(), Counter(), defaultdict(list)
+    reach, sealed = Counter(), Counter()
     for r in map(json.loads, open(path, encoding="utf-8")):
         g = r["group"]
         got = norm(r["got"])
@@ -215,12 +241,14 @@ def score(path: str) -> None:
             tot[k] += 1
             ok[k] += good
             first[k] += good and top
+            reach[k] += bool(wants) and hit
+            sealed[k] += bool(ngs) and not leak
         if not good:
             why = ("届かず " + got if not hit else "") + (" 候補に " + "・".join(leak) if leak else "")
             miss[g].append(f"{r['q']} → {why.strip()}")
-    print("組\t正（候補まで）\tうち出力の一番目")
+    print("組\t正（候補まで）\tうち出力の一番目\t期待に届く\t禁が出ない")
     for g in sorted(tot, key=lambda g: (g.replace("（印）", ""), g)):
-        print(f"{g}\t{ok[g]}/{tot[g]}\t{first[g]}")
+        print(f"{g}\t{ok[g]}/{tot[g]}\t{first[g]}\t{reach[g]}\t{sealed[g]}")
     for g, xs in miss.items():
         print(f"## {g} の外れ {len(xs)}: " + " / ".join(xs[:40]))
 
