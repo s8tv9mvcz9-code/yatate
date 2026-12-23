@@ -40,6 +40,8 @@ KINDS = {
     "指定": ("SHITEI", "pair"),
     "文末の助動詞": ("JI", "pair"),
     "音便の行": ("ONBIN_GYOU", "pair"),
+    "仮定": ("KATEI", "pair"),
+    "方言の印": ("HOUGEN", "str"),
     "い段一段": ("IDAN_ICHIDAN", "pair"),
     "音便の文脈": ("ONBIN_BUNMYAKU", "list"),
     "敬体": ("KEITAI", "pair"),
