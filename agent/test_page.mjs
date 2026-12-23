@@ -141,6 +141,7 @@ assert.equal(sent[0].opts.headers.Authorization, undefined);
 assert.equal(sent[0].opts.headers["Content-Type"], "application/json");
 assert.equal(JSON.parse(sent[0].opts.body).message, "かむがへる を使つて一文");
 assert.equal(JSON.parse(sent[0].opts.body).context, undefined);
+assert.equal(JSON.parse(sent[0].opts.body).buntai, undefined, "既定の書き方（文語も許す）は送らない");
 assert.ok(rows()[1].className.includes("mine"));
 assert.ok(last().className.includes("typing"), "書いてゐる間の吹き出し");
 assert.equal(byId.go.disabled, true);
@@ -364,5 +365,21 @@ assert.ok(last().textContent.includes("何を書きませうか"));
 assert.equal(store[TALK], undefined);
 boot();
 assert.equal(rows().length, 1, "白紙の後は開き直しても挨拶だけ");
+
+// 書き方「口語のまま」— 押すと buntai: kougo を送り、開き直しても覚えてゐる
+assert.equal(byId.kougo.attrs["aria-pressed"], "false");
+byId.kougo.dispatch("click");
+assert.equal(byId.kougo.attrs["aria-pressed"], "true");
+await submit("一言");
+assert.equal(JSON.parse(asks()[asks().length - 1].opts.body).buntai, "kougo");
+reply = { status: 200, json: { answer: "さうです。", glosses: [], tools: [] } };
+release(); await tick();
+boot();
+assert.equal(byId.kougo.attrs["aria-pressed"], "true", "開き直しても口語のまま");
+byId.kougo.dispatch("click");
+await submit("もう一言");
+assert.equal(JSON.parse(asks()[asks().length - 1].opts.body).buntai, undefined);
+reply = { status: 200, json: { answer: "然り。", glosses: [], tools: [] } };
+release(); await tick();
 
 console.log("書記の頁の試験: 全て通つた");

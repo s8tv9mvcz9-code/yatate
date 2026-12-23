@@ -127,3 +127,27 @@ fn 書記の答へのやうな敬体の文に口語を残さない() {
         .collect();
     assert!(left.is_empty(), "口語の咎めが残つた: {left:?}");
 }
+
+/// 口語のまま旧字旧仮名へ（kougo_kyuji）の物差し — 見てゐない旧字旧仮名の 320 文を新字新仮名へ
+/// 戻したもの（scripts/make_kougo_roundtrip.py）から、元の表記へ戻る文の数。
+#[test]
+fn 新字新仮名へ戻した文を元の表記へ戻す() {
+    use yatate_core::kyuji::to_kyuji;
+    use yatate_core::sakubun::kougo_kyuji;
+    let text = std::fs::read_to_string("tests/data/kougo_roundtrip.tsv").unwrap();
+    let (mut n, mut only, mut ok) = (0, 0, 0);
+    for line in text
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+    {
+        let (orig, modern) = line.split_once('\t').unwrap();
+        let want = to_kyuji(orig);
+        n += 1;
+        only += usize::from(to_kyuji(modern) == want);
+        ok += usize::from(to_kyuji(&kougo_kyuji(modern, false).text) == want);
+    }
+    assert_eq!(n, 320);
+    // 旧字体だけでは 224 文。仮名遣ひの規則で 317 文まで戻る（2026-12-23）。下がつたら規則が崩れた
+    assert!(only < ok, "仮名遣ひの手柄が無い: {only} → {ok}");
+    assert!(ok >= 317, "元の表記へ戻つた文 {ok}/{n}（317 を下回つた）");
+}

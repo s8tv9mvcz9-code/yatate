@@ -15,7 +15,7 @@ use yatate_core::hokan::{self, Kanazukai};
 use yatate_core::jisho;
 use yatate_core::kehai::{self, KeyId};
 use yatate_core::kyuji::{is_ambiguous, to_kyuji};
-use yatate_core::sakubun::{bungoka, bungoka_odoriji, kenten};
+use yatate_core::sakubun::{bungoka, bungoka_odoriji, kenten, kougo_kyuji};
 use yatate_core::seiji;
 use yatate_core::yurai::{self, Yurai};
 
@@ -96,13 +96,16 @@ pub fn list() -> Vec<Value> {
         ),
         mk(
             "sakubun",
-            "作文（現代文→文語体）",
-            "現代の文を旧字旧仮名の文語体へ書き直す（文末・仮名遣ひ・語彙・連体・旧字体）。\
+            "作文（現代文→旧字旧仮名）",
+            "現代の文を旧字旧仮名へ書き直す。既定は文語体（文末・仮名遣ひ・語彙・連体・旧字体）。\
+             buntai に kougo を渡すと口語のまま（文末も語も変へず、仮名遣ひと字体だけ。思います→思ひます）。\
              直した箇所の一覧も返す。決定的な規則で書き直すので、意味の解釈はしない。",
             json!({
                 "type": "object",
                 "properties": {
                     "text": { "type": "string", "description": "現代の文（4000 字まで）。" },
+                    "buntai": { "type": "string", "enum": ["bungo", "kougo"], "description": "bungo＝文語体へ（既定）、kougo＝口語のまま旧字旧仮名へ。" },
+                    "ookaki": { "type": "boolean", "description": "kougo の時、促音・拗音を大書きにする（言つた・ちよつと）。既定 false。" },
                     "odoriji": { "type": "boolean", "description": "踊り字で書く（人々・こゝろ・たゞ・いろ〳〵。一語の中だけ）。既定 false。" }
                 },
                 "required": ["text"],
@@ -520,11 +523,27 @@ fn kizu_json(text: &str) -> Vec<Value> {
 
 fn sakubun(args: &Value) -> Out {
     let before = text_arg(args)?;
-    let r = if args.get("odoriji").and_then(Value::as_bool) == Some(true) {
+    let kougo = match args.get("buntai").and_then(Value::as_str) {
+        None | Some("bungo") => false,
+        Some("kougo") => true,
+        Some(other) => {
+            return Err(ToolError(format!(
+                "buntai は bungo か kougo（「{other}」は知らない）"
+            )))
+        }
+    };
+    let flag = |k: &str| args.get(k).and_then(Value::as_bool) == Some(true);
+    let mut r = if kougo {
+        kougo_kyuji(before, flag("ookaki"))
+    } else if flag("odoriji") {
         bungoka_odoriji(before)
     } else {
         bungoka(before)
     };
+    if kougo && flag("odoriji") {
+        // 口語のままでも踊り字は書ける（表記だけの事なので）
+        r.text = yatate_core::odoriji::kaku(&r.text);
+    }
     // 書き直した後になほ残る咎め（規則で直せなかつた口語）も添へる
     let kizu = kizu_json(&r.text);
     let kaki: Vec<Value> = r
@@ -548,6 +567,7 @@ fn sakubun(args: &Value) -> Out {
         lines.join("\n"),
         json!({
             "kind": "sakubun",
+            "buntai": if kougo { "kougo" } else { "bungo" },
             "before": before,
             "text": r.text,
             "kaki": kaki,
@@ -1033,6 +1053,25 @@ mod tests {
         assert!(t.contains("いろ〳〵"), "{t}");
         let kaki = sc(&r)["kaki"].as_array().unwrap();
         assert!(kaki.iter().any(|k| k["rule"] == "odoriji"), "{kaki:?}");
+    }
+
+    #[test]
+    fn sakubun_keeps_kougo_on_request() {
+        let r = call(
+            "sakubun",
+            &json!({ "text": "私はそう思います。国へ帰ろう。", "buntai": "kougo" }),
+        )
+        .unwrap();
+        assert_eq!(sc(&r)["text"], "私はさう思ひます。國へ歸らう。");
+        assert_eq!(sc(&r)["buntai"], "kougo");
+        let r = call(
+            "sakubun",
+            &json!({ "text": "ちょっと言った。", "buntai": "kougo", "ookaki": true }),
+        )
+        .unwrap();
+        assert_eq!(sc(&r)["text"], "ちよつと言つた。");
+        let bad = call("sakubun", &json!({ "text": "a", "buntai": "x" })).unwrap();
+        assert_eq!(bad["isError"], true);
     }
 
     #[test]
