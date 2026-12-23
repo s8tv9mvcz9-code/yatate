@@ -208,8 +208,10 @@ fn shiri(head: String, rest: &str, out: &mut Vec<String>) {
                 // 「き」はイ段・エ段の後（力 りき、石 しやく・せき）
                 'ク' if MAE.contains(last) => &["く", "き"],
                 'ク' => &["く"],
-                // 「ち」はイ段・エ段・ア段の後（日 にち、節 せち、八 はち）
-                'ツ' if MAE.contains(last) || A_DAN.contains(last) => &["つ", "ち"],
+                // 「ち」はイ段・エ段・ア段の後（日 にち、節 せち、八 はち）と、合口の「を」の後（越 をち）
+                'ツ' if MAE.contains(last) || A_DAN.contains(last) || last == 'を' => {
+                    &["つ", "ち"]
+                }
                 'ツ' => &["つ"],
                 _ => {
                     next.push(format!("{w}{ch}"));
@@ -223,6 +225,18 @@ fn shiri(head: String, rest: &str, out: &mut Vec<String>) {
         words = next;
     }
     out.extend(words);
+}
+
+/// 止攝（支・脂・微）の合口で、声が舌・歯（さ・ざ・た・だ・な・ら の行）の字か。
+fn shishi_shi_gou(c: &Chii, g: char) -> bool {
+    c.ko == Some('合')
+        && matches!(c.yun, '支' | '脂' | '微')
+        && matches!(g, 's' | 'z' | 't' | 'd' | 'n' | 'r')
+}
+
+/// 声の無い字の「オ」の型を「を」で書く地位か——合口、または開合の別の立たない 東・模 の韻。
+fn wo_gou(c: &Chii) -> bool {
+    c.ko == Some('合') || (c.ko.is_none() && matches!(c.yun, '東' | '模'))
 }
 
 /// 地位から字音仮名遣ひ（呉音・漢音、清濁）を起こす。
@@ -261,6 +275,44 @@ fn okosu_with(c: &Chii, only: Option<&str>) -> Vec<String> {
                         .is_some_and(|r| ks.iter().any(|w| w.strip_prefix(b) == Some(r)))
                 };
                 if to('イ', 'ヰ') || to('エ', 'ヱ') {
+                    continue;
+                }
+            }
+            // 牙喉音の合口で「ゑ」の型が立つ韻（仙・元・先・齊・祭・麻の合口）は「くゑ」「ぐゑ」だけ——
+            // 權 くゑん・縣 くゑん・元 ぐゑん・化 くゑ。同じ韻の「え」の型（けん）は舌・歯の声（全 ぜん・
+            // 説 せつ）のためのもの。宣長『字音假字用格』は クヰ・クヱ を立てず キ・ケ に含めたが（權 けん）、
+            // 古例は区別する（沼本克明『日本漢字音の歴史』293 頁）。古例に拠つて くゑ に一本化する
+            if matches!(g, 'k' | 'g') && c.ko == Some('合') {
+                if let Some(r) = k.strip_prefix('エ') {
+                    if ks.iter().any(|w| w.strip_prefix('ヱ') == Some(r)) {
+                        continue;
+                    }
+                }
+            }
+            // 止攝（支・脂・微）の合口の舌・歯の声は「ゐ」で書く——水 すゐ・類 るゐ・隨 ずゐ・追 つゐ。
+            // 合口を書き分ける側で一貫させ（權 くゑん と同じ）、すい・るい の綴りは立てない（一本化）。
+            // 宣長『字音假字用格』・大槻文彦『言海』の綴り。戦後の研究（沼本克明『日本漢字音の歴史』178 頁、
+            // 築島裕『歴史的仮名遣い』）は古例から スイ・ルイ とするが、ヒロさんの方針（字音は一貫させる）に拠る
+            if shishi_shi_gou(c, g) {
+                if let Some(rest) = k.strip_prefix('ヰ') {
+                    if let Some(row) = dan(g) {
+                        shiri(format!("{}ゐ", row[2]), rest, &mut out);
+                    }
+                    continue;
+                }
+                if ks.iter().any(|w| w.starts_with('ヰ'))
+                    && (k.starts_with('イ') || k.starts_with("ウい") || k.starts_with("ユい"))
+                {
+                    continue;
+                }
+            }
+            // 声の無い字（影・云）の合口の「オ」の型は「を」で書く——溫 をん・遠 をん・園 をん・
+            // 屋 をく・翁 をう・烏 を。開口（恩 おん・億 おく・乙 おつ）と、東・模 のほかの開合の別が
+            // 立たない韻（沃 おく）は お のまま。お の綴りは立てない（一本化）。宣長『字音假字用格』の
+            // 喉音の書き分け、佐藤正彦「漢字音表」（高崎の字音表）の ヲ の行
+            if matches!(g, '0' | 'w') && wo_gou(c) {
+                if let Some(rest) = k.strip_prefix('オ') {
+                    shiri("を".to_string(), rest, &mut out);
                     continue;
                 }
             }
@@ -361,9 +413,43 @@ mod tests {
             assert!(has(c, "ゐ") && !has(c, "い"), "{c}");
         }
         assert!(has('衛', "ゑい") && !has('衛', "えい"));
-        // 舌・歯の声の合口（水 すい）と牙音（季 き）は い のまま
-        assert!(has('水', "すい"));
+        // 牙音（季 き）は い のまま
         assert!(has('季', "き"));
+    }
+
+    #[test]
+    fn 止攝の合口の舌歯音は_ゐ() {
+        for (c, r) in [
+            ('水', "すゐ"),
+            ('類', "るゐ"),
+            ('隨', "ずゐ"),
+            ('追', "つゐ"),
+            ('醉', "すゐ"),
+        ] {
+            assert!(has(c, r), "{c} {r}");
+        }
+        // 一本化: すい・るい は立てない
+        assert!(!has('水', "すい") && !has('類', "るい"));
+        // 蟹攝・山攝の合口の舌歯音は え・い のまま（歳 さい、全 ぜん）
+        assert!(has('全', "ぜん"));
+    }
+
+    #[test]
+    fn 影母の合口の_オ_は_を() {
+        for (c, r) in [
+            ('遠', "をん"),
+            ('園', "をん"),
+            ('屋', "をく"),
+            ('翁', "をう"),
+            ('烏', "を"),
+        ] {
+            assert!(has(c, r), "{c} {r}");
+        }
+        assert!(!has('遠', "おん") && !has('屋', "おく"));
+        // 開口と冬韻は お のまま（恩 おん、沃 おく）
+        assert!(has('恩', "おん") && has('沃', "おく"));
+        // 越 は ゑつ（漢音）・をち（呉音）
+        assert!(has('越', "ゑつ") && has('越', "をち"));
     }
 
     #[test]
@@ -375,6 +461,16 @@ mod tests {
         );
         let c = parse("幫二山入").unwrap();
         assert_eq!((c.ko, c.yun, c.sei), (None, '山', '入'));
+    }
+
+    #[test]
+    fn 牙喉音の合口の_ゑ_の韻は_くゑ_ぐゑ_だけ() {
+        // 權 群合三仙・縣 匣合四先・元 疑合三元 → くゑん・ぐゑん（けん・げん は立てない）
+        let r = jion('權');
+        assert!(r.iter().any(|x| x == "くゑん") && !r.iter().any(|x| x == "けん"));
+        assert!(jion('元').iter().any(|x| x == "ぐゑん"));
+        // 舌・歯の声の合口は え のまま（全 從合三仙 ぜん）
+        assert!(jion('全').iter().any(|x| x == "ぜん"));
     }
 
     #[test]

@@ -1293,7 +1293,8 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
     let mut chosen = 0;
     for (surface, cost, in_jisho) in heads {
         let is_chosen = surface == chosen_surface;
-        let full = format!("{surface}{tail}");
+        // 助数詞の前の小書きの ヶ・ヵ（と カ・か）は漢字の「箇」（一ヶ月 → 一箇月）。候補ごとに直して畳む
+        let full = crate::seiji::ka_kanji(&format!("{surface}{tail}"));
         // 同じ表記になる候補は畳む（安い方が残る＝先に来た方）。新字体と旧字体の違ひだけの候補
         // （辞書の補遺の「気障」と収穫の辞書の「氣障」）も、確定すれば同じ字なので畳む。
         let full_k = to_kyuji(&full);
@@ -1363,6 +1364,22 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
         let at = chosen.min(candidates.len());
         candidates.insert(at, cand);
         chosen = at;
+    }
+
+    // 告示の本則の送り方（静かなり・勢ひ・仰せ）を、古い送り方（静なり・勢・仰）より前に。ssot/kokugo.tsv の
+    // 「古送り」の行で、本則の形が同じ文節の候補に在る時だけ（読みの違ふ語を作らない）。古い形も候補に残る。
+    let cur = candidates[chosen].surface.clone();
+    for (m, _) in okuri::imano(&cur) {
+        let k = to_kyuji(&m);
+        if let Some(i) = candidates.iter().position(|c| to_kyuji(&c.surface) == k) {
+            if i < chosen {
+                chosen = i;
+            } else if i > chosen {
+                let c = candidates.remove(i);
+                candidates.insert(chosen, c);
+            }
+            break;
+        }
     }
 
     // **仮名のままの控へを必ず一つ残す。**
@@ -2324,7 +2341,9 @@ mod tests {
     #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
     fn 字音仮名遣ひの書き分けは漢語の証() {
         // 現代の綴りに無い書き分け（ゐ・ア段の後の「う」）が二字の漢語の字音にちやうど適へば、一字の語に割らない
-        assert_eq!(compose(&segment("けんゐ")), "権威");
+        // 權 は牙喉音の合口（『廣韻』巨員切）なので字音は くゑん に一本化（けんゐ では届かない）
+        assert_eq!(compose(&segment("くゑんゐ")), "権威");
+        assert_ne!(compose(&segment("けんゐ")), "権威");
         assert_eq!(compose(&segment("ゐにん")), "委任");
         // 一語だけの「よばう」は 予防 とも 呼ばう（意志）とも読めるので、文の中で見る
         assert_eq!(compose(&segment("びやうきをよばうする")), "病気を予防する");
