@@ -1295,6 +1295,46 @@ pub mod jion {
         matches!(hs.last(), Some('ぢ' | 'づ')) && !distinctive(&hs[..hs.len() - 1])
     }
 
+    /// 連声 — 前の字の字音が ん・む・つ で終はり、次の字が ア行・ワ行・ヤ行で始まるとき、次の字を
+    /// ナ行・マ行・タ行で読む（観音 くわん＋おん → くわんのん、三位 さむ＋ゐ → さんみ、陰陽 おむ＋やう →
+    /// おんみやう、雪隠 せつ＋いん → せつちん、天皇 てん＋わう → てんのう）。出典は橋本進吉「国語音韻の
+    /// 変遷」（連声の例 三位・輪廻・尾の上）。連声で生じた形は打ち手がさう綴るので、字音の見立てで受ける。
+    fn renjou(prev: Option<char>, r: &str) -> Option<Vec<Vec<char>>> {
+        let p = prev?;
+        let rc: Vec<char> = r.chars().collect();
+        let (&h, rest) = rc.split_first()?;
+        if p == 'ん' && rc.starts_with(&['わ', 'う']) {
+            return Some(vec![[&['の', 'う'][..], &rc[2..]].concat()]);
+        }
+        let dan = match h {
+            'あ' => 0,
+            'い' | 'ゐ' => 1,
+            'う' => 2,
+            'え' | 'ゑ' => 3,
+            'お' | 'を' => 4,
+            // 陰陽 おむ＋やう → おんみやう（-m の後のヤ行は み＋や）
+            'や' | 'ゆ' | 'よ' if matches!(p, 'ん' | 'む') => {
+                return Some(vec![[&['み', h][..], rest].concat()]);
+            }
+            _ => return None,
+        };
+        // ん は -n でも -m でもあり得る（三 さむ を さん と綴る）ので、ナ行とマ行の両方
+        let rows: &[&str] = match p {
+            'ん' => &["なにぬねの", "まみむめも"],
+            'む' => &["まみむめも"],
+            'つ' => &["たちつてと"],
+            _ => return None,
+        };
+        Some(
+            rows.iter()
+                .map(|row| {
+                    let k = row.chars().nth(dan).unwrap_or(h);
+                    [&[k][..], rest].concat()
+                })
+                .collect(),
+        )
+    }
+
     /// 漢語と綴りの見立て。
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
     pub enum Judge {
@@ -1313,9 +1353,9 @@ pub mod jion {
         let Some(rs): Option<Vec<&[Box<str>]>> = ks.iter().map(|&c| readings(c)).collect() else {
             return Judge::Unknown;
         };
-        // (字の番号, 綴りの位置) を深さ優先で
-        let mut stack = vec![(0usize, 0usize)];
-        while let Some((i, j)) = stack.pop() {
+        // (字の番号, 綴りの位置, 前の字の読みの尻) を深さ優先で
+        let mut stack = vec![(0usize, 0usize, None::<char>)];
+        while let Some((i, j, prev)) = stack.pop() {
             if i == ks.len() {
                 if j == hs.len() {
                     return Judge::Fit;
@@ -1323,9 +1363,13 @@ pub mod jion {
                 continue;
             }
             for r in rs[i] {
-                let n = r.chars().count();
-                if j + n <= hs.len() && hs[j..j + n].iter().copied().eq(r.chars()) {
-                    stack.push((i + 1, j + n));
+                let mut forms: Vec<Vec<char>> = vec![r.chars().collect()];
+                forms.extend(renjou(prev, r).into_iter().flatten());
+                for f in forms {
+                    let n = f.len();
+                    if j + n <= hs.len() && hs[j..j + n] == f[..] {
+                        stack.push((i + 1, j + n, f.last().copied()));
+                    }
                 }
             }
         }
@@ -1445,6 +1489,14 @@ pub mod jion {
         #[test]
         fn 字音仮名遣ひに適ふ綴り() {
             assert_eq!(judge("金剛", "こむがう"), Judge::Fit); // 金 こむ（-m の古字音）・剛 がう
+                                                               // 連声（橋本進吉「国語音韻の変遷」）— ん・む・つ の後のア行・ワ行・ヤ行をナ行・マ行・タ行で
+            assert_eq!(judge("反応", "はんのう"), Judge::Fit);
+            assert_eq!(judge("天皇", "てんのう"), Judge::Fit);
+            assert_eq!(judge("三位", "さんみ"), Judge::Fit);
+            assert_eq!(judge("陰陽", "おんみやう"), Judge::Fit);
+            assert_eq!(judge("雪隠", "せつちん"), Judge::Fit);
+            assert_eq!(judge("観音", "くわんのん"), Judge::Fit);
+            assert_eq!(judge("漢音", "くわんおむ"), Judge::Misfit); // 連声でも合口・開口は崩れない
             assert_eq!(judge("金剛", "こんがう"), Judge::Fit);
             assert_eq!(judge("混合", "こむがう"), Judge::Misfit); // 混 こん・合 がふ
             assert_eq!(judge("混合", "こんがう"), Judge::Misfit);
