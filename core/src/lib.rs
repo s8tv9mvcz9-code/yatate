@@ -40,6 +40,7 @@ pub mod sakubun;
 pub mod seiji;
 pub mod session;
 pub mod shinkana;
+pub mod yakumono;
 pub mod yurai;
 
 pub use bunsetsu::{coverage_error, segment, Bunsetsu, Cand};

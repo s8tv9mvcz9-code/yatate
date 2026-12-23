@@ -201,6 +201,49 @@ final class KeyboardStateTests: XCTestCase {
         XCTAssertEqual(f.text, "心", "こゝろ を開いて変換する")
     }
 
+    func testKigouPagesComeFromTheCore() {
+        let men = Kigou.men
+        XCTAssertEqual(men.map(\.name), ["約物", "記号", "数", "半角"])
+        XCTAssertTrue(men.allSatisfy { $0.rows.count == 4 }, "どの頁も四段（鍵盤の高さを変へない）")
+        let yakumono = men[0].rows.flatMap { $0 }
+        for s in ["、", "。", "「", "」", "ゝ", "ゞ", "〳〵", "〴〵", "々", "〻"] {
+            XCTAssertTrue(yakumono.contains(s), "一頁目に \(s)")
+        }
+    }
+
+    func testKigouPageKeyCyclesAndResets() {
+        let s = KeyboardState()
+        s.switchMen()
+        s.switchMen()
+        XCTAssertEqual(s.men, .kigou)
+        XCTAssertEqual(s.kigouPage, 0, "記号の面は約物から")
+        XCTAssertEqual(s.nextKigouLabel, "記号")
+        XCTAssertEqual(s.kigouRows, Kigou.men[0].rows)
+        for _ in 0..<Kigou.men.count - 1 { s.nextKigouPage() }
+        XCTAssertEqual(s.nextKigouLabel, "約物", "最後の頁の次は一頁目")
+        s.nextKigouPage()
+        XCTAssertEqual(s.kigouPage, 0)
+        s.nextKigouPage()
+        s.switchMen()
+        s.switchMen()
+        s.switchMen()
+        XCTAssertEqual(s.men, .kigou)
+        XCTAssertEqual(s.kigouPage, 0, "面を出入りすれば一頁目へ戻る")
+    }
+
+    func testConversionOffersOdorijiSpellings() {
+        let s = KeyboardState()
+        let f = Field()
+        f.attach(s)
+        for ch in "いろいろ" { s.tap(String(ch), from: .gyo("あ")) }
+        s.space()
+        XCTAssertTrue(s.candidates.contains("色〳〵"), "変換の後にも約物の書き方: \(s.candidates)")
+        XCTAssertTrue(s.candidates.contains("いろ〳〵"))
+        let i = try? XCTUnwrap(s.candidates.firstIndex(of: "色〳〵"))
+        s.pickCandidate(i ?? 0)
+        XCTAssertEqual(f.text, "色〳〵")
+    }
+
     func testOdorijiWithoutReadingIsTypedAsIs() {
         let s = KeyboardState()
         let f = Field()

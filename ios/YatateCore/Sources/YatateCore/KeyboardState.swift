@@ -50,6 +50,8 @@ public final class KeyboardState: ObservableObject {
     @Published public var men: Men = .kana
     /// 英数の面の大文字（一打で降りる）。
     @Published public var shift = false
+    /// 記号の面の頁（`Kigou.men` の番号）。記号の面へ入るたびに一頁目（約物）から。
+    @Published public var kigouPage = 0
     /// 注目してゐる文節が、未確定文字列の何文字目から何文字か（作業帯で印を付ける）。
     @Published public var focusStart = 0
     @Published public var focusLength = 0
@@ -158,6 +160,28 @@ public final class KeyboardState: ObservableObject {
     public func switchMen() {
         men = men.next
         shift = false
+        kigouPage = 0
+    }
+
+    /// 記号の面のいまの頁の段。
+    public var kigouRows: [[String]] {
+        let all = Kigou.men
+        guard !all.isEmpty else { return [] }
+        return all[min(max(kigouPage, 0), all.count - 1)].rows
+    }
+
+    /// 記号の面の頁を替へる鍵に書く名（**次に**出る頁）。
+    public var nextKigouLabel: String {
+        let all = Kigou.men
+        guard !all.isEmpty else { return "" }
+        return all[(kigouPage + 1) % all.count].name
+    }
+
+    /// 記号の面の次の頁へ（最後の頁の次は一頁目）。
+    public func nextKigouPage() {
+        let n = Kigou.men.count
+        guard n > 0 else { return }
+        kigouPage = (kigouPage + 1) % n
     }
 
     private func insertDirect(_ text: String) {
@@ -353,12 +377,14 @@ public final class KeyboardState: ObservableObject {
             add(y.surface, .yosoku(y))
         }
         for c in conv.dropFirst() { add(c.0, .candidate(c.1)) }
+        // 仮名のままは必ず末尾に置く（核の候補では後ろに片仮名の控へ・記号が立つことがあるので、ここで寄せる）。
+        // 仮名のままの候補は仮名の確定で済ませる
         if let i = words.firstIndex(of: yomi) {
-            picks[i] = .candidate(nil)  // 仮名のままの候補は仮名の確定で済ませる
-        } else {
-            words.append(yomi)
-            picks.append(.candidate(nil))
+            words.remove(at: i)
+            picks.remove(at: i)
         }
+        words.append(yomi)
+        picks.append(.candidate(nil))
         return (words, picks)
     }
 
