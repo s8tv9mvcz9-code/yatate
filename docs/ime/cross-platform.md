@@ -57,7 +57,7 @@ Windows では TSF という**native な殻**を持ち、変換エンジンと�
 
 | 層 | 中身 | 行数 | 標準化 |
 |---|---|---|---|
-| 生成テーブル | `KyujiTable.swift`（248 字）・`KanaBigram.swift` | 360 | **可**（機械生成。M5-b2 で核へ移り、Swift 側からは消えた） |
+| 生成テーブル | `KyujiTable.swift`（288 字）・`KanaBigram.swift` | 360 | **可**（機械生成。M5-b2 で核へ移り、Swift 側からは消えた） |
 | 決定的核 | `Gojuon` `Composer` `Kehai` `Sumi` | 245 | **可**（本書の提案） |
 | 殻（UI） | `FutakudariView` `KeyboardViewController` | 293 | 不可（OS ごと） |
 
@@ -74,7 +74,7 @@ Windows では TSF という**native な殻**を持ち、変換エンジンと�
 ```mermaid
 graph TD
     subgraph 核["核（一つだけ書く）"]
-        L0["L0 表 — 旧字 248 字・仮名 bigram・辞書<br/>Python SSOT からの機械生成"]
+        L0["L0 表 — 旧字 288 字・仮名 bigram・辞書<br/>Python SSOT からの機械生成"]
         L1["L1 決定的ロジック — 被覆検査・正規化・五十音座標・<br/>合成・候補の並べ替へ・気配の射影"]
         L2["L2 変換エンジン — 端末内辞書（T1）・格子探索"]
     end
@@ -299,7 +299,7 @@ yatate/docs/ime/*.md       ← 同じ 8 ファイル（現在、内容は同一�
 
 ```
 core/vectors/*.json        ← SSOT が生成する（入力 → 期待出力）
-   ├─ kyuji.json    ✅済   旧字変換 248 字＋境界例（【ポイント】素通し・分割位置不変）
+   ├─ kyuji.json    ✅済   旧字変換 288 字＋境界例（【ポイント】素通し・分割位置不変）
    ├─ gojuon.json   ✅済   行×段×逸らしの全格子 150 通り＋逆引き 85 字
    ├─ kehai.json    ✅済   bigram → 鍵ごとの墨・段の墨・筆脈の峰（12 例）
    ├─ genki.json    ✅済   原器の両面（30＋20 鍵）と打鍵列の例（14 例）
@@ -311,7 +311,7 @@ core/vectors/*.json        ← SSOT が生成する（入力 → 期待出力）
 
 | 何の | SSOT | ベクトルを書くのは | 従ふのは |
 |---|---|---|---|
-| **表**（旧字 248 字・仮名 bigram） | Python / データファイル | `scripts/gen_parity_vectors.py` | Rust・Swift・… |
+| **表**（旧字 288 字・仮名 bigram） | Python / データファイル | `scripts/gen_parity_vectors.py` | Rust・Swift・… |
 | **ロジック**（五十音の幾何・氣配の射影） | **核（Rust）** | `cargo run --bin gen-vectors` | Swift・Kotlin・C++ |
 
 表は元々 Python 側にあり、そこが唯一の出所であり続ける。
@@ -319,7 +319,7 @@ core/vectors/*.json        ← SSOT が生成する（入力 → 期待出力）
 だから `gojuon.json` / `kehai.json` は**核が書き、殻が従ふ**。
 
 `kyuji.json` は `scripts/gen_parity_vectors.py` が **`ssot/kyuji.py` を実行して**書き出す
-（248 字の全対応＋境界 10 例＋ストリーム 22 例）。**期待値は一行も手で書いてゐない。**
+（288 字の全対応＋境界 10 例＋ストリーム 22 例）。**期待値は一行も手で書いてゐない。**
 Rust 側は `core/tests/parity.rs` がこれを流し、
 「ベクトルが空なら落とす」非空検査まで持つ（空集合は何でも通す＝ゲートが沈黙して死ぬため）。
 

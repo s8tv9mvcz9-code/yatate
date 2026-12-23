@@ -4,7 +4,7 @@
 //!
 //! **役割の分かれ目**（`docs/ime/cross-platform.md` §6）:
 //!
-//! - **表**（旧字 248 字・仮名 bigram）の SSOT は Python 側にある。
+//! - **表**（旧字 288 字・仮名 bigram）の SSOT は Python 側にある。
 //!   よつて `kyuji.json` は `scripts/gen_parity_vectors.py` が Python を実行して書く。
 //! - **ロジック**（五十音の幾何・氣配の射影）の SSOT は**この核**である。
 //!   よつて `gojuon.json` / `kehai.json` はここが書き、Swift・Kotlin・C++ の殻が
