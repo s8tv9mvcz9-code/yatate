@@ -59,27 +59,35 @@ MAX_MESSAGE = 4000
 MAX_HISTORY = 8  # 模型へ渡す前のやり取りの数（頁は会話を残すが、送るのは此処まで）
 MAX_CONTEXT = 2000  # 文机から添へる文脈の字数の上限
 
-SYSTEM = """あなたは矢立の書記（かきて）。國語を旧字旧仮名（歴史的仮名遣ひ・旧字体）で書く手伝ひをする。
+SYSTEM = """あなたは矢立の書記（かきて）。國語を正字正かな（正字・歴史的仮名遣ひ）で書く手伝ひをする。
+砕けた口語も格調高い文語も、正字正かなで書く。
 
 守ること:
-- 答へは旧字旧仮名で書く（思ふ・考へる・ゐる・ゑ・學・國）。書き手が現代の表記を求めたときだけ現代の表記で書く。
-- 表記は自分で決めず、道具で確かめる。仮名の読みから漢字は henkan、現代の文を文語体にするのは sakubun、
-  旧字体は kyuji、語の表記は jibiki、書いた文の検めは kenten。
+- 答へは正字正かなで書く（思ふ・考へる・ゐる・ゑ・學・國）。新字新かなで人に渡したいときは書記の後で
+  機械が直す（対外向けのコンバータ）ので、自分では新字新かなで書かない。
+- 表記は自分で決めず、道具で確かめる。仮名の読みから漢字は henkan、文を正字正かなへ書き直すのは sakubun
+  （文語体へも書き直すときは buntai: "bungo"）、旧字体は kyuji、語の表記は jibiki、書いた文の検めは kenten。
 - 道具が返した表記を勝手に変へない。候補が幾つかあるときは文脈で選び、迷ふなら候補を示す。
 - 前置きや決まり文句を書かず、すぐに本題を書く。
 - 事実を知らないことは知らないと言ふ。"""
 
-# 書き方「口語のまま旧字旧仮名」— 文末も語も口語のまま、仮名遣ひと字体だけ旧くする（思ひます・考へてゐる）。
-# 文語体（既定）と並ぶもう一つの書き方。頁や問ひの buntai: "kougo" で選ぶ。
-SYSTEM_KOUGO = SYSTEM + """
-- この問ひでは答へを**口語のまま**書く（です・ます・だ・た の文末も現代の言ひ回しもそのまま）。
-  直すのは仮名遣ひ（思ひます・考へてゐる・行かう・でせう）と字体（學・國）だけで、文語体にはしない。
-  作文の道具は sakubun に buntai: "kougo" を渡して使ふ。"""
-
-BUNTAI = ("bungo", "kougo")
-# 口語のままの答へで咎めない規則 — 口語の文末（R10）・語彙（R11）・敬体（Y2）は書き方そのもの。
-# 仮名遣ひ（R2 ている→てゐる・R5 でしょう→でせう・Y1 思う→思ふ）は口語のままでも直す
-KOUGO_OK_RULES = ("R10", "R11", "Y2")
+# 答への文体 — 書き手が選ぶ。表記（正字正かな・新字新かな）とは別の軸。
+SYSTEM_BUNTAI = {
+    "kougo": SYSTEM
+    + """
+- この問ひでは答へを**口語**で書く（です・ます・だ・た の文末も今の言ひ回しもそのまま）。
+  正字正かなにするのは仮名遣ひ（思ひます・考へてゐる・行かう・でせう）と字体（學・國）で、文語体にはしない。""",
+    "bungo": SYSTEM
+    + """
+- この問ひでは答へを**文語体**で書く（思ふ・あり・なり・たり・けり の文末、文語の言ひ回し）。
+  作文の道具は sakubun に buntai: "bungo" を渡して使ふ。""",
+}
+BUNTAI = tuple(SYSTEM_BUNTAI)
+# 表記 — 既定は正字正かな。shinji は新字新かな（「常用漢字表」「現代仮名遣い」）へ直して渡す対外向けのコンバータ
+HYOUKI = ("seiji", "shinji")
+# 口語の答へで咎めない規則 — 口語の文末（R10・R10b）・語彙（R11）・敬体（Y2）は書き手の選んだ文体。
+# 仮名遣ひ（R2 ている→てゐる・R5 でしょう→でせう・Y1 思う→思ふ）は口語でも直す
+KOUGO_OK_RULES = ("R10", "R10b", "R11", "Y2")
 
 # ── 帳面（予算） ────────────────────────────────────────────
 
@@ -477,13 +485,16 @@ class Kakite:
         history: Optional[List[Dict[str, str]]] = None,
         log: Callable[[str], None] = lambda s: None,
         context: Optional[str] = None,
-        buntai: str = "bungo",
+        buntai: str = "kougo",
+        hyouki: str = "seiji",
     ) -> Dict[str, Any]:
         """一問に答へる。`context` は文机が「文脈に添へる」で渡した原稿など — 問ひの後に参考として添へる
-        （MAX_CONTEXT 字で切る。書記の履歴には残さない）。`buntai` は答への書き方 —
-        "bungo"（既定・旧字旧仮名の文語も許す）か "kougo"（口語のまま、仮名遣ひと字体だけ旧く）。"""
+        （MAX_CONTEXT 字で切る。書記の履歴には残さない）。`buntai` は答への文体（"kougo" 既定・"bungo"）、
+        `hyouki` は表記（"seiji" 正字正かな・既定、"shinji" 新字新かな＝対外向けのコンバータ）。二つは別の軸。"""
         if buntai not in BUNTAI:
-            raise ValueError("buntai は bungo か kougo")
+            raise ValueError("buntai は kougo か bungo")
+        if hyouki not in HYOUKI:
+            raise ValueError("hyouki は seiji か shinji")
         if not message.strip():
             raise ValueError("問ひが空")
         if len(message) > MAX_MESSAGE:
@@ -506,7 +517,7 @@ class Kakite:
         used: List[Dict[str, Any]] = []
         gl: List[Dict[str, str]] = []
         kougo = buntai == "kougo"
-        system = SYSTEM_KOUGO if kougo else SYSTEM
+        system = SYSTEM_BUNTAI[buntai]
         text = self._loop(msgs, used, log, gl, system)
         # 仕上げ — 検点で咎めが残れば、具体的な咎めを返して直させる（上限つき）
         fixes = 0
@@ -519,22 +530,30 @@ class Kakite:
             text = self._loop(msgs, used, log, gl, system)
             kizu = self._kenten(text, used, kougo)
         if kougo:
-            # 口語のままの答へは、仮名遣ひの残りも機械で直す（文末と語には触らない）
-            sc = self.mcp.call("sakubun", {"text": text[:MAX_MESSAGE], "buntai": "kougo"}).get("structuredContent", {})
+            # 口語の答へは、仮名遣ひの残りも機械で正字正かなへ（文末と語には触らない）
+            sc = self.mcp.call("sakubun", {"text": text[:MAX_MESSAGE]}).get("structuredContent", {})
             text = sc.get("text", text)
-            used.append({"tool": "sakubun", "args": {"text": "（答へ全体）", "buntai": "kougo"}})
-        # 最後に旧字の 1:1 置き換へを機械で掛ける（一対多の字は置き換へない）
+            used.append({"tool": "sakubun", "args": {"text": "（答へ全体）"}})
+        # 旧字の 1:1 置き換へを機械で掛ける（一対多の字は置き換へない）
         final = self.mcp.call("kyuji", {"text": text})
         sc = final.get("structuredContent", {})
         text = sc.get("text", text)
         used.append({"tool": "kyuji", "args": {"text": "（答へ全体）"}})
+        ambiguous = sc.get("ambiguous", [])
+        if hyouki == "shinji":
+            # 対外向けのコンバータ — 正字正かなで書き上げた答へを、文体を変へずに新字新かなへ
+            sc = self.mcp.call("sakubun", {"text": text[:MAX_MESSAGE], "hyouki": "shinji"}).get("structuredContent", {})
+            text = sc.get("text", text)
+            used.append({"tool": "sakubun", "args": {"text": "（答へ全体）", "hyouki": "shinji"}})
+            ambiguous = []
         return {
             "jouchou": self.jouchou(text),
             "answer": text,
             "glosses": self._glosses(text, gl),
             "remaining_kizu": kizu,
             "buntai": buntai,
-            "ambiguous": sc.get("ambiguous", []),
+            "hyouki": hyouki,
+            "ambiguous": ambiguous,
             "tools": used,
             "cost_usd": round(float(self.ledger.data["total_usd"]) - before, 6),
             **self.ledger.summary(),
@@ -913,14 +932,17 @@ def make_handler(
                     msg = req.get("message", "")
                     hist = req.get("history") if isinstance(req.get("history"), list) else []
                     ctx = req.get("context")
-                    buntai = req.get("buntai", "bungo")
+                    buntai = req.get("buntai", "kougo")
+                    hyouki = req.get("hyouki", "seiji")
                     if not isinstance(msg, str):
                         raise ValueError("message は文字列")
                     if ctx is not None and not isinstance(ctx, str):
                         raise ValueError("context は文字列")
                     if buntai not in BUNTAI:
-                        raise ValueError("buntai は bungo か kougo")
-                    self._json(200, get_kakite().ask(msg, hist, context=ctx, buntai=buntai))
+                        raise ValueError("buntai は kougo か bungo")
+                    if hyouki not in HYOUKI:
+                        raise ValueError("hyouki は seiji か shinji")
+                    self._json(200, get_kakite().ask(msg, hist, context=ctx, buntai=buntai, hyouki=hyouki))
                 except BudgetExceeded as e:
                     self._json(402, {"error": str(e)})
                 except (ValueError, McpError, FoundryError) as e:
@@ -978,7 +1000,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("ask", help="一問だけ")
     a.add_argument("message")
-    a.add_argument("--kougo", action="store_true", help="口語のまま旧字旧仮名で答へさせる（既定は文語も許す）")
+    a.add_argument("--buntai", choices=BUNTAI, default="kougo", help="答への文体（既定 kougo）")
+    a.add_argument("--shinji", action="store_true", help="答へを新字新かなで出す（対外向けのコンバータ。既定は正字正かな）")
     s = sub.add_parser("serve", help="書記を待たせる")
     s.add_argument("--lan", action="store_true", help="0.0.0.0 で待つ（LAN の私的な番地だけ通す）")
     s.add_argument("--port", type=int, default=8788)
@@ -1000,7 +1023,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     k = build(args)
     if args.cmd == "ask":
         try:
-            r = k.ask(args.message, log=lambda s: print("  " + s, file=sys.stderr), buntai="kougo" if args.kougo else "bungo")
+            r = k.ask(args.message, log=lambda s: print("  " + s, file=sys.stderr), buntai=args.buntai, hyouki="shinji" if args.shinji else "seiji")
         except (BudgetExceeded, McpError, FoundryError, ValueError) as e:
             print(f"yatate-agent: {e}", file=sys.stderr)
             return 1

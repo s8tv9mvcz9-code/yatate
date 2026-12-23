@@ -15,7 +15,7 @@ use yatate_core::hokan::{self, Kanazukai};
 use yatate_core::jisho;
 use yatate_core::kehai::{self, KeyId};
 use yatate_core::kyuji::{is_ambiguous, to_kyuji};
-use yatate_core::sakubun::{bungoka, bungoka_odoriji, kenten, kougo_kyuji};
+use yatate_core::sakubun::{kaku, kenten, Buntai, Hyouki};
 use yatate_core::seiji;
 use yatate_core::yurai::{self, Yurai};
 
@@ -96,17 +96,21 @@ pub fn list() -> Vec<Value> {
         ),
         mk(
             "sakubun",
-            "作文（現代文→旧字旧仮名）",
-            "現代の文を旧字旧仮名へ書き直す。既定は文語体（文末・仮名遣ひ・語彙・連体・旧字体）。\
-             buntai に kougo を渡すと口語のまま（文末も語も変へず、仮名遣ひと字体だけ。思います→思ひます）。\
+            "作文（文体と表記を選んで書く）",
+            "文を、選んだ文体と表記で書き直す。文体（buntai）と表記（hyouki）は別の軸で、四通りのどれでもよい。\
+             既定は文体そのまま・正字正かな（口語の文は口語のまま、仮名遣ひと字体だけ正字正かなへ。思います→思ひます、国→國）。\
+             buntai に bungo を渡すと文語体へ（文末・語彙・連体も。思います→思ふ）。\
+             hyouki に shinji を渡すと新字新かなへ — 正字正かなを読み慣れない人に渡すための対外向けのコンバータ\
+             （「常用漢字表」の字体・「現代仮名遣い」。思ひます→思います、國→国。文体は変へない）。\
              直した箇所の一覧も返す。決定的な規則で書き直すので、意味の解釈はしない。",
             json!({
                 "type": "object",
                 "properties": {
-                    "text": { "type": "string", "description": "現代の文（4000 字まで）。" },
-                    "buntai": { "type": "string", "enum": ["bungo", "kougo"], "description": "bungo＝文語体へ（既定）、kougo＝口語のまま旧字旧仮名へ。" },
-                    "ookaki": { "type": "boolean", "description": "kougo の時、促音・拗音を大書きにする（言つた・ちよつと）。既定 false。" },
-                    "odoriji": { "type": "boolean", "description": "踊り字で書く（人々・こゝろ・たゞ・いろ〳〵。一語の中だけ）。既定 false。" }
+                    "text": { "type": "string", "description": "書き直す文（4000 字まで）。" },
+                    "buntai": { "type": "string", "enum": ["mama", "bungo"], "description": "mama＝文体はそのまま（既定）、bungo＝文語体へ。" },
+                    "hyouki": { "type": "string", "enum": ["seiji", "shinji"], "description": "seiji＝正字正かな（既定）、shinji＝新字新かな（対外向けのコンバータ）。" },
+                    "ookaki": { "type": "boolean", "description": "正字正かなの時、促音・拗音を大書きにする（言つた・ちよつと）。既定 false。" },
+                    "odoriji": { "type": "boolean", "description": "正字正かなの時、踊り字で書く（人々・こゝろ・たゞ・いろ〳〵。一語の中だけ）。既定 false。" }
                 },
                 "required": ["text"],
                 "additionalProperties": false
@@ -523,29 +527,41 @@ fn kizu_json(text: &str) -> Vec<Value> {
 
 fn sakubun(args: &Value) -> Out {
     let before = text_arg(args)?;
-    let kougo = match args.get("buntai").and_then(Value::as_str) {
-        None | Some("bungo") => false,
-        Some("kougo") => true,
+    // kougo は以前の名（口語のまま＝文体そのまま）
+    let buntai = match args.get("buntai").and_then(Value::as_str) {
+        None | Some("mama") | Some("kougo") => Buntai::Mama,
+        Some("bungo") => Buntai::Bungo,
         Some(other) => {
             return Err(ToolError(format!(
-                "buntai は bungo か kougo（「{other}」は知らない）"
+                "buntai は mama か bungo（「{other}」は知らない）"
             )))
         }
     };
     let flag = |k: &str| args.get(k).and_then(Value::as_bool) == Some(true);
-    let mut r = if kougo {
-        kougo_kyuji(before, flag("ookaki"))
-    } else if flag("odoriji") {
-        bungoka_odoriji(before)
-    } else {
-        bungoka(before)
+    let hyouki = match args.get("hyouki").and_then(Value::as_str) {
+        None | Some("seiji") => Hyouki::Seiji {
+            ookaki: flag("ookaki"),
+        },
+        Some("shinji") => Hyouki::Shinji,
+        Some(other) => {
+            return Err(ToolError(format!(
+                "hyouki は seiji か shinji（「{other}」は知らない）"
+            )))
+        }
     };
-    if kougo && flag("odoriji") {
-        // 口語のままでも踊り字は書ける（表記だけの事なので）
-        r.text = yatate_core::odoriji::kaku(&r.text);
-    }
-    // 書き直した後になほ残る咎め（規則で直せなかつた口語）も添へる
-    let kizu = kizu_json(&r.text);
+    let r = kaku(before, buntai, hyouki, flag("odoriji"));
+    // 書き直した後になほ残る咎めも添へる — 正字正かなの時だけ（新字新かなは咎めの物差しの外）。
+    // 文体そのままの時は、口語の文末・語彙（R10・R11）と敬体（Y2）は書き手の選んだ文体なので咎めない
+    let kizu: Vec<Value> = match hyouki {
+        Hyouki::Shinji => Vec::new(),
+        Hyouki::Seiji { .. } => kizu_json(&r.text)
+            .into_iter()
+            .filter(|k| {
+                buntai == Buntai::Bungo
+                    || !matches!(k["rule"].as_str(), Some("R10" | "R10b" | "R11" | "Y2"))
+            })
+            .collect(),
+    };
     let kaki: Vec<Value> = r
         .kaki
         .iter()
@@ -567,7 +583,8 @@ fn sakubun(args: &Value) -> Out {
         lines.join("\n"),
         json!({
             "kind": "sakubun",
-            "buntai": if kougo { "kougo" } else { "bungo" },
+            "buntai": if buntai == Buntai::Bungo { "bungo" } else { "mama" },
+            "hyouki": if hyouki == Hyouki::Shinji { "shinji" } else { "seiji" },
             "before": before,
             "text": r.text,
             "kaki": kaki,
@@ -1056,22 +1073,43 @@ mod tests {
     }
 
     #[test]
-    fn sakubun_keeps_kougo_on_request() {
+    fn sakubun_chooses_buntai_and_hyouki_apart() {
+        // 既定は文体そのまま・正字正かな
         let r = call(
             "sakubun",
-            &json!({ "text": "私はそう思います。国へ帰ろう。", "buntai": "kougo" }),
+            &json!({ "text": "私はそう思います。国へ帰ろう。" }),
         )
         .unwrap();
         assert_eq!(sc(&r)["text"], "私はさう思ひます。國へ歸らう。");
-        assert_eq!(sc(&r)["buntai"], "kougo");
+        assert_eq!(sc(&r)["buntai"], "mama");
+        assert_eq!(sc(&r)["hyouki"], "seiji");
+        assert!(sc(&r)["kizu"].as_array().unwrap().is_empty(), "{r}");
         let r = call(
             "sakubun",
-            &json!({ "text": "ちょっと言った。", "buntai": "kougo", "ookaki": true }),
+            &json!({ "text": "ちょっと言った。", "ookaki": true }),
         )
         .unwrap();
         assert_eq!(sc(&r)["text"], "ちよつと言つた。");
-        let bad = call("sakubun", &json!({ "text": "a", "buntai": "x" })).unwrap();
-        assert_eq!(bad["isError"], true);
+        // 対外向けのコンバータ: 正字正かな → 新字新かな、文体はそのまま
+        let r = call(
+            "sakubun",
+            &json!({ "text": "私はさう思ひます。國へ歸らう。", "hyouki": "shinji" }),
+        )
+        .unwrap();
+        assert_eq!(sc(&r)["text"], "私はそう思います。国へ帰ろう。");
+        // 文語体・新字新かな
+        let r = call(
+            "sakubun",
+            &json!({ "text": "私はそう思います。", "buntai": "bungo", "hyouki": "shinji" }),
+        )
+        .unwrap();
+        assert!(sc(&r)["text"].as_str().unwrap().contains("思う"), "{r}");
+        for bad in [
+            json!({ "text": "a", "buntai": "x" }),
+            json!({ "text": "a", "hyouki": "x" }),
+        ] {
+            assert_eq!(call("sakubun", &bad).unwrap()["isError"], true);
+        }
     }
 
     #[test]
@@ -1084,7 +1122,7 @@ mod tests {
     fn sakubun_rewrites_and_lists_changes() {
         let r = call(
             "sakubun",
-            &json!({ "text": "私は昨日、学校へ行きました。" }),
+            &json!({ "text": "私は昨日、学校へ行きました。", "buntai": "bungo" }),
         )
         .unwrap();
         let t = sc(&r)["text"].as_str().unwrap();

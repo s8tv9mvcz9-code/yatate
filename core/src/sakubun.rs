@@ -1838,14 +1838,78 @@ pub fn bungoka(text: &str) -> Sakubun {
     kakinaoshi(text, &mut |seg, book| one_sentence(seg, book))
 }
 
-/// 口語の文を、**口語のまま**旧字旧仮名へ直す — 文末・語・言ひ回しは変へず、仮名遣ひと字体だけ。
+/// 作文の文体 — 書き手が選ぶ。表記（[`Hyouki`]）とは別の軸である。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Buntai {
+    /// 文体はそのまま（口語の文は口語のまま、文語の文は文語のまま）。表記だけ整へる。
+    Mama,
+    /// 文語体へ書き直す（文末・語彙・繋ぎ・連体）。
+    Bungo,
+}
+
+/// 作文の表記。矢立の既定は正字正かな。新字新かなは対外向けのコンバータ（[`crate::shinkana`]）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hyouki {
+    /// 正字正かな（正字・歴史的仮名遣ひ）。`ookaki` で促音・拗音を大書きにする（言つた・ちよつと）。
+    Seiji { ookaki: bool },
+    /// 新字新かな（「常用漢字表」の字体・「現代仮名遣い」）— 読み慣れない人に渡すとき。
+    Shinji,
+}
+
+/// 文体と表記を別々に選んで書く。矢立の既定は「文体はそのまま・正字正かな」。四通りのどれでもよい:
+///
+/// | 文体＼表記 | 正字正かな | 新字新かな（対外向け） |
+/// |---|---|---|
+/// | そのまま | [`seiji_seikana`]（思います → 思ひます） | [`crate::shinkana::naosu`]（思ひます → 思います） |
+/// | 文語 | [`bungoka`]（思います → 思ふ） | 文語体へ直してから新字新かなへ（思います → 思う） |
+///
+/// `odoriji` は正字正かなの時だけ効く（新字新かなでは踊り字を開いたまま）。
+pub fn kaku(text: &str, buntai: Buntai, hyouki: Hyouki, odoriji: bool) -> Sakubun {
+    let r = match (buntai, hyouki) {
+        (Buntai::Bungo, Hyouki::Seiji { .. }) => bungoka(text),
+        (Buntai::Mama, Hyouki::Seiji { .. }) => seiji_seikana(text, false),
+        (Buntai::Bungo, Hyouki::Shinji) => return shinkana_ni(bungoka(text)),
+        (Buntai::Mama, Hyouki::Shinji) => {
+            return shinkana_ni(Sakubun {
+                text: text.to_string(),
+                kaki: Vec::new(),
+            })
+        }
+    };
+    let r = if odoriji { odoriji_ni(r) } else { r };
+    match hyouki {
+        Hyouki::Seiji { ookaki: true } => ookaki_ni(r),
+        _ => r,
+    }
+}
+
+/// 書き上げた文を対外向けのコンバータに掛け、直しの帳面に一行足す。
+fn shinkana_ni(mut r: Sakubun) -> Sakubun {
+    let t = crate::shinkana::naosu(&r.text);
+    if t != r.text {
+        let mut book = Book {
+            kaki: std::mem::take(&mut r.kaki),
+        };
+        book.add(
+            "shinkana",
+            "正字正かな",
+            "新字新かな",
+            "対外向けに新字新かなへ（常用漢字表・現代仮名遣い）",
+        );
+        r.kaki = book.kaki;
+        r.text = t;
+    }
+    r
+}
+
+/// 正字正かなで書く — 文体はそのまま（口語の文は口語のまま）、仮名遣ひと字体を正字正かなへ。
 ///
 /// 「思います」→「思ひます」、「考えている」→「考へてゐる」、「行こう」→「行かう」、
-/// 「でしょう」→「でせう」、「国」→「國」。昭和の初めまでの口語文の書き方で、[`bungoka`]
-/// （文語体へ）と並ぶもう一つの書き方である。`ookaki` を立てると促音・拗音の小書きを
-/// 大書きにする（「言った」→「言つた」、「ちょっと」→「ちよつと」— 当時の組版の慣ひ）。
+/// 「でしょう」→「でせう」、「国」→「國」。砕けた口語も格調高い文語も正字正かなで書く、といふ
+/// 矢立の書き方で、文体を文語へ書き換へる [`bungoka`] とは別の軸である。`ookaki` を立てると
+/// 促音・拗音を大書きにする（「言った」→「言つた」、「ちょっと」→「ちよつと」）。
 /// 引用（「」『』``）は書き換へない。
-pub fn kougo_kyuji(text: &str, ookaki: bool) -> Sakubun {
+pub fn seiji_seikana(text: &str, ookaki: bool) -> Sakubun {
     let mut r = kakinaoshi(text, &mut |seg, book| {
         let mut s = seg.to_vec();
         kanazukai(&mut s, book);
@@ -1853,32 +1917,38 @@ pub fn kougo_kyuji(text: &str, ookaki: bool) -> Sakubun {
         s
     });
     if ookaki {
-        let t = chars(&r.text);
-        let mask = quoted(&t);
-        let mut book = Book {
-            kaki: std::mem::take(&mut r.kaki),
-        };
-        let mut out = Chars::with_capacity(t.len());
-        let mut changed = String::new();
-        for (i, &c) in t.iter().enumerate() {
-            let big = if mask[i] { None } else { ookaki_of(c) };
-            match big {
-                Some(b) => {
-                    if !changed.contains(c) {
-                        changed.push(c);
-                    }
-                    out.push(b);
-                }
-                None => out.push(c),
-            }
-        }
-        if !changed.is_empty() {
-            let to: String = changed.chars().filter_map(ookaki_of).collect();
-            book.add("ookaki", &changed, &to, "促音・拗音の小書きを大書きに");
-        }
-        r.kaki = book.kaki;
-        r.text = out.into_iter().collect();
+        r = ookaki_ni(r);
     }
+    r
+}
+
+/// 促音・拗音の小書きを大書きに（引用の外だけ）。
+fn ookaki_ni(mut r: Sakubun) -> Sakubun {
+    let t = chars(&r.text);
+    let mask = quoted(&t);
+    let mut book = Book {
+        kaki: std::mem::take(&mut r.kaki),
+    };
+    let mut out = Chars::with_capacity(t.len());
+    let mut changed = String::new();
+    for (i, &c) in t.iter().enumerate() {
+        let big = if mask[i] { None } else { ookaki_of(c) };
+        match big {
+            Some(b) => {
+                if !changed.contains(c) {
+                    changed.push(c);
+                }
+                out.push(b);
+            }
+            None => out.push(c),
+        }
+    }
+    if !changed.is_empty() {
+        let to: String = changed.chars().filter_map(ookaki_of).collect();
+        book.add("ookaki", &changed, &to, "促音・拗音の小書きを大書きに");
+    }
+    r.kaki = book.kaki;
+    r.text = out.into_iter().collect();
     r
 }
 
@@ -1949,7 +2019,7 @@ fn ishi(s: &mut Chars, book: &mut Book) {
 }
 
 /// 引用の外を文ごとに `sentence` で書き直し、最後に正字（旧字体）へ。[`bungoka`] と
-/// [`kougo_kyuji`] の共通の骨組み。
+/// [`seiji_seikana`] の共通の骨組み。
 fn kakinaoshi(text: &str, sentence: &mut dyn FnMut(&[char], &mut Book) -> Chars) -> Sakubun {
     let t = chars(text);
     let mask = quoted(&t);
@@ -2036,7 +2106,11 @@ fn kakinaoshi(text: &str, sentence: &mut dyn FnMut(&[char], &mut Book) -> Chars)
 /// こころ→こゝろ、いろいろ→いろ〳〵）。をどり字法の通り語の切れ目を跨いでは使はない
 /// （`core/src/odoriji.rs`・國語の規則表の「踊り字」）。
 pub fn bungoka_odoriji(text: &str) -> Sakubun {
-    let mut r = bungoka(text);
+    odoriji_ni(bungoka(text))
+}
+
+/// 書き上げた文の一語の中の重なりを踊り字に（人々・こゝろ・いろ〳〵）、直しの帳面に足す。
+fn odoriji_ni(mut r: Sakubun) -> Sakubun {
     let t = crate::odoriji::kaku(&r.text);
     if t != r.text {
         let mut book = Book {
@@ -2392,8 +2466,8 @@ mod tests {
     }
 
     #[test]
-    fn 口語のまま旧字旧仮名へ() {
-        let k = |t: &str| kougo_kyuji(t, false).text;
+    fn 文体はそのまま正字正かなで書く() {
+        let k = |t: &str| seiji_seikana(t, false).text;
         assert_eq!(k("私はそう思います。"), "私はさう思ひます。");
         assert_eq!(k("よく考えている。"), "よく考へてゐる。");
         assert_eq!(k("明日は学校へ行こうか。"), "明日は學校へ行かうか。");
@@ -2412,14 +2486,14 @@ mod tests {
         );
         // 大書きは選べる
         assert_eq!(
-            kougo_kyuji("ちょっと言った。", true).text,
+            seiji_seikana("ちょっと言った。", true).text,
             "ちよつと言つた。"
         );
         assert_eq!(
-            kougo_kyuji("ちょっと言った。", false).text,
+            seiji_seikana("ちょっと言った。", false).text,
             "ちょっと言った。"
         );
-        let r = kougo_kyuji("ちょっと思います。", true);
+        let r = seiji_seikana("ちょっと思います。", true);
         assert!(r.kaki.iter().any(|x| x.rule == "ookaki"), "{:?}", r.kaki);
     }
 

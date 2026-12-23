@@ -1,7 +1,7 @@
-//! 口語のまま旧字旧仮名へ（kougo_kyuji）の前後を一行づつ出す。
+//! 文体はそのまま正字正かなで書く（seiji_seikana）の前後を一行づつ出す。
 //!
-//!     cargo run --example kougo_dump -- 文.tsv [--ookaki]
-use yatate_core::sakubun::kougo_kyuji;
+//!     cargo run --example seikana_dump -- 文.tsv [--ookaki]
+use yatate_core::sakubun::seiji_seikana;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -13,7 +13,7 @@ fn main() {
         .filter(|l| !l.starts_with('#') && !l.is_empty())
     {
         if let Some(src) = line.split('\t').nth(1) {
-            println!("{src}\t{}", kougo_kyuji(src, ookaki).text);
+            println!("{src}\t{}", seiji_seikana(src, ookaki).text);
         }
     }
 }

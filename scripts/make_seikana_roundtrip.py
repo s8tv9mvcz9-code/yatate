@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
-make_kougo_roundtrip.py — 見てゐない旧字旧仮名の文を新字新仮名へ戻し、「口語のまま旧字旧仮名へ」
-（core の sakubun::kougo_kyuji）の物差しを作る（通信なし・決定的）。
+make_seikana_roundtrip.py — 見てゐない旧字旧仮名の文を新字新仮名へ戻し、「文体はそのまま正字正かなで書く」
+（core の sakubun::seiji_seikana）の物差しを作る（通信なし・決定的）。
 
     core/tests/data/heldout_bungo.tsv（旧字旧仮名・辞書にも語の二つ組にも使つてゐない作品）
-        --(本スクリプト)-->  core/tests/data/kougo_roundtrip.tsv（元<TAB>新字新仮名）
+        --(本スクリプト)-->  core/tests/data/seikana_roundtrip.tsv（元<TAB>新字新仮名）
 
-核の試験（core/tests/sakubun.rs）が第二欄を kougo_kyuji に掛け、第一欄へどれだけ戻るかを数へる。
+核の試験（core/tests/sakubun.rs）が第二欄を seiji_seikana に掛け、第一欄へどれだけ戻るかを数へる。
 
 ## 新字新仮名への戻し方
 
@@ -34,7 +34,7 @@ sys.path.insert(0, os.path.join(ROOT, "ssot"))
 from kyuji import KYUJI_MAP  # noqa: E402
 
 SRC = os.path.join(ROOT, "core", "tests", "data", "heldout_bungo.tsv")
-OUT = os.path.join(ROOT, "core", "tests", "data", "kougo_roundtrip.tsv")
+OUT = os.path.join(ROOT, "core", "tests", "data", "seikana_roundtrip.tsv")
 KOKUGO = os.path.join(ROOT, "ssot", "kokugo.tsv")
 
 SHINJI = {v: k for k, v in KYUJI_MAP.items()}
@@ -125,8 +125,8 @@ def main() -> None:
                 continue
             rows.append((cols[1], modernize(cols[1])))
     with open(OUT, "w", encoding="utf-8") as f:
-        f.write("# 口語のまま旧字旧仮名へ（kougo_kyuji）の物差し — 元（旧字旧仮名）<TAB>新字新仮名へ戻した文\n")
-        f.write("# scripts/make_kougo_roundtrip.py が heldout_bungo.tsv から作る（手で編集しない）。戻し方は近似。\n")
+        f.write("# 文体はそのまま正字正かなで書く（seiji_seikana）の物差し — 元（旧字旧仮名）<TAB>新字新仮名へ戻した文\n")
+        f.write("# scripts/make_seikana_roundtrip.py が heldout_bungo.tsv から作る（手で編集しない）。戻し方は近似。\n")
         for a, b in rows:
             f.write(f"{a}\t{b}\n")
     print(f"wrote {os.path.relpath(OUT, ROOT)}（{len(rows)} 文）")

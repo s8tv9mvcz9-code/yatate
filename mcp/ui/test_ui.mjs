@@ -149,12 +149,26 @@ try {
   tabButtons.find((b) => b.dataset.tab === "sakubun").click();
   assert.equal(byId["text"].hidden, false);
   assert.equal(byId["yomi"].hidden, true);
+  assert.equal(byId["buntai"].hidden, false);
+  // 既定は文體そのまま・正字正かな（口語は口語のまま）
+  byId["text"].value = "私はそう思いました。";
+  byId["run"].click();
+  await until(() => byId["out-body"].textContent.includes("思ひました"), "作文（そのまま）");
+  // 文語體へ
+  byId["buntai"].click();
   byId["text"].value = "私は学校へ行きました。";
   byId["run"].click();
   await until(() => byId["out-body"].textContent.includes("學校"), "作文");
   const res = byId["out-body"].all((e) => e.className === "result")[0].textContent;
   assert.ok(!res.includes("ました"), res);
   assert.ok(byId["out-body"].textContent.includes("→"), "直した箇所の一覧");
+  // 對外向けのコンバータ（文體はそのまま・新字新かな）
+  byId["buntai"].click();
+  byId["shinji"].click();
+  byId["text"].value = "私はさう思ひます。";
+  byId["run"].click();
+  await until(() => byId["out-body"].textContent.includes("私はそう思います。"), "作文（新字新かな）");
+  byId["shinji"].click();
 
   // 旧字の一対多を選ぶ（語の表に当たらない「弁」だけが残る。「弁当」なら語の表で辨當に決まる）
   tabButtons.find((b) => b.dataset.tab === "kyuji").click();

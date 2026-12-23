@@ -160,7 +160,8 @@
 <header>
   <h1>矢立の書記</h1>
   <span class="sp"></span>
-  <button type="button" id="kougo" aria-pressed="false" title="答へを口語のまま旧字旧仮名で（思ひます・考へてゐる）。押さなければ文語も許す">口語のまま</button>
+  <button type="button" id="buntai" aria-pressed="false" title="答への文体。口語（です・ます・だ）か文語（なり・たり・けり）か。どちらも正字正かなで書く">口語</button>
+  <button type="button" id="shinji" aria-pressed="false" title="対外向けのコンバータ — 答へを新字新かな（常用漢字表・現代仮名遣い）で見せる。文体は変へない">新字新かなで見せる</button>
   <button type="button" id="ruby" aria-pressed="true" title="ふりがなを出す・隠す">ふりがな</button>
   <button type="button" id="ctx" hidden title="文机から添へた文脈を外す">文脈を外す</button>
   <button type="button" id="clear" title="やり取りを消して新しく始める">白紙</button>
@@ -183,7 +184,8 @@
   const $ = (id) => document.getElementById(id);
   const KEY = "yatate-kakite-token";
   const TALK_KEY = "yatate-kakite-talk";   // 殘すやり取り
-  const KOUGO_KEY = "yatate-kakite-kougo"; // 書き方「口語のまま」を押したか
+  const BUNTAI_KEY = "yatate-kakite-buntai"; // 答への文体（kougo・bungo）
+  const SHINJI_KEY = "yatate-kakite-shinji"; // 対外向けに新字新かなで見せるか
   const MAX_SAVED = 100;                    // 殘すのは新しい方から此処まで（localStorage を太らせない）
   const SEND_TURNS = 8;                     // 書記へ送る前のやり取り（書記の側も 8 で切る）
   const MAX_CTX = 2000;                     // 文机から添へる文脈の字数
@@ -405,7 +407,8 @@
     const typing = bubble("kakite typing", el("span", "moya", "墨を磨る"));
     const body = { message: text, history: recent() };
     if (deskCtx) body.context = deskCtx;
-    if (kougo) body.buntai = "kougo";
+    if (buntai === "bungo") body.buntai = "bungo";
+    if (shinji) body.hyouki = "shinji";
     try {
       const r = await fetch("/ask", { method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify(body) });
       let j = {};
@@ -551,13 +554,25 @@
   q.addEventListener("input", () => { clearTimeout(kehaiTimer); kehaiTimer = setTimeout(kehai, 140); });
   q.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.isComposing) send(e); });
   $("form").addEventListener("submit", send);
-  // 書き方 — 口語のまま旧字旧仮名（押すと切り替はる・次に開いても覚えてゐる）
-  let kougo = localStorage.getItem(KOUGO_KEY) === "1";
-  $("kougo").setAttribute("aria-pressed", String(kougo));
-  $("kougo").addEventListener("click", () => {
-    kougo = !kougo;
-    $("kougo").setAttribute("aria-pressed", String(kougo));
-    localStorage.setItem(KOUGO_KEY, kougo ? "1" : "0");
+  // 文体と表記は別の軸 — 文体は口語・文語を押して切り替へ、表記は既定の正字正かなか、対外向けの新字新かなか。
+  // どちらも次に開いても覚えてゐる
+  let buntai = localStorage.getItem(BUNTAI_KEY) === "bungo" ? "bungo" : "kougo";
+  let shinji = localStorage.getItem(SHINJI_KEY) === "1";
+  const showBuntai = () => {
+    $("buntai").textContent = buntai === "bungo" ? "文語" : "口語";
+    $("buntai").setAttribute("aria-pressed", String(buntai === "bungo"));
+  };
+  showBuntai();
+  $("buntai").addEventListener("click", () => {
+    buntai = buntai === "bungo" ? "kougo" : "bungo";
+    localStorage.setItem(BUNTAI_KEY, buntai);
+    showBuntai();
+  });
+  $("shinji").setAttribute("aria-pressed", String(shinji));
+  $("shinji").addEventListener("click", () => {
+    shinji = !shinji;
+    $("shinji").setAttribute("aria-pressed", String(shinji));
+    localStorage.setItem(SHINJI_KEY, shinji ? "1" : "0");
   });
   $("ruby").addEventListener("click", () => {
     const off = document.body.classList.toggle("no-ruby");
