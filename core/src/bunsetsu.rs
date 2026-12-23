@@ -1275,8 +1275,17 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
     for (surface, cost, in_jisho) in heads {
         let is_chosen = surface == chosen_surface;
         let full = format!("{surface}{tail}");
-        // 同じ表記になる候補は畳む（安い方が残る＝先に来た方）
-        if let Some(i) = candidates.iter().position(|c| c.surface == full) {
+        // 同じ表記になる候補は畳む（安い方が残る＝先に来た方）。新字体と旧字体の違ひだけの候補
+        // （辞書の補遺の「気障」と収穫の辞書の「氣障」）も、確定すれば同じ字なので畳む。
+        let full_k = to_kyuji(&full);
+        if let Some(i) = candidates
+            .iter()
+            .position(|c| to_kyuji(&c.surface) == full_k)
+        {
+            // 表記は新字体のまま持つ（旧字体は確定のとき定める）ので、新字体の方の形を残す
+            if candidates[i].surface == full_k && full != full_k {
+                candidates[i].surface = full;
+            }
             if is_chosen {
                 chosen = i;
             }
@@ -2135,6 +2144,20 @@ mod tests {
         assert_eq!(commit(&segment("やまのうへにくもあり")), "山の上に雲あり");
         assert_eq!(commit(&segment("じがいをした")), "自害をした");
         assert_eq!(debug::dangling("じがいをした"), 0);
+    }
+
+    #[test]
+    fn 旧字体と新字体の違ひだけの候補は畳む() {
+        let segs = segment("きざな");
+        let k: Vec<String> = segs[0]
+            .candidates
+            .iter()
+            .map(|c| to_kyuji(&c.surface))
+            .collect();
+        let mut u = k.clone();
+        u.sort();
+        u.dedup();
+        assert_eq!(k.len(), u.len(), "{k:?}");
     }
 
     #[test]
