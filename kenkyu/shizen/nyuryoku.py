@@ -16,8 +16,8 @@
 - 届く・一字 / 重なる・一字: 一字の漢語（高 かう）。現代の綴り（こう）は 公・工・功 の正しい綴りでもあるので、
   そちらには届き、高 には届かない
 
-印「すゐをん」: 字音の表を正字のスレッドが すゐ・をん の側に直す（#72 の後）と、規則で起こす綴りが変はる字
-（ルビの用例が ゐ・を と書き、いまの規則が い・お と起こす字。kenkyu/shizen/yourei.tsv の食い違ひ）を含む語。
+印「すゐをん」: 字音の合口を書き分ける側で一本化した規則（#77: 水 すゐ・類 るゐ・溫 をん・屋 をく）で綴りが
+ゐ・を になる字を含む語。直しの前の規則（すい・おん）とは答へが変はる。
 出力: kenkyu/shizen/nyuryoku.tsv（読み<TAB>期待<TAB>禁<TAB>組<TAB>印）。手で直さない。
 """
 from __future__ import annotations
@@ -32,24 +32,8 @@ sys.path.insert(0, str(HERE))
 import jion  # noqa: E402
 
 OUT = HERE / "nyuryoku.tsv"
-YOUREI = HERE / "yourei.tsv"
 N = 60
 KANJI_RE = r"一-龥々"
-
-
-def suwon_chars() -> set[str]:
-    """ルビが ゐ・を と書き、いまの規則が い・お と起こす字（用例と典拠の食い違ひ）。"""
-    out = set()
-    for c in jion.rows(YOUREI):
-        if len(c) > 1 and c[0] == "読み" and c[2] == "食い違ひ":
-            m = re.match(r"(.) ルビ (\S+) ↔ 規則 (\S+)", c[1])
-            # ルビの ゐ・を を い・お に戻すと規則の読みになる字（水 すゐ ↔ すい、温 をん ↔ おん）だけ。
-            # 規則が ゑ と起こす字（園 ゑん ↔ ルビ をん）は向きが違ふので入れない
-            if m and re.search("[ゐを]", m.group(2)):
-                back = m.group(2).replace("ゐ", "い").replace("を", "お")
-                if back in m.group(3).split("・"):
-                    out.add(m.group(1))
-    return out
 
 
 def main() -> None:
@@ -57,21 +41,26 @@ def main() -> None:
     norm = lambda t: "".join(shin.get(ch, ch) for ch in t)  # noqa: E731
     gendai: list = []
     by_y: dict[str, list] = defaultdict(list)
+    by_t: dict[str, set] = defaultdict(set)  # 表記 → 読み
     for c in jion.rows(jion.GENDAI):
         # 人名・地名（品詞 ID 1288〜1293）は探り文の相手にしない（藤次・賀古）
         if c[3] == "自" and re.search(f"[{KANJI_RE}]", c[1]) and not (len(c) > 4 and c[4].isdigit()
                                                                      and 1288 <= int(c[4]) <= 1293):
             gendai.append((int(c[2]), c[0], c[1]))
             by_y[c[0]].append(c[1])
+            by_t[c[1]].add(c[0])
     bungo: dict[str, Counter] = defaultdict(Counter)
     for c in jion.rows(jion.BUNGO):
         if c[3] == "自" and re.search(f"[{KANJI_RE}]", c[1]):
             bungo[c[0]][norm(c[1])] += int(c[2])
     chars = sorted({ch for _, _, s in gendai for ch in s if jion.KANJI.match(ch)})
     rules = jion.rule_readings(chars)
-    suwon = {norm(ch) for ch in suwon_chars()} | suwon_chars()
-    mark = lambda s: "すゐをん" if any(ch in suwon for ch in s) else ""  # noqa: E731
-    # 字音の組の印は、いまの規則が起こす綴りに ゐ・を が無い字（直しで綴りが変はる字）を含む語に付く
+    # 印「すゐをん」: 字音の合口を書き分ける側で一本化した規則（#77。止攝の合口の舌歯音は 水 すゐ・類 るゐ、
+    # 声の無い字の合口のオの型は 溫 をん・屋 をく・越 をつ、牙音の合口は 元 ぐゑん）で、規則が起こす綴りに
+    # その書き分け（すゐ・をん・ぐゑ の類）が立つ語。直しの前の規則とは答へが変はる
+    gou = re.compile("[すずつづるちぢしじ]ゐ|を|ぐゑ|くゑ")
+    mark = lambda h: "すゐをん" if h and gou.search(h) else ""  # noqa: E731
+    hist_of: dict[str, str] = {}  # 漢語 → 規則で一つに決まる綴り（印を綴りで見るため）
 
     def jion_shin(t: str, y: str) -> bool:
         """一字の漢字 t のルビ y が、字音の規則の読みを現代仮名遣ひで書いたもの（島 とう ↔ 規則 たう）。"""
@@ -101,23 +90,25 @@ def main() -> None:
         seen.add(s)
         h = next(iter(comps))
         by_h[h].append(s)
+        hist_of[s] = h
         kango.append((h, y, s))
     alts = lambda ss: "|".join(dict.fromkeys(a for t in ss for a in jion.want(t).split("|")))  # noqa: E731
 
     groups: dict[str, list] = defaultdict(list)
     for h, y, s in kango:
         if h == y:
-            groups["同じ・字音"].append((y, alts([s]), "", mark(s)))
+            groups["同じ・字音"].append((y, alts([s]), "", mark(h)))
             continue
-        groups["届く・字音"].append((h, alts(by_h[h]), "", mark(s)))
+        groups["届く・字音"].append((h, alts(by_h[h]), "", mark(h)))
         # 現代の綴り y が別の漢語の正しい綴りでもあるか（公 こう ↔ 高 かう）、文語の辞書の語の綴りか
         other = [t for t in by_h.get(y, []) if t != s]
         other += [t for t, f in bungo.get(y, Counter()).most_common() if f >= 3 and t != s and t not in other
                   and len(t) >= 2 and jion.KANJI.match(t) and jion.compose(t, rules) and fits(t, y)]
         if other:
-            groups["重なる・字音"].append((y, alts(other), alts([s]), mark(s) or mark("".join(other))))
+            groups["重なる・字音"].append((y, alts(other), alts([s]),
+                                         mark(h) or mark("".join(hist_of.get(t, "") for t in other))))
         else:
-            groups["塞ぐ・字音"].append((y, "", alts([s]), mark(s)))
+            groups["塞ぐ・字音"].append((y, "", alts([s]), mark(h)))
 
     # 一字の漢語（高 かう ↔ こう、こう は 公 の綴り）: 一字で打たれ、現代の綴りが別の字の正しい綴りと重なりやすい
     one = []
@@ -138,8 +129,8 @@ def main() -> None:
     for h, y, s, other in one[:N // 2]:
         # 期待は綴り h を字音に持つ一字（坊・棒・房 は みな ばう）のどれか
         same_h = [t for _, _, t in sorted(gendai) if len(t) == 1 and h in rules.get(t, set())]
-        groups["届く・一字"].append((h, alts(list(dict.fromkeys([s] + same_h))), "", mark(s)))
-        groups["重なる・一字"].append((y, alts(other[:8]), alts([s]), mark(s)))
+        groups["届く・一字"].append((h, alts(list(dict.fromkeys([s] + same_h))), "", mark(h)))
+        groups["重なる・一字"].append((y, alts(other[:8]), alts([s]), mark(h)))
 
     # 和語: ハ行四段の動詞（思ふ ↔ 思う）、活用の行の書き分け（教へる ↔ 教える）、契沖の書き分けの語
     wago_src: dict[str, list] = defaultdict(list)
@@ -161,15 +152,31 @@ def main() -> None:
                 if cand:
                     wago.append((h, m, s, cand))
                     break
+    godan = {(c[0], c[1]) for c in jion.rows(jion.GENDAI)
+             if c[3] == "自" and len(c) > 4 and c[4].isdigit() and 561 <= int(c[4]) <= 1280}
+    A2U = dict(zip("かがさたなばまらわ", "くぐすつぬぶむるう"))
+
+    def ishi(t: str, m: str) -> bool:
+        """表記 t を読み m で書くのが、四段の動詞の未然形＋推量・意志の「う」として正しい歴史的仮名遣ひか
+        （向か＋う＝向かう。向く の意志の形。行かう・書かう と同じ）。"""
+        if not (t.endswith("う") and m.endswith("う") and len(m) >= 3 and len(t) >= 3):
+            return False
+        a, ta = m[-2], t[-2]
+        return a == ta and a in A2U and (m[:-2] + A2U[a], t[:-2] + A2U[a]) in godan
+
     for h, m, s, cand in wago:
+        # 禁から、その綴りのままで別の正しい形でもある表記を除く（むかう は 向く の意志の形 向かう でもある）
+        # 同じ表記の別の読みの語の正しい綴りでもあるもの（名詞の 向う は むこう と読み、その歴史的仮名遣ひは
+        # むかう——向かふ の転。字音の長音と同じ畳み方 かう → こう）も禁にしない
+        cand = [t for t in cand if not ishi(t, m)
+                and not any(y2 != m and y2 == jion.fold_one(m) for y2 in by_t.get(t, ()))]
+        if not cand:
+            continue
         if len(h) < 2:
             continue  # 一字の読み（ゐ・い）は語として打たれない
         if re.fullmatch(f"[{KANJI_RE}]{{2,}}", s):
             # ルビが規則と別の字音で書く漢語（隨分 ずゐぶん・温泉 をんせん）は字音の組へ。印を付ける
-            if mark(norm(s)) or mark(s):
-                groups["届く・字音"].append((h, jion.want(s), "", "すゐをん"))
-                groups["塞ぐ・字音"].append((m, "", alts(cand), "すゐをん"))
-            continue
+            continue  # 二字以上の漢語は字音の組が規則で起こす
         groups["届く・和語"].append((h, jion.want(s), "", ""))
         # 別の語: 漢語は字音の規則に適ふもの、一字の訓や仮名交じりの語（入 いる・要る）はルビの用例が十度以上
         other = [t for t, f in bungo.get(m, Counter()).most_common() if f >= 3
