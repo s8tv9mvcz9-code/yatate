@@ -2138,6 +2138,18 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
+    fn 語の尻のふはハ行四段か字音の韻尾だけ() {
+        // 副詞・助動詞の「そう」（さう）、漢語の「可能」（かのう）、縮約の「まう」を「ふ」で書き直して立てない
+        assert_eq!(compose(&segment("そふ")), "沿ふ");
+        assert_eq!(compose(&segment("かなふ")), "叶ふ");
+        assert_eq!(compose(&segment("まふ")), "舞ふ");
+        // 尻がワ行五段の動詞で終はる付属語（といふ）は仮名のまま
+        assert_eq!(compose(&segment("つらいといふのか")), "辛いといふのか");
+        assert_eq!(compose(&segment("かいてしまふ")), "書いてしまふ");
+    }
+
+    #[test]
     fn 表記の度数で同じ読みの語を選ぶ() {
         use crate::hyouki::{set, Hyouki};
         let base = compose(&segment("わからない"));

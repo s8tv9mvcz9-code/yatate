@@ -129,6 +129,7 @@ pub fn lookup(yomi: &str) -> Vec<Word> {
         for mut w in gendai::lookup(modern)
             .into_iter()
             .filter_map(|w| respell(w, yomi, modern, false))
+            .filter(|w| gobi_fu_ok(w, yomi, modern))
         {
             w.cost += kanazukai_penalty(w.surface, yomi);
             extra.push(w);
@@ -428,16 +429,20 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
     }
     kana_variants(rest, false, &mut |end, modern| {
         let hist = &rest[..end];
-        for mut w in gendai::lookup(modern).into_iter().filter_map(|w| {
-            // 仮名だけの付属語（「でしょ」「だろ」）は打ち手の綴りそのままが表記になる。
-            // 長音の前半だけを直した綴り（「でせ」）は respell の逆引きでは辿れない。
-            if w.pos == Pos::Fuzoku && w.surface == modern {
-                let mut w = w;
-                w.surface = intern(hist.to_string());
-                return Some(w);
-            }
-            respell(w, hist, modern, rest[end..].starts_with('う'))
-        }) {
+        for mut w in gendai::lookup(modern)
+            .into_iter()
+            .filter_map(|w| {
+                // 仮名だけの付属語（「でしょ」「だろ」）は打ち手の綴りそのままが表記になる。
+                // 長音の前半だけを直した綴り（「でせ」）は respell の逆引きでは辿れない。
+                if w.pos == Pos::Fuzoku && w.surface == modern {
+                    let mut w = w;
+                    w.surface = intern(hist.to_string());
+                    return Some(w);
+                }
+                respell(w, hist, modern, rest[end..].starts_with('う'))
+            })
+            .filter(|w| gobi_fu_ok(w, hist, modern))
+        {
             w.cost += kanazukai_penalty(w.surface, hist);
             out.push((end, w));
         }
@@ -1040,6 +1045,50 @@ fn kanazukai_penalty(surface: &str, hist: &str) -> i32 {
         jion::Judge::Misfit => KANAZUKAI_PENALTY + JION_MISFIT,
         jion::Judge::Unknown => KANAZUKAI_PENALTY,
     }
+}
+
+/// 打ち手が語の尻に書いた「ふ」を「う」へ畳んで引いた語が、その「ふ」を持ち得るか（ハ行転呼の規則）。
+///
+/// 語の尻の「ふ」は、**ハ行四段の動詞の終止形・連体形**（思ふ・沿ふ・舞ふ・仕舞ふ）か、**字音の -p の韻尾**
+/// （法 ほふ・合 がふ・蝶 てふ）にしか立たない（契沖『和字正濫鈔』、大槻文彦『語法指南』の活用表、字音は
+/// 『廣韻』の地位から規則で起こした字音）。それ以外の語を「ふ」で書き直すと、副詞の「そう」（歴史的仮名遣ひは
+/// さう）が「そふ」、助動詞の「そう」が「そふ」、漢語の「可能」（かのう）が「かなふ」として立ち、
+/// 「沿ふ」「叶ふ」に勝つてしまふ。
+/// 文語の辞書がその綴りのまま知つてゐる語は、この道を通らない（[`lookup_exact`]）。
+fn gobi_fu_ok(w: &Word, hist: &str, modern: &str) -> bool {
+    if !(hist.ends_with('ふ') && modern.ends_with('う')) {
+        return true;
+    }
+    let is_kana = |c: char| ('\u{3041}'..='\u{30FF}').contains(&c);
+    if w.surface.ends_with('ふ') && w.surface.chars().any(|c| !is_kana(c)) {
+        // 送り仮名の「ふ」: 現代語のワ行五段（品詞 ID 800〜834・1252〜1255）、ハ行の一段・二段
+        return (800..=834).contains(&w.lcid)
+            || (1252..=1255).contains(&w.lcid)
+            || (617..=625).contains(&w.lcid)
+            || (636..=674).contains(&w.lcid);
+    }
+    if w.surface.chars().all(|c| !is_kana(c)) {
+        // 漢字だけの語: 字音の韻尾に適ふときだけ（法 ほふ）
+        return jion::judge(w.surface, hist) == jion::Judge::Fit;
+    }
+    // 仮名だけの語: 仮名の動詞でワ行五段のもの（しまふ・もらふ）か、尻がワ行五段の動詞で終はる
+    // 付属語（といふ・つていふ の「いふ」）。副詞・助動詞の「そう」（さう）は採らない。
+    // 縮約の補助動詞（品詞 ID 1252: ちまう・まう）は「ち」「ぢ」の付いた形（死んぢまふ）だけ。
+    // 「まう」だけでは「舞ふ」を押し退ける。
+    if w.lcid == 1252 {
+        return modern.ends_with("まう") && (modern.starts_with('ち') || modern.starts_with('ぢ'));
+    }
+    let wa_godan = |lcid: u16| (800..=834).contains(&lcid) || (1253..=1255).contains(&lcid);
+    if wa_godan(w.lcid) {
+        return true;
+    }
+    let m: Vec<char> = modern.chars().collect();
+    (1..m.len().saturating_sub(1)).any(|i| {
+        let suf: String = m[i..].iter().collect();
+        gendai::lookup(&suf)
+            .iter()
+            .any(|v| v.surface == suf && wa_godan(v.lcid))
+    })
 }
 
 /// 字音仮名遣ひの書き分けを含む綴りなのに、漢語のどの字の韻尾にも適はないときに足す費用。
