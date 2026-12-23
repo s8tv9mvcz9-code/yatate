@@ -30,7 +30,9 @@
 //! ## 確定してゐること / まだ決めてゐないこと
 //!
 //! 鍵盤は **JIS**、濁点は `b`・半濁点は `v` の**後置打鍵**（本人確認済み・2026-07-30）。
-//! 記号の配置と最下段の残り、小書き（ゃゅょっ）の打ち方は**未定**であり、
+//! 小書きは `^b`（前置シフトの後の `b`）の**後置打鍵**で、直前の仮名を小さくする（や → ゃ・つ → っ。
+//! 本人の割り当て・2026-12-23「小書きはそんな使はん」）。記号は第二面に散らす（`^j`＝括弧開・`^f`＝括弧閉ぢ）、
+//! 最下段の残りは句読点（`,`＝、・`.`＝。・`/`＝・）。これ以外の記号の置き場は**未定**であり、
 //! ここでは**発明しない**（未定のものを勝手に決めると、原器が原器でなくなる）。
 
 use crate::gojuon::{self, Deflect};
@@ -81,6 +83,18 @@ pub static ODORI_PLANE: [(char, &str); 4] = [
     (':', "ゝ"), (';', "ヽ"), ('l', "〳〵"), ('k', "〴〵"),
 ];
 
+/// 第一面の最下段の句読点（docs/ime/layout.md §1 ④「最下段の残りは句読点等」）。
+#[rustfmt::skip]
+pub static KUTOU_PLANE: [(char, &str); 3] = [
+    (',', "、"), ('.', "。"), ('/', "・"),
+];
+
+/// 第二面の記号（docs/ime/layout.md §1 ③「`^j`＝括弧開・`^f`＝括弧閉ぢ等の記号は第二面に散らす」）。
+#[rustfmt::skip]
+pub static KIGOU_PLANE: [(char, &str); 2] = [
+    ('j', "「"), ('f', "」"),
+];
+
 /// 打鍵が作業帯へ及ぼす変化。**核は文を持たない**——殻が持つ文への指示だけを返す。
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Edit {
@@ -114,7 +128,7 @@ pub fn dakuten(kana: char) -> Option<char> {
 
 /// 半濁点を打つた結果。は行だけが半濁点を持つ。
 ///
-/// 小書き（ゃゅょっ）は原器では**未定**なので、や行・た行には及ぼさない
+/// 小書きは半濁点（`v`）ではなく `^b` で打つ（[`kogaki`]）。ゆゑに や行・た行には及ぼさない
 /// （二行配列では同じ左逸らし面に小書きが同居するが、それは硝子の話である）。
 pub fn handakuten(kana: char) -> Option<char> {
     let (gyo, dan) = gojuon::reverse_lookup(kana)?;
@@ -124,6 +138,24 @@ pub fn handakuten(kana: char) -> Option<char> {
     gojuon::gyo_named(gyo)?
         .kana(dan, Deflect::Ko)
         .and_then(|s| s.chars().next())
+}
+
+/// 小書きを打つた結果（`^b` の後置打鍵）。小さくできない字なら `None`。
+///
+/// 二行配列の左への逸らし面（ぁぃぅぇぉ・っ・ゃゅょ・ゎ・ヵヶ）と同じ字。は行の左は半濁点なので除く。
+pub fn kogaki(kana: char) -> Option<char> {
+    let (gyo, dan) = gojuon::reverse_lookup(kana)?;
+    if gyo == "は" {
+        return None;
+    }
+    let k = gojuon::gyo_named(gyo)?
+        .kana(dan, Deflect::Ko)
+        .and_then(|s| s.chars().next())?;
+    // 濁音・既に小さい字からは作らない（が → ヵ にしない）
+    gojuon::gyo_named(gyo)?
+        .kana(dan, Deflect::None)
+        .filter(|s| s.starts_with(kana))
+        .map(|_| k)
 }
 
 /// 原器の状態機械。前置シフトは**逐次打鍵**（同時押しでない）ゆゑ状態が要る。
@@ -156,7 +188,17 @@ impl Genki {
 
         if self.shifted {
             self.shifted = false;
-            return match lookup(&SECOND_PLANE, key).or_else(|| lookup(&ODORI_PLANE, key)) {
+            // ^b は小書きの後置打鍵（や → ゃ・つ → っ）
+            if key == DAKUTEN {
+                return last
+                    .and_then(kogaki)
+                    .map(Edit::ReplaceLast)
+                    .unwrap_or(Edit::Unmapped);
+            }
+            return match lookup(&SECOND_PLANE, key)
+                .or_else(|| lookup(&ODORI_PLANE, key))
+                .or_else(|| lookup(&KIGOU_PLANE, key))
+            {
                 Some(kana) => Edit::Insert(kana),
                 None => Edit::Unmapped,
             };
@@ -171,7 +213,7 @@ impl Genki {
                 .and_then(handakuten)
                 .map(Edit::ReplaceLast)
                 .unwrap_or(Edit::Unmapped),
-            _ => match lookup(&FIRST_PLANE, key) {
+            _ => match lookup(&FIRST_PLANE, key).or_else(|| lookup(&KUTOU_PLANE, key)) {
                 Some(kana) => Edit::Insert(kana),
                 None => Edit::Unmapped,
             },
@@ -206,19 +248,50 @@ mod tests {
     use super::*;
 
     #[test]
+    fn 小書きは前置シフトの後の濁点で打つ() {
+        assert_eq!(type_keys("o^p^b"), "きゃ", "^p＝や → ^b でゃ");
+        assert_eq!(type_keys("5^b"), "た", "た は小さくならない");
+        assert_eq!(type_keys("3^b2"), "って");
+        assert_eq!(type_keys("0^b9^b"), "ぁぃ");
+        assert_eq!(type_keys("p^b"), "ヵ");
+        assert_eq!(type_keys("u^b"), "ヶ");
+        assert_eq!(type_keys("^t^b"), "ゎ");
+        assert_eq!(type_keys("g^b"), "は", "は行の左は半濁点なので小さくしない");
+        assert_eq!(type_keys("pb^b"), "が", "濁音は小さくしない");
+        // ^ の後の b は濁点ではない
+        assert_eq!(type_keys("p^b"), "ヵ");
+        assert_eq!(type_keys("pb"), "が");
+    }
+
+    #[test]
+    fn 句読点と括弧() {
+        assert_eq!(type_keys("^j0,^f."), "「あ、」。");
+        assert_eq!(type_keys("o/u"), "き・け");
+        // 踊り字・仮名の地図と重ならない
+        for (k, _) in KIGOU_PLANE.iter() {
+            assert!(SECOND_PLANE.iter().all(|(s, _)| s != k), "{k}");
+            assert!(ODORI_PLANE.iter().all(|(s, _)| s != k), "{k}");
+        }
+        for (k, _) in KUTOU_PLANE.iter() {
+            assert!(FIRST_PLANE.iter().all(|(s, _)| s != k), "{k}");
+            assert!(*k != DAKUTEN && *k != HANDAKUTEN && *k != SHIFT);
+        }
+    }
+
+    #[test]
     fn 第二面の踊り字() {
         assert_eq!(type_keys("y^:^1"), "こゝろ");
         assert_eq!(type_keys("9^1^l"), "いろ〳〵");
         assert_eq!(type_keys("f1^k"), "ひと〴〵");
         assert_eq!(type_keys("y^:b"), "こゞ", "濁点の後置");
         assert_eq!(type_keys("^;b"), "ヾ");
-        // 使用者が記号に取つておいた ^j・^f は空けたまま
+        // 使用者が記号に取つておいた ^j・^f は括弧（踊り字ではない）
         assert_eq!(Genki::new().press('j', None), Edit::Insert("そ"));
         let mut g = Genki::new();
         g.press(SHIFT, None);
-        assert_eq!(g.press('j', None), Edit::Unmapped);
+        assert_eq!(g.press('j', None), Edit::Insert("「"));
         g.press(SHIFT, None);
-        assert_eq!(g.press('f', None), Edit::Unmapped);
+        assert_eq!(g.press('f', None), Edit::Insert("」"));
         // 第二面の仮名の地図と重ならない
         for (k, _) in ODORI_PLANE.iter() {
             assert!(SECOND_PLANE.iter().all(|(s, _)| s != k), "{k}");
@@ -284,8 +357,8 @@ mod tests {
     }
 
     #[test]
-    fn 小書きは原器では未定ゆゑ発明しない() {
-        // や行・た行に半濁点（v）を及ぼして小書きを作つたりはしない
+    fn 半濁点は小書きを作らない() {
+        // や行・た行に半濁点（v）を及ぼして小書きを作つたりはしない（小書きは ^b）
         assert_eq!(handakuten('や'), None);
         assert_eq!(handakuten('つ'), None);
     }
@@ -294,7 +367,7 @@ mod tests {
     fn 原器に無い鍵は殻へ返す() {
         let mut g = Genki::new();
         assert_eq!(g.press('z', None), Edit::Unmapped);
-        assert_eq!(g.press('/', None), Edit::Unmapped);
+        assert_eq!(g.press('x', None), Edit::Unmapped);
     }
 
     #[test]

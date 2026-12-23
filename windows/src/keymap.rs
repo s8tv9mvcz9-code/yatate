@@ -85,7 +85,7 @@ pub const VK_DOWN: Vk = 0x28;
 
 // ── 候補の由来（ふりがなと出典）を開け閉めする鍵（[`crate::yurai_mado`]）──
 //
-// 変換中にだけ食ふ。原器の 33 鍵にも上の機能キーにも当たらず、走査符号も 0x0F で
+// 変換中にだけ食ふ。原器の 36 鍵にも上の機能キーにも当たらず、走査符号も 0x0F で
 // 原器が位置で引く三鍵（0x0D・0x27・0x28）とは重ならない。
 /// 選んでゐる候補の由来を見せる／閉ぢる。
 pub const VK_TAB: Vk = 0x09;
@@ -98,7 +98,7 @@ pub const KEYBOARD_TYPE_JAPANESE: u32 = 7;
 /// 同 `4` は Enhanced 101/102（US 等）。
 pub const KEYBOARD_TYPE_ENHANCED: u32 = 4;
 
-/// 全配列で共通の 30 鍵（数字 10・英字 20）。
+/// 全配列で共通の 33 鍵（数字 10・英字 20・句読点 3）。
 ///
 /// これらは Windows の鍵盤定義で全 `KBD_TYPE` 共通と決められてゐるので、
 /// 配列を問はず VK で引いてよい。
@@ -115,6 +115,8 @@ static UNIVERSAL_TABLE: &[(Vk, char)] = &[
     (0x47, 'g'), (0x46, 'f'), (0x44, 'd'), (0x53, 's'), (0x41, 'a'),
     // 後置の濁点・半濁点
     (0x42, 'b'), (0x56, 'v'),
+    // 最下段の句読点（、。・）— VK_OEM_COMMA・VK_OEM_PERIOD・VK_OEM_2 は JIS・US とも同じ鍵
+    (0xBC, ','), (0xBE, '.'), (0xBF, '/'),
 ];
 
 /// 配列で意味の変はる 3 鍵（**走査符号**＝物理位置で引く）。
@@ -315,7 +317,7 @@ mod tests {
             "核と Windows で原器の鍵数が違ふ"
         );
 
-        // ③ 核が知る 33 鍵すべてが、Windows の殻でも同じ文字へ写ること
+        // ③ 核が知る 36 鍵すべてが、Windows の殻でも同じ文字へ写ること
         for k in kagi::KAGI.iter() {
             let (vk, sc) = as_keystroke(k.genki);
             assert_eq!(
@@ -388,9 +390,9 @@ mod tests {
     }
 
     #[test]
-    fn 三十三鍵ちやうどを覆ふ() {
-        // 清音 30 ＋ 前置シフト ＋ 濁点 ＋ 半濁点 ＝ 33
-        assert_eq!(UNIVERSAL_TABLE.len() + POSITIONAL_TABLE.len(), 33);
+    fn 三十六鍵ちやうどを覆ふ() {
+        // 清音 30 ＋ 前置シフト ＋ 濁点 ＋ 半濁点 ＋ 句読点 3 ＝ 36
+        assert_eq!(UNIVERSAL_TABLE.len() + POSITIONAL_TABLE.len(), 36);
     }
 
     #[test]
