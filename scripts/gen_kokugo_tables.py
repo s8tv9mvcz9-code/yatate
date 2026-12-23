@@ -18,7 +18,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "ssot", "kokugo.tsv")
 OUT = os.path.join(ROOT, "core", "src", "generated", "kokugo_table.rs")
 
-SOURCES = {"契沖", "宣長", "文法", "bungo-rag", "矢立", "青空文庫", "告示", "青空", "字義", "をどり字法", "青空文庫注記"}
+SOURCES = {"契沖", "宣長", "仮名遣告示", "文法", "bungo-rag", "矢立", "青空文庫", "告示", "青空", "字義", "をどり字法", "青空文庫注記"}
 
 # 種別 → (Rust の名, 形)。形: "str" 元だけ / "pair" 元・先 / "kana" 元・先・語頭 / "triple" 元・先・補 /
 # "pair_src" 元・先・出典 / "list" 元・先をコンマで割る
