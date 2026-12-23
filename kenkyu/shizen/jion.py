@@ -40,8 +40,9 @@ INVARIANT_NG = set("いうえおわゐゑをじずぢづゃゅょっゎはひふ
 
 # 和語・その他（手で書く）
 WAGO = [("かむがへる", "考へる"), ("かむがふ", "考ふ"), ("かむがへ", "考へ")]
-# ヒロさんの挙げた例（字音）。蝶 は定開四帖入で「てふ」、観 は見合一桓で「くわん」
-NA = [("てふてふ", "蝶蝶|蝶々"), ("くわんおん", "観音")]
+# ヒロさんの挙げた例（字音）。蝶 は定開四帖入で「てふ」、観 は見合一桓で「くわん」、音 は影開三侵で -m
+# （宣長の書き分けでは「おむ」。「くわんおむ」とも「くわんおん」とも打てる）
+NA = [("てふてふ", "蝶蝶|蝶々"), ("くわんおん", "観音"), ("くわんおむ", "観音")]
 WAGO_PROBES = 200   # 契沖の書き分け（ゐ・ゑ・を・語中のハ行・ぢ・づ）の和語
 HA_PROBES = 100     # ハ行四段の動詞（現代語のワ行五段）
 
@@ -155,6 +156,15 @@ def learn() -> dict[str, Counter]:
 
 PROBES = 300
 DOUON = 100
+KAKIWAKE = 60  # 字音の書き分けの組ごと（合拗音・開・入声・ゐゑ・-m）
+
+# 字音の書き分けの組（宣長『字音假字用格』の分け方に倣ひ、『廣韻』の地位から規則で起こした綴りで見る）
+KAKIWAKE_KUMI = [
+    ("書き分け合拗", lambda h: "くわ" in h or "ぐわ" in h),
+    ("書き分け入声", lambda h: re.search(r"[^ぁ]ふ", h) is not None),
+    ("書き分け開", lambda h: re.search(r"[かがさざただなはばぱまやらわけげせぜてでねへべぺめれ]う", h) is not None),
+    ("書き分けゐゑ", lambda h: "ゐ" in h or "ゑ" in h),
+]
 
 # 一つの新字体が幾つもの舊字體に当たる字（core/src/kyuji.rs の AMBIGUOUS_SHINJI）。変換が舊字體を選んでも
 # 正しいので、期待にはどちらも書く（弁当|辨當…）。核の舊字の写像は、この字を書き換へない。
@@ -199,6 +209,7 @@ def rule_probes() -> list[str]:
     chars = sorted({ch for _, _, s in gendai for ch in s if KANJI.match(ch)})
     rules = rule_readings(chars)
     jion, douon, seen = [], [], set()
+    by_h: dict[str, str] = {}  # 二字の漢語の、規則で一つに決まる綴り → 語（頻度の高い方）
     for cost, y, s in sorted(gendai):
         if len(s) != 2 or s in seen:
             continue
@@ -206,6 +217,7 @@ def rule_probes() -> list[str]:
         if not comps or len(comps) != 1:
             continue
         h = next(iter(comps))
+        by_h.setdefault(h, s)
         if h == y:
             continue
         seen.add(s)
@@ -227,6 +239,32 @@ def rule_probes() -> list[str]:
     out.append("こむがう\t金剛\t古字音")
     for h, s in douon[:DOUON]:
         out.append(f"{h}\t{want(s)}\t字音同音")
+    # 字音の書き分け: 上の 300 語の外から、書き分けの字を含む語を組ごとに採る（頻度の順）
+    rest = jion[PROBES:]
+    for name, has in KAKIWAKE_KUMI:
+        pool = [x for x in rest if has(x[0])]
+        if len(pool) < KAKIWAKE:  # 足りない組（ゐゑ）は上の 300 語からも採る
+            pool = [x for x in jion if has(x[0])]
+        for h, s in pool[:KAKIWAKE]:
+            out.append(f"{h}\t{want(s)}\t{name}")
+    # 合開の組: 合口の「くわ」「ぐわ」と開の「か」「が」だけが違ふ二語（火事 くわじ・家事 かじ）。
+    # どちらの綴りで打つても、もう一方の語に混ざらないか
+    pairs = [("くわんおむ", "観音"), ("かんおむ", "漢音")]  # ヒロさんの挙げた組
+    for h, s in by_h.items():
+        if "くわ" in h or "ぐわ" in h:
+            k = h.replace("くわ", "か").replace("ぐわ", "が")
+            t = by_h.get(k)
+            if t and t != s:
+                pairs += [(h, s), (k, t)]
+    for h, s in pairs[:KAKIWAKE]:
+        out.append(f"{h}\t{want(s)}\t書き分け合開")
+    mu = []
+    for h, s in rest:
+        m = {x for x in compose(s, rules) or () if "む" in x and fold_one_word(x, s, rules) == h}
+        if len(m) == 1:
+            mu.append((m.pop(), s))
+    for h, s in mu[:KAKIWAKE]:
+        out.append(f"{h}\t{want(s)}\t書き分け撥む")
     for y, s in WAGO:
         out.append(f"{y}\t{s}\t和語")
     for y, s in NA:

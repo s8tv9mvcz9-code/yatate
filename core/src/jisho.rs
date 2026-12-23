@@ -131,6 +131,9 @@ pub fn lookup(yomi: &str) -> Vec<Word> {
             .filter_map(|w| respell(w, yomi, modern, false))
             .filter(|w| gobi_fu_ok(w, yomi, modern))
         {
+            if loose_mu(yomi, modern, None) && !jion::fit(w.surface, yomi) {
+                continue;
+            }
             w.cost += kanazukai_penalty(&w, yomi, modern);
             extra.push(w);
         }
@@ -423,8 +426,34 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
         if !any_with_prefix(prefix) {
             break;
         }
-        for w in lookup_exact(prefix) {
+        for mut w in lookup_exact(prefix) {
+            // 合口の「くわ」「ぐわ」を求める漢語を、「か」「が」で引いた（桓温 は「くわんおん」、徘徊 は
+            // 「はいくわい」）。開と合を混ぜない。ただ「か」と打つのは現代仮名遣ひでも普通なので、その読みの
+            // 続きに歴史的仮名遣ひの印（ゐ・ゑ・ぢ・づ・くわ・語中の ふ）がある時だけ咎める（[`hist_style`]）
+            if hist_style(rest) && jion::lacks_mark(w.surface, prefix) {
+                w.cost += KANAZUKAI_PENALTY + JION_MISFIT;
+            }
             out.push((end, w));
+        }
+    }
+    // -m の「む」で打つた漢語（くわんおむ → 觀音・こむがう → 金剛）を、文語の辞書（ルビ）が「ん」で
+    // 知つてゐる綴りからも引く。宣長『字音假字用格』は -m の韻尾を「ム」と書き分け、後の字音仮名遣ひは
+    // -n と同じく「ン」と書く。どちらで打つても届くやうにし、「む」の綴りは字音にちやうど適ふ漢語に限る
+    // （「む」を語の尻に持つ動詞・助動詞を漢語に化けさせない）
+    for (end, _) in rest.char_indices().skip(2).chain([(rest.len(), ' ')]) {
+        let hist = &rest[..end];
+        if hist.chars().count() > MAX_PREFIX_CHARS || !hist.chars().skip(1).any(|c| c == 'む') {
+            continue;
+        }
+        let alt: String = hist
+            .chars()
+            .enumerate()
+            .map(|(i, c)| if i > 0 && c == 'む' { 'ん' } else { c })
+            .collect();
+        for w in lookup_bungo(&alt) {
+            if w.surface.chars().count() >= 2 && jion::fit(w.surface, hist) {
+                out.push((end, w));
+            }
         }
     }
     kana_variants(rest, false, &mut |end, modern| {
@@ -443,6 +472,9 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
             })
             .filter(|w| gobi_fu_ok(w, hist, modern))
         {
+            if loose_mu(hist, modern, rest[end..].chars().next()) && !jion::fit(w.surface, hist) {
+                continue;
+            }
             // 推量・意志の「う」の前の未然形（行か｜う・食は｜う・歸ら｜う）は、ア段で書くのが歴史的仮名遣ひの
             // 決まりである（現代の綴り 行こ｜う のオ段は長音を書き換へたもの）。綴りの書き誤りではないので軽くしない
             w.cost += if ishi_mizen(hist, modern, rest[end..].starts_with('う')) {
@@ -610,6 +642,7 @@ pub fn hiki(yomi: &str, surface: &str) -> Option<Hiki> {
             && gendai::lookup(modern)
                 .into_iter()
                 .filter_map(|w| respell(w, yomi, modern, false))
+                .filter(|w| !loose_mu(yomi, modern, None) || jion::fit(w.surface, yomi))
                 .any(|w| w.surface == surface)
         {
             found = Some(Hiki::Kanazukai(modern.to_string()));
@@ -1249,6 +1282,13 @@ pub mod jion {
         distinctive(&hist.chars().collect::<Vec<_>>())
     }
 
+    /// 綴りが字音仮名遣ひの書き分け（ゐ・ゑ・合拗音・開合・入声・ぢづ）を含むか。-m の「む」は数へない
+    /// ——係助詞の「なむ」・助動詞の「む」（出でむ）と同じ字なので、それだけでは漢語を指す証拠にならない。
+    pub fn is_distinctive(hist: &str) -> bool {
+        let hs: Vec<char> = hist.chars().filter(|&c| c != 'む').collect();
+        distinctive(&hs)
+    }
+
     /// 歴史的な書き分けが語の尻の「ぢ」「づ」だけか。
     pub fn only_tail_ji(hist: &str) -> bool {
         let hs: Vec<char> = hist.chars().collect();
@@ -1319,6 +1359,44 @@ pub mod jion {
             }
         }
         Judge::Unknown
+    }
+
+    /// 綴り `hist` が書き分けの字を持たないのに、漢語 `surface` の字音はそれを求める（合口の「くわ」・
+    /// 開の「かう」・入声の「ふ」・ゐゑ を、打ち手が「か」「こう」「う」「い」と書いた）か。
+    /// 現代の綴りと同じ形で打つた読みが、書き分けの違ふ漢語を引いたときに使ふ（「かんおん」で 桓温）。
+    pub fn lacks_mark(surface: &str, hist: &str) -> bool {
+        let hs: Vec<char> = hist.chars().collect();
+        if distinctive(&hs) || judge(surface, hist) != Judge::Unknown {
+            return false;
+        }
+        let ks: Vec<char> = surface.chars().collect();
+        if ks.len() < 2 || ks.len() > 6 || !ks.iter().all(|&c| is_kanji(c)) {
+            return false;
+        }
+        let Some(rs): Option<Vec<&[Box<str>]>> = ks.iter().map(|&c| readings(c)).collect() else {
+            return false;
+        };
+        let mut stack = vec![(0usize, 0usize)];
+        while let Some((i, j)) = stack.pop() {
+            if i == ks.len() {
+                if j == hs.len() {
+                    return true;
+                }
+                continue;
+            }
+            for n in 1..=4.min(hs.len() - j) {
+                let seg: String = hs[j..j + n].iter().collect();
+                if rs[i].iter().any(|r| {
+                    let r: &str = r;
+                    (r.contains("くわ") || r.contains("ぐわ"))
+                        && super::to_modern(r, false).contains(&seg)
+                }) || rs[i].iter().any(|r| **r == *seg)
+                {
+                    stack.push((i + 1, j + n));
+                }
+            }
+        }
+        false
     }
 
     /// 漢語 `surface` の綴り `hist` を字ごとに割り振る（ふりがなに使ふ）。割り振れなければ `None`。
@@ -1444,6 +1522,36 @@ fn sokuon_follows(c: char) -> bool {
 ///
 /// 助詞の頭になる字（と・に・の・も・は）は除く——文語では推量の「む」に「と」「に」が続く
 /// （「いでむと」「行かむに」）ので、そこで撥音に読むと「遺伝と」のやうに崩れる。
+/// 現代の綴り `modern` が、子音の前でない語中の「む」を撥音と読んで得たものか（[`kana_variants`]）。
+/// `next` は読みの続き（この語の後ろの字。読みの終はりなら `None`）。
+fn loose_mu(hist: &str, modern: &str, next: Option<char>) -> bool {
+    let hc: Vec<char> = hist.chars().collect();
+    let justified = (1..hc.len())
+        .filter(|&i| {
+            hc[i] == 'む'
+                && hc
+                    .get(i + 1)
+                    .copied()
+                    .or(next)
+                    .map_or(true, hatsuon_follows)
+        })
+        .count();
+    let n = |s: &str| s.chars().filter(|&c| c == 'ん').count();
+    n(modern) > n(hist) + justified
+}
+
+/// 読み `rest`（この語の頭から読みの終はりまで）に、歴史的仮名遣ひで打つてゐる印（ゐ・ゑ・ぢ・づ・
+/// 合拗音の くわ／ぐわ・語中の ふ）があるか。印の無い読みは現代仮名遣ひとしても読めるので、
+/// 開合の書き分けでは順位を変へない。
+fn hist_style(rest: &str) -> bool {
+    let cs: Vec<char> = rest.chars().collect();
+    cs.iter().enumerate().any(|(i, &c)| {
+        "ゐゑぢづ".contains(c)
+            || (i > 0 && c == 'ふ')
+            || (matches!(c, 'く' | 'ぐ') && cs.get(i + 1) == Some(&'わ'))
+    })
+}
+
 fn hatsuon_follows(c: char) -> bool {
     "かきくけこがぎぐげごさしすせそざじずぜぞたちつてだぢづでどなぬねばびぶべぼぱぴぷぺぽまみむめゐゑを"
         .contains(c)
@@ -1585,6 +1693,12 @@ pub fn kana_variants(rest: &str, whole: bool, f: &mut dyn FnMut(usize, &str)) {
         // 読みの尻の「む」を撥音と読む（漢語の古字音「きようかむ」→ 共感）。直した道には費用が
         // 乗るので、動詞・助動詞の「む」（読む・行かむ）は直さない道が勝つ
         if i > 0 && i + 1 == chars.len() && full && chars[i] == 'む' {
+            steps.push((1, "ん".to_string()));
+        }
+        // 語中の「む」を撥音と読む（-m の古字音「しむりやく」→ 侵略・「いむれう」→ 飲料）。後ろが
+        // 子音で始まらない時（り・に・あ行・や行）は動詞の「む」（読むに・住むや）とも読めるので、
+        // この直しで引いた語は字音仮名遣ひにちやうど適ふ漢語に限る（[`prefix_matches`]）
+        if i > 0 && chars[i] == 'む' && chars.get(i + 1).is_some_and(|&n| !hatsuon_follows(n)) {
             steps.push((1, "ん".to_string()));
         }
         for (k, m) in steps.drain(..) {
