@@ -381,7 +381,44 @@ fn kanazukai(s: &mut Chars, book: &mut Book) {
     }
     *s = out;
 
-    // 3. 補助動詞「ゐる」「をり」— て・で の後、が・も・に の後
+    // 3. 様態の「そう」（ありそうだ・降りそうな）→ さう、過去の推量の「たろう」→ たらう。
+    //    語頭の そう は仮名語の表が受け持つので、ここは語の後ろ（漢字か、助詞でない仮名の後）だけ
+    let mut out = Chars::with_capacity(s.len());
+    let mut i = 0;
+    while i < s.len() {
+        let prev = out.last().copied();
+        let after = s.get(i + 2).copied();
+        let end_like = |a: Option<char>, set: &str| match a {
+            None => true,
+            Some(a) => is_terminator(a) || a == '、' || set.contains(a),
+        };
+        let inner = prev.is_some_and(|p| is_kanji(p) || (is_hira(p) && !is_particle(p)));
+        if s[i] == 'そ'
+            && s.get(i + 1) == Some(&'う')
+            && inner
+            && end_like(after, "だでなにねよもは")
+        {
+            push(&mut out, "さう");
+            book.add("kana", "そう", "さう", "様態の「さう」を歴史的仮名遣ひへ");
+            i += 2;
+            continue;
+        }
+        if s[i] == 'ろ'
+            && s.get(i + 1) == Some(&'う')
+            && matches!(prev, Some('た' | 'だ'))
+            && end_like(after, "かよとねがに")
+        {
+            push(&mut out, "らう");
+            book.add("kana", "たろう", "たらう", "過去の推量を歴史的仮名遣ひへ");
+            i += 2;
+            continue;
+        }
+        out.push(s[i]);
+        i += 1;
+    }
+    *s = out;
+
+    // 4. 補助動詞「ゐる」「をり」— て・で の後、が・も・に の後
     let mut out = Chars::with_capacity(s.len());
     for i in 0..s.len() {
         let c = s[i];
@@ -758,7 +795,17 @@ fn keitai(b: &[char]) -> Option<Chars> {
         }
         let body = cut(b, from.chars().count());
         if from.starts_with("ござ") && body.last() == Some(&'う') {
-            return None; // ありがたうございます・おはやうございます
+            // 形容詞のウ音便＋ございます を終止形へ: 宜しゅう → 宜し、可う → 可し。
+            // 仮名だけの形（おはやうございます）は挨拶の決まり文句なので書き換へない
+            if ends(&body, "しゅう") && body.len() > 3 && is_kanji(body[body.len() - 4]) {
+                return Some(cut(&body, 2));
+            }
+            if body.len() > 1 && is_kanji(body[body.len() - 2]) {
+                let mut r = cut(&body, 1);
+                r.push('し');
+                return Some(r);
+            }
+            return None;
         }
         let mut r = body;
         push(&mut r, to);
@@ -822,6 +869,21 @@ fn irai_of_te(inner: &[char], voiced: bool) -> Option<Chars> {
 fn neg_is_verb(before: &[char]) -> bool {
     if hyou::NAI_KEIYOUSHI.iter().any(|w| ends(before, w)) {
         return false;
+    }
+    // 「買はない」「言はない」— ハ行四段の未然形の は（助詞の は と取らない）。
+    // 語幹がハ四語幹の規則か辞書の語幹の表（う の行）に在る時だけ。「本はない」は形容詞
+    if before.last() == Some(&'は') {
+        let stem = cut(before, 1);
+        let in_table = (1..=onbin::MAX_STEM_CHARS.min(stem.len())).any(|n| {
+            let tail: String = stem[stem.len() - n..].iter().collect();
+            let modern = tail.replace('は', "わ");
+            onbin::SOKUON
+                .iter()
+                .any(|(s, g)| *g == 'う' && (*s == tail || *s == modern))
+        });
+        if in_table || ends_with_any(&stem, hyou::HA_YODAN_GOKAN) {
+            return true;
+        }
     }
     match before.last() {
         // 小さい仮名（そりゃ・ねえ）の後は口語の縮約で、未然形ではない
@@ -894,11 +956,25 @@ fn adj_stem_ok(stem: &[char]) -> bool {
 /// ませんでした）は直接の経験の過去「き」、伝聞（〜たさうだ）と詠嘆（〜だなあ）は「けり」、
 /// 「〜てしまつた」は完了の「ぬ」（「を」を受ける意志的な動作は「つ」）。
 fn bunmatsu(b: &[char]) -> Option<Chars> {
+    // 文語の尊敬「おはします」の ます は口語の丁寧ではない
+    if ends(b, "おはします") {
+        return None;
+    }
     // 問ひの「か」— 中を直して、文語の問ひの「や」で受ける（本なりや・行くや）
     if b.len() > 1 && b.last() == Some(&'か') {
         let mut r = bunmatsu(&b[..b.len() - 1])?;
         r.push('や');
         return Some(r);
+    }
+    // 敬体の後の念押しの「とも」「な」（よろしうございますとも・おっしゃいますな）も落とす。
+    // 普通体の「行くとも」（逆接）・「行くな」（禁止）は触らない
+    for p in ["とも", "な"] {
+        let n = p.chars().count();
+        if ends(b, p) && (ends(&cut(b, n), "ます") || ends(&cut(b, n), "です")) {
+            if let Some(r) = bunmatsu(&cut(b, n)) {
+                return Some(r);
+            }
+        }
     }
     // 終助詞（よ・ね・よね・わ）は文語の文末に付かないので落とし、中を直す
     for p in ["よね", "よ", "ね", "わ"] {
@@ -1376,6 +1452,19 @@ fn setsuzoku(s: &mut Chars, book: &mut Book) {
                 continue 'scan;
             }
         }
+        // 仮定の「〜たら」（間違ったら・読んだら・雨だったら・高かったら）→ 未然形＋ば（規則の表「仮定」）
+        if let Some((n, r)) = katei(&out, &s[i..]) {
+            let from = format!(
+                "{}{}",
+                st(&out[out.len().saturating_sub(2)..]),
+                st(&s[i..i + n])
+            );
+            let to = st(&r[r.len().saturating_sub(4)..]);
+            book.add("setsuzoku", &from, &to, "仮定の「たら」を未然形＋ば へ");
+            out = r;
+            i += n;
+            continue 'scan;
+        }
         if mid {
             for &(from, to) in hyou::TSUNAGI {
                 let f = chars(from);
@@ -1453,6 +1542,69 @@ fn setsuzoku(s: &mut Chars, book: &mut Book) {
         i += 1;
     }
     *s = out;
+}
+
+/// 繋ぎの段の今の位置（`rest` の頭）が仮定の「たら」の型なら、(型の字数, 前と合はせた文語) を返す。
+///
+/// 後ろが読点・漢字・片仮名・文の終りの時だけ当てる（「〜たらしい」「たらい」を取らない）。
+/// 前の語が決まらなければ（「いったら」— 行く／言ふ）当てない。
+fn katei(before: &[char], rest: &[char]) -> Option<(usize, Chars)> {
+    if before.is_empty() {
+        return None;
+    }
+    let mut rows: Vec<(&str, &str)> = hyou::KATEI.to_vec();
+    rows.sort_by_key(|(f, _)| std::cmp::Reverse(f.chars().count()));
+    for (from, to) in rows {
+        let f = chars(from);
+        if !starts_at(rest, 0, &f) {
+            continue;
+        }
+        let ok_after = match rest.get(f.len()) {
+            None => true,
+            Some(&c) => c == '、' || is_terminator(c) || is_kanji(c) || is_kata(c),
+        };
+        if !ok_after {
+            return None;
+        }
+        let r = match from {
+            "なかったら" => {
+                if neg_is_verb(before) {
+                    let mut m = mizen_for_neg(before);
+                    push(&mut m, to);
+                    m
+                } else {
+                    let mut m = before.to_vec();
+                    push(&mut m, "なからば");
+                    m
+                }
+            }
+            "かったら" => {
+                let mut probe = before.to_vec();
+                push(&mut probe, "かった");
+                if ka_verb(&probe) || !before.last().is_some_and(|&c| is_kanji(c) || c == 'し') {
+                    return None;
+                }
+                let mut m = before.to_vec();
+                push(&mut m, to);
+                m
+            }
+            "だったら" => {
+                if matches!(before.last(), Some('っ' | 'ん')) {
+                    return None;
+                }
+                let mut m = before.to_vec();
+                push(&mut m, to);
+                m
+            }
+            _ => {
+                let mut m = renyou_of_te(before, from.starts_with('だ'))?;
+                push(&mut m, to);
+                m
+            }
+        };
+        return Some((f.len(), r));
+    }
+    None
 }
 
 // ───────────────────────── 段五: 連体 ─────────────────────────
@@ -1564,6 +1716,15 @@ fn sentences(text: &[char]) -> Vec<(usize, usize)> {
     out
 }
 
+/// 方言の台詞か（規則の表「方言の印」の字並びを含むか）。方言は打ち手や作者の選んだ言葉なので、
+/// 文法の段は掛けず、`kenten` も口語として咎めない。
+fn hougen(s: &[char]) -> bool {
+    hyou::HOUGEN.iter().any(|m| {
+        let m = chars(m);
+        (0..s.len()).any(|i| starts_at(s, i, &m))
+    })
+}
+
 /// 一文を文語へ。
 fn one_sentence(sent: &[char], book: &mut Book) -> Chars {
     // 頭（開き括弧・空白）と尻（句点・閉じ括弧・空白）を外して本体だけを触る
@@ -1589,6 +1750,16 @@ fn one_sentence(sent: &[char], book: &mut Book) -> Chars {
     let mut s = body.to_vec();
     if s.is_empty() {
         return sent.to_vec();
+    }
+
+    if hougen(&s) {
+        // 方言の台詞は表記（仮名遣ひ・旧字体）だけ直し、言葉と文末は書き換へない
+        kanazukai(&mut s, book);
+        let mut out = pre.to_vec();
+        out.extend(s);
+        out.extend_from_slice(aside);
+        out.extend_from_slice(post);
+        return out;
     }
 
     buntou(&mut s, 0, book);
@@ -1664,6 +1835,192 @@ fn quoted(t: &[char]) -> Vec<bool> {
 ///
 /// 本物の文語を渡しても仮名遣ひ・旧字体の段は何も変へない（冪等）。
 pub fn bungoka(text: &str) -> Sakubun {
+    kakinaoshi(text, &mut |seg, book| one_sentence(seg, book))
+}
+
+/// 作文の文体 — 書き手が選ぶ。表記（[`Hyouki`]）とは別の軸である。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Buntai {
+    /// 文体はそのまま（口語の文は口語のまま、文語の文は文語のまま）。表記だけ整へる。
+    Mama,
+    /// 文語体へ書き直す（文末・語彙・繋ぎ・連体）。
+    Bungo,
+}
+
+/// 作文の表記。矢立の既定は正字正かな。新字新かなは対外向けのコンバータ（[`crate::shinkana`]）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hyouki {
+    /// 正字正かな（正字・歴史的仮名遣ひ）。`ookaki` で促音・拗音を大書きにする（言つた・ちよつと）。
+    Seiji { ookaki: bool },
+    /// 新字新かな（「常用漢字表」の字体・「現代仮名遣い」）— 読み慣れない人に渡すとき。
+    Shinji,
+}
+
+/// 文体と表記を別々に選んで書く。矢立の既定は「文体はそのまま・正字正かな」。四通りのどれでもよい:
+///
+/// | 文体＼表記 | 正字正かな | 新字新かな（対外向け） |
+/// |---|---|---|
+/// | そのまま | [`seiji_seikana`]（思います → 思ひます） | [`crate::shinkana::naosu`]（思ひます → 思います） |
+/// | 文語 | [`bungoka`]（思います → 思ふ） | 文語体へ直してから新字新かなへ（思います → 思う） |
+///
+/// `odoriji` は正字正かなの時だけ効く（新字新かなでは踊り字を開いたまま）。
+pub fn kaku(text: &str, buntai: Buntai, hyouki: Hyouki, odoriji: bool) -> Sakubun {
+    let r = match (buntai, hyouki) {
+        (Buntai::Bungo, Hyouki::Seiji { .. }) => bungoka(text),
+        (Buntai::Mama, Hyouki::Seiji { .. }) => seiji_seikana(text, false),
+        (Buntai::Bungo, Hyouki::Shinji) => return shinkana_ni(bungoka(text)),
+        (Buntai::Mama, Hyouki::Shinji) => {
+            return shinkana_ni(Sakubun {
+                text: text.to_string(),
+                kaki: Vec::new(),
+            })
+        }
+    };
+    let r = if odoriji { odoriji_ni(r) } else { r };
+    match hyouki {
+        Hyouki::Seiji { ookaki: true } => ookaki_ni(r),
+        _ => r,
+    }
+}
+
+/// 書き上げた文を対外向けのコンバータに掛け、直しの帳面に一行足す。
+fn shinkana_ni(mut r: Sakubun) -> Sakubun {
+    let t = crate::shinkana::naosu(&r.text);
+    if t != r.text {
+        let mut book = Book {
+            kaki: std::mem::take(&mut r.kaki),
+        };
+        book.add(
+            "shinkana",
+            "正字正かな",
+            "新字新かな",
+            "対外向けに新字新かなへ（常用漢字表・現代仮名遣い）",
+        );
+        r.kaki = book.kaki;
+        r.text = t;
+    }
+    r
+}
+
+/// 正字正かなで書く — 文体はそのまま（口語の文は口語のまま）、仮名遣ひと字体を正字正かなへ。
+///
+/// 「思います」→「思ひます」、「考えている」→「考へてゐる」、「行こう」→「行かう」、
+/// 「でしょう」→「でせう」、「国」→「國」。砕けた口語も格調高い文語も正字正かなで書く、といふ
+/// 矢立の書き方で、文体を文語へ書き換へる [`bungoka`] とは別の軸である。`ookaki` を立てると
+/// 促音・拗音を大書きにする（「言った」→「言つた」、「ちょっと」→「ちよつと」）。
+/// 引用（「」『』``）は書き換へない。
+pub fn seiji_seikana(text: &str, ookaki: bool) -> Sakubun {
+    let mut r = kakinaoshi(text, &mut |seg, book| {
+        let mut s = seg.to_vec();
+        kanazukai(&mut s, book);
+        ishi(&mut s, book);
+        s
+    });
+    if ookaki {
+        r = ookaki_ni(r);
+    }
+    r
+}
+
+/// 促音・拗音の小書きを大書きに（引用の外だけ）。
+fn ookaki_ni(mut r: Sakubun) -> Sakubun {
+    let t = chars(&r.text);
+    let mask = quoted(&t);
+    let mut book = Book {
+        kaki: std::mem::take(&mut r.kaki),
+    };
+    let mut out = Chars::with_capacity(t.len());
+    let mut changed = String::new();
+    for (i, &c) in t.iter().enumerate() {
+        let big = if mask[i] { None } else { ookaki_of(c) };
+        match big {
+            Some(b) => {
+                if !changed.contains(c) {
+                    changed.push(c);
+                }
+                out.push(b);
+            }
+            None => out.push(c),
+        }
+    }
+    if !changed.is_empty() {
+        let to: String = changed.chars().filter_map(ookaki_of).collect();
+        book.add("ookaki", &changed, &to, "促音・拗音の小書きを大書きに");
+    }
+    r.kaki = book.kaki;
+    r.text = out.into_iter().collect();
+    r
+}
+
+/// 小書きの仮名の大書き（っ→つ・ゃ→や・ッ→ツ）。
+fn ookaki_of(c: char) -> Option<char> {
+    let (small, big) = (
+        "ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ",
+        "あいうえおつやゆよわアイウエオツヤユヨワ",
+    );
+    small
+        .chars()
+        .position(|s| s == c)
+        .and_then(|i| big.chars().nth(i))
+}
+
+/// 五段の意志・推量の「〜おう」（行こう・思おう）を歴史的仮名遣ひの「〜かう・〜はう」へ。
+///
+/// 漢字の後の お段の仮名＋う で、後ろが文の終り・読点・と・か・よ・ぜ・ね・や・ぢや の時だけ。
+/// 一段（見よう）・サ変（しよう）は歴史的にも「よう」なので触らない。ハ行四段（思おう）は は に。
+fn ishi(s: &mut Chars, book: &mut Book) {
+    let mut out = Chars::with_capacity(s.len());
+    let mut i = 0;
+    while i < s.len() {
+        let c = s[i];
+        let next = s.get(i + 1).copied();
+        let after = s.get(i + 2).copied();
+        let ok_after = match after {
+            None => true,
+            Some(a) => {
+                is_terminator(a)
+                    || matches!(
+                        a,
+                        '、' | 'と' | 'か' | 'よ' | 'ぜ' | 'ね' | 'や' | 'ぢ' | 'じ' | '」' | '』'
+                    )
+            }
+        };
+        let prev_kanji = out.last().is_some_and(|&p| is_kanji(p));
+        let a_row = match c {
+            'こ' => Some('か'),
+            'ご' => Some('が'),
+            'そ' => Some('さ'),
+            'と' => Some('た'),
+            'の' => Some('な'),
+            'ぼ' => Some('ば'),
+            'も' => Some('ま'),
+            'ろ' => Some('ら'),
+            'お' => Some('は'),
+            _ => None,
+        };
+        if let (Some(a), Some('う'), true, true) = (a_row, next, prev_kanji, ok_after) {
+            let from = format!("{}{c}う", out.last().unwrap());
+            let to = format!("{}{a}う", out.last().unwrap());
+            out.push(a);
+            out.push('う');
+            book.add(
+                "kana",
+                &from,
+                &to,
+                "意志・推量の「う」の前を歴史的仮名遣ひへ",
+            );
+            i += 2;
+            continue;
+        }
+        out.push(c);
+        i += 1;
+    }
+    *s = out;
+}
+
+/// 引用の外を文ごとに `sentence` で書き直し、最後に正字（旧字体）へ。[`bungoka`] と
+/// [`seiji_seikana`] の共通の骨組み。
+fn kakinaoshi(text: &str, sentence: &mut dyn FnMut(&[char], &mut Book) -> Chars) -> Sakubun {
     let t = chars(text);
     let mask = quoted(&t);
     let mut book = Book::default();
@@ -1684,7 +2041,7 @@ pub fn bungoka(text: &str) -> Sakubun {
         } else {
             let mut part = Chars::with_capacity(seg.len() + 8);
             for (a, b) in sentences(seg) {
-                part.extend(one_sentence(&seg[a..b], &mut book));
+                part.extend(sentence(&seg[a..b], &mut book));
             }
             let naoshi = seiji::naoshi(&part);
             for (c, n) in part.iter_mut().zip(naoshi) {
@@ -1749,7 +2106,11 @@ pub fn bungoka(text: &str) -> Sakubun {
 /// こころ→こゝろ、いろいろ→いろ〳〵）。をどり字法の通り語の切れ目を跨いでは使はない
 /// （`core/src/odoriji.rs`・國語の規則表の「踊り字」）。
 pub fn bungoka_odoriji(text: &str) -> Sakubun {
-    let mut r = bungoka(text);
+    odoriji_ni(bungoka(text))
+}
+
+/// 書き上げた文の一語の中の重なりを踊り字に（人々・こゝろ・いろ〳〵）、直しの帳面に足す。
+fn odoriji_ni(mut r: Sakubun) -> Sakubun {
     let t = crate::odoriji::kaku(&r.text);
     if t != r.text {
         let mut book = Book {
@@ -1997,6 +2358,20 @@ pub fn kenten(text: &str) -> Vec<Kizu> {
         }
     }
 
+    // 文語の尊敬「おはします」の ます は口語の丁寧ではない
+    out.retain(|k| {
+        !(k.rule == "R10" && k.start >= 3 && t[k.start - 3..k.start] == ['お', 'は', 'し'])
+    });
+    // 方言の台詞（規則の表「方言の印」）の中の口語は咎めない — 作文も書き換へない
+    let dialect: Vec<(usize, usize)> = sentences(&t)
+        .into_iter()
+        .filter(|&(a, b)| hougen(&t[a..b]))
+        .collect();
+    out.retain(|k| {
+        !(matches!(k.rule, "R2" | "R5" | "R10" | "Y2" | "R11")
+            && dialect.iter().any(|&(a, b)| (a..b).contains(&k.start)))
+    });
+
     out.sort_by_key(|k| (k.start, k.rule));
     // 同じ位置で長い方を残す（R10 の「ました」と「ます」は重ならないが念のため）
     out.dedup_by(|b, a| a.start == b.start && a.rule == b.rule);
@@ -2106,6 +2481,71 @@ mod tests {
         assert_eq!(b("事件が起った。"), "事件が起りたり。");
         // 助詞が無ければ決めない
         assert_eq!(b("通った。"), "通った。");
+    }
+
+    #[test]
+    fn 文体はそのまま正字正かなで書く() {
+        let k = |t: &str| seiji_seikana(t, false).text;
+        assert_eq!(k("私はそう思います。"), "私はさう思ひます。");
+        assert_eq!(k("よく考えている。"), "よく考へてゐる。");
+        assert_eq!(k("明日は学校へ行こうか。"), "明日は學校へ行かうか。");
+        assert_eq!(k("それを思おう。"), "それを思はう。");
+        assert_eq!(k("見ようと思う。"), "見ようと思ふ。"); // 一段の意志は歴史的にも「よう」
+        assert_eq!(k("雨でしょう。"), "雨でせう。");
+        assert_eq!(k("何だかあたりそうね。"), "何だかあたりさうね。");
+        assert_eq!(k("尻餅をついたろう。"), "尻餠をついたらう。");
+        assert_eq!(k("ありがとう。"), "ありがたう。");
+        // 文末も語も変へない（文語体にしない）
+        assert_eq!(k("本を読みました。"), "本を讀みました。");
+        // 引用は書き換へない
+        assert_eq!(
+            k("彼は「国へ帰る」と言った。"),
+            "彼は「国へ帰る」と言った。"
+        );
+        // 大書きは選べる
+        assert_eq!(
+            seiji_seikana("ちょっと言った。", true).text,
+            "ちよつと言つた。"
+        );
+        assert_eq!(
+            seiji_seikana("ちょっと言った。", false).text,
+            "ちょっと言った。"
+        );
+        let r = seiji_seikana("ちょっと思います。", true);
+        assert!(r.kaki.iter().any(|x| x.rule == "ookaki"), "{:?}", r.kaki);
+    }
+
+    #[test]
+    fn 仮定のたらと方言の台詞() {
+        assert_eq!(b("もし間違ったら、直します。"), "もし間違ひたらば、直す。");
+        assert_eq!(
+            b("本を読んだら返してください。"),
+            "本を讀みたらば返されたし。"
+        );
+        assert_eq!(b("雨だったら行かない。"), "雨ならば行かず。");
+        assert_eq!(b("高かったら買わない。"), "高からば買はず。");
+        assert_eq!(b("行かなかったら困る。"), "行かざらば困る。");
+        assert_eq!(b("疲れたらしい。"), "疲れたらしい。"); // 「らしい」の たら は仮定ではない
+        assert_eq!(b("本はない。"), "本はなし。");
+        // 敬語・ウ音便＋ございます
+        assert_eq!(b("内宮でいらっしゃいます。"), "内宮におはします。");
+        assert_eq!(b("なにを仰有います。"), "なにをのたまふ。");
+        assert_eq!(
+            b("莫迦なことをおっしゃいますな。"),
+            "莫迦なことをのたまふ。"
+        );
+        assert_eq!(b("その下へやつて來ました。"), "その下へやつて來たり。");
+        assert_eq!(b("宜しゅうございます。"), "宜し。");
+        assert_eq!(b("ええ可うございますともね。"), "ええ可し。");
+        assert_eq!(
+            b("蟹です、あのすくすくと刺のある。"),
+            "蟹なり、あのすくすくと刺のある。"
+        );
+        // 方言の台詞は書き換へず、点検も咎めない
+        let d = "ようござらっせえました、御參詣でがすかな。";
+        assert_eq!(b(d), d);
+        assert!(kenten(d).iter().all(|k| k.rule == "R1" || k.rule == "Y1"));
+        assert!(kenten("内宮におはします。").is_empty());
     }
 
     #[test]
