@@ -142,9 +142,18 @@ public final class KeyboardState: ObservableObject {
 
     /// 英数・記号の面の一打。未確定があれば先に確定してから、字を入力欄へ直に送る。
     public func typeChar(_ text: String) {
+        // 仮名の踊り字は打ちかけの読みへ積む（こ ゝ ろ → 心・いろ 〳〵 → 色々）。読みが無ければそのまま書く
+        if henkan.isComposing && Self.kanaOdoriji.contains(text) {
+            run { $0.insertKana(text) }
+            shift = false
+            return
+        }
         insertDirect(shift ? text.uppercased() : text)
         shift = false
     }
+
+    /// 読みへ積む踊り字（國語の規則表の「踊り字」のうち仮名を繰り返すもの）。
+    static let kanaOdoriji: Set<String> = ["ゝ", "ゞ", "ヽ", "ヾ", "〳〵", "〴〵"]
 
     public func switchMen() {
         men = men.next

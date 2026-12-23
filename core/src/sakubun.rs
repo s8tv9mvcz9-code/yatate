@@ -51,7 +51,7 @@ use crate::seiji;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Kaki {
     /// どの段で直したか（`"goi"` 語彙・`"kana"` 仮名遣ひ・`"bunmatsu"` 文末・
-    /// `"setsuzoku"` 繋ぎ・`"rentai"` 連体・`"seiji"` 語で決める正字・`"kyuji"` 旧字体）。
+    /// `"setsuzoku"` 繋ぎ・`"rentai"` 連体・`"seiji"` 語で決める正字・`"kyuji"` 旧字体・`"odoriji"` 踊り字）。
     pub rule: &'static str,
     /// 直す前の形。
     pub from: String,
@@ -1661,6 +1661,51 @@ pub fn bungoka(text: &str) -> Sakubun {
         text: out.into_iter().collect(),
         kaki: book.kaki,
     }
+}
+
+/// [`bungoka`] に加へ、**踊り字で書く**（一語の中の重なりを 々・ゝ・ゞ・〳〵 へ。人人→人々、
+/// こころ→こゝろ、いろいろ→いろ〳〵）。をどり字法の通り語の切れ目を跨いでは使はない
+/// （`core/src/odoriji.rs`・國語の規則表の「踊り字」）。
+pub fn bungoka_odoriji(text: &str) -> Sakubun {
+    let mut r = bungoka(text);
+    let t = crate::odoriji::kaku(&r.text);
+    if t != r.text {
+        let mut book = Book {
+            kaki: std::mem::take(&mut r.kaki),
+        };
+        for (from, to) in odoriji_diff(&r.text, &t) {
+            book.add("odoriji", &from, &to, "踊り字で書く");
+        }
+        r.kaki = book.kaki;
+        r.text = t;
+    }
+    r
+}
+
+/// 踊り字で書いた箇所（符号とその前の字）。字の数が変はるのは三字以上の くの字点 だけなので、
+/// そのときは文ごと見せる。
+fn odoriji_diff(before: &str, after: &str) -> Vec<(String, String)> {
+    let b: Vec<char> = before.chars().collect();
+    let a: Vec<char> = after.chars().collect();
+    if a.len() != b.len() {
+        return vec![(before.to_string(), after.to_string())];
+    }
+    let mut out = Vec::new();
+    let mut k = 0;
+    while k < a.len() {
+        if a[k] == b[k] {
+            k += 1;
+            continue;
+        }
+        let s = k.saturating_sub(1);
+        let mut e = k;
+        while e < a.len() && a[e] != b[e] {
+            e += 1;
+        }
+        out.push((b[s..e].iter().collect(), a[s..e].iter().collect()));
+        k = e;
+    }
+    out
 }
 
 // ───────────────────────── 検点 ─────────────────────────
