@@ -33,8 +33,15 @@
 
 - **OpenCC（新字体 → 舊字體の対応）** — https://github.com/BYVoid/OpenCC
   Licensed under the **Apache License 2.0**。`JPShinjitaiCharacters.txt`（npm の opencc-data 1.4.2）を、
-  『廣韻』の字頭で引けない新字体・異体を引き直す鍵にだけ使つた（内 → 內・撃 → 擊）。焼いたのは
-  `core/data/kouin.tsv` の地位で、対応の表そのものは同梱しない（手順は `scripts/gen_kouin.mjs`）。
+  『廣韻』の字頭で引けない新字体・異体を引き直す鍵にだけ使つた（内 → 內・撃 → 擊）。
+- **yitizi（異体字の表）** — https://github.com/nk2028/yitizi
+  nk2028。**CC0 1.0**（npm の yitizi 0.1.3）。OpenCC で引けない字を引き直す鍵に使つた（着 → 著・岩 → 巖）。
+- **Unihan Database（kJapaneseOn）** — https://www.unicode.org/charts/unihan.html
+  © Unicode, Inc. **Unicode License**（npm の cjk-unihan 0.0.3 が SQLite に収めたもの、MIT）。異体で引いた
+  地位から規則で起こした字音を、日本の音と照らして地位を選ぶのに使つた（着 の異体の 箸〈ちよ〉を除く）。
+
+  三つとも対応の表そのものは同梱しない。焼いたのは引き直す字と採つた地位の表 `ssot/itaiji.tsv`
+  （出典の欄つき）と `core/data/kouin.tsv` の地位（手順は `scripts/gen_itaiji.py`・`scripts/gen_kouin.mjs`）。
 
 ## 第三者ソフトウェア
 

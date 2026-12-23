@@ -1,0 +1,300 @@
+# 字<TAB>『廣韻』で引く異体<TAB>採つた音韻地位<TAB>出典 — scripts/gen_itaiji.py が起こす（手で直さない）。
+# 『廣韻』で引けない新字体・異体（核の舊字の写像の外）を、OpenCC（Apache-2.0）の日本の新字体 → 舊字體の対応、
+# nk2028 の yitizi（CC0）の異体字の順に引き直し、規則で起こした字音が Unihan（Unicode License）の
+# kJapaneseOn に在る地位だけを採る。scripts/gen_kouin.mjs がこの表を読んで core/data/kouin.tsv に焼く。
+亀	龜	見合三B脂平 見三C尤平	OpenCC・Unihan kJapaneseOn KI KIN KYUU
+亘	亙	見開一登去	OpenCC・Unihan kJapaneseOn KAN KOU SEN
+享	亯	曉開三C陽上	yitizi・Unihan kJapaneseOn KYOU
+仭	仞	日開三真去	yitizi・Unihan kJapaneseOn JIN
+侠	俠	匣開四添入	OpenCC・Unihan kJapaneseOn KYOU
+値	值	澄開三之去	OpenCC・Unihan kJapaneseOn CHI CHOKU
+倶	俱	見合三C虞平	OpenCC・Unihan kJapaneseOn KU
+倹	儉	羣開三B鹽上	OpenCC・Unihan kJapaneseOn KEN
+偸	偷	透一侯平	yitizi・Unihan kJapaneseOn CHUU TOU
+偽	僞	疑合三B支去	OpenCC・Unihan kJapaneseOn GI KA
+兎	兔	透一模去	OpenCC・Unihan kJapaneseOn TO
+内	內	泥合一灰去	OpenCC・Unihan kJapaneseOn DAI NAI
+册	冊	初開二耕入	yitizi・Unihan kJapaneseOn SAKU SATSU
+冐	冒	明一豪去 明一登入	yitizi・Unihan kJapaneseOn BOKU BOU MOU
+冗	宂	日三鍾上	yitizi・Unihan kJapaneseOn JOU
+冨	富	幫三C尤去	yitizi・Unihan kJapaneseOn FU FUU
+冪	羃	明四青入	yitizi・Unihan kJapaneseOn BEKI
+冲	沖	澄三東平	yitizi・Unihan kJapaneseOn CHUU
+决	決	曉合四先入 見合四先入	yitizi・Unihan kJapaneseOn KECHI KETSU
+凛	凜	來開三侵上	yitizi・Unihan kJapaneseOn RIN
+剣	劒	見開三C嚴去	yitizi・Unihan kJapaneseOn KEN
+剥	剝	幫二江入	yitizi・Unihan kJapaneseOn HAKU
+剱	劒	見開三C嚴去	yitizi・Unihan kJapaneseOn KEN
+劍	劒	見開三C嚴去	yitizi・Unihan kJapaneseOn KEN
+劔	劒	見開三C嚴去	yitizi・Unihan kJapaneseOn KEN
+劵	券	溪合三C元去	yitizi・Unihan kJapaneseOn GEN KEN
+勧	勸	溪合三C元去	OpenCC・Unihan kJapaneseOn KAN
+勲	勳	曉合三C文平	OpenCC・Unihan kJapaneseOn KUN
+勾	句	見一侯平 見一侯去	yitizi・Unihan kJapaneseOn KOU
+匝	帀	精開一覃入	yitizi・Unihan kJapaneseOn SOU
+卍	万	明三C元去	yitizi・Unihan kJapaneseOn BAN MAN
+厠	廁	初開三之去	OpenCC・Unihan kJapaneseOn SHI
+厦	廈	匣開二麻上	yitizi・Unihan kJapaneseOn KA
+厨	廚	澄合三虞平	yitizi・Unihan kJapaneseOn CHUU ZU
+厩	廏	見三C尤去	yitizi・Unihan kJapaneseOn KYUU
+厳	嚴	疑開三C嚴平	OpenCC・Unihan kJapaneseOn GEN GON
+叙	敘	邪開三魚上	OpenCC・Unihan kJapaneseOn JO
+吊	弔	端開四蕭去	yitizi・Unihan kJapaneseOn CHOU
+呆	獃	疑開一咍平	yitizi・Unihan kJapaneseOn BOU GAI HOU
+呑	吞	透開一痕平 透開四先平	yitizi・Unihan kJapaneseOn DON TEN TON
+咲	笑	心開三宵去	yitizi・Unihan kJapaneseOn SHOU
+唖	啞	影開二麻上 影開二麻去	OpenCC・Unihan kJapaneseOn A
+啣	銜	匣開二銜平	yitizi・Unihan kJapaneseOn GAN KAN
+喩	喻	以合三虞去	yitizi・Unihan kJapaneseOn YU
+嗅	齅	曉三C尤去	yitizi・Unihan kJapaneseOn KYUU
+嘘	噓	曉開三C魚平 曉開三C魚去	OpenCC・Unihan kJapaneseOn KYO
+嘩	譁	曉合二麻平	yitizi・Unihan kJapaneseOn KA KE
+嘴	觜	精開三支平 精合三支平 精合三支上	yitizi・Unihan kJapaneseOn SHI
+噸	吨	透合一魂上	yitizi・Unihan kJapaneseOn TON
+嚢	囊	泥開一唐平	yitizi・Unihan kJapaneseOn NOU
+囘	回	匣合一灰平	yitizi・Unihan kJapaneseOn E KAI
+圀	國	見合一登入	yitizi・Unihan kJapaneseOn KOKU
+埜	野	常開三魚上 以開三麻上	yitizi・Unihan kJapaneseOn SHO YA
+埼	崎	溪開三B支平 羣開三C微平	yitizi・Unihan kJapaneseOn KI
+堺	界	見開二皆去	yitizi・Unihan kJapaneseOn KAI
+壷	壺	匣一模平	yitizi・Unihan kJapaneseOn KO
+夛	多	端開一歌平	yitizi・Unihan kJapaneseOn TA
+奥	奧	影開一豪去	OpenCC・Unihan kJapaneseOn OU
+奨	獎	精開三陽上	OpenCC・Unihan kJapaneseOn SHOU SOU
+奬	獎	精開三陽上	yitizi・Unihan kJapaneseOn SHOU SOU
+姉	姊	精開三脂上	OpenCC・Unihan kJapaneseOn SHI
+姫	姬	見開三C之平	OpenCC・Unihan kJapaneseOn KI
+婀	娿	影開一歌平 影開一歌上	yitizi・Unihan kJapaneseOn A
+婿	壻	心開四齊去	yitizi・Unihan kJapaneseOn SEI
+宍	肉	日三東入	yitizi・Unihan kJapaneseOn NIKU
+寛	寬	溪合一寒平	OpenCC・Unihan kJapaneseOn KAN
+寳	寶	幫一豪上	yitizi・Unihan kJapaneseOn HOU
+尅	克	溪開一登入	yitizi・Unihan kJapaneseOn KOKU
+尭	堯	疑開四蕭平	OpenCC・Unihan kJapaneseOn GYOU
+屡	屢	來合三虞去	yitizi・Unihan kJapaneseOn RU
+岩	巖	疑開二銜平	yitizi・Unihan kJapaneseOn GAN
+峰	峯	滂三C鍾平	OpenCC・Unihan kJapaneseOn HOU
+崑	崐	見合一魂平	yitizi・Unihan kJapaneseOn KON
+崕	厓	疑開二佳平	yitizi・Unihan kJapaneseOn GAI
+嵆	嵇	匣開四齊平	yitizi・Unihan kJapaneseOn GEI KEI
+嵜	崎	溪開三B支平 羣開三C微平	yitizi・Unihan kJapaneseOn KI
+嶋	島	端開一豪上	yitizi・Unihan kJapaneseOn TOU
+嶌	島	端開一豪上	yitizi・Unihan kJapaneseOn TOU
+巌	巖	疑開二銜平	OpenCC・Unihan kJapaneseOn GAN
+巓	巔	端開四先平	yitizi・Unihan kJapaneseOn TEN
+幇	幫	幫一唐平	yitizi・Unihan kJapaneseOn HOU
+廻	回	匣合一灰平	yitizi・Unihan kJapaneseOn E KAI
+廼	乃	泥開一咍上	yitizi・Unihan kJapaneseOn DAI NAI
+弉	奘	從開一唐上 從開一唐去	yitizi・Unihan kJapaneseOn JOU SOU ZOU
+弥	彌	明三A支平	OpenCC・Unihan kJapaneseOn MI
+彦	彥	疑開三B仙去	OpenCC・Unihan kJapaneseOn GEN
+忰	悴	從合三脂去	yitizi・Unihan kJapaneseOn SUI
+恒	恆	匣開一登平	OpenCC・Unihan kJapaneseOn KOU
+悦	悅	以合三仙入	OpenCC・Unihan kJapaneseOn ETSU
+悳	德	端開一登入	yitizi・Unihan kJapaneseOn TOKU
+惧	懼	羣合三C虞去	yitizi・Unihan kJapaneseOn GU KU
+戯	戲	曉開三B支平 曉開三B支去	OpenCC・Unihan kJapaneseOn GI KI
+托	侂	透開一唐入	yitizi・Unihan kJapaneseOn TAKU
+扼	㧖	影開二耕入	yitizi・Unihan kJapaneseOn AKU YAKU
+抛	拋	滂二肴平 滂二肴去	yitizi・Unihan kJapaneseOn HOU
+拿	拏	孃開二麻平	yitizi・Unihan kJapaneseOn DA NA
+掲	揭	溪開三B祭去 見開三C元入 羣開三C元入 羣開三B仙入 溪開三B仙入 見開三B仙入	OpenCC・Unihan kJapaneseOn KEI KETSU
+掴	摑	見合二耕入	OpenCC・Unihan kJapaneseOn KAKU
+掻	搔	心開一豪平	OpenCC・Unihan kJapaneseOn SOU
+揺	搖	以開三宵平 以開三宵去	OpenCC・Unihan kJapaneseOn YOU
+搗	擣	端開一豪上	yitizi・Unihan kJapaneseOn TOU
+搬	搫	並一寒平	yitizi・Unihan kJapaneseOn HAN
+撃	擊	見開四青入	OpenCC・Unihan kJapaneseOn GEKI KEKI
+撹	攪	見開二肴上	OpenCC・Unihan kJapaneseOn KAKU KOU
+敍	敘	邪開三魚上	yitizi・Unihan kJapaneseOn JO
+晄	晃	匣合一唐上	yitizi・Unihan kJapaneseOn KOU OU
+晋	晉	精開三真去	OpenCC・Unihan kJapaneseOn SHIN
+晒	曬	生開三支去 生開二佳去	yitizi・Unihan kJapaneseOn SAI SHI
+晩	晚	明三C元上	OpenCC・Unihan kJapaneseOn BAN
+曵	曳	以開三祭去	yitizi・Unihan kJapaneseOn EI
+曽	曾	精開一登平 從開一登平	OpenCC・Unihan kJapaneseOn SO SOU ZO
+条	條	定開四蕭平	OpenCC・Unihan kJapaneseOn JOU
+査	查	崇開二麻平	OpenCC・Unihan kJapaneseOn SA
+柾	柩	羣三C尤去	yitizi・Unihan kJapaneseOn KYUU
+柿	柹	崇開三之上	yitizi・Unihan kJapaneseOn SHI
+桜	櫻	影開二耕平	OpenCC・Unihan kJapaneseOn OU YOU
+桧	檜	見合一泰去	OpenCC・Unihan kJapaneseOn KAI
+桿	杆	見開一寒去	yitizi・Unihan kJapaneseOn GAN KAN
+梼	檮	定開一豪平 澄三尤平 端開一豪上	yitizi・Unihan kJapaneseOn TOU
+棋	棊	羣開三C之平	yitizi・Unihan kJapaneseOn GI KI
+棕	椶	精一東平	yitizi・Unihan kJapaneseOn SHU SOU
+楕	橢	透合一歌上	yitizi・Unihan kJapaneseOn DA
+楡	榆	以合三虞平	OpenCC・Unihan kJapaneseOn YU
+楳	梅	明一灰平	yitizi・Unihan kJapaneseOn BAI
+槇	槙	端開四先平 章開三真上	yitizi・Unihan kJapaneseOn SHIN TEN
+槓	杠	見二江平	yitizi・Unihan kJapaneseOn KOU
+様	㨾	以開三陽去	yitizi・Unihan kJapaneseOn SHOU YOU
+樣	㨾	以開三陽去	yitizi・Unihan kJapaneseOn SHOU YOU
+横	橫	見合一唐平 匣合二庚平 匣合二庚去	OpenCC・Unihan kJapaneseOn KOU OU
+歩	步	並一模去	OpenCC・Unihan kJapaneseOn BU FU HO
+歳	歲	心合三祭去	OpenCC・Unihan kJapaneseOn SAI SEI
+殴	毆	影一侯上	OpenCC・Unihan kJapaneseOn OU
+殻	㱿	溪二江入	yitizi・Unihan kJapaneseOn KAKU KOKU
+殼	㱿	溪二江入	yitizi・Unihan kJapaneseOn KAKU KOKU
+毘	毗	並三A脂平	yitizi・Unihan kJapaneseOn BI HI
+氷	冰	幫三B蒸平	OpenCC・Unihan kJapaneseOn HYOU
+没	沒	明一魂入	OpenCC・Unihan kJapaneseOn BOTSU
+泪	淚	來合三脂去	yitizi・Unihan kJapaneseOn REI RUI
+涛	濤	定開一豪平	OpenCC・Unihan kJapaneseOn TOU
+涜	瀆	定一東入	yitizi・Unihan kJapaneseOn TOKU TOU
+渇	渴	溪開一寒入	OpenCC・Unihan kJapaneseOn KATSU
+渉	涉	常開三鹽入	OpenCC・Unihan kJapaneseOn SHOU
+渕	淵	影合四先平	yitizi・Unihan kJapaneseOn EN
+湧	涌	以三鍾上	yitizi・Unihan kJapaneseOn YOU YUU
+溯	泝	心一模去	yitizi・Unihan kJapaneseOn SO
+漑	摡	見開一咍去	yitizi・Unihan kJapaneseOn GAI KAI
+潴	瀦	知開三魚平	yitizi・Unihan kJapaneseOn CHO
+濵	濱	幫三A真平	yitizi・Unihan kJapaneseOn HIN
+瀕	濱	幫三A真平	yitizi・Unihan kJapaneseOn HIN
+烹	亨	滂二庚平	yitizi・Unihan kJapaneseOn HOU
+焔	焰	以開三鹽去	OpenCC・Unihan kJapaneseOn EN
+煕	熙	曉開三C之平	yitizi・Unihan kJapaneseOn KI
+煮	煑	章開三魚上	yitizi・Unihan kJapaneseOn SHA SHO
+燗	爛	來開一寒去	yitizi・Unihan kJapaneseOn KAN RAN
+犠	犧	曉開三B支平	OpenCC・Unihan kJapaneseOn GI KI
+状	狀	崇開三陽去	OpenCC・Unihan kJapaneseOn JOU
+狭	狹	匣開二咸入	OpenCC・Unihan kJapaneseOn KYOU
+珎	珍	知開三真平	yitizi・Unihan kJapaneseOn CHIN
+琉	瑠	來三尤平	yitizi・Unihan kJapaneseOn RU RYUU
+瑙	碯	泥開一豪上	yitizi・Unihan kJapaneseOn DOU NOU
+瑶	瑤	以開三宵平	yitizi・Unihan kJapaneseOn YOU
+産	產	生開二山上	OpenCC・Unihan kJapaneseOn SAN
+甦	穌	心一模平	yitizi・Unihan kJapaneseOn SO
+畳	疊	定開四添入	OpenCC・Unihan kJapaneseOn CHOU JOU
+疱	皰	滂二肴去 並二肴去	yitizi・Unihan kJapaneseOn HOU
+痩	瘦	生三尤去	OpenCC・Unihan kJapaneseOn SHUU SOU
+痺	痹	幫三A脂去	OpenCC・Unihan kJapaneseOn HI
+癒	愈	以合三虞上	yitizi・Unihan kJapaneseOn YU
+皓	晧	匣開一豪上	yitizi・Unihan kJapaneseOn KOU
+眞	真	章開三真平	yitizi・Unihan kJapaneseOn SHIN
+着	著	知開三陽入 澄開三陽入	yitizi・Unihan kJapaneseOn CHAKU JAKU
+睾	皋	見開一豪平	yitizi・Unihan kJapaneseOn KOU
+砒	磇	滂四齊平	yitizi・Unihan kJapaneseOn HEI HI
+砕	碎	心合一灰去	OpenCC・Unihan kJapaneseOn SAI
+砲	炮	並二肴平 滂二肴去	yitizi・Unihan kJapaneseOn HOU
+砺	礪	來開三祭去	OpenCC・Unihan kJapaneseOn REI
+碍	礙	疑開一咍去	yitizi・Unihan kJapaneseOn GAI GE
+碗	椀	影合一寒上	yitizi・Unihan kJapaneseOn WAN
+磁	瓷	從開三脂平	yitizi・Unihan kJapaneseOn JI SHI
+祢	禰	泥開四齊上	OpenCC・Unihan kJapaneseOn DEI NAI NE
+祷	禱	端開一豪上 端開一豪去	OpenCC・Unihan kJapaneseOn TOU
+禄	祿	來一東入	OpenCC・Unihan kJapaneseOn ROKU
+税	稅	書合三祭去	OpenCC・Unihan kJapaneseOn DATSU ETSU ZEI
+稿	槀	見開一豪上 溪開一豪上	yitizi・Unihan kJapaneseOn KOU
+穉	稚	澄開三脂去	yitizi・Unihan kJapaneseOn CHI
+穏	穩	影合一魂上	OpenCC・Unihan kJapaneseOn ON
+穐	秋	清三尤平	yitizi・Unihan kJapaneseOn SHUU
+穣	穰	日開三陽平 日開三陽上	OpenCC・Unihan kJapaneseOn JOU
+窩	𡑟	影合一歌平	yitizi・Unihan kJapaneseOn KA WA
+筺	筐	溪合三C陽平	yitizi・Unihan kJapaneseOn KYOU
+箚	劄	知開二咸入	yitizi・Unihan kJapaneseOn SATSU TOU
+箪	簞	端開一寒平	yitizi・Unihan kJapaneseOn TAN
+篭	籠	來一東平 來三鍾平 來一東上	yitizi・Unihan kJapaneseOn ROU
+簒	篡	初合二刪去	yitizi・Unihan kJapaneseOn SAN SEN
+籐	藤	定開一登平	yitizi・Unihan kJapaneseOn TOU
+籘	藤	定開一登平	yitizi・Unihan kJapaneseOn TOU
+粧	妝	莊開三陽平	OpenCC・Unihan kJapaneseOn SHOU
+糺	糾	見開三A幽上	yitizi・Unihan kJapaneseOn KYUU
+絶	絕	從合三仙入	OpenCC・Unihan kJapaneseOn ZETSU
+縁	緣	以合三仙平 以合三仙去	OpenCC・Unihan kJapaneseOn EN
+縄	繩	船開三蒸平	OpenCC・Unihan kJapaneseOn BIN JOU YOU
+繋	繫	見開四齊去 匣開四齊去	OpenCC・Unihan kJapaneseOn KEI
+繍	繡	心三尤去	OpenCC・Unihan kJapaneseOn SHUU
+纒	纏	澄開三仙平 澄開三仙去	yitizi・Unihan kJapaneseOn TEN
+群	羣	羣合三C文平	OpenCC・Unihan kJapaneseOn GUN KUN
+耗	秏	曉開一豪去	yitizi・Unihan kJapaneseOn KOU MOU
+耻	恥	徹開三之上	yitizi・Unihan kJapaneseOn CHI
+聡	聰	清一東平	OpenCC・Unihan kJapaneseOn SOU
+聯	聮	來開三仙平	yitizi・Unihan kJapaneseOn REN
+肇	肈	澄開三宵上	yitizi・Unihan kJapaneseOn CHOU
+胚	肧	滂一灰平	yitizi・Unihan kJapaneseOn HAI
+胸	胷	曉三C鍾平	yitizi・Unihan kJapaneseOn KYOU
+脇	脅	曉開三C嚴入	yitizi・Unihan kJapaneseOn KYOU
+脈	脉	明二耕入	yitizi・Unihan kJapaneseOn BAKU MYAKU
+脱	脫	定合一寒入 透合一寒入	OpenCC・Unihan kJapaneseOn DATSU ETSU TAI
+臙	胭	影開四先平	yitizi・Unihan kJapaneseOn EN
+舎	舍	書開三麻上 書開三麻去	OpenCC・Unihan kJapaneseOn SHA
+舗	鋪	滂一模平 滂一模去	OpenCC・Unihan kJapaneseOn HO
+舘	館	見合一寒去	yitizi・Unihan kJapaneseOn KAN
+艪	樐	來一模上	yitizi・Unihan kJapaneseOn RO
+艶	艷	以開三鹽去	OpenCC・Unihan kJapaneseOn EN
+芦	蘆	來開三魚平 來一模平	OpenCC・Unihan kJapaneseOn RO
+苅	刈	疑開三C廢去	yitizi・Unihan kJapaneseOn GAI
+莱	萊	來開一咍平 來開一咍去	OpenCC・Unihan kJapaneseOn RAI RI
+菫	堇	羣開三B真平 見開三C殷上	yitizi・Unihan kJapaneseOn KIN
+萠	萌	明二耕平	yitizi・Unihan kJapaneseOn BOU HOU
+葱	蔥	清一東平	OpenCC・Unihan kJapaneseOn SOU
+蒋	蔣	精開三陽平 精開三陽上	OpenCC・Unihan kJapaneseOn SHOU SOU
+蕚	萼	疑開一唐入	yitizi・Unihan kJapaneseOn GAKU
+薫	薰	曉合三C文平 曉合三C文去	OpenCC・Unihan kJapaneseOn KUN
+薮	籔	生合三虞上 心一侯上	yitizi・Unihan kJapaneseOn SOU SU
+虱	蝨	生開三臻入	yitizi・Unihan kJapaneseOn SHITSU
+蛋	旦	端開一寒去	yitizi・Unihan kJapaneseOn TAN
+蛍	螢	匣合四青平	OpenCC・Unihan kJapaneseOn EI GYOU KEI
+蝉	蟬	常開三仙平	OpenCC・Unihan kJapaneseOn SEN ZEN
+蝋	蠟	來開一談入	OpenCC・Unihan kJapaneseOn ROU
+蝿	蠅	以開三蒸平	yitizi・Unihan kJapaneseOn YOU
+蟇	蟆	明二麻平	yitizi・Unihan kJapaneseOn BA
+衆	眾	章三東平 章三東去	yitizi・Unihan kJapaneseOn SHU SHUU
+衞	衛	云合三B祭去	yitizi・Unihan kJapaneseOn E EI
+装	裝	莊開三陽平 莊開三陽去	OpenCC・Unihan kJapaneseOn SHOU SOU
+裙	帬	羣合三C文平	yitizi・Unihan kJapaneseOn KUN
+裡	裏	來開三之上	yitizi・Unihan kJapaneseOn RI
+諌	諫	見開二刪去	yitizi・Unihan kJapaneseOn KAN
+讃	讚	精開一寒去	yitizi・Unihan kJapaneseOn SAN
+讐	讎	常三尤平	yitizi・Unihan kJapaneseOn SHUU
+賺	𧸖	澄開二咸去	yitizi・Unihan kJapaneseOn TAN
+贋	贗	疑開二刪去	OpenCC・Unihan kJapaneseOn GAN
+踪	蹤	精三鍾平	yitizi・Unihan kJapaneseOn SHOU SOU
+躯	軀	溪合三C虞平	yitizi・Unihan kJapaneseOn KU
+躰	軆	透開四齊上	yitizi・Unihan kJapaneseOn TAI TEI
+軽	輕	溪開三A清平 溪開三A清去	OpenCC・Unihan kJapaneseOn KEI KIN KYOU
+辣	辢	來開一寒入	yitizi・Unihan kJapaneseOn RATSU
+週	周	章三尤平	yitizi・Unihan kJapaneseOn SHUU
+逹	達	透開一寒入 定開一寒入	yitizi・Unihan kJapaneseOn DACHI TATSU
+遥	遙	以開三宵平	OpenCC・Unihan kJapaneseOn YOU
+邉	邊	幫四先平	yitizi・Unihan kJapaneseOn HEN
+郷	鄉	曉開三C陽平	OpenCC・Unihan kJapaneseOn GOU KYOU
+醤	醬	精開三陽去	OpenCC・Unihan kJapaneseOn SHOU
+釼	劒	見開三C嚴去	yitizi・Unihan kJapaneseOn KEN
+鈎	鉤	見一侯平	yitizi・Unihan kJapaneseOn KOU KU
+鋭	銳	以合三祭去 定合一泰去	OpenCC・Unihan kJapaneseOn EI TAI
+鍬	鍫	清開三宵平	yitizi・Unihan kJapaneseOn SHOU SHUU
+鎭	鎮	知開三真平 知開三真去	yitizi・Unihan kJapaneseOn CHIN TEN
+鐡	銕	透開四先入	yitizi・Unihan kJapaneseOn TECHI TETSU
+鑚	鑽	精合一寒平 精合一寒去	yitizi・Unihan kJapaneseOn SAN
+間	閒	見開二山平 見開二山去	yitizi・Unihan kJapaneseOn KAN KEN
+閲	閱	以合三仙入	OpenCC・Unihan kJapaneseOn ETSU
+隣	鄰	來開三真平	OpenCC・Unihan kJapaneseOn RIN
+霊	靈	來開四青平	OpenCC・Unihan kJapaneseOn REI RYOU
+靭	肕	日開三真去	yitizi・Unihan kJapaneseOn JIN
+靱	肕	日開三真去	yitizi・Unihan kJapaneseOn JIN
+鞍	鞌	影開一寒平	yitizi・Unihan kJapaneseOn AN
+韓	𩏑	匣開一寒平	yitizi・Unihan kJapaneseOn KAN
+韮	韭	見三C尤上	yitizi・Unihan kJapaneseOn KU KYOU
+頚	頸	羣開三A清平 見開三A清上	yitizi・Unihan kJapaneseOn KEI
+頬	頰	見開四添入	yitizi・Unihan kJapaneseOn KYOU
+頴	穎	以合三清上	OpenCC・Unihan kJapaneseOn EI
+頽	頹	定合一灰平	yitizi・Unihan kJapaneseOn TA TAI
+顔	顏	疑開二刪平	OpenCC・Unihan kJapaneseOn GAN GEN
+顕	顯	曉開四先上	OpenCC・Unihan kJapaneseOn GEN KEN
+飮	飲	影開三B侵上 影開三B侵去	yitizi・Unihan kJapaneseOn IN ON
+駄	馱	定開一歌平 定開一歌去	yitizi・Unihan kJapaneseOn DA DAI TA TAI
+駈	驅	溪合三C虞平 溪合三C虞去	OpenCC・Unihan kJapaneseOn KU
+験	驗	疑開三B鹽去	OpenCC・Unihan kJapaneseOn GEN KEN
+騙	騗	滂三A仙去	yitizi・Unihan kJapaneseOn HEN
+騨	驒	定開一寒平 定開一歌平	yitizi・Unihan kJapaneseOn DA DAN TAN
+髙	高	見開一豪平	yitizi・Unihan kJapaneseOn KOU
+魂	䰟	匣合一魂平	yitizi・Unihan kJapaneseOn GON KON
+鴎	鷗	影一侯平	OpenCC・Unihan kJapaneseOn OU
+鵞	鵝	疑開一歌平	yitizi・Unihan kJapaneseOn GA
+鶏	鷄	見開四齊平	OpenCC・Unihan kJapaneseOn KEI
+鹸	鹼	清開三鹽平 見開二咸上	OpenCC・Unihan kJapaneseOn KAN KEN SEN
+麹	麴	溪三C東入	OpenCC・Unihan kJapaneseOn KIKU
+麺	麵	明四先去	OpenCC・Unihan kJapaneseOn MEN
+黙	默	明一登入	OpenCC・Unihan kJapaneseOn MOKU
