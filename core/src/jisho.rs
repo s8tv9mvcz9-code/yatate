@@ -142,6 +142,7 @@ pub fn lookup(yomi: &str) -> Vec<Word> {
         }
     });
     extra.extend(katsuyo_any(yomi));
+    extra.extend(narabiji_words(yomi));
     for w in extra {
         if !out.iter().any(|e| {
             e.surface == w.surface && e.pos == w.pos && e.lcid == w.lcid && e.rcid == w.rcid
@@ -541,7 +542,63 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
             out.push((end, w));
         }
     });
+    // 外来語の並字（ふあいる → フアイル）。読みの切れ目ごとに小書きの綴りへ寄せて引く
+    for (end, _) in rest
+        .char_indices()
+        .skip(1)
+        .map(|(i, c)| (i + c.len_utf8(), c))
+        .take(MAX_PREFIX_CHARS)
+    {
+        for w in narabiji_words(&rest[..end]) {
+            out.push((end, w));
+        }
+    }
     out
+}
+
+/// 外来語の小書きのア行（ァ・ォ）を並の字で書く（矢立の方針・2026-12-23: ファイル → フアイル・フォント → フオント・
+/// ウォーター → ウオーター）。並字の読み（ふあいる）を、普段の言葉の辞書の小書きの読み（ふぁいる）へ寄せて片仮名の語を
+/// 引き、表記の小書きのア行を並の字に直して返す。ィ・ェ（ティ・チェ）と ゃ・ゅ・ょ・っ は小書きのまま。
+/// ゥ は並字の読み（とう・どう）が長音と見分けられないので寄せない。
+fn narabiji_words(yomi: &str) -> Vec<Word> {
+    // 外来語でア・オの小書きが付く頭の字（ファ・フォ・ウォ・ツァ・ツォ・グァ・クァ・クォ・ヴァ・ヴォ）
+    const ATAMA: &str = "ふうつぐくゔ";
+    let cs: Vec<char> = yomi.chars().collect();
+    let mut small = String::with_capacity(yomi.len());
+    let mut changed = false;
+    for (i, &c) in cs.iter().enumerate() {
+        let prev = i.checked_sub(1).map(|j| cs[j]);
+        let s = match c {
+            'あ' if prev.is_some_and(|p| ATAMA.contains(p)) => 'ぁ',
+            'お' if prev.is_some_and(|p| ATAMA.contains(p)) => 'ぉ',
+            _ => c,
+        };
+        changed |= s != c;
+        small.push(s);
+    }
+    if !changed || !gendai::contains(&small) {
+        return Vec::new();
+    }
+    gendai::lookup(&small)
+        .into_iter()
+        .filter(|w| w.surface.chars().any(|c| c == 'ァ' || c == 'ォ'))
+        .map(|mut w| {
+            let s: String = w
+                .surface
+                .chars()
+                .map(|c| match c {
+                    'ァ' => 'ア',
+                    'ォ' => 'オ',
+                    _ => c,
+                })
+                .collect();
+            w.surface = intern(s);
+            w.yomi = intern(yomi.to_string());
+            // 打ち手の綴りそのままの語（不安・不穏）と並べば、そちらを先に（ふあんがある が フアンがある に化けない）
+            w.cost += KANAZUKAI_PENALTY;
+            w
+        })
+        .collect()
 }
 
 /// 打ち手の綴り `hist` の尻がア段で、現代の綴り `modern` の尻が同じ行のオ段、すぐ後ろが「う」か

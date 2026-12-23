@@ -2650,6 +2650,20 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "gendai")] // 普段の言葉の辞書を使ふ
+    fn 外来語は小書きのア行を並の字で書く() {
+        // 矢立の方針（2026-12-23）。探り文は tests/data/narabiji_cases.tsv
+        assert_eq!(compose(&segment("ふあいる")), "フアイル");
+        assert_eq!(compose(&segment("ふおんと")), "フオント");
+        assert_eq!(compose(&segment("うおーたー")), "ウオーター");
+        // 和語・漢語は片仮名に呑ませない
+        assert_eq!(compose(&segment("ふあんがある")), "不安がある");
+        assert_eq!(compose(&segment("ぐあいがわるい")), "具合が悪い");
+        // ィ・ェ は小書きのまま
+        assert_eq!(compose(&segment("てぃーをのむ")), "ティーを飲む");
+    }
+
+    #[test]
     fn 旧字体と新字体の違ひだけの候補は畳む() {
         let segs = segment("きざな");
         let k: Vec<String> = segs[0]
