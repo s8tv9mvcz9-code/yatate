@@ -9,14 +9,15 @@
 
 - **表** — core/data/jisho.tsv（青空文庫のルビ）の一字の語を種に、二字の漢語の読みを分けて字音を学ぶ
   （片方の字の字音が分かつてゐれば、残りがもう片方の字音。数回まはす）。作品は新たに読まない。
-- **探り文** — 三つの組。
-  - 字音: 普段の言葉の辞書の二字の漢語のうち、学んだ字音で組める歴史的な読みが**一つだけ**あり、
-    それが現代の読みと違ふもの。読み → その漢語。
-  - 古字音: -m の字音を「む」で書く読み（「こむがう」→ 金剛）。ヒロさんの理想。字は韓国漢字音の
-    パッチム ㅁ などで知られる -m の字に限る（下の M_KANJI）。
+- **探り文** — 規則（core/src/kouin.rs の『廣韻』の地位 → 字音仮名遣ひ）で起こす。ルビから学んだ表は
+  使はない（ルビには揺れや誤り——「彼女」を「かのぢよ」、「強固」を「きようこ」——が入る）。四つの組。
+  - 字音: 普段の言葉の辞書の二字の漢語のうち、規則の読みで組めて現代の読みへ畳むと一致する歴史的な読みが
+    **一つだけ**あり、それが現代の読みと違ひ、しかも同じ現代の読みの他の語と歴史的な綴りで見分けがつくもの。
+  - 字音同音: 同じく組めるが、歴史的な綴りでも他の語と同じになるもの（以上・異常 いじやう）、または相手が
+    規則で組めない語（訓・人名。強固 と 京子）。届きではなく並び（頻度・文脈）の物差し。
+  - 古字音: -m の字を「む」で書く読み（「こむがう」→ 金剛）。ヒロさんの理想。規則が -m を「む」とも起こす。
   - 和語: 字音由来の和語の古い綴り（「かむがへる」→ 考へる）。手で書く。
-採点表の文は使はない。表はルビから学ぶので揺れや誤り（「彼女」を「かのぢよ」）も入る。探り文の数字は
-傾きを見るためのもので、下限には使はない。
+採点表の文は使はない。探り文の数字は傾きを見るためのもので、下限には使はない。
 """
 from __future__ import annotations
 
@@ -32,9 +33,6 @@ TABLE = ROOT / "core" / "data" / "jion.tsv"
 
 KANJI = re.compile(r"^[一-龥]+$")
 KANA = re.compile(r"^[ぁ-ゖ]+$")
-
-# -m の字音の字（韓国漢字音で終声 ㅁ をもつ字など）。古い字音では「む」と書く。
-M_KANJI = set("三参金錦禁琴今心深森針任念感甘暗音陰林臨談淡険検兼謙点店南男品凡犯範覧濫監鑑減厳染占漸潜剣")
 
 # 仮名遣ひで書き方の変はりうる字（これを含む現代の読みは歴史的な読みと見なさない）
 INVARIANT_NG = set("いうえおわゐゑをじずぢづゃゅょっゎはひふへほ")
@@ -137,42 +135,109 @@ def learn() -> dict[str, Counter]:
     return table
 
 
-def main() -> None:
-    table = learn()
-    bungo_words = {(c[0], c[1]) for c in rows(BUNGO)}
-    seen = {}
+# ── 探り文は規則で起こす ─────────────
+#
+# 探り文の綴りは、ルビから学んだ表（揺れや誤りを含む。「強固」を「きようこ」）ではなく、規則（core/src/kouin.rs
+# の『廣韻』の地位 → 字音仮名遣ひ）で起こす。普段の言葉の辞書の二字の漢語のうち、二字とも規則の読みで組めて、
+# 現代の読みへ畳むと一致する歴史的な読みが**一つだけ**あり、それが現代の読みと違ふものを採る。
+# 促音・連濁で畳みの合はない語（学校 がくかう → がっこう）は組めないので採らない。
+#
+# そのうへで同音を分ける。同じ現代の読みの他の語（漢字を含むもの）が、
+#   - 規則で組むと同じ歴史的な読みになる、または
+#   - 規則で組めない（訓・当て字・人名など。「京子」）
+# なら、歴史的な綴りでも見分けられない（字音同音）。見分けのつくものだけを「字音」とし、字音の届きを測る。
+# 字音同音は並びの物差し（頻度・文脈の仕事）として別に数へる。
+
+PROBES = 300
+DOUON = 100
+
+# 一つの新字体が幾つもの舊字體に当たる字（core/src/kyuji.rs の AMBIGUOUS_SHINJI）。変換が舊字體を選んでも
+# 正しいので、期待にはどちらも書く（弁当|辨當…）。核の舊字の写像は、この字を書き換へない。
+AMBIG = {"弁": "辨瓣辯", "予": "豫", "余": "餘", "欠": "缺", "芸": "藝"}
+
+
+def want(s: str) -> str:
+    alts = [s]
+    for i, c in enumerate(s):
+        for v in AMBIG.get(c, ""):
+            alts += [a[:i] + v + a[i + 1:] for a in alts if a[i] == c]
+    return "|".join(dict.fromkeys(alts))
+
+
+def compose(word: str, rules: dict, y: str | None = None, cap: int = 4096) -> set | None:
+    """規則の読みで word を組む。y があれば現代の読みへ畳んで y と一致するものだけ。組めなければ None。"""
+    if not KANJI.match(word) or any(c not in rules for c in word):
+        return None
+    acc = [("", "")]
+    for c in word:
+        acc = [(h + r, m + fold_one(r)) for h, m in acc for r in rules[c]
+               if y is None or y.startswith(m + fold_one(r))]
+        if not acc or len(acc) > cap:
+            return set() if not acc else None
+    return {h for h, m in acc if y is None or m == y}
+
+
+def rule_probes() -> list[str]:
+    gendai = []
+    by_y: dict[str, set] = defaultdict(set)
     for c in rows(GENDAI):
         y, s, cost = c[0], c[1], int(c[2])
-        if len(s) != 2 or not KANJI.match(s) or s in seen:
+        gendai.append((cost, y, s))
+        if re.search(r"[一-龥]", s):
+            by_y[y].add(s)
+    chars = sorted({ch for _, _, s in gendai for ch in s if KANJI.match(ch)})
+    rules = rule_readings(chars)
+    jion, douon, seen = [], [], set()
+    for cost, y, s in sorted(gendai):
+        if len(s) != 2 or s in seen:
             continue
-        a, b = s
-        comps = {p + q for p in table.get(a, {}) for q in table.get(b, {})
-                 if fold_one(p) + fold_one(q) == y and jion_like(p) and jion_like(q)}
-        if len(comps) == 1:
-            h = comps.pop()
-            if h != y and (h, s) not in bungo_words:
-                seen[s] = (cost, h, y)
-    kaigou = sorted(seen.items(), key=lambda kv: kv[1][0])[:300]
-
-    out = ["# 字音仮名遣ひの探り文 — 読み<TAB>期待<TAB>組（kenkyu/shizen/jion.py が作る・手で直さない）"]
-    for s, (_, h, _) in kaigou:
-        out.append(f"{h}\t{s}\t字音")
-    # 古字音: 字音の組のうち -m の字を含むものの「ん」を「む」へ（その字の読みの尻の「ん」だけ）
-    for s, (_, h, _) in kaigou:
-        for i, k in enumerate(s):
-            if k in M_KANJI:
-                parts = [(p, q) for p in table[s[0]] for q in table[s[1]] if p + q == h]
-                if not parts:
-                    continue
-                p, q = parts[0]
-                part = [p, q][i]
-                if part.endswith("ん"):
-                    new = [p, q]
-                    new[i] = part[:-1] + "む"
-                    out.append(f"{''.join(new)}\t{s}\t古字音")
+        comps = compose(s, rules, y)
+        if not comps or len(comps) != 1:
+            continue
+        h = next(iter(comps))
+        if h == y:
+            continue
+        seen.add(s)
+        clash = []
+        for t in sorted(by_y[y] - {s}):
+            tc = compose(t, rules, y)
+            if tc is None or not tc or h in tc:
+                clash.append(t)
+        (douon if clash else jion).append((h, s))
+    out = ["# 字音仮名遣ひの探り文 — 読み<TAB>期待<TAB>組（kenkyu/shizen/jion.py が規則で起こす・手で直さない）"]
+    for h, s in jion[:PROBES]:
+        out.append(f"{h}\t{want(s)}\t字音")
+    # 古字音: -m の字の「む」で書く読み（規則は -m を「む」とも起こす。こむがう → 金剛）。
+    # 組めるうち「む」を含み、畳んだ「ん」の読みが一つだけのものを、字音の組の語から採る。
+    for h, s in jion[:PROBES] + douon[:DOUON]:
+        mu = {x for x in compose(s, rules) or () if "む" in x and fold_one_word(x, s, rules) == h}
+        if len(mu) == 1:
+            out.append(f"{mu.pop()}\t{want(s)}\t古字音")
     out.append("こむがう\t金剛\t古字音")
+    for h, s in douon[:DOUON]:
+        out.append(f"{h}\t{want(s)}\t字音同音")
     for y, s in WAGO:
         out.append(f"{y}\t{s}\t和語")
+    return list(dict.fromkeys(out))
+
+
+def fold_one_word(x: str, word: str, rules: dict) -> str | None:
+    """規則で組んだ読み x の -m の「む」を「ん」へ戻した読み（字の切れ目は規則の読みで探す）。"""
+    def go(i: int, rest: str):
+        if i == len(word):
+            return "" if not rest else None
+        for r in sorted(rules[word[i]], key=len, reverse=True):
+            if rest.startswith(r):
+                tail = go(i + 1, rest[len(r):])
+                if tail is not None:
+                    return (r[:-1] + "ん" if r.endswith("む") else r) + tail
+        return None
+    return go(0, x)
+
+
+def main() -> None:
+    table = learn()
+    out = rule_probes()
     (HERE / "jion.tsv").write_text("\n".join(dict.fromkeys(out)) + "\n", encoding="utf-8")
     # 普段の言葉の辞書の一字の語の読みのうち、仮名遣ひで書き方の変はらない読み（こん・きん・しん）は
     # そのまま歴史的な読みでもある。ルビに出なかつた字音（金 こん）を、度数 0 の行として足す。

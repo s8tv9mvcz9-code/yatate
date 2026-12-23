@@ -7,6 +7,8 @@
 #   ① 機械の種別（ARM64 / x64）と DLL の種別が合つてゐるかを確かめる
 #   ② DLL を恒久の場所へ写す（**レジストリがその道を指すので、後で消してはいけない**）
 #   ③ regsvr32 で登録する（DllRegisterServer が COM と TSF の両方へ名乗る）
+#   ④ 由来の窓の書體（一點明體 I.Ming、IPA フォント使用許諾）を許諾書ごと DLL の隣へ写す。
+#      DLL はそこから自分のプロセスにだけ読み込む（システムには入れない）。無ければ游明朝で出る。
 #
 # 註: 未署名の DLL である。手元の検証はこれで通るが、配布には署名を用意すること
 #     （OSS は SignPath Foundation の無償証明書といふ道がある）。
@@ -28,6 +30,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $DllName = "yatate_windows.dll"
+# 由来の窓の書體と許諾書（windows/src/yurai_mado.rs の KOUKI_FILE と同じ名）
+$FontFiles = @("I.Ming-8.10.ttf", "I.Ming-LICENSE.md")
 
 function Assert-Admin {
     $id = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -80,6 +84,27 @@ function Install-Yatate {
     Copy-Item $src $dest -Force
     Write-Host "  写しました: $dest"
 
+    # 書體は無くても動く（游明朝に落ちる）ので、写せなくても止めない。
+    # 由来の窓を開いたままのアプリが書體を掴んでゐると上書きできないが、同じ版なら写す必要も無い。
+    foreach ($f in $FontFiles) {
+        $fs = Join-Path $PSScriptRoot $f
+        $fd = Join-Path $InstallDir $f
+        if (-not (Test-Path $fs)) {
+            Write-Host "  $f が無いので写しません（由来の窓は游明朝で出ます）。" -ForegroundColor Yellow
+            continue
+        }
+        if ((Test-Path $fd) -and ((Get-Item $fs).Length -eq (Get-Item $fd).Length)) {
+            Write-Host "  既に在ります: $fd"
+            continue
+        }
+        try {
+            Copy-Item $fs $fd -Force
+            Write-Host "  写しました: $fd"
+        } catch {
+            Write-Host "  $f を写せませんでした（使用中かもしれません。アプリを閉ぢてから再実行してください）。" -ForegroundColor Yellow
+        }
+    }
+
     Write-Host "  登録します…"
     $p = Start-Process regsvr32.exe -ArgumentList "/s", "`"$dest`"" -Wait -PassThru -Verb RunAs
     if ($p.ExitCode -ne 0) { throw "regsvr32 が失敗しました（終了コード $($p.ExitCode)）。" }
@@ -111,6 +136,9 @@ function Uninstall-Yatate {
     & regsvr32.exe /u /s $dest
     Start-Sleep -Milliseconds 500
     Remove-Item $dest -Force -ErrorAction SilentlyContinue
+    foreach ($f in $FontFiles) {
+        Remove-Item (Join-Path $InstallDir $f) -Force -ErrorAction SilentlyContinue
+    }
     Write-Host "取り外しました。" -ForegroundColor Green
     Write-Host "  （DLL が掴まれてゐて消せない場合は、一度サインアウトしてから再実行してください）"
 }

@@ -14,8 +14,9 @@ use yatate_core::bunsetsu::{self, Bunsetsu};
 use yatate_core::hokan::{self, Kanazukai};
 use yatate_core::jisho;
 use yatate_core::kehai::{self, KeyId};
-use yatate_core::kyuji::{is_ambiguous, kyuji_of, to_kyuji};
+use yatate_core::kyuji::{is_ambiguous, to_kyuji};
 use yatate_core::sakubun::{bungoka, kenten};
+use yatate_core::seiji;
 use yatate_core::yurai::{self, Yurai};
 
 use crate::{iro, jigata};
@@ -68,6 +69,7 @@ pub fn list() -> Vec<Value> {
                 "type": "object",
                 "properties": {
                     "yomi": { "type": "string", "description": "歴史的仮名遣ひの読み（ひらがな。カタカナは平仮名へ寄せる）。200 字まで。" },
+                    "context": { "type": "string", "description": "前に書いた文（任意）。同じ読みの語（同音の語）は、この文に在る方を選ぶ（「返還を求め」の後の へんくわん → 返還）。" },
                     "segmentation": {
                         "type": "array", "items": { "type": "string" },
                         "description": "区切りを固定するときの文節ごとの読み。繋げると yomi に一致しなければならない。"
@@ -123,8 +125,9 @@ pub fn list() -> Vec<Value> {
         mk(
             "kyuji",
             "旧字（新字体→旧字体）",
-            "新字体を旧字体へ 1:1 で置き換へる（国→國・学→學）。一対多で決められない字\
-             （弁・予・余・欠・芸）は置き換へず、候補と注を返す。",
+            "新字体を旧字体へ置き換へる（国→國・学→學）。一つの新字が複数の正字に分かれる字\
+             （弁・予・余・欠・芸）は國語の規則表の語に当たれば語の正字へ（弁護→辯護・予定→豫定）、\
+             当たらなければ置き換へず、候補と注を返す。",
             json!({
                 "type": "object",
                 "properties": {
@@ -385,8 +388,10 @@ fn henkan(args: &Value) -> Out {
     if yomi.is_empty() {
         return Err(ToolError("読みが空。".into()));
     }
+    let context = str_arg(args, "context", false)?;
+    check_len(context, MAX_TEXT, "文脈")?;
     let segs = match args.get("segmentation") {
-        None | Some(Value::Null) => bunsetsu::segment(&yomi),
+        None | Some(Value::Null) => bunsetsu::segment_in(context, &yomi),
         Some(Value::Array(parts)) => {
             let mut ps = Vec::with_capacity(parts.len());
             for p in parts {
@@ -567,13 +572,14 @@ fn kenten_tool(args: &Value) -> Out {
 
 // ── 旧字 ─────────────────────────────────────────────────────
 
-/// 一対多の新字体の候補と注。表には入れない（`core` が除外してゐる字）ので、
+/// 一対多の新字体の候補と注。語の表（`ssot/kokugo.tsv` の正字語）に当たらなかつた字は
 /// 置き換へずに書き手へ選ばせる。
 fn ambiguous_note(c: char) -> (&'static [&'static str], &'static str) {
     match c {
         '弁' => (
-            &["辨", "瓣", "辯"],
-            "辨（わきまへる・辨當）／瓣（はなびら・花瓣）／辯（言ふ・辯論）",
+            &["辨", "瓣", "辯", "辮", "辦"],
+            "辨（わきまへる・辨當）／瓣（はなびら・花瓣）／辯（言ふ・辯論）／辮（あむ・辮髮）／辦（つとめる・合辦）。\
+             「弁ず」は述べるなら辯、処理するなら辨",
         ),
         '予' => (
             &["豫", "予"],
@@ -594,11 +600,29 @@ fn ambiguous_note(c: char) -> (&'static [&'static str], &'static str) {
 
 fn kyuji(args: &Value) -> Out {
     let text = text_arg(args)?;
-    let out = to_kyuji(text);
+    // 一つの新字が分かれる字は、國語の規則表の語（正字語）に当たれば語の正字へ（弁護 → 辯護）
+    let chars: Vec<char> = text.chars().collect();
+    let naoshi = seiji::naoshi(&chars);
+    let out: String = chars
+        .iter()
+        .zip(&naoshi)
+        .map(|(&c, n)| n.map_or(c, |n| n.to))
+        .collect();
     let mut changed: Vec<(char, char, usize)> = Vec::new();
     let mut ambiguous: Vec<(char, Vec<usize>)> = Vec::new();
-    for (i, c) in text.chars().enumerate() {
-        if let Some(k) = kyuji_of(c) {
+    let mut words: Vec<usize> = Vec::new();
+    let mut kumi: Vec<usize> = Vec::new();
+    for (i, (&c, n)) in chars.iter().zip(&naoshi).enumerate() {
+        if let Some(r) = n.and_then(|n| n.row) {
+            if !words.contains(&r) {
+                words.push(r);
+            }
+        } else if let Some(r) = n.and_then(|n| n.kumi) {
+            if !kumi.contains(&r) {
+                kumi.push(r);
+            }
+        } else if let Some(n) = n {
+            let k = n.to;
             match changed.iter_mut().find(|(a, _, _)| *a == c) {
                 Some(e) => e.2 += 1,
                 None => changed.push((c, k, 1)),
@@ -611,6 +635,30 @@ fn kyuji(args: &Value) -> Out {
         }
     }
     let mut lines = vec![out.clone()];
+    for &r in &words {
+        let (a, b, _) = seiji::row(r);
+        lines.push(format!("・「{a}」は語に従ひ正字「{}」へ", to_kyuji(b)));
+    }
+    for &r in &kumi {
+        let (go, _, _) = seiji::kumi_row(r);
+        lines.push(format!("・「{go}」は係る語に従ひ正字へ"));
+    }
+    // 字体の整理で一つにされた字（台 → 臺・颱・台）は、1:1 で当てた字の外の候補も注に出す
+    let mut seiri: Vec<(char, Vec<&str>, &str)> = Vec::new();
+    for &(c, _, _) in &changed {
+        if let Some((cands, note)) = seiji::seiri(c) {
+            if cands.len() > 1 {
+                seiri.push((c, cands, note));
+            }
+        }
+    }
+    for (c, cands, note) in &seiri {
+        lines.push(format!(
+            "・「{c}」は {} へ当てた（語によつては {}）: {note}",
+            cands[0],
+            cands[1..].join("・")
+        ));
+    }
     for (c, at) in &ambiguous {
         let (_, note) = ambiguous_note(*c);
         lines.push(format!(
@@ -625,6 +673,17 @@ fn kyuji(args: &Value) -> Out {
             "before": text,
             "text": out,
             "changed": changed.iter().map(|(a, b, n)| json!({ "from": a.to_string(), "to": b.to_string(), "count": n })).collect::<Vec<_>>(),
+            "seiji": words.iter().map(|&r| {
+                let (a, b, src) = seiji::row(r);
+                json!({ "from": a, "to": to_kyuji(b), "source": src })
+            }).collect::<Vec<_>>(),
+            "kumi": kumi.iter().map(|&r| {
+                let (go, aite, ichi) = seiji::kumi_row(r);
+                json!({ "to": go, "aite": aite, "ichi": ichi })
+            }).collect::<Vec<_>>(),
+            "seiri": seiri.iter().map(|(c, cands, note)| {
+                json!({ "char": c.to_string(), "candidates": cands, "note": note })
+            }).collect::<Vec<_>>(),
             "ambiguous": ambiguous.iter().map(|(c, at)| {
                 let (cands, note) = ambiguous_note(*c);
                 json!({ "char": c.to_string(), "at": at, "candidates": cands, "note": note })
@@ -910,6 +969,18 @@ mod tests {
     }
 
     #[test]
+    fn henkan_reads_context_for_homophones() {
+        let r = call("henkan", &json!({ "yomi": "へんくわん" })).unwrap();
+        assert_eq!(sc(&r)["text"], "變換");
+        let r = call(
+            "henkan",
+            &json!({ "yomi": "へんくわん", "context": "領土の返還を求め、" }),
+        )
+        .unwrap();
+        assert_eq!(sc(&r)["text"], "返還");
+    }
+
+    #[test]
     fn henkan_rejects_bad_input() {
         for args in [
             json!({}),
@@ -965,13 +1036,35 @@ mod tests {
 
     #[test]
     fn kyuji_leaves_ambiguous() {
-        let r = call("kyuji", &json!({ "text": "国の予定と弁当" })).unwrap();
-        assert_eq!(sc(&r)["text"], "國の予定と弁當");
+        // 表に無い語の曖昧な字（一人称の予・単独の弁）は置き換へず、候補と注を返す
+        let r = call("kyuji", &json!({ "text": "国の予と弁" })).unwrap();
+        assert_eq!(sc(&r)["text"], "國の予と弁");
         let a = sc(&r)["ambiguous"].as_array().unwrap();
         assert_eq!(a.len(), 2);
         assert_eq!(a[0]["char"], "予");
         assert_eq!(a[0]["candidates"][0], "豫");
-        assert_eq!(a[1]["at"], json!([5]));
+        assert_eq!(a[1]["at"], json!([4]));
+    }
+
+    #[test]
+    fn kyuji_notes_merged_chars_and_kumi() {
+        // 字体の整理で一つにされた字は候補を注に、「弁ず」は係る語で
+        let r = call("kyuji", &json!({ "text": "舞台で一席弁ずる" })).unwrap();
+        assert_eq!(sc(&r)["text"], "舞臺で一席辯ずる");
+        assert_eq!(sc(&r)["seiri"][0]["candidates"], json!(["臺", "颱", "台"]));
+        assert_eq!(sc(&r)["kumi"][0]["to"], "辯ず");
+    }
+
+    #[test]
+    fn kyuji_resolves_words() {
+        // 語の表（正字語）に当たる語は語の正字へ
+        let r = call("kyuji", &json!({ "text": "国の予定と弁当" })).unwrap();
+        assert_eq!(sc(&r)["text"], "國の豫定と辨當");
+        assert!(sc(&r)["ambiguous"].as_array().unwrap().is_empty());
+        let s = sc(&r)["seiji"].as_array().unwrap();
+        assert_eq!(s[0]["from"], "予定");
+        assert_eq!(s[0]["to"], "豫定");
+        assert_eq!(s[1]["to"], "辨當");
     }
 
     #[test]
@@ -1009,6 +1102,72 @@ mod tests {
         let r = call("jouchou", &json!({ "text": "會議の資料" })).unwrap();
         assert_eq!(sc(&r)["name"], "白磁");
         assert_eq!(sc(&r)["pattern"]["kind"], "plain");
+    }
+
+    /// 約物（踊り字・くの字点・二の字点）は文を返す道具を素通りする（落とさず、書き換へず、並びも崩さない）
+    const YAKUMONO: &str = "いよ〳〵花の咲きにけり。こゝろゞゝし、ミヽヾ、人々〻、ます〴〵〱〲。";
+
+    #[test]
+    fn yakumono_pass_through_text_tools() {
+        for name in ["kyuji", "kenten", "sakubun", "fudezukue", "jouchou"] {
+            let r = call(name, &json!({ "text": YAKUMONO })).unwrap();
+            assert_eq!(r["isError"], false, "{name}");
+            assert_eq!(sc(&r)["text"], YAKUMONO, "{name}");
+        }
+        // 檢點は約物を咎めない
+        let r = call("kenten", &json!({ "text": YAKUMONO })).unwrap();
+        assert_eq!(sc(&r)["kizu"], json!([]));
+        // 舊字にしても約物はそのまま（字の數も同じ）
+        let r = call("kyuji", &json!({ "text": "国々の学びいよ〳〵" })).unwrap();
+        assert_eq!(sc(&r)["text"], "國々の學びいよ〳〵");
+        let r = call("kehai", &json!({ "text": "いよ〳〵" })).unwrap();
+        assert_eq!(r["isError"], false);
+    }
+
+    /// 一點明體はくの字点の上下を em の枠の端まで描く — 縱に一字分づつ隙間なく積めば一つに繋がる。
+    /// 頁（書記・文机）はこれを頼りに、くの字点を二字分の高さの一つの升に積む
+    #[test]
+    fn jigata_kunoji_halves_meet_at_em_edges() {
+        if crate::jigata::font().is_none() {
+            return; // 書體の無い所（CI の mcp の段）では測れない。shots の段が書體を取つて頁で見る
+        }
+        let r = call("jigata", &json!({ "text": "ゝゞヽヾ〻〳〴〵〱〲々〆" })).unwrap();
+        let gs = sc(&r)["glyphs"].as_array().unwrap().clone();
+        assert!(
+            gs.iter().all(|g| g["d"].as_str().unwrap().starts_with('M')),
+            "書體に約物の字形がある"
+        );
+        let ys = |c: &str| -> (f64, f64) {
+            let g = gs.iter().find(|g| g["moji"] == c).unwrap();
+            let nums: Vec<f64> = g["d"]
+                .as_str()
+                .unwrap()
+                .split(|ch: char| !(ch.is_ascii_digit() || ch == '.' || ch == '-'))
+                .filter_map(|t| t.parse().ok())
+                .collect();
+            let y: Vec<f64> = nums.iter().skip(1).step_by(2).copied().collect();
+            (
+                y.iter().cloned().fold(f64::MAX, f64::min),
+                y.iter().cloned().fold(f64::MIN, f64::max),
+            )
+        };
+        let (asc, desc) = (
+            sc(&r)["ascender"].as_f64().unwrap(),
+            sc(&r)["descender"].as_f64().unwrap(),
+        );
+        // SVG の y は下向き（-asc が枠の上、-desc が枠の下）
+        for upper in ["〳", "〴"] {
+            assert!(
+                (ys(upper).1 - -desc).abs() < 1.0,
+                "{upper} の下の端が枠の下に屆く: {:?}",
+                ys(upper)
+            );
+        }
+        assert!(
+            (ys("〵").0 - -asc).abs() < 1.0,
+            "〵 の上の端が枠の上に屆く: {:?}",
+            ys("〵")
+        );
     }
 
     #[test]

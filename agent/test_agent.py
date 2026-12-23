@@ -175,6 +175,34 @@ class TestGloss(unittest.TestCase):
         self.assertEqual([g["surface"] for g in gl], ["金剛", "混合"])  # 仮名だけの候補は拾はない
         self.assertEqual(ya.collect_glosses({"kind": "jibiki", "words": [{"surface": "天氣", "yomi": "てんき", "source": "aozora"}]})[0]["source"], "青空文庫")
 
+    def test_collect_prefers_yurai(self):
+        az = "普段の言葉の辞書（azooKey 既定辞書）"
+        sc = {"kind": "henkan", "segments": [{"yomi": "こむがうの", "chosen": 0, "candidates": [
+            {"surface": "金剛の", "yurai": {
+                "rubi": [{"moji": "金", "yomi": "こむ"}, {"moji": "剛", "yomi": "がう"}, {"moji": "の", "yomi": ""}],
+                "shutten": [{"kind": "kanazukai", "mei": "歴史的仮名遣ひ（契沖『和字正濫鈔』）", "naiyou": "畳んで引いた"},
+                            {"kind": "jisho", "mei": az, "naiyou": "こんごう → 金剛"},
+                            {"kind": "jion", "mei": "字音仮名遣ひ（本居宣長）", "naiyou": "金 こむ"}]}},
+            # 由来の字の並びが表記に合はなければ、古い拾ひ方（読みの頭と尻の仮名を落とす）へ回る
+            {"surface": "今日の", "yomi": "けふの", "yurai": {"rubi": [{"moji": "今日の", "yomi": ""}], "shutten": []}},
+            # 送り仮名だけの区切りは落とす（考へ → 考）
+            {"surface": "考へ", "yurai": {"rubi": [{"moji": "考", "yomi": "かむが"}, {"moji": "へ", "yomi": ""}],
+                                         "shutten": [{"kind": "jisho", "mei": "文語の辞書（青空文庫のルビから数へた語）", "naiyou": "x"}]}},
+        ]}]}
+        gl = ya.collect_glosses(sc)
+        g = {x["surface"]: x for x in gl}
+        self.assertEqual(g["金剛"]["yomi"], "こむがう")
+        self.assertEqual(g["金剛"]["rubi"][1], {"moji": "剛", "yomi": "がう"})
+        self.assertEqual(g["金剛"]["source"], "azooKey 辭書")  # 辞書の名を先に、短く
+        self.assertEqual([s["mei"] for s in g["金剛"]["shutten"]][1], az)
+        self.assertNotIn("lookup", g["金剛"])  # 由来で決まつた語は字引で引き直さない
+        self.assertEqual(g["今日"]["yomi"], "けふ")
+        self.assertEqual(g["考"], {"surface": "考", "yomi": "かむが", "source": "青空文庫", "shutten": [{"mei": "文語の辞書（青空文庫のルビから数へた語）", "naiyou": "x"}]})
+        # 規則だけの由来は規則の名
+        only_jion = {"kind": "hokan", "candidates": [{"surface": "學", "yomi": "がく", "yurai": {
+            "rubi": [{"moji": "學", "yomi": "がく"}], "shutten": [{"kind": "jion", "mei": "字音仮名遣ひ", "naiyou": "學 がく"}]}}]}
+        self.assertEqual(ya.collect_glosses(only_jion)[0]["source"], "字音の表")
+
 
 class TestKakite(Base):
     def test_tools_then_kenten_fix_then_kyuji(self):
@@ -212,7 +240,36 @@ class TestKakite(Base):
         self.assertEqual(g["考"]["yomi"], "かむが")
         self.assertIn(g["考"].get("source"), ("青空文庫", "azooKey 辭書"))
         self.assertTrue(all(x["surface"] in r["answer"] for x in r["glosses"]))
-        self.assertTrue(all(set(x) <= {"surface", "yomi", "source"} for x in r["glosses"]))
+        self.assertTrue(all(set(x) <= {"surface", "yomi", "source", "rubi", "shutten"} for x in r["glosses"]))
+        # 由来（yurai）の出典の行が添ふ
+        self.assertTrue(g["考"].get("shutten"), g["考"])
+        self.assertTrue(all(set(s) == {"mei", "naiyou"} for s in g["考"]["shutten"]))
+
+    def test_yurai_furigana_from_real_henkan(self):
+        # 字音假名遣ひの讀み（こむがう）から、字ごとのふりがな（金 こむ・剛 がう）と出典が返る
+        k = self.kakite()
+        self.ff.script = [tool_use("henkan", {"yomi": "こむがうのごとし"}), text("金剛の如し。")]
+        r = k.ask("こむがうのごとし を文に")
+        g = {x["surface"]: x for x in r["glosses"]}
+        self.assertIn("金剛", g, r["glosses"])
+        self.assertEqual(g["金剛"]["yomi"], "こむがう")
+        self.assertEqual(g["金剛"]["rubi"], [{"moji": "金", "yomi": "こむ"}, {"moji": "剛", "yomi": "がう"}])
+        self.assertEqual(g["金剛"]["source"], "azooKey 辭書")
+        self.assertTrue(any("宣長" in s["mei"] and s["naiyou"].startswith("剛 がう") for s in g["金剛"]["shutten"]), g["金剛"])
+
+    def test_context_goes_into_model_request(self):
+        k = self.kakite()
+        self.ff.script = [text("春は曙。"), text("秋は夕暮。")]
+        k.ask("續きを", context="矢立の原稿（舊字舊假名）:\n春はあけぼの")
+        last = self.ff.seen[0]["messages"][-1]
+        self.assertEqual(last["role"], "user")
+        self.assertTrue(last["content"].startswith("續きを"))
+        self.assertIn("春はあけぼの", last["content"])
+        self.assertIn("文脈", last["content"])
+        # 長い文脈は切る
+        k.ask("また", context="あ" * (ya.MAX_CONTEXT + 500))
+        c = self.ff.seen[1]["messages"][-1]["content"]
+        self.assertEqual(c.count("あ"), ya.MAX_CONTEXT)
 
     def test_budget_stops_before_call(self):
         k = self.kakite(budget=0.001)
@@ -283,6 +340,78 @@ class TestServe(Base):
         for bad in ("http://", "https://", "<script src", "innerHTML"):
             self.assertNotIn(bad, page)
 
+    def test_ask_context_field(self):
+        self.ff.script = [text("答へ。")]
+        code, j = self.post({"message": "續けて", "context": "原稿：春はあけぼの"}, {})
+        self.assertEqual(code, 200, j)
+        self.assertIn("春はあけぼの", self.ff.seen[-1]["messages"][-1]["content"])
+        self.assertEqual(self.post({"message": "x", "context": 3}, {})[0], 400)
+
+    def get(self, path, headers=None, base=None):
+        req = urllib.request.Request((base or self.base) + path, headers=headers or {})
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, r.headers, r.read().decode()
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers, e.read().decode()
+
+    def test_fudezukue_page(self):
+        # 文机の HTML（yatate-mcp の ui://yatate/fudezukue.html）を、腳本の走らない text/plain で返す
+        code, h, body = self.get("/fudezukue")
+        self.assertEqual(code, 200, body)
+        self.assertTrue(h["Content-Type"].startswith("text/plain"), h["Content-Type"])
+        self.assertEqual(h["X-Content-Type-Options"], "nosniff")
+        self.assertIn("矢立 文机", body)
+        self.assertIn("ui/initialize", body)
+        self.assertEqual(self.get("/fudezukue", {"Host": "evil.example"})[0], 403)
+        # 頁の CSP — 外の番地を読まず、番地のある iframe も開けない（srcdoc は取りに行かないので要らない）
+        _, ph, _ = self.get("/")
+        csp = ph["Content-Security-Policy"]
+        self.assertIn("default-src 'none'", csp)
+        self.assertNotIn("frame-src", csp)
+        self.assertNotIn("http", csp)
+
+    def tool(self, body, headers=None, base=None, raw=None):
+        data = raw if raw is not None else json.dumps(body).encode()
+        req = urllib.request.Request((base or self.base) + "/tool", data=data, headers={"Content-Type": "application/json", **(headers or {})}, method="POST")
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def test_tool_proxy(self):
+        code, j = self.tool({"name": "kyuji", "arguments": {"text": "国の学"}})
+        self.assertEqual(code, 200, j)
+        self.assertEqual(j["structuredContent"]["text"], "國の學")
+        code, j = self.tool({"name": "fudezukue", "arguments": {"text": "春はあけぼの"}})
+        self.assertEqual(j["structuredContent"], {"kind": "fudezukue", "text": "春はあけぼの"})
+        # 文机の墨の氣配・情調の色・字形も取り次ぐ（#41 の道具）
+        for name, args in (("kehai", {"text": "け"}), ("jouchou", {"text": "悲しき涙の秋雨"}), ("jigata", {"text": "國"})):
+            code, j = self.tool({"name": name, "arguments": args})
+            self.assertEqual(code, 200, (name, j))
+            # 字形は書體が無ければ道具の誤り（isError）で返る — 取り次ぎは通つてゐる
+            if name != "jigata":
+                self.assertFalse(j.get("isError"), (name, j))
+        # 道具の誤りはそのまま CallToolResult（isError）で返す
+        code, j = self.tool({"name": "henkan", "arguments": {}})
+        self.assertEqual(code, 200)
+        self.assertTrue(j.get("isError"))
+        # 許してゐない道具・よその頁・よその名・JSON でない本文・大きすぎる本文は断る
+        for name in ("rm_rf", "", None, "tools/list"):
+            self.assertEqual(self.tool({"name": name, "arguments": {}})[0], 403, name)
+        self.assertEqual(self.tool({"name": "kyuji", "arguments": "国"})[0], 400)
+        self.assertEqual(self.tool({"name": "kyuji", "arguments": {"text": "国"}}, {"Content-Type": "text/plain"})[0], 415)
+        self.assertEqual(self.tool({"name": "kyuji", "arguments": {"text": "国"}}, {"Host": "evil.example:8788"})[0], 403)
+        self.assertEqual(self.tool({"name": "kyuji", "arguments": {"text": "国"}}, {"Origin": "http://evil.example"})[0], 403)
+        # sandbox の文机（起源は null）から直に叩いても断る — 道具は必ず頁が取り次ぐ
+        self.assertEqual(self.tool({"name": "kyuji", "arguments": {"text": "国"}}, {"Origin": "null"})[0], 403)
+        self.assertEqual(self.tool(None, raw=json.dumps({"name": "kyuji", "arguments": {"text": "a" * (ya.MAX_TOOL_BODY + 10)}}).encode())[0], 413)
+        self.assertEqual(self.tool(None, raw=b"[1]")[0], 400)
+        # Foundry は一度も呼ばれない（費用は掛からない）
+        self.assertEqual(self.ff.seen, [])
+        self.assertEqual(self.ledger.data["calls"], 0)
+
     def test_font(self):
         # 康熙字典の字形の書體 — 在れば同じ番地から配り、無ければ 404（頁はヒラギノに落ちる）
         import tempfile
@@ -323,6 +452,11 @@ class TestServe(Base):
     def test_require_token(self):
         base = self.start(require_token=True)
         self.ff.script = [text("答へ。")]
+        self.assertEqual(self.tool({"name": "kyuji", "arguments": {"text": "国"}}, base=base)[0], 401)
+        self.assertEqual(self.get("/fudezukue", base=base)[0], 401)
+        auth = {"Authorization": "Bearer " + self.agent_token}
+        self.assertEqual(self.tool({"name": "kyuji", "arguments": {"text": "国"}}, auth, base=base)[0], 200)
+        self.assertEqual(self.get("/fudezukue", auth, base=base)[0], 200)
         self.assertEqual(self.post({"message": "x"}, {}, base)[0], 401)
         self.assertEqual(self.post({"message": "x"}, {"Authorization": "Bearer wrong"}, base)[0], 401)
         code, j = self.post({"message": "x"}, {"Authorization": "Bearer " + self.agent_token}, base)

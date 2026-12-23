@@ -83,6 +83,13 @@ pub const VK_RIGHT: Vk = 0x27;
 /// 次の候補へ。
 pub const VK_DOWN: Vk = 0x28;
 
+// ── 候補の由来（ふりがなと出典）を開け閉めする鍵（[`crate::yurai_mado`]）──
+//
+// 変換中にだけ食ふ。原器の 33 鍵にも上の機能キーにも当たらず、走査符号も 0x0F で
+// 原器が位置で引く三鍵（0x0D・0x27・0x28）とは重ならない。
+/// 選んでゐる候補の由来を見せる／閉ぢる。
+pub const VK_TAB: Vk = 0x09;
+
 /// `GetKeyboardType(0)` が日本語鍵盤を指す値。**配列の判定はこれで行ふ**
 /// （`GetKeyboardLayout` の HKL では 106 と 101 を見分けられない——
 /// 日本語環境ではどちらも入力ロケールが同一で、差は下層の
@@ -303,7 +310,7 @@ mod tests {
     fn 機能キーは原器の領分でない() {
         for vk in [
             VK_BACK, VK_RETURN, VK_ESCAPE, VK_SPACE, VK_SHIFT, VK_CONTROL, VK_MENU, VK_LEFT, VK_UP,
-            VK_RIGHT, VK_DOWN,
+            VK_RIGHT, VK_DOWN, VK_TAB,
         ] {
             assert!(
                 !is_genki_key(vk, 0),
@@ -324,6 +331,7 @@ mod tests {
             (VK_UP, 0x48),
             (VK_RIGHT, 0x4D),
             (VK_DOWN, 0x50),
+            (VK_TAB, 0x0F), // 由来の窓の鍵も同じく
         ] {
             assert!(
                 !is_genki_key(vk, sc),
@@ -332,7 +340,7 @@ mod tests {
         }
         for (sc, _) in POSITIONAL_TABLE.iter() {
             assert!(
-                ![0x4B_u16, 0x48, 0x4D, 0x50].contains(sc),
+                ![0x4B_u16, 0x48, 0x4D, 0x50, 0x0F].contains(sc),
                 "原器の位置 {sc:#04X} が矢印と衝突してゐる"
             );
         }

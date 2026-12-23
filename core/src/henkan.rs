@@ -72,11 +72,18 @@ pub struct Henkan {
     /// 注目してゐる文節の番号。
     focus: usize,
     phase: Phase,
+    /// 前に書いた文（同音の語の選び分けに使ふ・[`crate::bunmyaku`]）。殻が入力欄から渡す。
+    context: String,
 }
 
 impl Henkan {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// 前に書いた文を渡す（次の変換から効く）。同じ読みの語は、この文に在る方を選ぶ。
+    pub fn set_context(&mut self, context: &str) {
+        self.context = context.to_string();
     }
 
     pub fn phase(&self) -> Phase {
@@ -205,7 +212,7 @@ impl Henkan {
                 if yomi.is_empty() {
                     return Act::Swallow;
                 }
-                let segs = bunsetsu::segment(&yomi);
+                let segs = bunsetsu::segment_in(&self.context, &yomi);
                 if segs.is_empty() {
                     return Act::Swallow;
                 }

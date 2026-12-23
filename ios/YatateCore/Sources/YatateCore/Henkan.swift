@@ -228,6 +228,11 @@ public final class Henkan {
     /// 入力欄が替はつた等で全部捨てる。
     public func reset() { yatate_henkan_reset(handle) }
 
+    /// 前に書いた文を渡す（次の変換から、同じ読みの語はこの文に在る方を選ぶ・core/src/bunmyaku.rs）。
+    public func setContext(_ text: String) {
+        text.withCore { yatate_henkan_set_context(handle, $0) }
+    }
+
     private func act(_ code: Int32) -> Act {
         switch code {
         case YATATE_ACT_UPDATE: return .update

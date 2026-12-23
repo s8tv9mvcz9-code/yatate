@@ -9343,3 +9343,9 @@ pub const MAX_YOMI_CHARS: usize = 16;
 
 /// 語数（読み×表記の対）。空の辞書がゲートを素通りするのを防ぐ検査に使ふ。
 pub const ENTRIES: usize = 11902;
+
+/// UniDic から足した語の出所（読み, 表記, kindai＝近代文語／chuko＝中古和文）。
+/// (読み, 表記) の昇順（二分探索の前提）。core/data/jisho_unidic.tsv から。候補の由来に出す。
+#[rustfmt::skip]
+pub static UNIDIC: [(&str, &str, &str); 0] = [
+];

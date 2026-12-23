@@ -15,6 +15,7 @@
 use crate::generated::kokugo_table as hyou;
 use crate::jisho::{self, Hiki};
 use crate::kyuji::{kyuji_of, to_kyuji};
+use crate::{okuri, seiji};
 
 /// ふりがなの一区切り。`yomi` が空なら仮名（ふりがなを振らない）。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -101,6 +102,8 @@ fn align(surface: &str, yomi: &str) -> Option<Vec<(String, String, bool)>> {
 
 const AOZORA: &str = "文語の辞書（青空文庫のルビから数へた語）";
 const AZOOKEY: &str = "普段の言葉の辞書（azooKey 既定辞書）";
+const UNIDIC_KINDAI: &str = "UniDic 近代文語（国立国語研究所）";
+const UNIDIC_CHUKO: &str = "UniDic 中古和文（国立国語研究所）";
 const KEICHU: &str = "歴史的仮名遣ひ（契沖『和字正濫鈔』）";
 const BUNPOU: &str = "文語の活用（文語文法）";
 const NORINAGA: &str = "字音仮名遣ひ（本居宣長『字音仮字用格』・『廣韻』）";
@@ -113,6 +116,9 @@ fn kokugo_mei(src: &str) -> &'static str {
         "宣長" => "國語の規則表（宣長）",
         "文法" => "國語の規則表（文語文法）",
         "bungo-rag" => "國語の規則表（bungo-rag）",
+        "告示" => "國語の規則表（「送り仮名の付け方」昭和48年内閣告示第2号）",
+        "青空" => "國語の規則表（青空文庫の用例）",
+        "字義" => "國語の規則表（字義）",
         _ => "國語の規則表",
     }
 }
@@ -145,9 +151,29 @@ fn kokugo_rows(surface: &str, out: &mut Vec<Shutten>) {
     }
 }
 
+/// 古い送り仮名（終る・静に）の行に当たるか。今の送り方へ戻した形が読みに合ふものだけ（当てる は当たらない）。
+fn okuri_rows(surface: &str, yomi: &str, out: &mut Vec<Shutten>) {
+    for (m, row) in okuri::imano(surface) {
+        if align(&m, yomi).is_none() || align(surface, yomi).is_none() {
+            continue;
+        }
+        let (_, saki, hinshi) = okuri::row(row);
+        out.push(Shutten {
+            kind: "kokugo",
+            mei: kokugo_mei("告示"),
+            naiyou: format!(
+                "古送り「{saki}」（{hinshi}）— 今の送り方なら {}",
+                to_kyuji(&m)
+            ),
+        });
+        return;
+    }
+}
+
 /// 読み `yomi`（打ち手の綴り）で表記 `surface` の候補の由来。表記は新字体でも舊字體でもよい。
 pub fn shiraberu(yomi: &str, surface: &str) -> Yurai {
-    let surface_k = to_kyuji(surface);
+    let surface_k = seiji::to_seiji(surface);
+    let conv: Vec<char> = surface_k.chars().collect();
     let mut y = Yurai {
         surface: surface_k.clone(),
         yomi: yomi.to_string(),
@@ -182,7 +208,11 @@ pub fn shiraberu(yomi: &str, surface: &str) -> Yurai {
     match &hit {
         Some((s, r, Hiki::Bungo)) => y.shutten.push(Shutten {
             kind: "jisho",
-            mei: AOZORA,
+            mei: match jisho::unidic_source(r, s) {
+                Some("kindai") => UNIDIC_KINDAI,
+                Some(_) => UNIDIC_CHUKO,
+                None => AOZORA,
+            },
             naiyou: format!("{r} → {}", to_kyuji(s)),
         }),
         Some((s, r, Hiki::Gendai)) => y.shutten.push(Shutten {
@@ -213,36 +243,66 @@ pub fn shiraberu(yomi: &str, surface: &str) -> Yurai {
         None => {}
     }
     kokugo_rows(surface, &mut y.shutten);
-    // ふりがなと字音
+    okuri_rows(surface, yomi, &mut y.shutten);
+    // ふりがなと字音（字は正字へ直した後のもの）
+    let mut off = 0;
     for (s, r, kanji) in &parts {
+        let n = s.chars().count();
+        let moji: String = conv[off..off + n].iter().collect();
         if !kanji {
             y.rubi.push(Rubi {
-                moji: to_kyuji(s),
+                moji,
                 yomi: String::new(),
             });
+            off += n;
             continue;
         }
         let per = jisho::jion::split(s, r);
         match per {
-            Some(rs) if s.chars().count() > 1 || !rs.is_empty() => {
-                for (c, rr) in s.chars().zip(rs) {
+            Some(rs) if n > 1 || !rs.is_empty() => {
+                for (j, (c, rr)) in s.chars().zip(rs).enumerate() {
                     y.rubi.push(Rubi {
-                        moji: to_kyuji(&c.to_string()),
+                        moji: conv[off + j].to_string(),
                         yomi: rr.to_string(),
                     });
                     jion_source(c, rr, &mut y.shutten);
                 }
             }
             _ => y.rubi.push(Rubi {
-                moji: to_kyuji(s),
+                moji,
                 yomi: r.clone(),
             }),
         }
+        off += n;
+    }
+    // 正字（語で決めた字）
+    let chars: Vec<char> = surface.chars().collect();
+    let naoshi = seiji::naoshi(&chars);
+    let mut rows: Vec<usize> = Vec::new();
+    for n in naoshi.iter().flatten() {
+        if let Some(r) = n.row {
+            if !rows.contains(&r) {
+                rows.push(r);
+            }
+        }
+    }
+    for r in rows {
+        let (a, b, src) = seiji::row(r);
+        y.shutten.push(Shutten {
+            kind: "seiji",
+            mei: kokugo_mei(src),
+            naiyou: format!(
+                "正字語「{a}」→ {}（一つの新字が分かれる正字を語で定める）",
+                to_kyuji(b)
+            ),
+        });
     }
     // 舊字體
-    let changed: Vec<String> = surface
-        .chars()
-        .filter_map(|c| kyuji_of(c).map(|k| format!("{c}→{k}")))
+    let changed: Vec<String> = chars
+        .iter()
+        .zip(&naoshi)
+        .filter(|(_, n)| n.is_some_and(|n| n.by_hyou()))
+        .filter_map(|(&c, _)| kyuji_of(c).map(|k| format!("{c}→{k}")))
         .collect();
     if !changed.is_empty() {
         y.shutten.push(Shutten {
