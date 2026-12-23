@@ -1,9 +1,9 @@
-// 旧字体 — 新字体からの 1:1・文脈非依存の写像（248 字）。
+// 旧字体 — 新字体からの 1:1・文脈非依存の写像（288 字）。
 //
 // **表は核（core/src/generated/kyuji_table.rs）に在る。** その出所は Python の
 // `ssot/kyuji.py` で、`scripts/gen_rust_tables.py` が写す。
 // かつては同じ表が Swift にも生成されてゐたが（`Generated/KyujiTable.swift`）、
-// M5-b2 で核へ一本化した——同じ 248 字を二か所に置く理由がもう無い。
+// M5-b2 で核へ一本化した——同じ 288 字を二か所に置く理由がもう無い。
 
 import YatateFFI
 
