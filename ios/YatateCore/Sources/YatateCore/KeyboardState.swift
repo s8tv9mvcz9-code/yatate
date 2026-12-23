@@ -377,12 +377,14 @@ public final class KeyboardState: ObservableObject {
             add(y.surface, .yosoku(y))
         }
         for c in conv.dropFirst() { add(c.0, .candidate(c.1)) }
+        // 仮名のままは必ず末尾に置く（核の候補では後ろに片仮名の控へ・記号が立つことがあるので、ここで寄せる）。
+        // 仮名のままの候補は仮名の確定で済ませる
         if let i = words.firstIndex(of: yomi) {
-            picks[i] = .candidate(nil)  // 仮名のままの候補は仮名の確定で済ませる
-        } else {
-            words.append(yomi)
-            picks.append(.candidate(nil))
+            words.remove(at: i)
+            picks.remove(at: i)
         }
+        words.append(yomi)
+        picks.append(.candidate(nil))
         return (words, picks)
     }
 

@@ -111,6 +111,7 @@ impl Session {
             || ch == DAKUTEN
             || ch == HANDAKUTEN
             || crate::genki::FIRST_PLANE.iter().any(|(k, _)| *k == ch)
+            || crate::genki::KUTOU_PLANE.iter().any(|(k, _)| *k == ch)
     }
 
     /// 一字消す。未確定文字列が空になつたら `false`（殻は composition を閉ぢる）。
@@ -209,5 +210,13 @@ mod tests {
         let s = typed("t"); // な
         let f = s.field();
         assert!(!f.is_empty(), "「な」の後には次の一打の分布がある");
+    }
+
+    #[test]
+    fn 原器の鍵はすべて殻が受ける() {
+        let s = Session::new();
+        for k in crate::kagi::KAGI.iter() {
+            assert!(s.wants_key(k.genki), "'{}' を受けない", k.genki);
+        }
     }
 }
