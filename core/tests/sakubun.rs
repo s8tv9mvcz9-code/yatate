@@ -214,3 +214,20 @@ fn 文語化の答へ合はせ() {
     }
     assert!(miss.is_empty(), "期待と違ふ文: {miss:#?}");
 }
+
+/// 文語化の答へ合はせ（回す前に書いた表 tests/data/sakubun_bungo_mae.tsv、50 文）。2026-12-23 に 18 → 25。
+/// 残りの外れは表の期待の別解（が を落とす・私 → 我・ゐたり）と表の誤り（晴るならむ・暖かきらし）なので、
+/// 一致の数だけを縛る（下がつたら規則が崩れた）
+#[test]
+fn 回す前に書いた答へ合はせ() {
+    let text = std::fs::read_to_string("tests/data/sakubun_bungo_mae.tsv").unwrap();
+    let ok = text
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+        .filter(|l| {
+            let (src, want) = l.split_once('\t').unwrap();
+            bungoka(src).text == want
+        })
+        .count();
+    assert!(ok >= 25, "期待どほりの文 {ok}/50（25 を下回つた）");
+}
