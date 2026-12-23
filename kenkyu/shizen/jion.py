@@ -13,8 +13,9 @@
   使はない（ルビには揺れや誤り——「彼女」を「かのぢよ」、「強固」を「きようこ」——が入る）。四つの組。
   - 字音: 普段の言葉の辞書の二字の漢語のうち、規則の読みで組めて現代の読みへ畳むと一致する歴史的な読みが
     **一つだけ**あり、それが現代の読みと違ひ、しかも同じ現代の読みの他の語と歴史的な綴りで見分けがつくもの。
-  - 字音同音: 同じく組めるが、歴史的な綴りでも他の語と同じになるもの（以上・異常 いじやう）、または相手が
-    規則で組めない語（訓・人名。強固 と 京子）。届きではなく並び（頻度・文脈）の物差し。
+  - 字音同音: 同じく組めるが、歴史的な綴りでも他の語と同じになるもの（以上・異常 いじやう、文語の辞書の
+    要望・杳茫 えうばう）、または相手が規則で組めない語（訓・人名。強固 と 京子）。届きではなく並び
+    （頻度・文脈）の物差し。接尾の語（号線）は単独では立たないので探り文にしない。
   - 古字音: -m の字を「む」で書く読み（「こむがう」→ 金剛）。ヒロさんの理想。規則が -m を「む」とも起こす。
   - 和語: 字音由来の和語の古い綴り（「かむがへる」→ 考へる）。手で書く。
 採点表の文は使はない。探り文の数字は傾きを見るためのもので、下限には使はない。
@@ -182,9 +183,15 @@ def rule_probes() -> list[str]:
     by_y: dict[str, set] = defaultdict(set)
     for c in rows(GENDAI):
         y, s, cost = c[0], c[1], int(c[2])
-        gendai.append((cost, y, s))
         if re.search(r"[一-龥]", s):
             by_y[y].add(s)
+        if c[3] == "自":  # 接尾の語（号線・円台）は単独の探り文にしない
+            gendai.append((cost, y, s))
+    # 文語の辞書（ルビ）の語も、同じ歴史的な綴りなら相手になる（要望 と 杳茫 えうばう）
+    by_hist: dict[str, set] = defaultdict(set)
+    for c in rows(BUNGO):
+        if re.search(r"[一-龥]", c[1]):
+            by_hist[c[0]].add(c[1])
     chars = sorted({ch for _, _, s in gendai for ch in s if KANJI.match(ch)})
     rules = rule_readings(chars)
     jion, douon, seen = [], [], set()
@@ -198,7 +205,7 @@ def rule_probes() -> list[str]:
         if h == y:
             continue
         seen.add(s)
-        clash = []
+        clash = sorted(by_hist[h] - {s})
         for t in sorted(by_y[y] - {s}):
             tc = compose(t, rules, y)
             if tc is None or not tc or h in tc:
