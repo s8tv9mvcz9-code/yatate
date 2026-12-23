@@ -40,6 +40,10 @@ INVARIANT_NG = set("いうえおわゐゑをじずぢづゃゅょっゎはひふ
 
 # 和語・その他（手で書く）
 WAGO = [("かむがへる", "考へる"), ("かむがふ", "考ふ"), ("かむがへ", "考へ")]
+# ヒロさんの挙げた例（字音）。蝶 は定開四帖入で「てふ」、観 は見合一桓で「くわん」
+NA = [("てふてふ", "蝶蝶|蝶々"), ("くわんおん", "観音")]
+WAGO_PROBES = 200   # 契沖の書き分け（ゐ・ゑ・を・語中のハ行・ぢ・づ）の和語
+HA_PROBES = 100     # ハ行四段の動詞（現代語のワ行五段）
 
 I_DAN = "いきぎしじちぢにひびぴみり"
 E_DAN = "えけげせぜてでねへべぺめれ"
@@ -225,7 +229,117 @@ def rule_probes() -> list[str]:
         out.append(f"{h}\t{want(s)}\t字音同音")
     for y, s in WAGO:
         out.append(f"{y}\t{s}\t和語")
+    for y, s in NA:
+        out.append(f"{y}\t{s}\t字音")
+    out += wago_probes(rules)
     return list(dict.fromkeys(out))
+
+
+# ── 和語の歴史的仮名遣ひの探り文 ─────────────
+#
+# 和語の仮名遣ひは語ごとに決まる（契沖『和字正濫鈔』元禄八年〈一六九五〉が古い文献の用例から定めた）ので、
+# 規則だけでは起こせない。そこで**規則と用例の二つが揃ふ語**だけを探り文にする。
+#
+# - ハ行四段: 現代語のワ行五段の動詞（思う・争う）は、文語ではハ行四段（思ふ・争ふ）。語中・語尾の
+#   ハ行の書き分け（契沖）。終止形を「…ふ」で起こし、ルビ（文語の辞書）に同じ綴りがあるか、語幹に
+#   仮名遣ひで揺れうる字（YURE。酔う は「ゑふ」）が無いものを採る。
+# - 和語ゐゑを・和語ハ行・和語ぢづ: ルビ（文語の辞書）にある語のうち、契沖の書き分けの字を含み、
+#   現代仮名遣ひへ畳むと普段の言葉の辞書に**同じ語**として在るもの（二つの辞書が同じ語を認める）。
+#   字音の語（二字以上の漢字で規則の字音に適ふもの）は字音の組に任せて除く。同じ綴りに別の語が
+#   肩を並べる綴り（かは: 川・皮・革）は並びの問題なので除く。
+
+# 語幹で仮名遣ひの揺れうる字（語頭の い・え・お は ゐ・ゑ・を、よ は 酔ふ〈ゑふ〉の類、わ・う・じ・ず…）
+YURE = set("いえおわうじずよゃゅょっー")
+H_SHIFT = {"は": "わ", "ひ": "い", "ふ": "う", "へ": "え", "ほ": "お"}
+ONE = {"ゐ": "い", "ゑ": "え", "を": "お", "ぢ": "じ", "づ": "ず"}
+SMALL = {"や": "ゃ", "ゆ": "ゅ", "よ": "ょ", "つ": "っ"}
+
+
+def modern_variants(y: str, cap: int = 256) -> set[str]:
+    """和語の歴史的仮名遣ひ y を現代仮名遣ひへ畳んだ候補（語中のハ行・拗音・促音は畳むかどうか両方）。"""
+    acc = [""]
+    for i, c in enumerate(y):
+        opts = {c}
+        if c in ONE:
+            opts = {ONE[c]}
+        if i > 0 and c in H_SHIFT:
+            opts.add(H_SHIFT[c])
+        if i > 0 and c in SMALL:
+            opts.add(SMALL[c])
+        acc = [a + o for a in acc for o in opts]
+        if len(acc) > cap:
+            return set()
+    out = set()
+    for a in acc:
+        a = a.replace("くわ", "か").replace("ぐわ", "が")
+        out.add(a)
+    return out
+
+
+def kyuji_to_shinji() -> dict[str, str]:
+    src = (ROOT / "core" / "src" / "generated" / "kyuji_table.rs").read_text(encoding="utf-8")
+    return {k: n for n, k in re.findall(r"\('(.)', '(.)'\)", src)}
+
+
+def wago_probes(rules: dict) -> list[str]:
+    shin = kyuji_to_shinji()
+    norm = lambda t: "".join(shin.get(c, c) for c in t)  # noqa: E731
+    skel = lambda t: re.sub(r"[ぁ-ゖ]", "", norm(t))  # noqa: E731
+    gendai: dict[str, set] = defaultdict(set)
+    ha = []
+    for c in rows(GENDAI):
+        y, s, cost = c[0], c[1], int(c[2])
+        if c[3] != "自" or not re.search(r"[一-龥]", s):
+            continue
+        gendai[y].add(s)
+        if c[4].split(",")[0] == "817" and y.endswith("う") and s.endswith("う") and len(y) >= 2:
+            ha.append((cost, y, s))
+    bungo: dict[str, Counter] = defaultdict(Counter)
+    for c in rows(BUNGO):
+        if c[3] == "自" and re.search(r"[一-龥]", c[1]):
+            bungo[c[0]][c[1]] += int(c[2])
+    out = []
+    by_read: dict[str, list] = defaultdict(list)
+    for cost, y, s in sorted(ha):
+        by_read[y].append(s)
+    seen = set()
+    n = 0
+    for cost, y, s in sorted(ha):
+        if y in seen:
+            continue
+        seen.add(y)
+        # 同じ読みの語（会ふ・合ふ・遭ふ、振舞ふ・振る舞ふ）はどれに届いても届いたと数へる（並びは補完の物差し）
+        h = y[:-1] + "ふ"
+        alts = list(dict.fromkeys(t[:-1] + "ふ" for t in by_read[y]))
+        fa = max((f for t, f in bungo.get(h, {}).items() if any(norm(t) == norm(a) for a in alts)), default=0)
+        # 文語の辞書に同じ綴りの別の語が肩を並べる（ゆふ: 夕・結ふ）なら並びの問題なので除く
+        # 文語の辞書の同じ綴りの動詞（云ふ・謂ふ）も同じ語の書き分けとして期待に足す
+        alts += [t for t in bungo.get(h, {}) if t.endswith("ふ") and t not in alts]
+        other = any(not t.endswith("ふ") and f * 3 >= fa for t, f in bungo.get(h, {}).items())
+        if (fa or not any(ch in YURE for ch in y[:-1])) and not other:
+            out.append(f"{h}\t{'|'.join(alts)}\tハ行四段")
+            n += 1
+            if n >= HA_PROBES:
+                break
+    cands = []
+    for y, ss in bungo.items():
+        (s, f), *rest = ss.most_common()
+        if f < 3 or (rest and rest[0][1] * 3 > f):
+            continue
+        marks = [c for c in y if c in ONE] + [c for c in y[1:] if c in H_SHIFT]
+        if not marks:
+            continue
+        if KANJI.match(s) and len(s) >= 2 and y in (compose(s, rules) or set()):
+            continue  # 字音の語
+        mods = modern_variants(y) - {y}
+        if not any(skel(t) == skel(s) and len(norm(t)) == len(norm(s)) for m in mods for t in gendai.get(m, ())):
+            continue
+        cat = ("和語ゐゑを" if any(c in "ゐゑを" for c in y) else
+               "和語ぢづ" if any(c in "ぢづ" for c in y) else "和語ハ行")
+        cands.append((-f, y, s, cat))
+    for _, y, s, cat in sorted(cands)[:WAGO_PROBES]:
+        out.append(f"{y}\t{want(s)}\t{cat}")
+    return out
 
 
 def fold_one_word(x: str, word: str, rules: dict) -> str | None:
