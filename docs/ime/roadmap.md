@@ -96,7 +96,7 @@
     `apple/`（新しい crate）が核を**素の `extern "C"`** で出し、
     `scripts/build-apple-ffi.sh` が三つの枝（macos / ios / ios-simulator）を持つ
     `YatateFFI.xcframework` へ束ねる。`ios/YatateCore/` の Swift は
-    **表もロジックも一つも持たない薄い層**になつた——原器も旧字 248 字も氣配の重みも、
+    **表もロジックも一つも持たない薄い層**になつた——原器も旧字 288 字も氣配の重みも、
     いま Swift 側からは核を呼んで得てゐる。
 
     挙動が変はつてゐないことは、**移行前から在つた黄金ベクトルの試験がそのまま緑**
