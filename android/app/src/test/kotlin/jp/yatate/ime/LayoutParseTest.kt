@@ -83,4 +83,17 @@ class LayoutParseTest {
         assertEquals(listOf("か"), l.first.map { it.name })
         assertTrue(l.second.isEmpty())
     }
+
+    @Test
+    fun `記号の面が頁ごとに読める`() {
+        val men = parseKigou("約物\t、\t。\n約物\tゝ\t〳〵\n半角\t!\t?\n\n")
+        assertEquals(listOf("約物", "半角"), men.map { it.name })
+        assertEquals(listOf(listOf("、", "。"), listOf("ゝ", "〳〵")), men[0].rows)
+        assertEquals(listOf(listOf("!", "?")), men[1].rows)
+    }
+
+    @Test
+    fun `記号の面の壊れた行は捨てる`() {
+        assertTrue(parseKigou("約物\n\t、\n").isEmpty())
+    }
 }

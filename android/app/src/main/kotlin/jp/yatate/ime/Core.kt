@@ -86,9 +86,13 @@ object Core {
     private external fun nativeLines(): String
     private external fun nativeYurai(yomi: String, surface: String): String
     private external fun nativeCandidateYurai(ptr: Long, index: Int): String
+    private external fun nativeKigou(): String
 
     /// 五十音の地図を核から組む。
     fun layout(): Layout = parseLayout(nativeGojuon(), nativeLines())
+
+    /// 記号の面（約物・記号・数・半角）を核から組む（core/src/yakumono.rs。iOS と同じ表）。
+    fun kigou(): List<KigouMen> = parseKigou(nativeKigou())
 
     /// 読み `yomi` で表記 `surface` の候補の由来（ふりがなと出典）。表記が空なら null。
     fun yurai(yomi: String, surface: String): Yurai? = parseYurai(nativeYurai(yomi, surface))
@@ -181,6 +185,32 @@ internal fun parseLayout(gojuonTsv: String, linesTsv: String): Layout {
         }
     }
     return Layout(first, second)
+}
+
+// ── 記号の面 ──────────────────────────────────────────
+//
+// 核が吐く形（Apple の殻の `yatate_kigou_men` と同じ）: 一行一段 `頁の名 \t 字 \t 字 …`。
+// 同じ名の行が続く間が一つの頁。並びは核が持ち、殻は描くだけ（二枚目の地図を作らない）。
+
+/// 記号の面の一頁。
+data class KigouMen(val name: String, val rows: List<List<String>>)
+
+/// 記号の面の TSV を読む。字の無い行は黙つて捨てる。
+internal fun parseKigou(tsv: String): List<KigouMen> {
+    val out = ArrayList<KigouMen>()
+    for (line in tsv.lineSequence()) {
+        val c = line.split('\t')
+        if (c.size < 2 || c[0].isEmpty()) continue
+        val keys = c.drop(1).filter { it.isNotEmpty() }
+        if (keys.isEmpty()) continue
+        val last = out.lastOrNull()
+        if (last != null && last.name == c[0]) {
+            out[out.size - 1] = KigouMen(last.name, last.rows + listOf(keys))
+        } else {
+            out.add(KigouMen(c[0], listOf(keys)))
+        }
+    }
+    return out
 }
 
 // ── 候補の由来（ふりがなと出典）──────────────────────────

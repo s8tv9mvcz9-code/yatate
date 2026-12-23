@@ -182,6 +182,11 @@ pub fn lines_tsv() -> String {
     )
 }
 
+/// 記号の面（約物・記号・数・半角）。一行一段: `頁の名\t字\t字…`（核の表をそのまま）。
+pub fn kigou_tsv() -> String {
+    yatate_core::yakumono::men_tsv()
+}
+
 // ── ここから下は Android でしか意味を持たない ─────────────────
 #[cfg(target_os = "android")]
 mod jni_bridge {
@@ -451,6 +456,14 @@ mod jni_bridge {
         _class: JClass,
     ) -> jstring {
         out(&mut env, &lines_tsv())
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_jp_yatate_ime_Core_nativeKigou(
+        mut env: JNIEnv,
+        _class: JClass,
+    ) -> jstring {
+        out(&mut env, &kigou_tsv())
     }
 }
 

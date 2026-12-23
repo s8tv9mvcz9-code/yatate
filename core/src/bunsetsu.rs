@@ -1288,11 +1288,26 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
         // 古い送り仮名（終はる → 終る・静かに → 静に）を、今の送り方のすぐ後ろに並べる
         // （ssot/kokugo.tsv の「古送り」）。並びの頭は動かさないので、変換の当たり外れは変はらない。
         let furui = okuri::furui(&full).map(|(s, _)| s);
+        // 約物の書き方（こころ → こゝろ・色々 → 色〳〵）を、その形のすぐ後ろに並べる
+        // （core/src/odoriji.rs・國語の規則表の「踊り字」）。頭の語の中だけで書く。並びの頭は動かさない。
+        let odori: Vec<String> = crate::odoriji::kakikae(&surface, &head.yomi)
+            .into_iter()
+            .map(|k| format!("{k}{tail}"))
+            .collect();
         candidates.push(Cand {
             surface: full,
             cost,
             in_jisho,
         });
+        for k in odori {
+            if !candidates.iter().any(|c| c.surface == k) {
+                candidates.push(Cand {
+                    surface: k,
+                    cost,
+                    in_jisho,
+                });
+            }
+        }
         if let Some(f) = furui {
             let k = to_kyuji(&f);
             if !candidates.iter().any(|c| to_kyuji(&c.surface) == k) {
@@ -1337,6 +1352,18 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
             cost: UNKNOWN_CHAR_COST * yomi.chars().count() as i32,
             in_jisho: false,
         });
+    }
+
+    // 記号の読み（のま → 々・かっこ → 「」・くりかへし → ゝ ゞ 〳〵 …）は末尾に足す（core/src/yakumono.rs）。
+    // 文節の読みがちやうど記号の読みのときだけ。既定の形は動かさない。
+    for k in crate::yakumono::yomi(&yomi) {
+        if !candidates.iter().any(|c| c.surface == *k) {
+            candidates.push(Cand {
+                surface: (*k).to_string(),
+                cost: UNKNOWN_CHAR_COST * (yomi.chars().count() as i32 + 1),
+                in_jisho: false,
+            });
+        }
     }
 
     Bunsetsu {
@@ -1605,6 +1632,23 @@ fn modosu(yomi: &str, atoms: &[crate::odoriji::Atom], mut segs: Vec<Bunsetsu>) -
         for c in &mut s.candidates {
             if c.surface == s.yomi {
                 c.surface = typed.clone();
+            }
+        }
+        // 戻した形が約物の書き方の候補と重なれば畳む（こゝろ と打てば、こゝろ は一つ）
+        let mut k = 0;
+        while k < s.candidates.len() {
+            let dup = s.candidates[..k]
+                .iter()
+                .position(|c| c.surface == s.candidates[k].surface);
+            if let Some(first) = dup {
+                s.candidates.remove(k);
+                if s.chosen == k {
+                    s.chosen = first;
+                } else if s.chosen > k {
+                    s.chosen -= 1;
+                }
+            } else {
+                k += 1;
             }
         }
         s.yomi = typed;
