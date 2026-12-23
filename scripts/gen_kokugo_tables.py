@@ -18,7 +18,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "ssot", "kokugo.tsv")
 OUT = os.path.join(ROOT, "core", "src", "generated", "kokugo_table.rs")
 
-SOURCES = {"契沖", "宣長", "文法", "bungo-rag", "矢立", "青空文庫", "告示", "青空", "字義"}
+SOURCES = {"契沖", "宣長", "文法", "bungo-rag", "矢立", "青空文庫", "告示", "青空", "字義", "をどり字法", "青空文庫注記"}
 
 # 種別 → (Rust の名, 形)。形: "str" 元だけ / "pair" 元・先 / "kana" 元・先・語頭 / "triple" 元・先・補 /
 # "pair_src" 元・先・出典 / "list" 元・先をコンマで割る
@@ -45,6 +45,8 @@ KINDS = {
     "助動詞": ("JODOUSHI", "list"),
     "字音韻": ("JION_IN", "list"),
     "字音母": ("JION_BO", "pair"),
+    "助動詞の境": ("JODOUSHI_SAKAI", "triple"),
+    "踊り字": ("ODORIJI", "triple"),
     "語の組": ("GO_NO_KUMI", "triple"),
     "古送り": ("FURU_OKURI", "triple"),
     "正字語": ("SEIJI_GO", "pair_src"),
@@ -151,6 +153,12 @@ def main() -> None:
                 forms = ", ".join(rs(x) for x in r[2].split(",") if x)
                 out.append(f"    ({rs(r[1])}, &[{forms}]), // {r[4]}")
         out += ["];", ""]
+        if kind == "踊り字":
+            # 由来（候補の出典）で符号ごとの出典を見せるため、出典の鍵も焼く
+            out.append("#[rustfmt::skip]")
+            out.append("pub static ODORIJI_SRC: &[(&str, &str)] = &[")
+            out += [f"    ({rs(r[1])}, {rs(r[4])})," for r in sel]
+            out += ["];", ""]
     with open(OUT, "w", encoding="utf-8") as f:
         f.write("\n".join(out).rstrip("\n") + "\n")
     print(f"wrote {os.path.relpath(OUT, ROOT)}（{len(rows)} 行）")

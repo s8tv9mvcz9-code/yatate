@@ -15,7 +15,7 @@ use yatate_core::hokan::{self, Kanazukai};
 use yatate_core::jisho;
 use yatate_core::kehai::{self, KeyId};
 use yatate_core::kyuji::{is_ambiguous, to_kyuji};
-use yatate_core::sakubun::{bungoka, kenten};
+use yatate_core::sakubun::{bungoka, bungoka_odoriji, kenten};
 use yatate_core::seiji;
 use yatate_core::yurai::{self, Yurai};
 
@@ -102,7 +102,8 @@ pub fn list() -> Vec<Value> {
             json!({
                 "type": "object",
                 "properties": {
-                    "text": { "type": "string", "description": "現代の文（4000 字まで）。" }
+                    "text": { "type": "string", "description": "現代の文（4000 字まで）。" },
+                    "odoriji": { "type": "boolean", "description": "踊り字で書く（人々・こゝろ・たゞ・いろ〳〵。一語の中だけ）。既定 false。" }
                 },
                 "required": ["text"],
                 "additionalProperties": false
@@ -302,9 +303,13 @@ fn to_hira(s: &str) -> String {
         .collect()
 }
 
-/// 読みとして受け付ける字か（平仮名・長音・踊り字）。
+/// 読みとして受け付ける字か（平仮名・長音・踊り字）。踊り字は國語の規則表の「踊り字」の符号
+/// （ゝゞヽヾ・くの字点 〳〵〴〵〱〲・横組みの ／＼ ／″＼）で、変換の前に核が開く。
 fn is_yomi_char(c: char) -> bool {
-    matches!(c, '\u{3041}'..='\u{3096}' | 'ー' | 'ゝ' | 'ゞ')
+    matches!(
+        c,
+        '\u{3041}'..='\u{3096}' | 'ー' | 'ゝ' | 'ゞ' | 'ヽ' | 'ヾ' | '〱'..='〵' | '／' | '＼' | '/' | '″'
+    )
 }
 
 fn yomi_arg(args: &Value, key: &str, required: bool) -> Result<String, ToolError> {
@@ -515,7 +520,11 @@ fn kizu_json(text: &str) -> Vec<Value> {
 
 fn sakubun(args: &Value) -> Out {
     let before = text_arg(args)?;
-    let r = bungoka(before);
+    let r = if args.get("odoriji").and_then(Value::as_bool) == Some(true) {
+        bungoka_odoriji(before)
+    } else {
+        bungoka(before)
+    };
     // 書き直した後になほ残る咎め（規則で直せなかつた口語）も添へる
     let kizu = kizu_json(&r.text);
     let kaki: Vec<Value> = r
@@ -1010,6 +1019,26 @@ mod tests {
         let c = sc(&r)["candidates"].as_array().unwrap();
         assert!(c.len() <= 3);
         assert!(call("hokan", &json!({ "limit": 0 })).unwrap()["isError"] == true);
+    }
+
+    #[test]
+    fn sakubun_writes_odoriji_on_request() {
+        let r = call(
+            "sakubun",
+            &json!({ "text": "人人はいろいろの花を見た。", "odoriji": true }),
+        )
+        .unwrap();
+        let t = sc(&r)["text"].as_str().unwrap();
+        assert!(t.contains("人々"), "{t}");
+        assert!(t.contains("いろ〳〵"), "{t}");
+        let kaki = sc(&r)["kaki"].as_array().unwrap();
+        assert!(kaki.iter().any(|k| k["rule"] == "odoriji"), "{kaki:?}");
+    }
+
+    #[test]
+    fn henkan_opens_odoriji_in_the_reading() {
+        let r = call("henkan", &json!({ "yomi": "いろ〳〵" })).unwrap();
+        assert!(r.to_string().contains("色々"), "{r}");
     }
 
     #[test]
