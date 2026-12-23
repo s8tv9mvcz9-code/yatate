@@ -1331,6 +1331,22 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
         chosen = at;
     }
 
+    // 告示の本則の送り方（静かなり・勢ひ・仰せ）を、古い送り方（静なり・勢・仰）より前に。ssot/kokugo.tsv の
+    // 「古送り」の行で、本則の形が同じ文節の候補に在る時だけ（読みの違ふ語を作らない）。古い形も候補に残る。
+    let cur = candidates[chosen].surface.clone();
+    for (m, _) in okuri::imano(&cur) {
+        let k = to_kyuji(&m);
+        if let Some(i) = candidates.iter().position(|c| to_kyuji(&c.surface) == k) {
+            if i < chosen {
+                chosen = i;
+            } else if i > chosen {
+                let c = candidates.remove(i);
+                candidates.insert(chosen, c);
+            }
+            break;
+        }
+    }
+
     // **仮名のままの控へを必ず一つ残す。**
     //
     // 頭を仮名に戻しただけでは尻尾が漢字のまま残る（「けふは良き」）。
