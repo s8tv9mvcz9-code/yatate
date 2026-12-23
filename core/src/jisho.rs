@@ -817,9 +817,10 @@ pub(crate) fn respell(mut w: Word, hist: &str, modern: &str, before_u: bool) -> 
     let sc: Vec<char> = w.surface.chars().collect();
     let t_len = sc.iter().rev().take_while(|c| is_hira(c)).count();
     let (k, t) = sc.split_at(sc.len() - t_len);
-    if k.iter().any(is_hira) {
-        return None;
-    }
+    // 表記の途中の仮名（「すれ違う」の「すれ」・「飛び交う」の「び」）は、どこが送り仮名か決められない。
+    // ただ読みの頭（送り仮名の前まで）を打ち手が現代の綴りと同じに書いてゐるなら、途中の仮名は
+    // そのまま表記に残ればよいので採る（すれちがふ → すれ違ふ・とびかふ → 飛び交ふ）。
+    let mid_kana = k.iter().any(is_hira);
     if !t.is_empty() {
         let t: String = t.iter().collect();
         let rk = modern.strip_suffix(t.as_str())?;
@@ -832,8 +833,16 @@ pub(crate) fn respell(mut w: Word, hist: &str, modern: &str, before_u: bool) -> 
             let ok = to_modern(&tail, j == 0).contains(&t)
                 || (before_u
                     && to_modern(&format!("{tail}う"), j == 0).contains(&format!("{t}う")));
-            (ok && to_modern(&head, true).iter().any(|m| m == rk)).then_some(tail)
+            let head_ok = if mid_kana {
+                head == rk
+            } else {
+                to_modern(&head, true).iter().any(|m| m == rk)
+            };
+            (ok && head_ok).then_some(tail)
         })?;
+        if !okurigana_ok(w.lcid, &tail) {
+            return None;
+        }
         if tail != t {
             let k: String = k.iter().collect();
             if k.is_empty() && w.pos == Pos::Jiritsu {
@@ -846,6 +855,36 @@ pub(crate) fn respell(mut w: Word, hist: &str, modern: &str, before_u: bool) -> 
         return None;
     }
     Some(w)
+}
+
+/// 打ち手の送り仮名 `tail` が、品詞（左の品詞 ID）から見て歴史的仮名遣ひであり得るか。
+///
+/// 送り仮名の**ハ行**（ひ・ふ・へ…）と**ワ行**（ゐ・ゑ）は、活用の行で決まる（契沖『和字正濫鈔』、
+/// 大槻文彦『語法指南』の活用表）。
+/// - 形容詞の活用語尾にハ行・ワ行は無い（ウ音便「広う」の「う」は「く」の転で「う」と書く）——
+///   「ひろふ」を「広ふ」と書かない。
+/// - 動詞の送り仮名のハ行は、ハ行四段（現代語のワ行五段、品詞 ID 800〜834）と、一段・二段（考へる・
+///   恋ふ）に限る。カ行のイ音便「書い」は「書ひ」と書かず、意志の「う」（作らう）は「ふ」と書かない。
+/// - 送り仮名のワ行（ゐ・ゑ）は、ワ行の一段・二段（居る・用ゐる・植う）に限る。四段（現代の五段）に
+///   ワ行は無い——「あゐ」を「合ゐ」、「つゐ」を「継ゐ」と書かない。
+fn okurigana_ok(lcid: u16, tail: &str) -> bool {
+    let ha = tail.chars().any(|c| "はひふへほ".contains(c));
+    let wa = tail.chars().any(|c| "ゐゑ".contains(c));
+    if !ha && !wa {
+        return true;
+    }
+    let dan12 = (617..=625).contains(&lcid) || (636..=674).contains(&lcid);
+    if (13..=146).contains(&lcid) {
+        return false;
+    }
+    if (561..=1280).contains(&lcid) {
+        return if wa {
+            dan12
+        } else {
+            dan12 || (800..=834).contains(&lcid)
+        };
+    }
+    true
 }
 
 /// 仮名だけの自立語を打ち手の仮名で書き直したときに足す費用。

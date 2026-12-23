@@ -45,7 +45,7 @@
     {"yomi": "ものを", "chosen": 1,
      "candidates": [{"surface": "ものを", "cost": 2976, "in_jisho": true}, {"surface": "物を", "cost": 2988, "in_jisho": true}, {"surface": "者を", "cost": 2988, "in_jisho": true}, {"surface": "モノを", "cost": 4410, "in_jisho": true}, {"surface": "所有を", "cost": 4444, "in_jisho": true}]},
     {"yomi": "おもふ", "chosen": 0,
-     "candidates": [{"surface": "思ふ", "cost": 3488, "in_jisho": true}, {"surface": "重ふ", "cost": 5697, "in_jisho": true}, {"surface": "想ふ", "cost": 6148, "in_jisho": true}, {"surface": "おもふ", "cost": 6495, "in_jisho": true}]}
+     "candidates": [{"surface": "思ふ", "cost": 3488, "in_jisho": true}, {"surface": "想ふ", "cost": 6148, "in_jisho": true}, {"surface": "おもふ", "cost": 6495, "in_jisho": true}]}
    ]},
   {"query": "なり",
    "yomi_list": ["なり"],

@@ -369,8 +369,9 @@ pub const SETSUZOKU_PENALTY: i32 = 3000;
 /// - **終止形に付く助動詞**（らむ・らし・べし・べき・べく・べけれ・まじ・まじき）は、前の語の読みが
 ///   う段で終はるとき（終止形・ラ変の連体形「ある」）だけに付く。「抱へらむ」（下二段の連用形＋らむ）
 ///   は立たない——「いつの日にか帰らむ」。
-/// - **完了・存続の「り」**は四段の已然形（え段）・サ変の未然形「せ」に付く。体言の直後や、え段で
-///   終はらない語の後には付かない——「白骨と汝り」は立たない。
+/// - **完了・存続の「り」**は四段の已然形（え段）・サ変の未然形「せ」に付く。体言・一段や二段の
+///   動詞（「慣れ」「捧げ」。品詞 ID 617〜625・636〜674）の直後や、え段で終はらない語の後には付かない
+///   ——「白骨と汝り」「白骨と慣れり」は立たない。
 ///
 /// 出典は学校文法の助動詞の接続（『中等文法』文語〈文部省、昭和十九年〉の助動詞の表、
 /// 山田孝雄『日本文法学概論』）。仮名の表記（「らむ」「り」）だけを見るので、漢字の「理」「里」や
@@ -401,7 +402,10 @@ pub(crate) mod setsuzoku {
         let bad = if SHUSHI.contains(&w.surface) {
             !U_DAN.contains(last)
         } else if w.surface == "り" {
-            (1283..=1314).contains(&p.rcid) || !E_DAN.contains(last)
+            (1283..=1314).contains(&p.rcid)
+                || (617..=625).contains(&p.rcid)
+                || (636..=674).contains(&p.rcid)
+                || !E_DAN.contains(last)
         } else {
             false
         };
@@ -2020,6 +2024,26 @@ mod tests {
         // 文語の辞書（ルビ）は「毎秒」を「まいびよう」「希望」を「きぼう」で知つてゐるが、規則の綴りで立つ
         assert_eq!(compose(&segment("まいべう")), "毎秒");
         assert_eq!(compose(&segment("きばう")), "希望");
+    }
+
+    #[test]
+    #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
+    fn 送り仮名の行は活用の行に従ふ() {
+        // 形容詞のウ音便・カ行のイ音便・四段の連用形はハ行・ワ行で書かない
+        assert_eq!(compose(&segment("ひろふ")), "拾ふ");
+        assert_eq!(compose(&segment("あゐ")), "藍");
+        assert_eq!(compose(&segment("かひ")), "貝");
+        // 一段・二段はハ行・ワ行の送り仮名を持てる
+        assert_eq!(compose(&segment("かむがへる")), "考へる");
+        assert_eq!(compose(&segment("もちゐる")), "用ゐる");
+        // 途中に仮名のある語も、送り仮名だけを打ち手の綴りで書く
+        assert_eq!(compose(&segment("すれちがふ")), "すれ違ふ");
+    }
+
+    #[test]
+    #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
+    fn 完了のりは一段の動詞に付かない() {
+        assert!(!compose(&segment("はくこつとなれり")).contains("慣れり"));
     }
 
     #[test]
