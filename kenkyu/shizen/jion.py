@@ -30,6 +30,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 BUNGO = ROOT / "core" / "data" / "jisho.tsv"
 GENDAI = ROOT / "core" / "data" / "azookey" / "jisho.tsv"
+KOKUGO = ROOT / "ssot" / "kokugo.tsv"
 TABLE = ROOT / "core" / "data" / "jion.tsv"
 
 KANJI = re.compile(r"^[一-龥]+$")
@@ -45,6 +46,7 @@ WAGO = [("かむがへる", "考へる"), ("かむがふ", "考ふ"), ("かむ�
 NA = [("てふてふ", "蝶蝶|蝶々"), ("くわんおん", "観音"), ("くわんおむ", "観音")]
 WAGO_PROBES = 200   # 契沖の書き分け（ゐ・ゑ・を・語中のハ行・ぢ・づ）の和語
 HA_PROBES = 100     # ハ行四段の動詞（現代語のワ行五段）
+KATSUYO_PROBES = 60  # ハ行四段の外の活用（上二段・下二段、ヤ行・ワ行の別）の組ごと
 
 I_DAN = "いきぎしじちぢにひびぴみり"
 E_DAN = "えけげせぜてでねへべぺめれ"
@@ -270,6 +272,7 @@ def rule_probes() -> list[str]:
     for y, s in NA:
         out.append(f"{y}\t{s}\t字音")
     out += wago_probes(rules)
+    out += katsuyo_probes()
     return list(dict.fromkeys(out))
 
 
@@ -377,6 +380,113 @@ def wago_probes(rules: dict) -> list[str]:
         cands.append((-f, y, s, cat))
     for _, y, s, cat in sorted(cands)[:WAGO_PROBES]:
         out.append(f"{y}\t{want(s)}\t{cat}")
+    return out
+
+
+# ── 活用の行の書き分け（ハ行四段の外）─────────────
+#
+# 現代語の下一段・上一段の動詞は、文語では二段・上一段に活用し、**行**で仮名遣ひが分かれる（契沖『和字正濫鈔』・
+# 大槻文彦『語法指南』の活用表）: ハ行下二段 教ふ（をしへ）、ワ行下二段 植う（うゑ）、ヤ行下二段 見ゆ（みえ）、
+# ワ行上一段 用ゐる（もちゐ）、ヤ行上二段 老ゆ（おい）、ハ行上二段 恋ふ（こひ）。語幹の表は ssot/kokugo.tsv の
+# ハ下二語幹・ワ下二語幹・ヤ下二語幹・ワ上一語幹・イ連用漢字（同じ規則を核が使ふ）。語幹の漢字の訓は文語の辞書の
+# ルビ（教 をし）で歴史的仮名遣ひにする。五つの形（連用＋て・未然＋ず・終止・連体＋こと・已然＋ば）を探り文にする。
+KATSUYO = {
+    # 種別: (組の名, 連用・未然の尾, 終止の尾)
+    "ハ下二語幹": ("活用ハ下二", "へ", "ふ"),
+    "ワ下二語幹": ("活用ワ下二", "ゑ", "う"),
+    "ヤ下二語幹": ("活用ヤ下二", "え", "ゆ"),
+    "ワ上一語幹": ("活用ワ上一", "ゐ", "ゐる"),
+}
+# イ連用漢字（漢字＋い が上二・上一段の連用形）のうち、ワ上一語幹でないもの。ヤ行上二段（老ゆ・悔ゆ・報ゆ）か
+# ハ行上二段（強ふ しひ）かは文語の辞書のルビの綴り（しひ・おい）で決める
+# ハ行上二段は現代語では五段・上一段に散る（恋う・生える）ので、契沖・『語法指南』の挙げる語を足す
+HA_KAMI2 = [("恋", "こ"), ("強", "し")]
+
+
+def katsuyo_probes() -> list[str]:
+    shin = kyuji_to_shinji()
+    norm = lambda t: "".join(shin.get(c, c) for c in t)  # noqa: E731
+    stems: dict[str, list] = defaultdict(list)
+    for c in rows(KOKUGO):
+        if c[0] in KATSUYO or c[0] == "イ連用漢字":
+            stems[c[0]].append(c[1])
+    ruby: dict[str, Counter] = defaultdict(Counter)  # 漢字（新字）→ 訓の綴り
+    for c in rows(BUNGO):
+        if c[3] == "自" and KANJI.match(c[1]):
+            ruby[norm(c[1])][c[0]] += int(c[2])
+    verbs: dict[str, tuple] = {}  # 現代の終止形 → 読み
+    godan = set()  # 五段の終止形（可能動詞「買える」の元 買う を見分ける）
+    for c in rows(GENDAI):
+        if c[3] == "自" and len(c) > 4 and c[4] == "619":
+            verbs.setdefault(c[1], c[0])
+        elif c[3] == "自" and len(c) > 4 and c[4].isdigit() and 561 <= int(c[4]) <= 1280:
+            godan.add(c[1])
+
+    def hist_stem(stem: str, y: str, mids: str = "") -> str | None:
+        """語幹 stem（漢字＋送り）の現代の読み y を歴史的仮名遣ひに（漢字の訓をルビで直す）。ルビが活用の尾
+        まで含めて振つた綴り（植 うゑ・老 おい）も、尾 `mids` を除いて使ふ。"""
+        m = re.match(r"^([一-龥]+)([ぁ-ゖ]*)$", stem)
+        if not m or not y.endswith(m.group(2)):
+            return None
+        k, tail = m.groups()
+        ky = y[: len(y) - len(tail)]
+        fold = lambda h: modern_variants(h) | {v.replace("か", "くわ", 1) for v in modern_variants(h)}  # noqa: E731
+        cands = [(h, f) for h, f in ruby[k].items()] + [
+            (h[:-1], f) for h, f in ruby[k].items() if not tail and len(h) > 1 and h[-1] in mids]
+        hs = [h for h, _ in sorted(cands, key=lambda x: -x[1]) if ky in fold(h)]
+        if hs:
+            return hs[0] + tail
+        return ky + tail if not any(ch in YURE for ch in ky) else None
+
+    groups: dict[str, dict] = defaultdict(dict)  # 組 → 読み → 表記（同じ読みの語はどれに届いてもよい）
+
+    def emit(name, stem, hs, mid, end):
+        # 連用＋て・未然＋ず・終止・連体＋こと・已然＋ば。二段の連体・已然は終止の尾に「る」「れ」を足す
+        # （教ふる・教ふれ）、上一段は「ゐる」の「る」が連体・「れ」が已然（用ゐる・用ゐれ）
+        ren, izen = ("", end[:-1] + "れ") if end.endswith("る") else ("る", end + "れ")
+        for tail in (mid + "て", mid + "ず", end, end + ren + "こと", izen + "ば"):
+            g = groups[name].setdefault(hs + tail, [])
+            if stem + tail not in g:
+                g.append(stem + tail)
+
+    listed = {st for k in stems for st in stems[k]}
+    by_read: dict[str, list] = defaultdict(list)  # 現代の一段の読み → 表記
+    for v, y in verbs.items():
+        by_read[y].append(v)
+    for kind, (name, mid, end) in KATSUYO.items():
+        for stem in stems[kind]:
+            if kind == "ハ下二語幹" and stem in stems["ワ下二語幹"]:
+                continue  # 据う は ワ行（すゑ）。両方の表に在る語幹はワ行に従ふ
+            tail = "い" if kind == "ワ上一語幹" else "え"
+            y = verbs.get(stem + tail + "る")
+            hs = hist_stem(stem, y[:-2], mid) if y else None
+            if hs:
+                emit(name, stem, hs, mid, end)
+                # 同じ読みの、規則の表に無い語幹の動詞（越える と 超える）も同じ行の活用として届いてよい。
+                # 表が別の行と知る語幹（たえる の 耐 は ハ行）は採らない
+                for v in by_read[y]:
+                    m = re.match(r"^([一-龥]+[ぁ-ゖ]*?)" + tail + "る$", v)
+                    if m and m.group(1) != stem and m.group(1) not in listed \
+                            and m.group(1) + "う" not in godan:
+                        emit(name, m.group(1), hs, mid, end)
+    for stem in stems["イ連用漢字"]:
+        if stem in stems["ワ上一語幹"]:
+            continue
+        y = verbs.get(stem + "いる")
+        hs = hist_stem(stem, y[:-2], "ひい") if y else None
+        if not hs:
+            continue
+        # ルビが「〜ひ」と知る（強 しひ）ならハ行上二段、さもなくばヤ行上二段
+        if any(h == hs + "ひ" for h in ruby[stem]):
+            emit("活用ハ上二", stem, hs, "ひ", "ふ")
+        else:
+            emit("活用ヤ上二", stem, hs, "い", "ゆ")
+    for stem, hs in HA_KAMI2:
+        emit("活用ハ上二", stem, hs, "ひ", "ふ")
+    out = []
+    for name, g in groups.items():
+        for y, ss in list(g.items())[:KATSUYO_PROBES]:
+            out.append(f"{y}\t{'|'.join(dict.fromkeys(a for t in ss for a in want(t).split('|')))}\t{name}")
     return out
 
 

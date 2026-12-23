@@ -696,6 +696,32 @@ fn nidan_rows(u: char) -> &'static [(char, char)] {
     }
 }
 
+/// 現代語のえ段の字（可能動詞の尾）に当たる五段の終止形の字（え → う・け → く）。
+fn godan_u(e: char) -> Option<char> {
+    let (e_row, u_row) = ("えけげせぜてでねべぺめれ", "うくぐすずつづぬぶぷむる");
+    e_row
+        .chars()
+        .position(|c| c == e)
+        .and_then(|i| u_row.chars().nth(i))
+}
+
+/// 下二段の語幹 `k`（漢字＋送り）を終止形の尾 `u`（ふ・ゆ・う）で起こしてよいか。國語の規則表が語幹の行を
+/// 知つてゐれば、その行の尾だけを許す（ハ行 ふ・ヤ行 ゆ・ワ行 う）。表に無い語幹は咎めない。
+fn shimo2_gyou_ok(k: &str, u: char) -> bool {
+    use crate::generated::kokugo_table as hyou;
+    let gyou = [
+        ('ふ', hyou::HA_SHIMO2_GOKAN),
+        ('ゆ', hyou::YA_SHIMO2_GOKAN),
+        ('う', hyou::WA_SHIMO2_GOKAN),
+    ];
+    let known: Vec<char> = gyou
+        .iter()
+        .filter(|(_, t)| t.iter().any(|g| k.ends_with(g)))
+        .map(|&(c, _)| c)
+        .collect();
+    known.is_empty() || !matches!(u, 'ふ' | 'ゆ' | 'う') || known.contains(&u)
+}
+
 /// 文語の命令形の語尾の字（い段・え段）を、現代語の綴りの字へ。
 fn modern_kana(c: char) -> char {
     match c {
@@ -787,56 +813,91 @@ pub fn katsuyo(yomi: &str) -> Vec<Word> {
             continue;
         }
         let u = cs[n - back];
+        // 語幹は打ち手の歴史的仮名遣ひ（をし・うゑ・かむが）。現代の綴りへ畳んで普段の言葉の辞書を引く
+        let hist_stem = s(0, n - back);
+        let mut stems = vec![hist_stem.clone()];
+        for m in to_modern(&hist_stem, true) {
+            if !stems.contains(&m) {
+                stems.push(m);
+            }
+        }
         for &(i_kana, e_kana) in nidan_rows(u) {
             for row in [i_kana, e_kana] {
-                let m = format!("{}{row}る", s(0, n - back));
-                for w in gendai::lookup(&m) {
-                    if w.lcid != ICHIDAN_CID || w.rcid != ICHIDAN_CID {
-                        continue;
-                    }
-                    let Some(k) = w.surface.strip_suffix(&format!("{row}る")) else {
-                        continue;
-                    };
-                    // 語幹は漢字で終はる語だけ。ただし本則の送り仮名で語幹に仮名を含む語（聞こえる・起こる）は、
-                    // 國語の規則表の古送り（ssot/kokugo.tsv）に在れば起こす（聞こゆ）
-                    let honsoku = crate::okuri::furui(w.surface).is_some();
-                    if k.is_empty() || (is_hira(k.chars().last().unwrap_or('あ')) && !honsoku) {
-                        continue;
-                    }
-                    // 可能動詞（「置ける」は五段「置く」の可能）は文語の二段ではない。
-                    // 同じ語幹の五段動詞が在れば起こさない（「置くる」を立てない）
-                    let godan = format!("{k}{u}");
-                    if row == e_kana
-                        && gendai::lookup(&format!("{}{u}", s(0, n - back)))
+                for stem in &stems {
+                    let m = format!("{stem}{row}る");
+                    for w in gendai::lookup(&m) {
+                        if w.lcid != ICHIDAN_CID || w.rcid != ICHIDAN_CID {
+                            continue;
+                        }
+                        let Some(k) = w.surface.strip_suffix(&format!("{row}る")) else {
+                            continue;
+                        };
+                        // 語幹は漢字で終はる語だけ。ただし本則の送り仮名で語幹に仮名を含む語（聞こえる・起こる）は、
+                        // 國語の規則表の古送り（ssot/kokugo.tsv）に在れば起こす（聞こゆ）
+                        let honsoku = crate::okuri::furui(w.surface).is_some();
+                        if k.is_empty() || (is_hira(k.chars().last().unwrap_or('あ')) && !honsoku)
+                        {
+                            continue;
+                        }
+                        // 下二段の行は語幹ごとに決まる（契沖。ssot/kokugo.tsv のハ下二語幹・ヤ下二語幹・ワ下二語幹）。
+                        // 表が別の行と知る語幹では起こさない（絶 は ヤ行「絶ゆ」、堪 は ハ行「堪ふ」、植 は ワ行「植う」）
+                        if row == e_kana && !shimo2_gyou_ok(k, u) {
+                            continue;
+                        }
+                        // 可能動詞（「置ける」は五段「置く」の可能）は文語の二段ではない。
+                        // 同じ語幹の五段動詞が在れば起こさない（「置くる」を立てない）
+                        let godan = format!("{k}{u}");
+                        if row == e_kana
+                            && gendai::lookup(&format!("{}{u}", s(0, n - back)))
+                                .iter()
+                                .any(|g| {
+                                    g.surface == godan
+                                        && g.lcid != ICHIDAN_CID
+                                        && g.pos == Pos::Jiritsu
+                                })
+                        {
+                            continue;
+                        }
+                        // 現代語の綴りで見た可能動詞も同じ（「追える」は五段「追う」の可能、「食える」は
+                        // 「食う」の。文語の「追ゆ」「食ゆ」は立たない）
+                        if row == e_kana {
+                            if let Some(mu) = godan_u(row) {
+                                let g5 = format!("{k}{mu}");
+                                if gendai::lookup(&format!("{stem}{mu}")).iter().any(|g| {
+                                    g.surface == g5
+                                        && g.lcid != ICHIDAN_CID
+                                        && g.pos == Pos::Jiritsu
+                                        // 「う」で終はる五段はワ行五段の終止形（817）だけ（「聞こう」は
+                                        // カ行五段の意志形で、聞こえる の元ではない）
+                                        && (mu != 'う' || g.lcid == 817)
+                                }) {
+                                    continue;
+                                }
+                            }
+                        }
+                        // 已然形は現代語の仮定形（「受けれ」ば）と同じ所へ繋がる
+                        let rcid = if tail == "れ" {
+                            ICHIDAN_KATEI_CID
+                        } else {
+                            w.rcid
+                        };
+                        // 許容の送り仮名の語（聞える）から起こした形は、本則の語（聞こえる）から起こした形の
+                        // 後ろに立てる（聞こゆ・聞ゆ の順。「送り仮名の付け方」通則2、ssot/kokugo.tsv の古送り）
+                        let mut w = w;
+                        if let Some(c) = crate::okuri::imano(w.surface)
                             .iter()
-                            .any(|g| {
-                                g.surface == godan && g.lcid != ICHIDAN_CID && g.pos == Pos::Jiritsu
+                            .filter_map(|(m, _)| {
+                                gendai::lookup(&format!("{}{row}る", s(0, n - back)))
+                                    .into_iter()
+                                    .find(|v| v.surface == m.as_str() && v.lcid == w.lcid)
+                                    .map(|v| v.cost)
                             })
-                    {
-                        continue;
+                            .min()
+                        {
+                            w.cost = w.cost.max(c + 1);
+                        }
+                        push(w, format!("{k}{u}{tail}"), rcid, &mut out);
                     }
-                    // 已然形は現代語の仮定形（「受けれ」ば）と同じ所へ繋がる
-                    let rcid = if tail == "れ" {
-                        ICHIDAN_KATEI_CID
-                    } else {
-                        w.rcid
-                    };
-                    // 許容の送り仮名の語（聞える）から起こした形は、本則の語（聞こえる）から起こした形の
-                    // 後ろに立てる（聞こゆ・聞ゆ の順。「送り仮名の付け方」通則2、ssot/kokugo.tsv の古送り）
-                    let mut w = w;
-                    if let Some(c) = crate::okuri::imano(w.surface)
-                        .iter()
-                        .filter_map(|(m, _)| {
-                            gendai::lookup(&format!("{}{row}る", s(0, n - back)))
-                                .into_iter()
-                                .find(|v| v.surface == m.as_str() && v.lcid == w.lcid)
-                                .map(|v| v.cost)
-                        })
-                        .min()
-                    {
-                        w.cost = w.cost.max(c + 1);
-                    }
-                    push(w, format!("{k}{u}{tail}"), rcid, &mut out);
                 }
             }
         }

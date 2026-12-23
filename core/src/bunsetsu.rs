@@ -393,6 +393,23 @@ pub(crate) mod setsuzoku {
     const U_DAN: &str = "うくぐすずつづぬふぶぷむゆる";
     const E_DAN: &str = "えけげせぜてでねへべぺめれゑ";
 
+    /// 接続助詞「て」・打消の「ず」は用言の連用形・未然形に付く。前の語が**送り仮名の無い漢字だけの語**で、
+    /// 読みが活用語尾の仮名で終はる（文語の辞書のルビ 植 うゑ・恋 こひ・強 しひ、名詞の 末 すゑ）なら、用言なら
+    /// 活用語尾を送つてゐない（「送り仮名の付け方」通則1）、体言なら「て」「ず」は付かない。どちらも立たない
+    /// ——「うゑて」は 植ゑて、「こひて」は 恋ひて。
+    fn okuri_kake(p: &Word) -> bool {
+        const GOBI: &str = "いきぎしじちぢにひびみりゐえけげせぜてでねへべめれゑ";
+        let kanji_only = p
+            .surface
+            .chars()
+            .all(|c| ('\u{4E00}'..='\u{9FFF}').contains(&c) || c == '々');
+        let ido = p.yomi.chars().count() > p.surface.chars().count();
+        kanji_only
+            && ido
+            && p.yomi.chars().last().is_some_and(|c| GOBI.contains(c))
+            && (p.lcid == crate::jisho::gendai::NO_CID || (1283..=1314).contains(&p.lcid))
+    }
+
     /// 語 `w` を前の状態 `prev` の後に置くときの費用。
     pub(super) fn cost(prev: &State, w: &Word) -> i32 {
         let Some((_, _, Some(p))) = prev.back else {
@@ -406,6 +423,8 @@ pub(crate) mod setsuzoku {
                 || (617..=625).contains(&p.rcid)
                 || (636..=674).contains(&p.rcid)
                 || !E_DAN.contains(last)
+        } else if matches!(w.surface, "て" | "ず") && w.pos == crate::jisho::Pos::Fuzoku {
+            okuri_kake(&p)
         } else {
             false
         };
@@ -2355,6 +2374,23 @@ mod tests {
     #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
     fn 完了のりは一段の動詞に付かない() {
         assert!(!compose(&segment("はくこつとなれり")).contains("慣れり"));
+    }
+
+    #[test]
+    #[cfg(feature = "gendai")]
+    fn 二段と上一段の活用は行を混ぜず歴史的仮名遣ひの語幹から起こす() {
+        // 語幹の歴史的仮名遣ひ（をし）から終止・連体・已然を起こす
+        assert_eq!(compose(&segment("をしふ")), "教ふ");
+        assert_eq!(compose(&segment("をしふること")), "教ふること");
+        // 下二段の行は國語の規則表で縛る（絶 は ヤ行、耐 は ハ行）
+        assert_eq!(compose(&segment("たゆべし")), "絶ゆべし");
+        // 可能動詞（追える・食える）からは二段を起こさない
+        assert!(!jisho::katsuyo("おゆ").iter().any(|w| w.surface == "追ゆ"));
+        // 送り仮名の無い漢字だけの語（ルビ 植 うゑ）に「て」を付けない
+        assert_eq!(compose(&segment("うゑて")), "植ゑて");
+        assert_eq!(compose(&segment("もちゐて")), "用ゐて");
+        // 「聞こう」（カ行五段の意志形）を可能動詞の元と取り違へない
+        assert_eq!(compose(&segment("とりのこゑきこゆ")), "鳥の声聞こゆ");
     }
 
     #[test]
