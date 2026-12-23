@@ -1513,6 +1513,7 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
     kandoushi(&mut out);
     shuujoshi(&mut out);
     ishi_shuushi(&mut out);
+    de_setsuzoku(&mut out);
     // 同じ読みの語を、係り先・係り元の語で選ぶ規則（國語の規則表の「語の組」）
     crate::bunmyaku::kumi(&mut out);
     out
@@ -1754,7 +1755,8 @@ fn kandoushi(segs: &mut [Bunsetsu]) {
 }
 
 /// 文の終はりの意志・推量の形（國語の規則表には置かない・出典 文法）— 連用修飾の文節（一緒に・早く・そこへ・医者を）の後で
-/// 文が終はり、その文節が漢語の名詞（移行・予防）か、同じ読みの動詞の意志・推量の形（行かう・呼ばう）かで迷ふとき、
+/// 文が終はり、その文節が漢語の名詞（移行・予防）か仮名のままの形（あそぼう）か、同じ読みの動詞の意志・推量の形
+/// （行かう・呼ばう・遊ぼう）かで迷ふとき、
 /// 動詞を選ぶ。連用修飾は用言に係るので、体言で言ひ止めるより用言で結ぶ方が文として自然である。
 fn ishi_shuushi(segs: &mut [Bunsetsu]) {
     let n = segs.len();
@@ -1768,7 +1770,11 @@ fn ishi_shuushi(segs: &mut [Bunsetsu]) {
             continue;
         }
         let seg = &mut segs[i];
-        if !seg.yomi.ends_with('う') || !seg.surface().chars().all(is_kanji_char) {
+        // 漢語の名詞（以降）か、仮名のままの形（あそぼう）
+        let kango = seg.surface().chars().all(is_kanji_char);
+        // 仮名のままの形を動詞にするのは、相手・目的を示す と・を の後だけ（どこへ｜ゆこう を 逝こう にしない）
+        let kana = seg.surface() == seg.yomi && prev.is_some_and(|c| "とを".contains(c));
+        if !seg.yomi.ends_with('う') || !(kango || kana) {
             continue;
         }
         // 頭が漢字で尻がア段・オ段＋う（行かう・呼ばう・行こう）の候補
@@ -1781,6 +1787,42 @@ fn ishi_shuushi(segs: &mut [Bunsetsu]) {
                 && cs[1..].iter().all(|&c| !is_kanji_char(c))
         });
         if let Some(j) = verb {
+            seg.chosen = j;
+        }
+    }
+}
+
+/// 「で」の前の形（文法）— 「…で」の文節が、命令形（言え｜で）か、新仮名のワ行の未然形（買わ｜で）に「で」を付けた形に
+/// なつてゐて、同じ文節に名詞＋「で」の候補（家で・川で）があればそちらを選ぶ。格助詞・接続助詞の「で」は命令形には
+/// 付かず、打消の接続の「で」（文語）はハ行四段の未然形「は」に付く（買はで）——新仮名の「わ」には付かない。
+/// その形が名詞としても辞書に在れば（仰せで・考えで）名詞＋「で」なので触らない。
+fn de_setsuzoku(segs: &mut [Bunsetsu]) {
+    const E_DAN: &str = "えけげせぜてでねへべぺめれ";
+    for seg in segs.iter_mut() {
+        let cur = seg.surface().to_string();
+        let Some(body) = cur.strip_suffix('で') else {
+            continue;
+        };
+        let k = body.chars().take_while(|&c| is_kanji_char(c)).count();
+        let tail: Vec<char> = body.chars().skip(k).collect();
+        if k == 0 || tail.len() != 1 || !(E_DAN.contains(tail[0]) || tail[0] == 'わ') {
+            continue;
+        }
+        // その形が名詞としても辞書に在る（仰せ・身投げ・考え）なら、名詞＋「で」なので触らない
+        let body_yomi = seg.yomi.strip_suffix('で').unwrap_or("");
+        if crate::jisho::lookup(body_yomi)
+            .iter()
+            .any(|w| w.surface == body && (1283..=1300).contains(&w.lcid))
+        {
+            continue;
+        }
+        let noun = seg.candidates.iter().position(|c| {
+            c.in_jisho
+                && c.surface
+                    .strip_suffix('で')
+                    .is_some_and(|b| !b.is_empty() && b.chars().all(is_kanji_char))
+        });
+        if let Some(j) = noun {
             seg.chosen = j;
         }
     }
@@ -2595,6 +2637,10 @@ mod tests {
         assert_eq!(compose(&segment("うみへいこう")), "海へ行こう");
         assert_eq!(compose(&segment("えきへいそごう")), "駅へ急ごう");
         assert_eq!(compose(&segment("ひとにあはう")), "人に会はう");
+        // 相手の と の後の仮名のままの意志の形、命令形・新仮名の未然形に付いた で
+        assert_eq!(compose(&segment("ともとあそぼう")), "友と遊ぼう");
+        assert_eq!(compose(&segment("いえでやすもう")), "家で休もう");
+        assert_eq!(compose(&segment("かわでおよごう")), "川で泳ごう");
         // 残りが用言にならなければ触らない
         assert_eq!(compose(&segment("けふはへいてんする")), "今日は閉店する");
         assert_eq!(
