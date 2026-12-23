@@ -1214,14 +1214,21 @@ fn bungo_readings(surface: &str) -> &'static [&'static str] {
 fn kanazukai_penalty(w: &Word, hist: &str, modern: &str) -> i32 {
     let surface = w.surface;
     let (hc, mc): (Vec<char>, Vec<char>) = (hist.chars().collect(), modern.chars().collect());
+    // 促音の「つ」はどこでも（待つて・なかつた）、拗音の「や・ゆ・よ」は漢字の受け持つ読み（一緒 いつしよ・写真 しやしん）
+    // だけ。送り仮名と仮名だけの語の拗音は縮約（冠しゃ ＝ 冠すりゃ・しゃ ＝ しは）なので軽くしない——軽くすると
+    // 「冠しや」が「感謝」に勝つ（かんしや）
+    let tail = surface
+        .chars()
+        .rev()
+        .take_while(|&c| ('\u{3041}'..='\u{30FF}').contains(&c))
+        .count();
     if hc.len() == mc.len()
         && (0..hc.len()).all(|i| {
             let (h, m) = (hc[i], mc[i]);
             h == m
-                || matches!(
-                    (h, m),
-                    ('つ', 'っ') | ('や', 'ゃ') | ('ゆ', 'ゅ') | ('よ', 'ょ')
-                )
+                || (h, m) == ('つ', 'っ')
+                || (i + tail < hc.len()
+                    && matches!((h, m), ('や', 'ゃ') | ('ゆ', 'ゅ') | ('よ', 'ょ')))
         })
     {
         return 0;
