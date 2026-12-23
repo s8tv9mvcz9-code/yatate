@@ -93,6 +93,50 @@ def read_stems() -> dict[str, dict[str, int]]:
     return best
 
 
+# 一段の終止形の品詞 ID（見る・考える・過ぎる）。上一段・上二段・下一段・下二段のどれかは、
+# 語幹の尻の仮名の段（い段なら上、え段なら下）で分かる。ここでは い段 のものだけ採る。
+ICHIDAN = {619}
+GODAN_RENYOU = {"う": "い", "つ": "ち", "る": "り", "む": "み", "ぶ": "び", "ぬ": "に",
+                "く": "き", "ぐ": "ぎ", "す": "し"}
+GODAN_EXTRA = {679: "く", 695: "く", 723: "ぐ", 731: "す"}  # 衝突を見るためだけの五段（書く・稼ぐ・話す）
+I_ROW = set("いきぎしじちぢにひびぴみりゐ")
+
+
+def read_kami() -> tuple[list[str], list[str]]:
+    """い段で終はる一段の語幹（過ぎ・起き・落ち）と、採らなかつた語幹。
+
+    同じ字並びが五段の連用形にもなり（降り＝降りる／降る）、その五段の語が一段の語より
+    `MARGIN` 以上稀でないものは、ます形からどちらか決まらないので採らない。
+    辞書には文語の五段（落つ）も入つてゐるが、一段（落ちる）よりずつと稀なので妨げない。"""
+    kami: dict[str, int] = {}
+    godan: dict[str, int] = {}
+    with open(SRC, encoding="utf-8") as f:
+        for line in f:
+            if line.startswith("#"):
+                continue
+            yomi, hyouki, cost, _pos, cid, _mid = line.rstrip("\n").split("\t")
+            if "," in cid:
+                continue
+            cid, cost = int(cid), int(cost)
+            gyou = GYOU.get(cid) or GODAN_EXTRA.get(cid)
+            if gyou and hyouki.endswith(gyou) and gyou in GODAN_RENYOU:
+                key = hyouki[:-1] + GODAN_RENYOU[gyou]
+                godan[key] = min(godan.get(key, 1 << 30), cost)
+            if cid not in ICHIDAN or not hyouki.endswith("る") or not yomi.endswith("る"):
+                continue
+            stem = hyouki[:-1]
+            if len(yomi) < 2 or yomi[-2] not in I_ROW or not stem or stem[-1] not in I_ROW:
+                continue
+            if len(stem) > MAX_STEM + 1 or not STEM_OK.fullmatch(stem) or not KANJI.search(stem):
+                continue
+            kami[stem] = min(kami.get(stem, 1 << 30), cost)
+    taken, dropped = [], []
+    for stem, c in kami.items():
+        (dropped if godan.get(stem, 1 << 30) < c + MARGIN else taken).append(stem)
+    key = lambda s: s.encode("utf-8")  # noqa: E731
+    return sorted(taken, key=key), sorted(dropped, key=key)
+
+
 def decide(best: dict[str, dict[str, int]], kinds: set[str]) -> tuple[list[tuple[str, str]], list[str]]:
     table, undecided = [], []
     for stem, d in best.items():
@@ -145,6 +189,13 @@ def main() -> None:
     out.append("#[rustfmt::skip]  // 一行一語幹・生成物なので整形の益が無い")
     out.append("pub static SOKUON_UNDECIDED: &[&str] = &[")
     out += [f"    {rs(x)}," for x in soku_x]
+    out += ["];", ""]
+    kami, kami_x = read_kami()
+    out.append(f"/// い段で終はる一段の語幹（{len(kami)}）— 過ぎ・起き・落ち。文語では上二段（過ぐ）か上一段（試みる）。")
+    out.append(f"/// 五段の連用形と同じ字並びで決まらず採らなかつた語幹: {'・'.join(kami_x)}。UTF-8 のバイト順。")
+    out.append("#[rustfmt::skip]  // 一行一語幹・生成物なので整形の益が無い")
+    out.append("pub static KAMI: &[&str] = &[")
+    out += [f"    {rs(x)}," for x in kami]
     out += ["];", ""]
     with open(OUT, "w", encoding="utf-8") as f:
         f.write("\n".join(out).rstrip("\n") + "\n")

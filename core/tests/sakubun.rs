@@ -111,3 +111,19 @@ fn 音便の文末を辞書の語幹で文語にする() {
     assert!(before >= 35, "物差しが小さすぎる: {before}");
     assert!(left.is_empty(), "音便の口語が残つた: {left:?}");
 }
+
+#[test]
+fn 書記の答へのやうな敬体の文に口語を残さない() {
+    let lines = surfaces("tests/data/sakubun_shoki.tsv");
+    assert_eq!(lines.len(), 40);
+    let left: Vec<String> = lines
+        .iter()
+        .map(|l| bungoka(l).text)
+        .filter(|t| {
+            kenten(t)
+                .iter()
+                .any(|k| k.omosa == Omosa::Error && k.rule != "R1")
+        })
+        .collect();
+    assert!(left.is_empty(), "口語の咎めが残つた: {left:?}");
+}
