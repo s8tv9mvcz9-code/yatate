@@ -31,6 +31,11 @@
   手順は [`scripts/gen_kouin.mjs`](./scripts/gen_kouin.mjs)）。字音仮名遣ひはこの地位から
   國語の規則表 `ssot/kokugo.tsv`（「字音韻」「字音母」）で起こす。『廣韻』そのものは公有。
 
+- **OpenCC（新字体 → 舊字體の対応）** — https://github.com/BYVoid/OpenCC
+  Licensed under the **Apache License 2.0**。`JPShinjitaiCharacters.txt`（npm の opencc-data 1.4.2）を、
+  『廣韻』の字頭で引けない新字体・異体を引き直す鍵にだけ使つた（内 → 內・撃 → 擊）。焼いたのは
+  `core/data/kouin.tsv` の地位で、対応の表そのものは同梱しない（手順は `scripts/gen_kouin.mjs`）。
+
 ## 第三者ソフトウェア
 
 現時点でリポジトリに同梱してゐる第三者コードは無い。
