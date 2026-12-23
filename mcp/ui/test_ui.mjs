@@ -156,15 +156,15 @@ try {
   assert.ok(!res.includes("ました"), res);
   assert.ok(byId["out-body"].textContent.includes("→"), "直した箇所の一覧");
 
-  // 旧字の一対多を選ぶ
+  // 旧字の一対多を選ぶ（語の表に当たらない「弁」だけが残る。「弁当」なら語の表で辨當に決まる）
   tabButtons.find((b) => b.dataset.tab === "kyuji").click();
-  byId["text"].value = "弁当";
+  byId["text"].value = "弁と当";
   byId["run"].click();
   await until(() => byId["out-body"].textContent.includes("當"), "旧字");
   btns("out-body", "cand").find((b) => b.textContent === "辨").click();
   byId["copy"].click();
   await tick();
-  assert.equal(clip, "辨當");
+  assert.equal(clip, "辨と當");
 
   // 約物 — くの字点は二升分の一つの升に、〱 も二升に、踊り字（ゝ・々）は一升に。道具を通しても文は崩れない
   byId["text"].value = "いよ〳〵国々のこゝろ〱";

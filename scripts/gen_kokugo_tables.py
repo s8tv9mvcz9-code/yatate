@@ -18,9 +18,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "ssot", "kokugo.tsv")
 OUT = os.path.join(ROOT, "core", "src", "generated", "kokugo_table.rs")
 
-SOURCES = {"契沖", "宣長", "文法", "bungo-rag", "矢立", "青空文庫"}
+SOURCES = {"契沖", "宣長", "文法", "bungo-rag", "矢立", "青空文庫", "告示", "青空", "字義"}
 
-# 種別 → (Rust の名, 形)。形: "str" 元だけ / "pair" 元・先 / "kana" 元・先・語頭 / "triple" 元・先・補 / "list" 元・先をコンマで割る
+# 種別 → (Rust の名, 形)。形: "str" 元だけ / "pair" 元・先 / "kana" 元・先・語頭 / "triple" 元・先・補 /
+# "pair_src" 元・先・出典 / "list" 元・先をコンマで割る
 KINDS = {
     "ハ四語幹": ("HA_YODAN_GOKAN", "str"),
     "ハ下二語幹": ("HA_SHIMO2_GOKAN", "str"),
@@ -44,7 +45,14 @@ KINDS = {
     "字音韻": ("JION_IN", "list"),
     "字音母": ("JION_BO", "pair"),
     "語の組": ("GO_NO_KUMI", "triple"),
+    "古送り": ("FURU_OKURI", "triple"),
+    "正字語": ("SEIJI_GO", "pair_src"),
+    "字体整理": ("JITAI_SEIRI", "triple"),
+    "正字の組": ("SEIJI_KUMI", "triple"),
 }
+
+# 古送りの補（品詞）。核（core/src/okuri.rs）がこれで後ろに来てよい仮名を決める。
+OKURI_HINSHI = {"動詞", "形容詞", "形容動詞"}
 
 
 def read_rows(path: str = SRC) -> list[list[str]]:
@@ -70,8 +78,35 @@ def read_rows(path: str = SRC) -> list[list[str]]:
             if key in seen:
                 sys.exit(f"{path}:{n}: 種別「{kind}」に「{a}」が二度ある")
             seen.add(key)
+            seen.add((kind, a))
+            if kind == "古送り" and cols[3] not in OKURI_HINSHI:
+                sys.exit(f"{path}:{n}: 古送りの補「{cols[3]}」は {'・'.join(sorted(OKURI_HINSHI))} のどれか")
+            if kind == "古送り" and not (cols[2] and is_subseq(cols[2], a) and len(cols[2]) < len(a)):
+                sys.exit(f"{path}:{n}: 古送りの先「{cols[2]}」は元「{a}」から仮名を省いた形のはず")
+            if kind == "字体整理" and not (len(a) == 1 and a not in cols[2].split("・")[:1]
+                                         and first_ok(a, cols[2].split("・")[0])):
+                sys.exit(f"{path}:{n}: 字体整理の元「{a}」は一字で、先の頭は 1:1 の表の字（曖昧な字なら表に無い）のはず")
+            if kind == "正字の組" and cols[3] not in ("前", "後"):
+                sys.exit(f"{path}:{n}: 正字の組の補「{cols[3]}」は 前・後 のどちらか")
+            if kind == "正字語" and len(cols[2]) != len(a):
+                sys.exit(f"{path}:{n}: 正字語の元「{a}」と先「{cols[2]}」の字数が違ふ")
             rows.append(cols)
     return rows
+
+
+def first_ok(shinji: str, first: str) -> bool:
+    """字体整理の先の頭が、1:1 の表（ssot/kyuji.py）の字か。曖昧な字は表に無いことを確かめる。"""
+    sys.path.insert(0, os.path.join(ROOT, "ssot"))
+    from kyuji import AMBIGUOUS_SHINJI, KYUJI_MAP
+
+    if shinji in AMBIGUOUS_SHINJI:
+        return shinji not in KYUJI_MAP
+    return KYUJI_MAP.get(shinji) == first
+
+
+def is_subseq(short: str, long: str) -> bool:
+    it = iter(long)
+    return all(c in it for c in short)
 
 
 def rs(s: str) -> str:
@@ -84,7 +119,7 @@ def main() -> None:
         "// 自動生成 — 手で編集しないこと。",
         "// SSOT: ssot/kokugo.tsv（scripts/gen_kokugo_tables.py が生成）",
         "//",
-        "// 各行の出典は SSOT の最後の欄にある（契沖・宣長・文法・bungo-rag・矢立）。",
+        "// 各行の出典は SSOT の最後の欄にある（" + "・".join(sorted(SOURCES)) + "）。",
         "",
     ]
     for kind, (name, shape) in KINDS.items():
@@ -100,6 +135,9 @@ def main() -> None:
         elif shape == "triple":
             out.append(f"pub static {name}: &[(&str, &str, &str)] = &[")
             out += [f"    ({rs(r[1])}, {rs(r[2])}, {rs(r[3])}), // {r[4]}" for r in sel]
+        elif shape == "pair_src":
+            out.append(f"pub static {name}: &[(&str, &str, &str)] = &[")
+            out += [f"    ({rs(r[1])}, {rs(r[2])}, {rs(r[4])}), // {r[4]}" for r in sel]
         elif shape == "kana":
             out.append(f"pub static {name}: &[(&str, &str, bool)] = &[")
             out += [
