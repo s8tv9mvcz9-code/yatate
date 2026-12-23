@@ -1735,7 +1735,7 @@ impl Omosa {
 /// 文の中の口語・新字体・現代仮名遣ひの残り一つ。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Kizu {
-    /// bungo-rag のリンタの規則名（R1・R2・R5・R10・R11）か、矢立で足した Y1・Y2。
+    /// bungo-rag のリンタの規則名（R1・R2・R5・R10・R11）か、矢立で足した Y1・Y2・Y3。
     pub rule: &'static str,
     pub omosa: Omosa,
     /// 文の何文字目（Unicode スカラで数へる）から。
@@ -1761,6 +1761,24 @@ pub fn kenten(text: &str) -> Vec<Kizu> {
     for (i, (&c, n)) in t.iter().zip(seiji::naoshi(&t)).enumerate() {
         let Some(n) = n else { continue };
         let k = n.to;
+        // 略した形（鴎・繋・填）は誤りではない——青空文庫も JIS の字の範囲で入力する。注だけ出す
+        if let Some(r) = n.insatsu {
+            let (_, _, src) = seiji::insatsu_row(r);
+            let mei = if src == "常用漢字表" {
+                "常用漢字表の通用字体"
+            } else {
+                "表外漢字字体表の印刷標準字体"
+            };
+            out.push(Kizu {
+                rule: "Y3",
+                omosa: Omosa::Warning,
+                start: i,
+                len: 1,
+                found: c.to_string(),
+                note: format!("略した形「{c}」→ {mei}「{k}」"),
+            });
+            continue;
+        }
         let note = match (n.row, n.kumi) {
             (Some(r), _) => format!("新字体「{c}」→ 正字「{k}」（{}）", seiji::row(r).1),
             (None, Some(r)) => format!(
