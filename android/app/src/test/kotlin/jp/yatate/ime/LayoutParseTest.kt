@@ -25,9 +25,11 @@ class LayoutParseTest {
         は	daku	ば	び	ぶ	べ	ぼ
         は	ko	ぱ	ぴ	ぷ	ぺ	ぽ
         わ	sei	わ	ゐ		ゑ	を
+        ゝ	sei	ゝ	ヽ	〳〵		
+        ゝ	daku	ゞ	ヾ	〴〵		
     """.trimIndent()
 
-    private val lines = "first\tあ\tか\nsecond\tは\tわ\n"
+    private val lines = "first\tあ\tか\nsecond\tは\tわ\nextra\tゝ\n"
 
     @Test
     fun `行が核の並びで取れる`() {
@@ -65,6 +67,21 @@ class LayoutParseTest {
         assertNull("う段は空き", wa.kana(2, Deflect.NONE))
         assertEquals("ゑ", wa.kana(3, Deflect.NONE))
         assertEquals("を", wa.kana(4, Deflect.NONE))
+    }
+
+    /// 機能列の踊り字の行 — 書き下ろしで ゝ・ヽ・〳〵、右へ逸らせば濁る。五十音の行には混ぜない
+    @Test
+    fun `踊り字の行は extra に入る`() {
+        val l = parseLayout(gojuon, lines)
+        val o = l.extra.single()
+        assertEquals("ゝ", o.name)
+        assertEquals("〳〵", o.kana(2, Deflect.NONE))
+        assertEquals("ゞ", o.kana(0, Deflect.DAKU))
+        assertEquals("〴〵", o.kana(2, Deflect.DAKU))
+        assertNull(o.kana(3, Deflect.NONE))
+        assertTrue(l.all.none { it.name == "ゝ" })
+        // extra の無い古い核の並びでも読める
+        assertTrue(parseLayout(gojuon, "first\tあ\n").extra.isEmpty())
     }
 
     @Test

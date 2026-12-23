@@ -38,6 +38,12 @@ import kotlin.math.roundToInt
 // 鍵盤の高さは変へない。「閉ぢる」か、次の一打（下段の鍵・外付け鍵盤・候補を選ぶ）で閉ぢる。
 // 由来を決めるのは核（core/src/yurai.rs）で、この View は貰つたものを明朝で描くだけである。
 //
+// ## 踊り字の鍵
+//
+// 機能列の左端に踊り字の鍵（核の `gojuon::ODORI`）を置く。行キーと同じ作法で、**上へ**滑らせて
+// ゝ・ヽ・〳〵、右へ逸らせば ゞ・ヾ・〴〵。字は打ちかけの読みへ積み、核が開いて変換する
+// （こ ゝ ろ → 心・いろ 〳〵 → 色々。core/src/odoriji.rs）。原器の第二面（^: ^; ^l ^k）と同じ字である。
+//
 // 候補と由来の字は**康熙字典以來の活字の字形**（一點明體、[Kouki]）で出す（iOS と同じ）。
 // 書體が資源に無ければ明朝（Typeface.SERIF）に落ちる。
 
@@ -81,6 +87,8 @@ class FutakudariView(context: Context) : View(context) {
     private var startY = 0f
     private var curDan = 0
     private var curDeflect = Deflect.NONE
+    /// 機能列の鍵（踊り字）を押してゐる。底の鍵からは下へ滑らせられないので、段は**上へ**滑らせて進める
+    private var ladderUp = false
 
     // ── 候補の押し方（触れれば選ぶ・長押しで由来）───────────────
     /// 押してゐる候補の番号。押してゐなければ -1。**選ぶのは指を離した時**にする
@@ -266,7 +274,9 @@ class FutakudariView(context: Context) : View(context) {
         val top = (r.centerY() - stepH * 2.5f).coerceIn(barH, height - stepH * 5)
 
         for (dan in 0 until 5) {
-            val box = RectF(left, top + dan * stepH, left + w, top + (dan + 1) * stepH)
+            // 機能列の鍵（踊り字）は鍵盤の底に在るので、梯子は指から上へ積む（段は上へ滑らせて進む）
+            val at = if (ladderUp) 4 - dan else dan
+            val box = RectF(left, top + at * stepH, left + w, top + (at + 1) * stepH)
             keyPaint.color = if (dan == curDan) accent else Color.rgb(0xFA, 0xF7, 0xEF)
             canvas.drawRoundRect(box, 8f, 8f, keyPaint)
             textPaint.color = if (dan == curDan) paper else sumi
@@ -410,23 +420,36 @@ class FutakudariView(context: Context) : View(context) {
         }
     }
 
-    private data class FuncKey(val label: String, val rect: RectF, val action: () -> Unit)
+    /// 機能列の鍵。[gyo] が在れば行キーと同じく**書き下ろしで段を選ぶ**鍵（踊り字）で、[action] は使はない。
+    private data class FuncKey(
+        val label: String,
+        val rect: RectF,
+        val gyo: Gyo? = null,
+        val action: () -> Unit = {},
+    )
+
+    /// 踊り字の行（核の `gojuon::ODORI`）。古い核なら無い。
+    private val odori: Gyo? = layoutTable.extra.firstOrNull()
 
     private fun functionKeys(): List<FuncKey> {
         val top = height - funcH
-        val w = width / 4f
+        val n = if (odori != null) 5 else 4
+        val w = width / n.toFloat()
         fun r(i: Int) = RectF(i * w + 4f, top + 4f, (i + 1) * w - 4f, height - 4f)
-        return listOf(
-            FuncKey("変換", r(0)) { onConvert?.invoke() },
-            FuncKey("次候補", r(1)) { onNextCandidate?.invoke() },
-            FuncKey("削除", r(2)) { onDelete?.invoke() },
-            FuncKey("確定", r(3)) { onCommit?.invoke() },
-        )
+        val keys = ArrayList<FuncKey>()
+        // 踊り字（ゝ・ヽ・〳〵、右へ逸らせば ゞ・ヾ・〴〵）— 打ちかけの読みへ積む（こ ゝ ろ → 心）
+        odori?.let { keys.add(FuncKey(it.name, r(0), gyo = it)) }
+        val o = keys.size
+        keys.add(FuncKey("変換", r(o + 0)) { onConvert?.invoke() })
+        keys.add(FuncKey("次候補", r(o + 1)) { onNextCandidate?.invoke() })
+        keys.add(FuncKey("削除", r(o + 2)) { onDelete?.invoke() })
+        keys.add(FuncKey("確定", r(o + 3)) { onCommit?.invoke() })
+        return keys
     }
 
     private fun drawFunctionRow(canvas: Canvas) {
         for (k in functionKeys()) {
-            keyPaint.color = keyFace
+            keyPaint.color = if (k.gyo != null && pressed === k.gyo) slipFace else keyFace
             canvas.drawRoundRect(k.rect, 10f, 10f, keyPaint)
             keyPaint.color = keyEdge
             canvas.drawRoundRect(k.rect, 10f, 10f, Paint(keyPaint).apply {
@@ -454,6 +477,19 @@ class FutakudariView(context: Context) : View(context) {
                     val k = functionKeys().firstOrNull { it.rect.contains(x, y) }
                     // 次の一打で由来の欄は閉ぢる（殻も描き直しで閉ぢるが、ここでも閉ぢておく）
                     if (k != null && yurai != null) yurai = null
+                    val g = k?.gyo
+                    if (k != null && g != null) {
+                        // 踊り字の鍵 — 行キーと同じく、書き下ろしで段、右へ逸らして濁り
+                        pressed = g
+                        pressedRect = k.rect
+                        ladderUp = true
+                        startX = x
+                        startY = y
+                        curDan = 0
+                        curDeflect = Deflect.NONE
+                        invalidate()
+                        return true
+                    }
                     k?.action?.invoke()
                     return true
                 }
@@ -484,6 +520,7 @@ class FutakudariView(context: Context) : View(context) {
                 val line = if (col == 0) layoutTable.second else layoutTable.first
                 pressed = line.getOrNull(row) ?: return true
                 pressedRect = gyoRect(col, row)
+                ladderUp = false
                 startX = x
                 startY = y
                 curDan = 0
@@ -512,7 +549,7 @@ class FutakudariView(context: Context) : View(context) {
                 }
                 if (pressed == null) return true
                 // 縦の滑りが段。**下へ書き下ろすほど段が進む**（あ→い→う→え→お）。
-                val dy = event.y - startY
+                val dy = if (ladderUp) startY - event.y else event.y - startY
                 curDan = (dy / (keyH * 0.9f)).roundToInt().coerceIn(0, 4)
                 // 横の逸らしが濁点（右）・半濁点（左）。閾値は指の幅ぶん。
                 val dx = event.x - startX

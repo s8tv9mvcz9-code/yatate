@@ -231,6 +231,28 @@ mod tests {
         }
     }
 
+    /// 第二面の踊り字（`^:` ＝ゝ・`^;` ＝ヽ・`^l` ＝〳〵・`^k` ＝〴〵）も同じ鍵の写像で打て、
+    /// 実機の鍵の並び（こ ^: ろ）が読み「こゝろ」になる。走査符号で引く「:」「;」も US 配列で崩れない。
+    #[test]
+    fn 第二面の踊り字が実機の鍵で打てる() {
+        use yatate_core::genki::ODORI_PLANE;
+        for (key, kana) in ODORI_PLANE.iter() {
+            let (vk, sc) = as_keystroke(*key);
+            assert_eq!(genki_char(vk, sc), Some(*key), "踊り字 '{key}'（{kana}）");
+        }
+        let mut s = Session::new();
+        for ch in ['y', '^', ':', '^', '1'] {
+            let (vk, sc) = as_keystroke(ch);
+            s.key(genki_char(vk, sc).unwrap());
+        }
+        assert_eq!(s.preedit(), "こゝろ");
+        // US 機の「;」（VK は JIS の「:」）でも位置で ヽ
+        let mut s = Session::new();
+        s.key('^');
+        s.key(genki_char(VK_OEM_1, SC_SEMICOLON).unwrap());
+        assert_eq!(s.preedit(), "ヽ");
+    }
+
     /// **この試験が本 module の存在理由である。**
     /// 配列で意味の入れ替はる 3 鍵を、物理位置で名指しして縛る。
     #[test]

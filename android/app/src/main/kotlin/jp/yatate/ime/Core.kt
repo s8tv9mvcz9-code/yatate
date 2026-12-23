@@ -58,8 +58,8 @@ data class Gyo(
 /// 濁点は字の右肩に打たれるものだから、右への逸らしが濁点になる。
 enum class Deflect { NONE, DAKU, KO }
 
-/// 五十音の地図（核から取る）。
-class Layout(val first: List<Gyo>, val second: List<Gyo>) {
+/// 五十音の地図（核から取る）。`extra` は機能列に置く行（踊り字 ゝ・ヽ・〳〵）。
+class Layout(val first: List<Gyo>, val second: List<Gyo>, val extra: List<Gyo> = emptyList()) {
     val all: List<Gyo> get() = first + second
 }
 
@@ -170,6 +170,7 @@ internal fun parseLayout(gojuonTsv: String, linesTsv: String): Layout {
 
     var first = emptyList<Gyo>()
     var second = emptyList<Gyo>()
+    var extra = emptyList<Gyo>()
     for (line in linesTsv.lineSequence()) {
         if (line.isBlank()) continue
         val c = line.split('\t')
@@ -178,9 +179,10 @@ internal fun parseLayout(gojuonTsv: String, linesTsv: String): Layout {
         when (c[0]) {
             "first" -> first = gyos
             "second" -> second = gyos
+            "extra" -> extra = gyos
         }
     }
-    return Layout(first, second)
+    return Layout(first, second, extra)
 }
 
 // ── 候補の由来（ふりがなと出典）──────────────────────────
