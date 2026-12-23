@@ -222,6 +222,7 @@ mod tests {
                 .any(|(c, _)| *c == k.genki)
                 && !crate::genki::FIRST_PLANE.iter().any(|(c, _)| *c == k.genki)
                 && k.genki != crate::genki::DAKUTEN
+                && k.genki != crate::genki::HANDAKUTEN
             {
                 assert!(!s.wants_key(k.genki), "素の '{}' は流す", k.genki);
                 s.key(crate::genki::SHIFT);

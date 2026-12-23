@@ -1319,7 +1319,7 @@ mod tests {
     fn 表がすべて核から出る() {
         unsafe {
             let kagi = take(yatate_kagi_table());
-            assert_eq!(kagi.lines().count(), kagi::KAGI.len(), "37 鍵ちやうど");
+            assert_eq!(kagi.lines().count(), kagi::KAGI.len(), "40 鍵ちやうど");
 
             let planes = take(yatate_genki_planes());
             let first = planes.lines().filter(|l| l.starts_with("1\t")).count();
