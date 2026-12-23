@@ -472,8 +472,8 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
             // 合口の「くわ」「ぐわ」を求める漢語を、「か」「が」で引いた（桓温 は「くわんおん」、徘徊 は
             // 「はいくわい」）。開と合を混ぜない。ただ「か」と打つのは現代仮名遣ひでも普通なので、その読みの
             // 続きに歴史的仮名遣ひの印（ゐ・ゑ・ぢ・づ・くわ・語中の ふ）がある時だけ咎める（[`hist_style`]）
-            if hist_style(rest) && jion::lacks_mark(w.surface, prefix) {
-                w.cost += KANAZUKAI_PENALTY + JION_MISFIT;
+            if hist_style(rest) && yomi_misfit(w.surface, prefix) {
+                w.cost += KAIGOU_MISFIT;
             }
             out.push((end, w));
         }
@@ -524,6 +524,11 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
             } else {
                 kanazukai_penalty(&w, hist, modern)
             };
+            // 現代の綴りと同じに打つた読み（かんさい）でも、続きに歴史的仮名遣ひの印があれば
+            // 歴史的仮名遣ひとして見る: 合口の 關西（くわんさい）を「かんさい」では引かない
+            if hist == modern && hist_style(rest) && yomi_misfit(w.surface, hist) {
+                w.cost += KAIGOU_MISFIT;
+            }
             out.push((end, w));
         }
     });
@@ -1221,6 +1226,9 @@ fn gobi_fu_ok(w: &Word, hist: &str, modern: &str) -> bool {
 
 /// 字音仮名遣ひの書き分けを含む綴りなのに、漢語のどの字の韻尾にも適はないときに足す費用。
 pub const JION_MISFIT: i32 = 600;
+/// 歴史的仮名遣ひで打つてゐる読み（[`hist_style`]）で、二字以上の漢語の字音が綴りに適はない（合口の
+/// 關西 を「かんさい」で引いた）時の費用。現代の綴りと同じ読みなので頻度の差を跳び越えるだけ重くする。
+const KAIGOU_MISFIT: i32 = 3000;
 
 /// 現代の綴りと違ふ字音仮名遣ひが二字以上の漢語にちやうど適ふときに引く費用（[`kanazukai_penalty`]）。
 pub const JION_FIT_BONUS: i32 = 800;
@@ -1632,6 +1640,13 @@ fn loose_mu(hist: &str, modern: &str, next: Option<char>) -> bool {
         .count();
     let n = |s: &str| s.chars().filter(|&c| c == 'ん').count();
     n(modern) > n(hist) + justified
+}
+
+/// 二字以上の漢語 `surface` の字音が、打ち手の綴り `hist` に適はない（字音の表と、現代の綴りへ畳めば
+/// 同じになる綴り——「關西」を「かんさい」、「桓温」を「かんおん」）。
+fn yomi_misfit(surface: &str, hist: &str) -> bool {
+    surface.chars().count() >= 2
+        && (jion::lacks_mark(surface, hist) || jion::judge(surface, hist) == jion::Judge::Misfit)
 }
 
 /// 読み `rest`（この語の頭から読みの終はりまで）に、歴史的仮名遣ひで打つてゐる印（ゐ・ゑ・ぢ・づ・

@@ -212,15 +212,18 @@ def rule_probes() -> list[str]:
     chars = sorted({ch for _, _, s in gendai for ch in s if KANJI.match(ch)})
     rules = rule_readings(chars)
     jion, douon, seen = [], [], set()
-    by_h: dict[str, str] = {}  # 二字の漢語の、規則で一つに決まる綴り → 語（頻度の高い方）
+    by_h: dict[str, list] = defaultdict(list)  # 二字の漢語の、規則で一つに決まる綴り → 語（頻度の順）
+    top_y: dict[str, str] = {}  # 読み → いちばん使はれる語（和語も含めて）
     for cost, y, s in sorted(gendai):
+        top_y.setdefault(y, s)
         if len(s) != 2 or s in seen:
             continue
         comps = compose(s, rules, y)
         if not comps or len(comps) != 1:
             continue
         h = next(iter(comps))
-        by_h.setdefault(h, s)
+        if s not in by_h[h]:
+            by_h[h].append(s)
         if h == y:
             continue
         seen.add(s)
@@ -253,14 +256,23 @@ def rule_probes() -> list[str]:
     # 合開の組: 合口の「くわ」「ぐわ」と開の「か」「が」だけが違ふ二語（火事 くわじ・家事 かじ）。
     # どちらの綴りで打つても、もう一方の語に混ざらないか
     pairs = [("くわんおむ", "観音"), ("かんおむ", "漢音")]  # ヒロさんの挙げた組
-    for h, s in by_h.items():
+    # 期待はその綴りに規則で決まる漢語のどれでもよい（きかい は 機械 でも 器械 でも開）。開の綴りが
+    # 何より和語として読まれる組（ふかい は 深い、不快 は ふくわい）は採らない
+    alts = lambda h: "|".join(dict.fromkeys(a for t in by_h[h] for a in want(t).split("|")))
+    for h, ss in list(by_h.items()):
         if "くわ" in h or "ぐわ" in h:
             k = h.replace("くわ", "か").replace("ぐわ", "が")
-            t = by_h.get(k)
-            if t and t != s:
-                pairs += [(h, s), (k, t)]
+            if k in by_h and not re.search(r"[ぁ-ん]", top_y.get(k, "")):
+                pairs += [(h, alts(h)), (k, alts(k))]
+    pairs = [(h, s if "|" in s or s in by_h[h] else want(s)) for h, s in pairs]
     for h, s in pairs[:KAKIWAKE]:
-        out.append(f"{h}\t{want(s)}\t書き分け合開")
+        out.append(f"{h}\t{s}\t書き分け合開")
+    # 同じ組を文の中で: 「か」の綴りは現代仮名遣ひとしても読めるので、一語だけでは歴史的仮名遣ひで
+    # 打つたとは決まらない（關西 を「かんさい」と打つ人もゐる）。続きに歴史的仮名遣ひの印（「といふ」の
+    # 語中の ふ）を置けば、合口の語は「くわ」でしか書けない
+    for h, s in pairs[:KAKIWAKE]:
+        w = "|".join(a + "といふ" for a in (s if "|" in s else want(s)).split("|"))
+        out.append(f"{h}といふ\t{w}\t書き分け合開文中")
     mu = []
     for h, s in rest:
         m = {x for x in compose(s, rules) or () if "む" in x and fold_one_word(x, s, rules) == h}

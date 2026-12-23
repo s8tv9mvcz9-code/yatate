@@ -47,6 +47,17 @@ class Shizen(unittest.TestCase):
         after = [(HERE / n).read_text(encoding="utf-8") for n in ("jion.tsv", "../../core/data/jion.tsv")]
         self.assertEqual(before, after)
 
+    def test_用例と典拠の突き合はせは起こし直しても同じ(self):
+        before = [(HERE / f).read_text(encoding="utf-8") for f in ("yourei.md", "yourei.tsv")]
+        subprocess.run([sys.executable, str(HERE / "yourei.py")], check=True, capture_output=True)
+        after = [(HERE / f).read_text(encoding="utf-8") for f in ("yourei.md", "yourei.tsv")]
+        self.assertEqual(before, after)
+
+    def test_用例の印で作品の仮名遣ひを分ける(self):
+        import yourei
+        self.assertTrue(yourei.SHIN_MARK.search("と云うことはやっぱり"))
+        self.assertTrue(yourei.KYU_MARK.search("と云ふことはやはり"))
+
     def test_字音を現代仮名遣ひへ畳む(self):
         import jion
         for h, m in [("かう", "こう"), ("がふ", "ごう"), ("けう", "きょう"), ("しやう", "しょう"),

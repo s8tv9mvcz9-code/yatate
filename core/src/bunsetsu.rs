@@ -1297,11 +1297,26 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
         // 古い送り仮名（終はる → 終る・静かに → 静に）を、今の送り方のすぐ後ろに並べる
         // （ssot/kokugo.tsv の「古送り」）。並びの頭は動かさないので、変換の当たり外れは変はらない。
         let furui = okuri::furui(&full).map(|(s, _)| s);
+        // 約物の書き方（こころ → こゝろ・色々 → 色〳〵）を、その形のすぐ後ろに並べる
+        // （core/src/odoriji.rs・國語の規則表の「踊り字」）。頭の語の中だけで書く。並びの頭は動かさない。
+        let odori: Vec<String> = crate::odoriji::kakikae(&surface, &head.yomi)
+            .into_iter()
+            .map(|k| format!("{k}{tail}"))
+            .collect();
         candidates.push(Cand {
             surface: full,
             cost,
             in_jisho,
         });
+        for k in odori {
+            if !candidates.iter().any(|c| c.surface == k) {
+                candidates.push(Cand {
+                    surface: k,
+                    cost,
+                    in_jisho,
+                });
+            }
+        }
         if let Some(f) = furui {
             let k = to_kyuji(&f);
             if !candidates.iter().any(|c| to_kyuji(&c.surface) == k) {
@@ -1364,11 +1379,44 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
         });
     }
 
+    // **片仮名の控へ**も一つ残す（ゐ → ヰ・ゑびす → ヱビス・くゎし → クヮシ）。辞書に片仮名の語が無くても
+    // 片仮名へ辿り着けるやうに。読みを字ごとに片仮名へ移すだけで、末尾に立つので既定の形は動かさない。
+    let kata = katakana(&yomi);
+    if kata != yomi && !candidates.iter().any(|c| c.surface == kata) {
+        candidates.push(Cand {
+            surface: kata,
+            cost: UNKNOWN_CHAR_COST * (yomi.chars().count() as i32 + 1),
+            in_jisho: false,
+        });
+    }
+
+    // 記号の読み（のま → 々・かっこ → 「」・くりかへし → ゝ ゞ 〳〵 …）は末尾に足す（core/src/yakumono.rs）。
+    // 文節の読みがちやうど記号の読みのときだけ。既定の形は動かさない。
+    for k in crate::yakumono::yomi(&yomi) {
+        if !candidates.iter().any(|c| c.surface == *k) {
+            candidates.push(Cand {
+                surface: (*k).to_string(),
+                cost: UNKNOWN_CHAR_COST * (yomi.chars().count() as i32 + 1),
+                in_jisho: false,
+            });
+        }
+    }
+
     Bunsetsu {
         yomi,
         candidates,
         chosen,
     }
+}
+
+/// 平仮名を片仮名へ（ゝ ゞ も ヽ ヾ へ）。ほかの字はそのまま。
+pub fn katakana(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            '\u{3041}'..='\u{3096}' | 'ゝ' | 'ゞ' => char::from_u32(c as u32 + 0x60).unwrap_or(c),
+            _ => c,
+        })
+        .collect()
 }
 
 /// 読みの列を文節へ分ける。**これが変換の入口**である。
@@ -1708,6 +1756,23 @@ fn modosu(yomi: &str, atoms: &[crate::odoriji::Atom], mut segs: Vec<Bunsetsu>) -
                 c.surface = typed.clone();
             }
         }
+        // 戻した形が約物の書き方の候補と重なれば畳む（こゝろ と打てば、こゝろ は一つ）
+        let mut k = 0;
+        while k < s.candidates.len() {
+            let dup = s.candidates[..k]
+                .iter()
+                .position(|c| c.surface == s.candidates[k].surface);
+            if let Some(first) = dup {
+                s.candidates.remove(k);
+                if s.chosen == k {
+                    s.chosen = first;
+                } else if s.chosen > k {
+                    s.chosen -= 1;
+                }
+            } else {
+                k += 1;
+            }
+        }
         s.yomi = typed;
     }
     segs
@@ -1962,6 +2027,20 @@ mod tests {
             surfaces.contains(&"もの"),
             "仮名のままの控へが要る: {surfaces:?}"
         );
+    }
+
+    #[test]
+    fn 片仮名の控へが在る() {
+        assert_eq!(katakana("ゐゑゎゝゞいろ〳〵"), "ヰヱヮヽヾイロ〳〵");
+        for y in ["ゐ", "くゎし", "ゑびす"] {
+            let segs = segment(y);
+            let all: Vec<&str> = segs
+                .iter()
+                .flat_map(|s| s.candidates.iter().map(|c| c.surface.as_str()))
+                .collect();
+            let want = katakana(&segs[0].yomi);
+            assert!(all.contains(&want.as_str()), "{y}: {all:?}");
+        }
     }
 
     #[test]
@@ -2390,6 +2469,12 @@ mod tests {
         assert_eq!(compose(&segment("かんおむ")), "漢音");
         // 現代仮名遣ひとしても読める「か」の綴りは順位を変へない（けんか → 喧嘩）
         assert_eq!(compose(&segment("けんか")), "喧嘩");
+        // 続きに歴史的仮名遣ひの印があれば、「か」の綴りで合口の語（關 くわん）を引かない。
+        // 新字の語（関西）も字音は舊字で見る
+        assert_eq!(compose(&segment("かんさい")), "関西");
+        assert_eq!(compose(&segment("かんさいといふ")), "艦載といふ");
+        assert_eq!(compose(&segment("くわんさいといふ")), "関西といふ");
+        assert_eq!(compose(&segment("かんりをいふ")), "監理を言ふ");
         // 動詞の「む」は撥音にしない
         assert_eq!(compose(&segment("よむに")), "読むに");
         assert!(compose(&segment("このふるさとをのがれいでむと")).ends_with("出むと"));

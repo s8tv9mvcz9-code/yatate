@@ -331,6 +331,51 @@ pub fn kaku_go(word: &str) -> String {
     out
 }
 
+/// 変換の候補の**約物の書き方** — 一語（`surface`、読み `yomi`）を、くりかへし符号で書いた形。無ければ空。
+///
+/// - 仮名の語は [`kaku_go`] の通り（こころ → こゝろ、ただ → たゞ、いろいろ → いろ〳〵）。
+/// - 漢字一字＋々 で、読みが二字以上の仮名の繰り返しの語は、くの字点で書いた形
+///   （色々 いろいろ → 色〳〵、樣々 さまざま → 樣〴〵、時々 ときどき → 時〴〵）と、二の字点の形（色〻）。
+///
+/// 語の中だけで書くので、をどり字法の「語の切れ目を跨がない」はそのまま守られる（切れ目は呼ぶ側の語）。
+pub fn kakikae(surface: &str, yomi: &str) -> Vec<String> {
+    let cs: Vec<char> = surface.chars().collect();
+    let mut out = Vec::new();
+    if cs.len() >= 2 && cs.iter().all(|&c| is_kana(c) || c == 'ー') {
+        let k = kaku_go(surface);
+        // 片仮名の語は一つ点（ヽ ヾ）だけ。くの字点は平仮名の文の符号なので片仮名には使はない
+        let kata_kuno = cs.iter().any(|&c| is_kata(c)) && (k.contains('〳') || k.contains('〴'));
+        if k != surface && !kata_kuno {
+            out.push(k);
+        }
+        return out;
+    }
+    if cs.len() == 2 && is_kanji(cs[0]) && cs[1] == '々' {
+        let ys: Vec<char> = yomi.chars().collect();
+        let n = ys.len();
+        if n >= 4 && n % 2 == 0 && ys.iter().all(|&c| is_hira(c) || c == 'ー') {
+            let (a, b) = ys.split_at(n / 2);
+            let nigori = if a[1..] != b[1..] || !repeatable(a[0]) {
+                None
+            } else if a[0] == b[0] {
+                Some(Nigori::Sei)
+            } else if sei(a[0]) == a[0] && daku(a[0]) == b[0] {
+                Some(Nigori::AtamaDaku)
+            } else {
+                None
+            };
+            if let Some(f) = nigori.and_then(|n| fugou_for(Kurikaesu::KanaN, n, false)) {
+                out.push(format!("{}{f}", cs[0]));
+            }
+        }
+        // 二の字点（青空文庫注記の 〻）— 同の字点 々 と同じく漢字一字を繰り返す
+        if let Some(f) = all().find(|f| f.kurikaesu == Kurikaesu::Kanji1 && f.fugou != "々") {
+            out.push(format!("{}{}", cs[0], f.fugou));
+        }
+    }
+    out
+}
+
 /// 文を**語に分けて**、一語の中だけ符号で書く（作文の「踊り字で書く」）。
 ///
 /// 仮名の並びは変換と同じ格子で語へ分け（`bunsetsu::words`）、漢字の重なりは辞書に
@@ -474,6 +519,37 @@ mod tests {
         // 語の切れ目を跨がない（こと｜と・民主｜主義）
         assert_eq!(kaku("ことと"), "ことと");
         assert_eq!(kaku("民主主義"), "民主主義");
+    }
+
+    #[test]
+    fn 候補の約物の書き方() {
+        assert_eq!(kakikae("色々", "いろいろ"), ["色〳〵", "色〻"]);
+        assert_eq!(kakikae("様々", "さまざま"), ["様〴〵", "様〻"]);
+        assert_eq!(kakikae("時々", "ときどき"), ["時〴〵", "時〻"]);
+        assert_eq!(kakikae("段々", "だんだん"), ["段〳〵", "段〻"]);
+        assert_eq!(kakikae("こころ", "こころ"), ["こゝろ"]);
+        assert_eq!(kakikae("いろいろ", "いろいろ"), ["いろ〳〵"]);
+        assert_eq!(kakikae("ただ", "ただ"), ["たゞ"]);
+        // 繰り返しの無い語・読みが一字の繰り返しの語は書かない
+        assert!(kakikae("心", "こころ").is_empty());
+        assert!(kakikae("はな", "はな").is_empty());
+        assert_eq!(kakikae("ココロ", "こころ"), ["コヽロ"]);
+        assert!(kakikae("イロイロ", "いろいろ").is_empty());
+        assert_eq!(kakikae("代々", "よよ"), ["代〻"]);
+        // 開けば元の読みに戻る
+        for (s, y) in [
+            ("色々", "いろいろ"),
+            ("様々", "さまざま"),
+            ("人々", "ひとびと"),
+        ] {
+            for k in kakikae(s, y) {
+                if k.contains('〳') || k.contains('〴') {
+                    let kana: String = y.chars().take(y.chars().count() / 2).collect();
+                    let typed = k.replacen(s.chars().next().unwrap(), &kana, 1);
+                    assert_eq!(hiraku(&typed), y, "{k}");
+                }
+            }
+        }
     }
 
     #[test]
