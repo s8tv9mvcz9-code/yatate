@@ -94,6 +94,15 @@ pub static RA: Gyo = gyo!("ら", [Some("ら"), Some("り"), Some("る"), Some("�
 #[rustfmt::skip]
 pub static WA: Gyo = gyo!("わ", [Some("わ"), Some("ゐ"), None, Some("ゑ"), Some("を")]);
 
+/// 踊り字の行 — 硝子の鍵盤（二行配列）の機能列に置く、仮名を繰り返す符号の「行」。
+///
+/// 五十音の行ではないので [`all`] には入れない（逆引き・氣配・原器の地図に混ぜない）。
+/// 段は書き下ろしで ゝ・ヽ・〳〵、右へ逸らせば濁る（ゞ・ヾ・〴〵）。原器の第二面（`genki::ODORI_PLANE`）と同じ字。
+/// 符号は読みへ積み、変換は開いた読みで引く（`core/src/odoriji.rs`）。
+#[rustfmt::skip]
+pub static ODORI: Gyo = gyo!("ゝ", [Some("ゝ"), Some("ヽ"), Some("〳〵"), None, None],
+    daku: [Some("ゞ"), Some("ヾ"), Some("〴〵"), None, None]);
+
 /// 二行配列の第一の行（画面右列・上→下）— 縦書きの読み順で先。
 pub static FIRST_LINE: [&Gyo; 5] = [&A, &KA, &SA, &TA, &NA];
 /// 第二の行（左列・上→下）。

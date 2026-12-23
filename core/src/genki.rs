@@ -64,6 +64,23 @@ pub static SECOND_PLANE: [(char, &str); 20] = [
     ('t', "わ"), ('r', "ゐ"), ('e', "う"), ('w', "ゑ"), ('q', "を"),
 ];
 
+/// 第二面の踊り字（`^` 前置後）— 第二面で空いてゐた さ行の位置に、仮名を繰り返す符号を置く。
+///
+/// ```text
+///   ［j］［k］［l］［;］［:］
+///         〴〵  〳〵  ヽ   ゝ        （^: ＝ゝ・^; ＝ヽ・^l ＝〳〵・^k ＝〴〵）
+/// ```
+///
+/// - 濁る踊り字は濁点の後置打鍵で（`^:` `b` ＝ ゞ、`^;` `b` ＝ ヾ）。くの字点の濁りは二字に跨るので鍵を分ける（`^k`）。
+/// - `^j`（括弧開）・`^f`（括弧閉ぢ）は使用者が記号に取つておいた位置なので避ける（docs/ime/layout.md §1）。
+/// - 符号は読みへ積み、変換の格子は開いた読みで引く（こ ^: ろ → こゝろ → 心。`core/src/odoriji.rs`）。
+///
+/// 第二面の表（[`SECOND_PLANE`]）とは分けて持つ。あちらは仮名の地図（ま・や・ら・わ行）で、殻が鍵盤の図に使ふ。
+#[rustfmt::skip]
+pub static ODORI_PLANE: [(char, &str); 4] = [
+    (':', "ゝ"), (';', "ヽ"), ('l', "〳〵"), ('k', "〴〵"),
+];
+
 /// 打鍵が作業帯へ及ぼす変化。**核は文を持たない**——殻が持つ文への指示だけを返す。
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Edit {
@@ -83,6 +100,12 @@ fn lookup(plane: &[(char, &'static str)], key: char) -> Option<&'static str> {
 
 /// 濁点を打つた結果。濁れない字なら `None`。
 pub fn dakuten(kana: char) -> Option<char> {
+    // 仮名の踊り字の濁り（ゝ→ゞ・ヽ→ヾ）。くの字点は二字に跨るので鍵を分けてある（[`ODORI_PLANE`]）
+    match kana {
+        'ゝ' => return Some('ゞ'),
+        'ヽ' => return Some('ヾ'),
+        _ => {}
+    }
     let (gyo, dan) = gojuon::reverse_lookup(kana)?;
     gojuon::gyo_named(gyo)?
         .kana(dan, Deflect::Daku)
@@ -133,7 +156,7 @@ impl Genki {
 
         if self.shifted {
             self.shifted = false;
-            return match lookup(&SECOND_PLANE, key) {
+            return match lookup(&SECOND_PLANE, key).or_else(|| lookup(&ODORI_PLANE, key)) {
                 Some(kana) => Edit::Insert(kana),
                 None => Edit::Unmapped,
             };
@@ -181,6 +204,30 @@ pub fn type_keys(keys: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn 第二面の踊り字() {
+        assert_eq!(type_keys("y^:^1"), "こゝろ");
+        assert_eq!(type_keys("9^1^l"), "いろ〳〵");
+        assert_eq!(type_keys("f1^k"), "ひと〴〵");
+        assert_eq!(type_keys("y^:b"), "こゞ", "濁点の後置");
+        assert_eq!(type_keys("^;b"), "ヾ");
+        // 使用者が記号に取つておいた ^j・^f は空けたまま
+        assert_eq!(Genki::new().press('j', None), Edit::Insert("そ"));
+        let mut g = Genki::new();
+        g.press(SHIFT, None);
+        assert_eq!(g.press('j', None), Edit::Unmapped);
+        g.press(SHIFT, None);
+        assert_eq!(g.press('f', None), Edit::Unmapped);
+        // 第二面の仮名の地図と重ならない
+        for (k, _) in ODORI_PLANE.iter() {
+            assert!(SECOND_PLANE.iter().all(|(s, _)| s != k), "{k}");
+            assert!(
+                FIRST_PLANE.iter().any(|(f, _)| f == k),
+                "{k} は原器の鍵の位置に在る"
+            );
+        }
+    }
 
     #[test]
     fn 紙面は右から左へ段_上から下へ行() {

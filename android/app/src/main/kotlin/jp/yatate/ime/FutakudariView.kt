@@ -38,6 +38,15 @@ import kotlin.math.roundToInt
 // 鍵盤の高さは変へない。「閉ぢる」か、次の一打（下段の鍵・外付け鍵盤・候補を選ぶ）で閉ぢる。
 // 由来を決めるのは核（core/src/yurai.rs）で、この View は貰つたものを明朝で描くだけである。
 //
+// ## 踊り字の鍵
+//
+// 仮名の面の左の列（iOS の機能列と同じ場所）の一番上に踊り字の鍵（核の `gojuon::ODORI`）を置く。
+// 行キーと同じ作法で、下へ書き下ろして ゝ・ヽ・〳〵、右へ逸らせば ゞ・ヾ・〴〵。字は打ちかけの読みへ積み、核が開いて変換する
+// （こ ゝ ろ → 心・いろ 〳〵 → 色々。core/src/odoriji.rs）。原器の第二面（^: ^; ^l ^k）と同じ字である。
+//
+// その下に ん・ー・、・。 の鍵（iOS の機能列と同じ四つ）。打ちかけの読みへ積む。
+// 小書き（ぁ ぃ ぅ ぇ ぉ っ ゃ ゅ ょ）と半濁点は行キーを左へ逸らす、濁点（ゔ も）は右へ逸らす。
+//
 // 候補と由来の字は**康熙字典以來の活字の字形**（一點明體、[Kouki]）で出す（iOS と同じ）。
 // 書體が資源に無ければ明朝（Typeface.SERIF）に落ちる。
 
@@ -141,6 +150,7 @@ class FutakudariView(context: Context) : View(context) {
     private var barH = 0f          // 作業帯（未確定＋候補）
     private var keyH = 0f
     private var colW = 0f
+    private var fnW = 0f           // 仮名の面の左の列（踊り字・ん・ー・、・。）
     private var funcH = 0f
 
     private val paperPaint = Paint().apply { isAntiAlias = true }
@@ -213,7 +223,8 @@ class FutakudariView(context: Context) : View(context) {
         barH = h * 0.16f
         funcH = h * 0.14f
         keyH = (h - barH - funcH) / 5f
-        colW = w / 2f
+        fnW = w * 0.15f
+        colW = (w - fnW) / 2f
         textPaint.textSize = keyH * 0.46f
         fringePaint.textSize = barH * 0.30f
         candPaint.textSize = barH * 0.32f
@@ -243,6 +254,8 @@ class FutakudariView(context: Context) : View(context) {
             // 英数・記号の面 — 行キーの場所（高さは変へない）に四段で並べる
             drawGrid(canvas)
         } else {
+            // 左の列 — 踊り字・ん・ー・、・。
+            drawKanaColumn(canvas)
             // 行キー — 左が第二の行、右が第一の行（縦書きの紙面に合はせる）
             for (row in 0 until 5) {
                 layoutTable.second.getOrNull(row)?.let { drawGyo(canvas, it, 0, row) }
@@ -280,7 +293,7 @@ class FutakudariView(context: Context) : View(context) {
 
     private fun gyoRect(col: Int, row: Int): RectF {
         val pad = 4f
-        val l = col * colW + pad
+        val l = fnW + col * colW + pad
         val t = barH + row * keyH + pad
         return RectF(l, t, l + colW - pad * 2, t + keyH - pad * 2)
     }
@@ -451,7 +464,16 @@ class FutakudariView(context: Context) : View(context) {
         }
     }
 
-    private data class FuncKey(val label: String, val rect: RectF, val action: () -> Unit)
+    /// 機能の鍵。[gyo] が在れば行キーと同じく**書き下ろしで段を選ぶ**鍵（左の列の踊り字）で、[action] は使はない。
+    private data class FuncKey(
+        val label: String,
+        val rect: RectF,
+        val gyo: Gyo? = null,
+        val action: () -> Unit = {},
+    )
+
+    /// 踊り字の行（核の `gojuon::ODORI`）。古い核なら無い。
+    private val odori: Gyo? = layoutTable.extra.firstOrNull()
 
     // 下の段 — 面の切り替へ・変換（未確定が無ければ空白）・次候補・削除・確定（無ければ改行）。
     // どの面でも空白と改行が打てる（以前は未確定が無いと何も起きなかつた）。
@@ -471,6 +493,34 @@ class FutakudariView(context: Context) : View(context) {
                 if (empty) onEnter?.invoke() else onCommit?.invoke()
             },
         )
+    }
+
+    // 仮名の面の左の列 — 一番上が踊り字（書き下ろしで段を選ぶ）、その下が ん・ー・、・。（触れて積む）。
+    private fun kanaColumnKeys(): List<FuncKey> {
+        fun r(row: Int) = RectF(4f, barH + row * keyH + 4f, fnW - 4f, barH + (row + 1) * keyH - 4f)
+        val keys = ArrayList<FuncKey>()
+        odori?.let { keys.add(FuncKey(it.name, r(0), gyo = it)) }
+        for (k in listOf("ん", "ー", "、", "。")) {
+            if (keys.size >= 5) break
+            keys.add(FuncKey(k, r(keys.size)) { onKana?.invoke(k) })
+        }
+        return keys
+    }
+
+    private fun drawKanaColumn(canvas: Canvas) {
+        for (k in kanaColumnKeys()) {
+            keyPaint.color = if (k.gyo != null && pressed === k.gyo) slipFace else keyFace
+            canvas.drawRoundRect(k.rect, 10f, 10f, keyPaint)
+            keyPaint.color = keyEdge
+            canvas.drawRoundRect(k.rect, 10f, 10f, Paint(keyPaint).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 1.5f
+            })
+            textPaint.color = sumi
+            canvas.drawText(
+                k.label, k.rect.centerX(), k.rect.centerY() + textPaint.textSize * 0.35f, textPaint
+            )
+        }
     }
 
     private fun switchMen() {
@@ -619,7 +669,24 @@ class FutakudariView(context: Context) : View(context) {
                     invalidate()
                     return true
                 }
-                val col = if (x < colW) 0 else 1
+                if (x < fnW) {
+                    val k = kanaColumnKeys().firstOrNull { it.rect.contains(x, y) } ?: return true
+                    val g = k.gyo
+                    if (g == null) {
+                        k.action()
+                        return true
+                    }
+                    // 踊り字の鍵 — 行キーと同じく、書き下ろしで段、右へ逸らして濁り
+                    pressed = g
+                    pressedRect = k.rect
+                    startX = x
+                    startY = y
+                    curDan = 0
+                    curDeflect = Deflect.NONE
+                    invalidate()
+                    return true
+                }
+                val col = if (x - fnW < colW) 0 else 1
                 val row = ((y - barH) / keyH).toInt().coerceIn(0, 4)
                 val line = if (col == 0) layoutTable.second else layoutTable.first
                 pressed = line.getOrNull(row) ?: return true

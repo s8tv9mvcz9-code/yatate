@@ -257,6 +257,19 @@ class TestKakite(Base):
         self.assertEqual(g["金剛"]["source"], "azooKey 辭書")
         self.assertTrue(any("宣長" in s["mei"] and s["naiyou"].startswith("剛 がう") for s in g["金剛"]["shutten"]), g["金剛"])
 
+    def test_odoriji_yomi_reaches_kakite(self):
+        # 讀みの踊り字（こゝろ・ひと〴〵）でも變換が通り、答への語にふりがなと踊り字の規則の出典が添ふ
+        k = self.kakite()
+        self.ff.script = [tool_use("henkan", {"yomi": "ひと〴〵のこゝろ"}), text("人々の心は移ろふ。")]
+        r = k.ask("ひと〴〵のこゝろ を使つて一文")
+        self.assertEqual(r["answer"], "人々の心は移ろふ。")
+        tr = self.ff.seen[1]["messages"][-1]["content"][0]
+        self.assertNotIn("仮名でない", tr["content"])
+        g = {x["surface"]: x for x in r["glosses"]}
+        self.assertIn("人々", g, r["glosses"])
+        self.assertEqual(g["人々"]["rubi"], [{"moji": "人", "yomi": "ひと"}, {"moji": "々", "yomi": "びと"}])
+        self.assertTrue(any("をどり字法" in s["mei"] for s in g["人々"]["shutten"]), g["人々"])
+
     def test_context_goes_into_model_request(self):
         k = self.kakite()
         self.ff.script = [text("春は曙。"), text("秋は夕暮。")]

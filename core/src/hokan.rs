@@ -84,6 +84,14 @@ pub fn yosoku_with(context: &str, yomi: &str, limit: usize, len_bonus: i32) -> V
     if limit == 0 {
         return Vec::new();
     }
+    // 読みの踊り字は開いてから引く（こゝ → ここ、いろ〳〵 → いろいろ。`core/src/odoriji.rs`）
+    let hiraita;
+    let yomi = if crate::odoriji::has_mark(yomi) {
+        hiraita = crate::odoriji::hiraku(yomi);
+        hiraita.as_str()
+    } else {
+        yomi
+    };
     let mode = kanazukai(&format!("{context}{yomi}"));
     let (cx, tail) = read_context(context);
     let typed = yomi.chars().count() as i32;
