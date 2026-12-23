@@ -2147,6 +2147,15 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
+    fn 字音仮名遣ひの書き分けは漢語の証() {
+        // 現代の綴りに無い書き分け（ゐ・ア段の後の「う」）が二字の漢語の字音にちやうど適へば、一字の語に割らない
+        assert_eq!(compose(&segment("けんゐ")), "権威");
+        assert_eq!(compose(&segment("ゐにん")), "委任");
+        assert_eq!(compose(&segment("よばう")), "予防");
+    }
+
+    #[test]
     fn 旧字体と新字体の違ひだけの候補は畳む() {
         let segs = segment("きざな");
         let k: Vec<String> = segs[0]

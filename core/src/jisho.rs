@@ -131,7 +131,7 @@ pub fn lookup(yomi: &str) -> Vec<Word> {
             .filter_map(|w| respell(w, yomi, modern, false))
             .filter(|w| gobi_fu_ok(w, yomi, modern))
         {
-            w.cost += kanazukai_penalty(w.surface, yomi);
+            w.cost += kanazukai_penalty(&w, yomi, modern);
             extra.push(w);
         }
     });
@@ -443,7 +443,7 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
             })
             .filter(|w| gobi_fu_ok(w, hist, modern))
         {
-            w.cost += kanazukai_penalty(w.surface, hist);
+            w.cost += kanazukai_penalty(&w, hist, modern);
             out.push((end, w));
         }
     });
@@ -1035,8 +1035,23 @@ fn bungo_readings(surface: &str) -> &'static [&'static str] {
 ///
 /// 逆に、打ち手の綴りが字音仮名遣ひの書き分けを含むのに、どの字の割り振りでも韻尾に
 /// 適はない漢語（「こむがう」の「混合」——合は -p で「がふ」）には [`JION_MISFIT`] を足す。
-fn kanazukai_penalty(surface: &str, hist: &str) -> i32 {
+///
+/// 打ち手が**現代の綴りに無い書き分け**を含む字音仮名遣ひ（権威 けんゐ・委任 ゐにん・予防 よばう）で書き、それが二字以上の
+/// 漢語の字音にちやうど適ふときは、[`JION_FIT_BONUS`] だけ軽くする。その綴りはその漢語を書くための
+/// 書き分けであり、一字の語に割つた道（兼｜居・居｜人・呼ば｜う）より確かな証だからである。
+/// 人名・地名（品詞 ID 1288〜1293）は軽くしない（「ついたらう」が「繼い太郞」に割れる）。
+fn kanazukai_penalty(w: &Word, hist: &str, modern: &str) -> i32 {
+    let surface = w.surface;
     match jion::judge(surface, hist) {
+        jion::Judge::Fit
+            if hist != modern
+                && jion::kakiwake(hist)
+                && !(1288..=1293).contains(&w.lcid)
+                && surface.chars().count() >= 2
+                && !jion::only_tail_ji(hist) =>
+        {
+            -JION_FIT_BONUS
+        }
         // 一字の語（「樣」やう）は仮名で書くことも多いので、字音に適つても軽くしない
         // 語の尻の「ぢ」「づ」だけが歴史的な書き分けの語（「しぢ」支持）は軽くしない——文語では
         // 「ぢや」「づつ」の頭であることの方が遙かに多い（「金絲ぢや」が「金支持や」に割れた）
@@ -1093,6 +1108,9 @@ fn gobi_fu_ok(w: &Word, hist: &str, modern: &str) -> bool {
 
 /// 字音仮名遣ひの書き分けを含む綴りなのに、漢語のどの字の韻尾にも適はないときに足す費用。
 pub const JION_MISFIT: i32 = 600;
+
+/// 現代の綴りと違ふ字音仮名遣ひが二字以上の漢語にちやうど適ふときに引く費用（[`kanazukai_penalty`]）。
+pub const JION_FIT_BONUS: i32 = 800;
 
 /// 字音仮名遣ひ — 漢語の綴りが、各字の歴史的な読みに適つてゐるか。
 ///
@@ -1186,6 +1204,11 @@ pub mod jion {
                 || (c == 'わ' && matches!(pv, Some('く' | 'ぐ')))
                 || "ゐゑをぢづ".contains(c)
         })
+    }
+
+    /// 綴りが歴史的仮名遣ひに特有の書き分けを含むか（ゐ・ゑ・を・ぢ・づ・くわ、ア段・エ段の後の「う」、語中の「ふ」「む」）。
+    pub fn kakiwake(hist: &str) -> bool {
+        distinctive(&hist.chars().collect::<Vec<_>>())
     }
 
     /// 歴史的な書き分けが語の尻の「ぢ」「づ」だけか。
