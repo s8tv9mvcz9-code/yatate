@@ -56,7 +56,10 @@ E2I = dict(zip("えけげせぜてでねへべぺめれ", "いきぎしじちじ
 
 def fold_one(h: str) -> str:
     """一字の字音（歴史的）→ 現代仮名遣ひ。"""
-    s = h.replace("くわ", "か").replace("ぐわ", "が").replace("ゐ", "い").replace("ゑ", "え")
+    # 合拗音（くわ・ぐわ・くゐ・ぐゐ・くゑ・ぐゑ）は直音へ（權 くゑん → けん、歸 くゐ → き）
+    s = h.replace("くわ", "か").replace("ぐわ", "が")
+    s = s.replace("くゐ", "き").replace("ぐゐ", "ぎ").replace("くゑ", "け").replace("ぐゑ", "げ")
+    s = s.replace("ゐ", "い").replace("ゑ", "え")
     s = s.replace("を", "お").replace("ぢ", "じ").replace("づ", "ず")
     if len(s) >= 2 and s[-1] == "ふ":            # 入声 -p（がふ・きふ・てふ）
         s = s[:-1] + "う"

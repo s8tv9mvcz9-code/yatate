@@ -1660,6 +1660,17 @@ fn kana_steps(cs: &[char], head: bool, out: &mut Vec<(usize, String)>) {
             out.push((3, format!("{}う", k.1)));
         }
     }
+    // くゐ・ぐゐ・くゑ・ぐゑ（合拗音。帰 くゐ・化 くゑ・權 くゑん・元 ぐゑん）— 現代の き・ぎ・け・げ。
+    // 『字音仮字用格』（本居宣長）の牙喉音の合口の書き分け、橋本進吉「国語音韻の変遷」のクヰ・クヱ
+    if matches!(c, 'く' | 'ぐ') && matches!(n1, Some('ゐ' | 'ゑ')) {
+        let k = match (c, n1) {
+            ('く', Some('ゐ')) => "き",
+            ('ぐ', Some('ゐ')) => "ぎ",
+            ('く', _) => "け",
+            _ => "げ",
+        };
+        out.push((2, k.to_string()));
+    }
     // い段＋や・ゆ・よ（拗音を大書きした物）、い段＋やう（「しやう」→「しょう」）
     if let Some(&(_, base)) = I_DAN.iter().find(|(k, _)| *k == c) {
         if !base.is_empty() {

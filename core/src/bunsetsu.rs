@@ -2242,7 +2242,9 @@ mod tests {
     #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
     fn 字音仮名遣ひの書き分けは漢語の証() {
         // 現代の綴りに無い書き分け（ゐ・ア段の後の「う」）が二字の漢語の字音にちやうど適へば、一字の語に割らない
-        assert_eq!(compose(&segment("けんゐ")), "権威");
+        // 權 は牙喉音の合口（『廣韻』巨員切）なので字音は くゑん に一本化（けんゐ では届かない）
+        assert_eq!(compose(&segment("くゑんゐ")), "権威");
+        assert_ne!(compose(&segment("けんゐ")), "権威");
         assert_eq!(compose(&segment("ゐにん")), "委任");
         // 一語だけの「よばう」は 予防 とも 呼ばう（意志）とも読めるので、文の中で見る
         assert_eq!(compose(&segment("びやうきをよばうする")), "病気を予防する");
