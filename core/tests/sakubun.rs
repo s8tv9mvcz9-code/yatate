@@ -195,3 +195,22 @@ fn 文体と表記を別々に選ぶ() {
         "人々"
     );
 }
+
+/// 文語化の答へ合はせ（tests/data/sakubun_bungo.tsv）— 形容詞・打消しが指定の なり・にあらず に掛かる所の連体形、
+/// 理由の「…いから」の已然形＋ば、問ひの「のか」、仮名の形式名詞の前の連体形。2026-12-23 に 7/37 → 37/37
+#[test]
+fn 文語化の答へ合はせ() {
+    let text = std::fs::read_to_string("tests/data/sakubun_bungo.tsv").unwrap();
+    let mut miss = Vec::new();
+    for line in text
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+    {
+        let (src, want) = line.split_once('\t').unwrap();
+        let got = bungoka(src).text;
+        if got != want {
+            miss.push(format!("{src} → {got}（期待 {want}）"));
+        }
+    }
+    assert!(miss.is_empty(), "期待と違ふ文: {miss:#?}");
+}

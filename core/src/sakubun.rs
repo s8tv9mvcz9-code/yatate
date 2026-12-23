@@ -962,7 +962,13 @@ fn bunmatsu(b: &[char]) -> Option<Chars> {
     }
     // 問ひの「か」— 中を直して、文語の問ひの「や」で受ける（本なりや・行くや）
     if b.len() > 1 && b.last() == Some(&'か') {
-        let mut r = bunmatsu(&b[..b.len() - 1])?;
+        let inner = &b[..b.len() - 1];
+        let mut r = bunmatsu(inner).or_else(|| {
+            // 「平和だったのか」「怖じけづいたのか」— 問ひの の・ん を落として文末を直す（平和なりきや）
+            (inner.len() > 2 && matches!(inner.last(), Some('の' | 'ん')))
+                .then(|| bunmatsu(&inner[..inner.len() - 1]))
+                .flatten()
+        })?;
         r.push('や');
         return Some(r);
     }
@@ -977,7 +983,7 @@ fn bunmatsu(b: &[char]) -> Option<Chars> {
         }
     }
     // 終助詞（よ・ね・よね・わ）は文語の文末に付かないので落とし、中を直す
-    for p in ["よね", "よ", "ね", "わ"] {
+    for p in ["よね", "ねえ", "よ", "ね", "わ"] {
         if ends(b, p) && b.len() > p.chars().count() {
             if let Some(r) = bunmatsu(&cut(b, p.chars().count())) {
                 return Some(r);
@@ -1029,6 +1035,10 @@ fn bunmatsu(b: &[char]) -> Option<Chars> {
     for &(suf, to) in hyou::SHITEI_HI {
         if ends(b, suf) {
             let mut r = cut(b, suf.chars().count());
+            // 形容詞の後（ないじゃないか・勿体ないぢやないか）は連体形で受ける（なきにあらずや）
+            if let Some(v) = adj_rentai(&r) {
+                r = v;
+            }
             push(&mut r, to);
             return Some(r);
         }
@@ -1161,6 +1171,7 @@ fn bunmatsu(b: &[char]) -> Option<Chars> {
             return None;
         }
         nomi(&mut r);
+        uke_nari(&mut r);
         push(&mut r, "なり");
         return Some(r);
     }
@@ -1190,6 +1201,7 @@ fn bunmatsu(b: &[char]) -> Option<Chars> {
         }
         let mut r = inner;
         nomi(&mut r);
+        uke_nari(&mut r);
         push(&mut r, "なり");
         return Some(r);
     }
@@ -1235,6 +1247,76 @@ fn bunmatsu(b: &[char]) -> Option<Chars> {
 
     // 終止形（一段・サ変）
     shushi(b)
+}
+
+/// 形容詞・打消しの「…い」で終はる形を連体形へ（ない → なき・行かない → 行かぬ・いい → よき・高い → 高き）。
+/// 仮名だけの形容詞（ずるい）は採らない — 語幹が決まらないので。
+fn adj_rentai(r: &[char]) -> Option<Chars> {
+    if r.last() != Some(&'い') || r.len() < 2 {
+        return None;
+    }
+    rentai_of(&cut(r, 1)).map(|(v, _)| v)
+}
+
+/// 形容詞・打消しの「…いから」を已然形＋ば へ（ないから → なければ・行かないから → 行かざれば・高いから → 高ければ）。
+fn izen_ba(r: &[char]) -> Option<Chars> {
+    if !ends(r, "いから") || r.len() < 4 {
+        return None;
+    }
+    let before = cut(r, 3);
+    if ends(&before, "な") {
+        let b2 = cut(&before, 1);
+        if b2.last() == Some(&'く') {
+            return None;
+        }
+        let mut v;
+        if neg_is_verb(&b2) {
+            v = mizen_for_neg(&b2);
+            push(&mut v, "ざれば");
+        } else {
+            v = b2;
+            push(&mut v, "なければ");
+        }
+        return Some(v);
+    }
+    if ends(&before, "い") {
+        let ok = before.len() == 1 || {
+            let c2 = before[before.len() - 2];
+            !is_hira(c2) || is_particle(c2)
+        };
+        if !ok {
+            return None;
+        }
+        let mut v = cut(&before, 1);
+        push(&mut v, "よければ");
+        return Some(v);
+    }
+    if adj_stem_ok(&before) {
+        let mut v = before;
+        push(&mut v, "ければ");
+        return Some(v);
+    }
+    None
+}
+
+/// 指定の「なり」が受ける前を整へる — 形容詞・打消しは連体形（ずるいのだ → …きなり・行かないのだ → 行かぬなり）、
+/// 指定の打消しも連体形（ぢやあないのだ → にあらざるなり）、理由の「…いから」は已然形＋ば（ないからです → なければなり）。
+fn uke_nari(r: &mut Chars) {
+    if let Some(v) = izen_ba(r) {
+        *r = v;
+        return;
+    }
+    for &(suf, to) in hyou::SHITEI_HI {
+        if to == "にあらず" && ends(r, suf) {
+            let mut v = cut(r, suf.chars().count());
+            push(&mut v, "にあらざる");
+            *r = v;
+            return;
+        }
+    }
+    if let Some(v) = adj_rentai(r) {
+        *r = v;
+    }
 }
 
 /// 「行くのです」「行くんだ」の の・ん を落とす（「なり」が連体形を受けるので要らない）。
@@ -1610,6 +1692,19 @@ fn katei(before: &[char], rest: &[char]) -> Option<(usize, Chars)> {
 // ───────────────────────── 段五: 連体 ─────────────────────────
 
 /// 名詞の前の形容詞・打消し・願望を連体形へ（高い山 → 高き山、行かない人 → 行かぬ人）。
+/// 仮名で書く形式名詞 — 前の形容詞・打消しを連体形にする（ないこと → なきこと・詰らないもの → 詰らぬもの）。
+const KANA_MEISHI: &[&str] = &[
+    "こと",
+    "もの",
+    "ところ",
+    "ほど",
+    "やつ",
+    "はず",
+    "わけ",
+    "とき",
+    "ため",
+];
+
 fn rentai(s: &mut Chars, book: &mut Book) {
     let mut out: Chars = Chars::with_capacity(s.len());
     let mut i = 0;
@@ -1624,7 +1719,9 @@ fn rentai(s: &mut Chars, book: &mut Book) {
             }
         }
         let c = s[i];
-        let next_kanji = s.get(i + 1).is_some_and(|&n| is_kanji(n));
+        // 名詞（漢字）か、仮名で書く形式名詞（こと・もの・ほど・やつ…）の前
+        let next_kanji = s.get(i + 1).is_some_and(|&n| is_kanji(n))
+            || KANA_MEISHI.iter().any(|m| starts_at(s, i + 1, &chars(m)));
         if c == 'い' && next_kanji {
             if let Some((v, note)) = rentai_of(&out) {
                 // 帳面には変はつた所の少し手前から載せる
