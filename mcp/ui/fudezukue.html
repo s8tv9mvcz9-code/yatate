@@ -127,6 +127,8 @@
     <div class="kehai" id="kehai" aria-label="墨の氣配（次の一字）" hidden></div>
     <div class="row" style="margin-top:.4em">
       <button class="act primary" id="run">變換</button>
+      <button class="act" id="buntai" aria-pressed="false" hidden title="文體 — そのまま（口語は口語のまま）か、文語體へ書き直すか">文體：そのまま</button>
+      <button class="act" id="shinji" aria-pressed="false" hidden title="對外向けのコンバータ — 新字新かな（常用漢字表・現代仮名遣い）で見せる。文體は變へない">新字新かなで見せる</button>
       <span class="note" id="hint"></span>
     </div>
     <div class="err" id="err" hidden></div>
@@ -226,7 +228,7 @@
   const TABS = {
     henkan: { label: "變換", input: "yomi", hint: "歷史的假名遣ひのよみ。字音假名遣ひ（くわ・かう）も讀む。" },
     hokan: { label: "補完", input: "yomi", hint: "打ちかけのよみ（空なら原稿の續き）。" },
-    sakubun: { label: "作文", input: "text", hint: "現代の文を文語體へ。" },
+    sakubun: { label: "作文", input: "text", hint: "文體と表記を選んで書く。既定は文體そのまま・正字正かな。" },
     kenten: { label: "檢點", input: "text", hint: "口語・新字體・現代假名遣ひの殘りを示す（空なら原稿）。" },
     kyuji: { label: "舊字", input: "text", hint: "新字體を舊字體へ。一對多の字は選ぶ。" },
     jibiki: { label: "字引", input: "yomi", hint: "よみから表記を引く。" },
@@ -246,7 +248,21 @@
     $("text").hidden = spec.input !== "text";
     $("run").textContent = spec.label;
     $("hint").textContent = spec.hint;
+    $("buntai").hidden = t !== "sakubun";
+    $("shinji").hidden = t !== "sakubun";
   }
+  // 作文の文體と表記は別の軸 — 押すと切り替はる
+  let bungo = false;
+  let shinji = false;
+  $("buntai").addEventListener("click", () => {
+    bungo = !bungo;
+    $("buntai").setAttribute("aria-pressed", String(bungo));
+    $("buntai").textContent = bungo ? "文體：文語" : "文體：そのまま";
+  });
+  $("shinji").addEventListener("click", () => {
+    shinji = !shinji;
+    $("shinji").setAttribute("aria-pressed", String(shinji));
+  });
   for (const b of document.querySelectorAll("#tabs button")) b.addEventListener("click", () => setTab(b.dataset.tab));
 
   function showErr(e) { const x = $("err"); x.hidden = !e; x.textContent = e ? String(e.message || e) : ""; }
@@ -261,6 +277,11 @@
       case "hokan": args = { context: genko, yomi, limit: 10 }; break;
       case "jibiki": args = { yomi }; break;
       case "kenten": args = { text: text.trim() ? text : genko }; break;
+      case "sakubun":
+        args = { text };
+        if (bungo) args.buntai = "bungo";
+        if (shinji) args.hyouki = "shinji";
+        break;
       default: args = { text };
     }
     $("run").disabled = true;
