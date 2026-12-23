@@ -918,6 +918,18 @@ fn misspelt(surface: &str, hist: &str, modern: &str) -> bool {
     if readings.contains(&hist) {
         return false;
     }
+    // 規則が勝つ。綴りが二字以上の漢語の字音仮名遣ひ（『廣韻』の地位から規則で起こした字音・
+    // 例外の表）にちやうど適ふなら、ルビの別の綴りがあつても誤りとは見ない。青空文庫のルビには
+    // 現代仮名遣ひで振つたもの（毎秒 まいびよう・希望 きぼう・代表 だいひやう）が混じり、
+    // それに引かれて正しい「まいべう」「きばう」「だいへう」を書き誤りと見て落としてゐた。
+    if surface.chars().count() >= 2
+        && surface
+            .chars()
+            .all(|c| !c.is_ascii() && !('\u{3041}'..='\u{30FF}').contains(&c))
+        && jion::judge(surface, hist) == jion::Judge::Fit
+    {
+        return false;
+    }
     readings.iter().any(|r| {
         let mut same = *r == modern;
         if !same {

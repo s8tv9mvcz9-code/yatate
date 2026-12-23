@@ -361,6 +361,58 @@ pub(crate) mod kakari {
 // ——普段の言葉の「何か食べた」を崩さないため。疑問の「か」「や」で終はる文（「これか」）は、
 // 最後の語が助詞なので印が立たない。
 
+/// 文語の助動詞の**接続**が文法に背く道に足す費用。
+pub const SETSUZOKU_PENALTY: i32 = 3000;
+
+/// 文語の助動詞の接続（活用形）を規則で縛る。
+///
+/// - **終止形に付く助動詞**（らむ・らし・べし・べき・べく・べけれ・まじ・まじき）は、前の語の読みが
+///   う段で終はるとき（終止形・ラ変の連体形「ある」）だけに付く。「抱へらむ」（下二段の連用形＋らむ）
+///   は立たない——「いつの日にか帰らむ」。
+/// - **完了・存続の「り」**は四段の已然形（え段）・サ変の未然形「せ」に付く。体言の直後や、え段で
+///   終はらない語の後には付かない——「白骨と汝り」は立たない。
+///
+/// 出典は学校文法の助動詞の接続（『中等文法』文語〈文部省、昭和十九年〉の助動詞の表、
+/// 山田孝雄『日本文法学概論』）。仮名の表記（「らむ」「り」）だけを見るので、漢字の「理」「里」や
+/// 現代語の「る」「れ」には触らない。
+pub(crate) mod setsuzoku {
+    use super::{State, SETSUZOKU_PENALTY};
+    use crate::jisho::Word;
+
+    const SHUSHI: [&str; 8] = [
+        "らむ",
+        "らし",
+        "べし",
+        "べき",
+        "べく",
+        "べけれ",
+        "まじ",
+        "まじき",
+    ];
+    const U_DAN: &str = "うくぐすずつづぬふぶぷむゆる";
+    const E_DAN: &str = "えけげせぜてでねへべぺめれゑ";
+
+    /// 語 `w` を前の状態 `prev` の後に置くときの費用。
+    pub(super) fn cost(prev: &State, w: &Word) -> i32 {
+        let Some((_, _, Some(p))) = prev.back else {
+            return 0;
+        };
+        let last = p.yomi.chars().last().unwrap_or(' ');
+        let bad = if SHUSHI.contains(&w.surface) {
+            !U_DAN.contains(last)
+        } else if w.surface == "り" {
+            (1283..=1314).contains(&p.rcid) || !E_DAN.contains(last)
+        } else {
+            false
+        };
+        if bad {
+            SETSUZOKU_PENALTY
+        } else {
+            0
+        }
+    }
+}
+
 /// 係助詞を受ける結びが合はないまま句点・文末に着いたときの費用。
 /// 値は見てゐない作品の採点表の練習の側と、関門（普段 70・文語 30）だけで決めた（`kenkyu/shizen/`）。
 pub const MUSUBI_PENALTY: i32 = 2000;
@@ -711,8 +763,12 @@ fn forward(yomi: &str, fixed: bool, seed: State) -> Vec<Slot> {
                 let kind = node_kind(&Some(*w));
                 let (mm, mid) = meaning(&prev, w);
                 let (pp, ctx) = pair(&prev, w, id);
-                let cost =
-                    prev.cost + link(&prev, w.lcid, kind, fixed, w.bungo) + w.cost() + mm + pp;
+                let cost = prev.cost
+                    + link(&prev, w.lcid, kind, fixed, w.bungo)
+                    + w.cost()
+                    + mm
+                    + pp
+                    + setsuzoku::cost(&prev, w);
                 relax(
                     &mut slots[pos + len],
                     State {
@@ -1803,6 +1859,21 @@ mod tests {
         assert_eq!(commit(&segment("みえけれ")), "見えけれ");
         assert_eq!(commit(&segment("おもふべけれ")), "思ふべけれ");
         assert_eq!(commit(&segment("かきつる")), "書きつる");
+    }
+
+    #[test]
+    #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
+    fn 終止形に付く助動詞は終止形の後にだけ立つ() {
+        // 「らむ」は終止形接続。下二段の「抱へ」（連用形）には付かない
+        assert!(compose(&segment("いつのひにかかへらむ")).contains("帰らむ"));
+    }
+
+    #[test]
+    #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
+    fn 字音仮名遣ひに適ふ綴りはルビの現代仮名遣ひに負けない() {
+        // 文語の辞書（ルビ）は「毎秒」を「まいびよう」「希望」を「きぼう」で知つてゐるが、規則の綴りで立つ
+        assert_eq!(compose(&segment("まいべう")), "毎秒");
+        assert_eq!(compose(&segment("きばう")), "希望");
     }
 
     #[test]
