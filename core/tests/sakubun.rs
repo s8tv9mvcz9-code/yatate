@@ -141,18 +141,14 @@ fn 新字新仮名へ戻した文を元の表記へ戻す() {
         .filter(|l| !l.starts_with('#') && !l.is_empty())
     {
         let (orig, modern) = line.split_once('\t').unwrap();
-        // 表外字の略した形（嘘・剥）と印刷標準字体（噓・剝）の違ひは数へない——作文は印刷標準字体で書くが、
-        // 青空文庫の本文は略した形のことがある（seiji::insatsu）
-        let norm = |s: &str| -> String {
-            to_kyuji(s)
-                .chars()
-                .map(|c| yatate_core::seiji::insatsu(c).map_or(c, |(_, to)| to))
-                .collect()
-        };
-        let want = norm(orig);
+        // 字体は表の選んだ形（印刷標準字体 嘘→噓・剥→剝）に揃へて比べる — 測るのは仮名遣ひ
+        let want: String = to_kyuji(orig)
+            .chars()
+            .map(|c| yatate_core::seiji::insatsu(c).map_or(c, |(_, t)| t))
+            .collect();
         n += 1;
-        only += usize::from(norm(modern) == want);
-        ok += usize::from(norm(&seiji_seikana(modern, false).text) == want);
+        only += usize::from(to_kyuji(modern) == want);
+        ok += usize::from(to_kyuji(&seiji_seikana(modern, false).text) == want);
     }
     assert_eq!(n, 320);
     // 旧字体だけでは 224 文。仮名遣ひの規則で 317 文まで戻る（2026-12-23）。下がつたら規則が崩れた
