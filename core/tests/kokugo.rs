@@ -38,6 +38,15 @@ fn 國語の表記の物差し() {
                 let k = kenten(q);
                 (k.is_empty(), format!("{k:?}"))
             }
+            "誤りなし" => {
+                // 注（Warning）は出てよい。誤り（Error）が無いこと
+                let k = kenten(q);
+                (
+                    !k.iter()
+                        .any(|k| k.omosa == yatate_core::sakubun::Omosa::Error),
+                    format!("{k:?}"),
+                )
+            }
             "R1" => {
                 let k = kenten(q);
                 (

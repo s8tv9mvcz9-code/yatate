@@ -34,7 +34,11 @@ fn main() {
         let Some((orig, modern)) = line.split_once('\t') else {
             continue;
         };
-        let want = to_kyuji(orig);
+        // 字体は表の選んだ形（印刷標準字体 嘘→噓・剥→剝）に揃へて比べる — 測るのは仮名遣ひ
+        let want: String = to_kyuji(orig)
+            .chars()
+            .map(|c| yatate_core::seiji::insatsu(c).map_or(c, |(_, t)| t))
+            .collect();
         let only_kyuji = to_kyuji(modern);
         let got = to_kyuji(&seiji_seikana(modern, false).text);
         n += 1;

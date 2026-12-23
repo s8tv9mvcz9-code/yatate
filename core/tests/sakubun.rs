@@ -141,7 +141,11 @@ fn 新字新仮名へ戻した文を元の表記へ戻す() {
         .filter(|l| !l.starts_with('#') && !l.is_empty())
     {
         let (orig, modern) = line.split_once('\t').unwrap();
-        let want = to_kyuji(orig);
+        // 字体は表の選んだ形（印刷標準字体 嘘→噓・剥→剝）に揃へて比べる — 測るのは仮名遣ひ
+        let want: String = to_kyuji(orig)
+            .chars()
+            .map(|c| yatate_core::seiji::insatsu(c).map_or(c, |(_, t)| t))
+            .collect();
         n += 1;
         only += usize::from(to_kyuji(modern) == want);
         ok += usize::from(to_kyuji(&seiji_seikana(modern, false).text) == want);

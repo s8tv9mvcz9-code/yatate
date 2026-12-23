@@ -64,8 +64,9 @@ pub(crate) fn with<R>(f: impl FnOnce(&dyn Fn(&str) -> Option<u32>, u32, u32) -> 
     OVERRIDE.with(|o| match o.borrow().as_ref() {
         Some(h) => {
             let look = |s: &str| {
+                let s = crate::kyuji::to_kyuji(s);
                 h.rows
-                    .binary_search_by(|(k, _)| k.as_str().cmp(s))
+                    .binary_search_by(|(k, _)| k.as_str().cmp(s.as_str()))
                     .ok()
                     .map(|i| h.rows[i].1)
             };
@@ -74,8 +75,9 @@ pub(crate) fn with<R>(f: impl FnOnce(&dyn Fn(&str) -> Option<u32>, u32, u32) -> 
         None => {
             use crate::generated::hyouki_table::HYOUKI;
             let look = |s: &str| {
+                let s = crate::kyuji::to_kyuji(s);
                 HYOUKI
-                    .binary_search_by(|&(k, _)| k.cmp(s))
+                    .binary_search_by(|&(k, _)| k.cmp(s.as_str()))
                     .ok()
                     .map(|i| HYOUKI[i].1)
             };

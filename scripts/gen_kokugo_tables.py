@@ -18,7 +18,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "ssot", "kokugo.tsv")
 OUT = os.path.join(ROOT, "core", "src", "generated", "kokugo_table.rs")
 
-SOURCES = {"契沖", "宣長", "仮名遣告示", "文法", "bungo-rag", "矢立", "青空文庫", "告示", "青空", "字義", "をどり字法", "青空文庫注記"}
+SOURCES = {"常用漢字表", "字体表", "契沖", "宣長", "仮名遣告示", "文法", "bungo-rag", "矢立", "青空文庫", "告示", "青空", "字義", "をどり字法", "青空文庫注記", "公用文", "異字同訓"}
 
 # 種別 → (Rust の名, 形)。形: "str" 元だけ / "pair" 元・先 / "kana" 元・先・語頭 / "triple" 元・先・補 /
 # "pair_src" 元・先・出典 / "list" 元・先をコンマで割る
@@ -51,6 +51,9 @@ KINDS = {
     "字音韻": ("JION_IN", "list"),
     "字音母": ("JION_BO", "pair"),
     "仮名書き": ("KANAGAKI", "pair"),
+    "形式名詞": ("KEISHIKI_MEISHI", "pair"),
+    "感動詞": ("KANDOUSHI", "str"),
+    "終助詞": ("SHUUJOSHI", "str"),
     "助詞の境": ("JOSHI_SAKAI", "pair"),
     "助動詞の境": ("JODOUSHI_SAKAI", "triple"),
     "踊り字": ("ODORIJI", "triple"),
@@ -60,6 +63,7 @@ KINDS = {
     "字体整理": ("JITAI_SEIRI", "triple"),
     "名詞送らず": ("MEISHI_OKURAZU", "pair"),
     "正字の組": ("SEIJI_KUMI", "triple"),
+    "印刷標準": ("INSATSU", "pair_src"),
 }
 
 # 古送りの補（品詞）。核（core/src/okuri.rs）がこれで後ろに来てよい仮名を決める。
@@ -135,7 +139,10 @@ def main() -> None:
     ]
     for kind, (name, shape) in KINDS.items():
         sel = [r for r in rows if r[0] == kind]
-        out.append(f"/// {kind}（{len(sel)} 行）。順は SSOT のまま。")
+        if kind == "語の組":
+            # 語ごとに二分探索で引く（core/src/bunmyaku.rs の kumi）ので、手で書いた段も混ぜて語の順に並べる
+            sel.sort(key=lambda r: r[1])
+        out.append(f"/// {kind}（{len(sel)} 行）。順は SSOT のまま（語の組だけ語の順）。")
         out.append("#[rustfmt::skip]  // 一行一規則・行末に出典の形を SSOT と揃へて置く")
         if shape == "str":
             out.append(f"pub static {name}: &[&str] = &[")

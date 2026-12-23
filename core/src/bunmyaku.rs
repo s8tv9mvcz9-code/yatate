@@ -172,7 +172,18 @@ pub fn erabu(context: &str, segs: &mut [Bunsetsu]) {
 /// 今の候補も規則に当たるなら選び直さない。頻度ではなく規則で選ぶので、費用の差は問はない。
 pub fn kumi(segs: &mut [Bunsetsu]) {
     use crate::generated::kokugo_table::GO_NO_KUMI;
-    let heads: Vec<String> = segs.iter().map(|s| kashira(s.surface())).collect();
+    // 相手の頭の漢字の並び。美化の接頭の「お」「ご」（お茶・ご飯）は除いて見る
+    let heads: Vec<String> = segs
+        .iter()
+        .map(|s| {
+            let t = s.surface();
+            kashira(
+                t.strip_prefix('お')
+                    .or_else(|| t.strip_prefix('ご'))
+                    .unwrap_or(t),
+            )
+        })
+        .collect();
     // 表は語の昇順（scripts/gen_go_no_kumi.py）。語ごとの行を二分探索で引く。
     let rows = |word: &str| {
         let lo = GO_NO_KUMI.partition_point(|&(w, _, _)| w < word);
@@ -212,6 +223,16 @@ mod tests {
 
     fn conv(ctx: &str, yomi: &str) -> String {
         to_kyuji(&commit(&segment_in(ctx, yomi)))
+    }
+
+    #[test]
+    #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
+    fn 異字同訓の用例で選ぶ() {
+        // 文化審議会「「異字同訓」の漢字の使い分け例」の用例
+        assert_eq!(conv("", "あついおちやをのむ"), to_kyuji("熱いお茶を飲む"));
+        assert_eq!(conv("", "じかんをはかる"), "時間を計る");
+        assert_eq!(conv("", "くすりがきく"), to_kyuji("薬が効く"));
+        assert_eq!(conv("", "おんがくをきく"), to_kyuji("音楽を聴く"));
     }
 
     #[test]
