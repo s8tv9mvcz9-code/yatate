@@ -134,6 +134,9 @@ pub fn lookup(yomi: &str) -> Vec<Word> {
             if loose_mu(yomi, modern, None) && !jion::fit(w.surface, yomi) {
                 continue;
             }
+            if ichihon_misfit(w.surface, yomi) {
+                continue;
+            }
             w.cost += kanazukai_penalty(&w, yomi, modern);
             extra.push(w);
         }
@@ -153,6 +156,9 @@ pub fn lookup(yomi: &str) -> Vec<Word> {
 /// 読みちやうどで引く（書き換へをしない）。
 fn lookup_exact(yomi: &str) -> Vec<Word> {
     let mut out = lookup_bungo(yomi);
+    // 字音を一本化した漢語の、規則に適はない綴り（すいゑい 水泳——水 は すゐ）を収穫辞書から引かない。
+    // ルビの揺れ（明治・大正の作品の すい・おん・けん）を、今まで通りの道として残さない
+    out.retain(|w| !ichihon_misfit(w.surface, yomi));
     let az = gendai::lookup(yomi);
     for &w in &az {
         match out.iter_mut().find(|e| {
@@ -515,6 +521,9 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
             .filter(|w| gobi_fu_ok(w, hist, modern))
         {
             if loose_mu(hist, modern, rest[end..].chars().next()) && !jion::fit(w.surface, hist) {
+                continue;
+            }
+            if ichihon_misfit(w.surface, hist) {
                 continue;
             }
             // 推量・意志の「う」の前の未然形（行か｜う・食は｜う・歸ら｜う）は、ア段で書くのが歴史的仮名遣ひの
@@ -1195,6 +1204,18 @@ fn bungo_readings(surface: &str) -> &'static [&'static str] {
         .get(surface)
         .map(Vec::as_slice)
         .unwrap_or(&[])
+}
+
+/// 字音を一本化した漢語を、規則に適はない綴りで引いたか（すいゑい の 水泳——水 は すゐ、けんゐ の 權威——權 は くゑん）。
+///
+/// 綴りに歴史的仮名遣ひの印（ゐ・ゑ・ぢ・づ・くわ・語中の ふ）があり、二字以上の漢語の字音の割り振りが、
+/// 現代の綴りへ畳めば合ふのに、字音の表の綴りには合はない（[`jion::Judge::Misfit`]）とき。このときは
+/// 候補にも立てない——ルビの揺れや古い綴り（すい・おん・けん）を「今まで通り」の道として残さない（ヒロさん
+/// 「一本化して、今まで通りってそれやめるやつ」）。熟字訓（田舎 ゐなか）は字音の割り振りが無いので触らない。
+fn ichihon_misfit(surface: &str, hist: &str) -> bool {
+    hist_style(hist)
+        && surface.chars().count() >= 2
+        && jion::judge(surface, hist) == jion::Judge::Misfit
 }
 
 /// 読みを現代仮名遣ひへ直して引いた語に足す費用。打ち手の綴りがその漢語の**字音仮名遣ひ**に
@@ -2217,6 +2238,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn 一本化した字音の古い綴りは候補にも立てない() {
+        // 水 は すゐ。印（ゑ）のある綴りで すい と書いたら 水泳 を引かない（ルビの すいゑい も）
+        assert!(!lookup("すいゑい").iter().any(|w| w.surface == "水泳"));
+        assert!(lookup("すゐゑい").iter().any(|w| w.surface == "水泳"));
+        // 熟字訓は字音の割り振りが無いので触らない
+        assert!(lookup("ゐなか").iter().any(|w| w.surface == "田舎"));
+    }
+
+    #[test]
     fn ハ行四段のウ音便を連用形として引く() {
         // 買う は azooKey の辞書に終止形（817）しか無い。表記の同じウ音便（810）を足す
         let ws = lookup_exact("かう");
@@ -2323,7 +2353,9 @@ mod tests {
         assert!(has("しやうじや", "精舎"), "しやう→しょう・じや→じゃ");
         assert!(has("かは", "川"), "語中のは→わ");
         assert!(has("ゆふぐれ", "夕暮れ"), "語中のふ→う");
-        assert!(has("くわかく", "価格"), "くわ→か");
+        assert!(has("くわじ", "火事"), "くわ→か");
+        // 開口の 價 を くわ で書いた綴りは、字音の一本化で引かない
+        assert!(!has("くわかく", "価格"));
         assert!(has("けふ", "今日"));
         // 促音の「つ」は、か・さ・た・ぱ行の前でしか「っ」にしない
         let mut seen = Vec::new();

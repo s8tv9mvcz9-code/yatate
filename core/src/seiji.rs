@@ -271,6 +271,37 @@ pub fn to_seiji(text: &str) -> String {
         .collect()
 }
 
+/// 助数詞の前の「か」を漢字の「箇」へ（一ヶ月 → 一箇月、三ヵ所 → 三箇所、五カ年 → 五箇年、
+/// 一か月 → 一箇月）。
+///
+/// 小書きの「ヶ」「ヵ」は片仮名でなく「箇」の略（「个」の形から）。正字では略さず「箇」と書く
+/// （常用漢字表の「箇」の例 箇所・箇条）。数の字（一〜十・百・千・萬・幾・數・何・兩・算用数字）と
+/// 助数詞の字（月・所・年・國・條・處・村・寺・町・字・項・點・校・社・店）に挟まれた
+/// ヶ・ヵ・ケ・カ・か だけを直す。地名・姓の「ヶ」（茅ヶ崎・関ヶ原・霞ヶ関）は前が数の字でないので触らない。
+///
+/// ```
+/// use yatate_core::seiji::ka_kanji;
+/// assert_eq!(ka_kanji("一ヶ月と三ヵ所"), "一箇月と三箇所");
+/// assert_eq!(ka_kanji("五カ年、一か月"), "五箇年、一箇月");
+/// assert_eq!(ka_kanji("茅ヶ崎・関ヶ原"), "茅ヶ崎・関ヶ原");
+/// assert_eq!(ka_kanji("一ヶ"), "一ヶ"); // 後ろに助数詞が無ければ触らない
+/// ```
+pub fn ka_kanji(text: &str) -> String {
+    const KAZU: &str = "〇一二三四五六七八九十百千万萬幾数數何両兩0123456789０１２３４５６７８９";
+    const KA: &str = "ヶヵケカか";
+    const JOSUU: &str = "月所年国國条條処處村寺町字項点點校社店";
+    let t: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    for (i, &c) in t.iter().enumerate() {
+        let hit = KA.contains(c)
+            && i > 0
+            && KAZU.contains(t[i - 1])
+            && t.get(i + 1).is_some_and(|n| JOSUU.contains(*n));
+        out.push(if hit { '箇' } else { c });
+    }
+    out
+}
+
 /// 略した形（表外字の拡張新字体・常用漢字表の許容字体）なら、表の行と印刷標準字体・通用字体。
 ///
 /// ```

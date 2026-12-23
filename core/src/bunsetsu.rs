@@ -1293,7 +1293,8 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
     let mut chosen = 0;
     for (surface, cost, in_jisho) in heads {
         let is_chosen = surface == chosen_surface;
-        let full = format!("{surface}{tail}");
+        // 助数詞の前の小書きの ヶ・ヵ（と カ・か）は漢字の「箇」（一ヶ月 → 一箇月）。候補ごとに直して畳む
+        let full = crate::seiji::ka_kanji(&format!("{surface}{tail}"));
         // 同じ表記になる候補は畳む（安い方が残る＝先に来た方）。新字体と旧字体の違ひだけの候補
         // （辞書の補遺の「気障」と収穫の辞書の「氣障」）も、確定すれば同じ字なので畳む。
         let full_k = to_kyuji(&full);
