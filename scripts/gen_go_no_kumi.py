@@ -243,9 +243,15 @@ def main() -> None:
                 want.add((w, side, "・".join(ps)))
         have = set()
         with open(KOKUGO, encoding="utf-8") as f:
+            # この道具が起こす段（BEGIN〜END）だけを見る。手で書いた段（異字同訓）は別
+            inside = False
             for line in f:
+                if line.startswith(BEGIN):
+                    inside = True
+                elif line.startswith(END):
+                    inside = False
                 c = line.rstrip("\n").split("\t")
-                if c[0] == "語の組" and len(c) == 5:
+                if inside and c[0] == "語の組" and len(c) == 5:
                     have.add((c[1], c[3], c[2]))
         if have != want:
             sys.exit(f"語の組が rensetsu.tsv から起こした通りでない（{len(want - have)} 行足りない・"
