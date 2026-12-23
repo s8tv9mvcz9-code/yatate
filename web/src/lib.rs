@@ -601,10 +601,10 @@ mod tests {
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 3);
         assert!(lines[0].starts_with("けふは\t0\t今日は\t"), "{}", lines[0]);
-        // 最後は必ず仮名のままの控へ
+        // 仮名のままの控へが必ず在る（位置は末尾とは限らない——後ろに片仮名の控へ・記号が立つ）
         for line in &lines {
             let cols: Vec<&str> = line.split('\t').collect();
-            assert_eq!(*cols.last().unwrap(), cols[0], "{line}");
+            assert!(cols[2..].contains(&cols[0]), "{line}");
         }
         unsafe { yatate_free(h) };
     }

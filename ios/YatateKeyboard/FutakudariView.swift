@@ -45,15 +45,9 @@ private let eisuRows: [[String]] = [
     ["z", "x", "c", "v", "b", "n", "m", ",", ".", "?"],
 ]
 
-/// 記号の面の並び。文語に要る踊り字（ゝゞヽヾ・くの字点 〳〵〴〵・々〻〃）を一段に集める。
-/// 仮名の踊り字は打ちかけの読みへ積むので、「こ ゝ ろ」と打てば「心」へ変換できる
-/// （核の core/src/odoriji.rs・國語の規則表の「踊り字」）。
-private let kigouRows: [[String]] = [
-    ["「", "」", "『", "』", "（", "）", "【", "】", "・", "…"],
-    ["？", "！", "〜", "：", "；", "＝", "＋", "－", "＊", "／"],
-    ["ゝ", "ゞ", "ヽ", "ヾ", "〳〵", "〴〵", "々", "〻", "〃", "〆"],
-    ["※", "％", "＆", "＠", "＃", "￥", "→", "←", "○", "◎"],
-]
+// 記号の面の並びは核の表（core/src/yakumono.rs → Kigou.men）を描く。頁は 約物・記号・数・半角。
+// 一頁目の約物のうち仮名の踊り字は打ちかけの読みへ積むので、「こ ゝ ろ」と打てば「心」へ変換できる
+// （核の core/src/odoriji.rs・國語の規則表の「踊り字」）。
 
 struct FutakudariView: View {
     @ObservedObject var state: KeyboardState
@@ -84,7 +78,7 @@ struct FutakudariView: View {
                     case .eisu:
                         gridPanel(eisuRows, shiftable: true)
                     case .kigou:
-                        gridPanel(kigouRows, shiftable: false)
+                        gridPanel(state.kigouRows, shiftable: false)
                     }
                 }
             }
@@ -279,13 +273,17 @@ struct FutakudariView: View {
         .frame(width: 64)
     }
 
-    // 英数・記号の面 — 四段十列。英数の最下段の左に ⇧、右端に ⌫ を置く。
+    // 英数・記号の面 — 四段十列。最下段の左に ⇧（英数）か頁の鍵（記号）、右端に ⌫ を置く。
     private func gridPanel(_ rows: [[String]], shiftable: Bool) -> some View {
         VStack(spacing: 5) {
             ForEach(Array(rows.enumerated()), id: \.offset) { r, row in
                 HStack(spacing: 4) {
                     if shiftable && r == rows.count - 1 {
                         functionKey(state.shift ? "⇪" : "⇧", id: nil) { state.shift.toggle() }
+                    }
+                    // 記号の面は最下段の左に頁を替へる鍵（次の頁の名）。鍵盤の高さは変へない
+                    if !shiftable && r == rows.count - 1 {
+                        functionKey(state.nextKigouLabel, id: nil) { state.nextKigouPage() }
                     }
                     ForEach(row, id: \.self) { ch in
                         functionKey(shiftable && state.shift ? ch.uppercased() : ch, id: nil) {
