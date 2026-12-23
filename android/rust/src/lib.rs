@@ -564,8 +564,9 @@ mod tests {
         assert!(tsv.contains("あ\tsei\tあ\tい\tう\tえ\tお"), "{tsv}");
         assert!(tsv.contains("か\tdaku\tが\tぎ\tぐ\tげ\tご"), "{tsv}");
         assert!(tsv.contains("は\tko\t"), "は行だけが半濁点を持つ");
-        // ゐ・ゑ は第一級（わ行の 1・3 段目）
-        assert!(tsv.contains("わ\tsei\tわ\tゐ\t\tゑ\tを"), "{tsv}");
+        // ゐ・ゑ は第一級（わ行の 1・3 段目）。や行・わ行も五段を空けない
+        assert!(tsv.contains("わ\tsei\tわ\tゐ\tう\tゑ\tを"), "{tsv}");
+        assert!(tsv.contains("や\tsei\tや\tい\tゆ\tえ\tよ"), "{tsv}");
         // 全 10 行と踊り字の行が清音の面を持つ
         assert_eq!(tsv.lines().filter(|l| l.contains("\tsei\t")).count(), 11);
         // 踊り字の行 — 書き下ろしで ゝ・ヽ・〳〵、右へ逸らせば濁る
