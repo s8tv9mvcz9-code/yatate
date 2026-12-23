@@ -10,7 +10,7 @@
 //! - 作文（[`crate::sakubun::bungoka`]）は古い送り方の形容詞（少い・危い）を活用させ、送り方は書き換へない。
 //! - 検点（[`crate::sakubun::kenten`]）はどちらの送り方も咎めない。
 
-use crate::generated::kokugo_table::FURU_OKURI;
+use crate::generated::kokugo_table::{FURU_OKURI, MEISHI_OKURAZU};
 use crate::kyuji::kyuji_of;
 
 fn norm(c: char) -> char {
@@ -102,6 +102,43 @@ pub fn imano(surface: &str) -> Vec<(String, usize)> {
         out.push((m, row));
     }
     out
+}
+
+/// 名詞として使つた語の送り仮名を付けない形（志しを → 志を）。
+///
+/// 「送り仮名の付け方」通則4 の例外の語（`ssot/kokugo.tsv` の「名詞送らず」）で、後ろが助詞か何も無い時
+/// だけ当てる（志して・光り輝く のやうな動詞の形は触らない）。
+///
+/// ```
+/// use yatate_core::okuri::okurazu;
+/// assert_eq!(okurazu("志しを").as_deref(), Some("志を"));
+/// assert_eq!(okurazu("話し"), Some("話".to_string()));
+/// assert_eq!(okurazu("志して"), None);
+/// ```
+pub fn okurazu(surface: &str) -> Option<String> {
+    let s: Vec<char> = surface.chars().collect();
+    for (moto, saki) in MEISHI_OKURAZU {
+        let m: Vec<char> = moto.chars().collect();
+        if s.len() < m.len() || !s.iter().zip(&m).all(|(&a, &b)| norm(a) == norm(b)) {
+            continue;
+        }
+        let rest = &s[m.len()..];
+        let ok = match rest.first() {
+            None => true,
+            Some(&c) => matches!(
+                c,
+                'を' | 'は' | 'が' | 'の' | 'に' | 'も' | 'と' | 'へ' | 'や' | 'で' | 'ぞ'
+            ),
+        };
+        if !ok {
+            continue;
+        }
+        let k = saki.chars().count();
+        let mut out: String = s[..k].iter().collect();
+        out.extend(rest);
+        return Some(out);
+    }
+    None
 }
 
 /// 古い送り方の形容詞の語幹の字か（少い・危い・冷い の 少・危・冷）。作文が活用させるのに使ふ。

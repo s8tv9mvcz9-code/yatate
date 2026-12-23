@@ -53,6 +53,7 @@ KINDS = {
     "古送り": ("FURU_OKURI", "triple"),
     "正字語": ("SEIJI_GO", "pair_src"),
     "字体整理": ("JITAI_SEIRI", "triple"),
+    "名詞送らず": ("MEISHI_OKURAZU", "pair"),
     "正字の組": ("SEIJI_KUMI", "triple"),
 }
 

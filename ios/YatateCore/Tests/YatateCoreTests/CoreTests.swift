@@ -11,7 +11,7 @@ import XCTest
 
 final class CoreTests: XCTestCase {
     func testKyujiMap() {
-        XCTAssertEqual(KyujiTable.map.count, 248)
+        XCTAssertEqual(KyujiTable.map.count, 288)
         XCTAssertEqual(toKyuji("万国の学"), "萬國の學")
         // 曖昧な新字体（弁予余欠芸）は写像から除外され、素通しになる
         XCTAssertEqual(toKyuji("弁"), "弁")

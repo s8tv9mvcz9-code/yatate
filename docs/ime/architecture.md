@@ -84,7 +84,7 @@ targets:
 
 **SSOT は二種類ある**（[cross-platform.md](./cross-platform.md) §6）:
 
-- **表**（旧字 248 字・仮名 bigram）… Python / データファイルが SSOT。
+- **表**（旧字 288 字・仮名 bigram）… Python / データファイルが SSOT。
   Swift と Rust の表は機械生成の写し
 - **ロジック**（五十音の幾何・氣配・原器）… **核が SSOT**。
   黄金ベクトルを核が書き、殻の言語がそれに従ふ

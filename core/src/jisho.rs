@@ -732,7 +732,10 @@ pub fn katsuyo(yomi: &str) -> Vec<Word> {
                     let Some(k) = w.surface.strip_suffix(&format!("{row}る")) else {
                         continue;
                     };
-                    if k.is_empty() || is_hira(k.chars().last().unwrap_or('あ')) {
+                    // 語幹は漢字で終はる語だけ。ただし本則の送り仮名で語幹に仮名を含む語（聞こえる・起こる）は、
+                    // 國語の規則表の古送り（ssot/kokugo.tsv）に在れば起こす（聞こゆ）
+                    let honsoku = crate::okuri::furui(w.surface).is_some();
+                    if k.is_empty() || (is_hira(k.chars().last().unwrap_or('あ')) && !honsoku) {
                         continue;
                     }
                     // 可能動詞（「置ける」は五段「置く」の可能）は文語の二段ではない。
@@ -753,6 +756,21 @@ pub fn katsuyo(yomi: &str) -> Vec<Word> {
                     } else {
                         w.rcid
                     };
+                    // 許容の送り仮名の語（聞える）から起こした形は、本則の語（聞こえる）から起こした形の
+                    // 後ろに立てる（聞こゆ・聞ゆ の順。「送り仮名の付け方」通則2、ssot/kokugo.tsv の古送り）
+                    let mut w = w;
+                    if let Some(c) = crate::okuri::imano(w.surface)
+                        .iter()
+                        .filter_map(|(m, _)| {
+                            gendai::lookup(&format!("{}{row}る", s(0, n - back)))
+                                .into_iter()
+                                .find(|v| v.surface == m.as_str() && v.lcid == w.lcid)
+                                .map(|v| v.cost)
+                        })
+                        .min()
+                    {
+                        w.cost = w.cost.max(c + 1);
+                    }
                     push(w, format!("{k}{u}{tail}"), rcid, &mut out);
                 }
             }
