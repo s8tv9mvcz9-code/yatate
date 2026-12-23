@@ -1354,6 +1354,17 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
         });
     }
 
+    // **片仮名の控へ**も一つ残す（ゐ → ヰ・ゑびす → ヱビス・くゎし → クヮシ）。辞書に片仮名の語が無くても
+    // 片仮名へ辿り着けるやうに。読みを字ごとに片仮名へ移すだけで、末尾に立つので既定の形は動かさない。
+    let kata = katakana(&yomi);
+    if kata != yomi && !candidates.iter().any(|c| c.surface == kata) {
+        candidates.push(Cand {
+            surface: kata,
+            cost: UNKNOWN_CHAR_COST * (yomi.chars().count() as i32 + 1),
+            in_jisho: false,
+        });
+    }
+
     // 記号の読み（のま → 々・かっこ → 「」・くりかへし → ゝ ゞ 〳〵 …）は末尾に足す（core/src/yakumono.rs）。
     // 文節の読みがちやうど記号の読みのときだけ。既定の形は動かさない。
     for k in crate::yakumono::yomi(&yomi) {
@@ -1371,6 +1382,16 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
         candidates,
         chosen,
     }
+}
+
+/// 平仮名を片仮名へ（ゝ ゞ も ヽ ヾ へ）。ほかの字はそのまま。
+pub fn katakana(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            '\u{3041}'..='\u{3096}' | 'ゝ' | 'ゞ' => char::from_u32(c as u32 + 0x60).unwrap_or(c),
+            _ => c,
+        })
+        .collect()
 }
 
 /// 読みの列を文節へ分ける。**これが変換の入口**である。
@@ -1905,6 +1926,20 @@ mod tests {
             surfaces.contains(&"もの"),
             "仮名のままの控へが要る: {surfaces:?}"
         );
+    }
+
+    #[test]
+    fn 片仮名の控へが在る() {
+        assert_eq!(katakana("ゐゑゎゝゞいろ〳〵"), "ヰヱヮヽヾイロ〳〵");
+        for y in ["ゐ", "くゎし", "ゑびす"] {
+            let segs = segment(y);
+            let all: Vec<&str> = segs
+                .iter()
+                .flat_map(|s| s.candidates.iter().map(|c| c.surface.as_str()))
+                .collect();
+            let want = katakana(&segs[0].yomi);
+            assert!(all.contains(&want.as_str()), "{y}: {all:?}");
+        }
     }
 
     #[test]
