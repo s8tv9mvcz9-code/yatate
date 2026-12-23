@@ -435,6 +435,26 @@ fn ends_with_any(body: &[char], list: &[&str]) -> bool {
     list.iter().any(|w| ends(body, w))
 }
 
+/// ます形の前の語幹が い段の一段か。上一段なら `Some(true)`、上二段なら `Some(false)`。
+///
+/// 規則の表（「い段一段」— 仮名の語幹と上一段の例外）を先に見て、無ければ辞書から起こした
+/// 一段の語幹の表（`onbin::KAMI`。文語では上二段）に尻を当てる。どちらにも無ければ `None`（四段と見る）。
+fn kami_ichidan(stem: &[char]) -> Option<bool> {
+    let mut rows: Vec<(&str, &str)> = hyou::IDAN_ICHIDAN.to_vec();
+    rows.sort_by_key(|(s, _)| std::cmp::Reverse(s.chars().count()));
+    if let Some((_, k)) = rows.iter().find(|(s, _)| ends(stem, s)) {
+        return Some(*k == "上一");
+    }
+    let max = (onbin::MAX_STEM_CHARS + 1).min(stem.len());
+    (1..=max).rev().find_map(|n| {
+        let tail: String = stem[stem.len() - n..].iter().collect();
+        onbin::KAMI
+            .binary_search_by(|s| s.cmp(&tail.as_str()))
+            .ok()
+            .map(|_| false)
+    })
+}
+
 fn verb_of_stem(stem: &[char]) -> Option<Verb> {
     let &last = stem.last()?;
     let body = &stem[..stem.len() - 1];
@@ -473,6 +493,16 @@ fn verb_of_stem(stem: &[char]) -> Option<Verb> {
     // 上一段のワ行（用ゐ・率ゐ・てゐ・がゐ）
     if last == 'ゐ' {
         return Some(mk("ゐる", "ゐ", "ゐる", false));
+    }
+    // い段の一段（過ぎ・起き・試み）— 四段（書き）と取らず、上二段（過ぐ・過ぎず）か上一段（試みる）へ
+    if let Some(kami1) = kami_ichidan(stem) {
+        let l = last.to_string();
+        return Some(if kami1 {
+            mk(&format!("{l}る"), &l, &format!("{l}る"), false)
+        } else {
+            let u = i_to_u(last)?.to_string();
+            mk(&u, &l, &format!("{u}る"), false)
+        });
     }
     if let (Some(u), Some(a)) = (i_to_u(last), i_to_a(last)) {
         let u = u.to_string();
@@ -1008,6 +1038,31 @@ fn bunmatsu(b: &[char]) -> Option<Chars> {
     for &(suf, to) in hyou::SHITEI {
         if ends(b, suf) {
             let mut r = cut(b, suf.chars().count());
+            // 形容詞＋でせう（よいでしょう・美しいでしょう）→ カリ活用の未然形＋む（よからむ・美しからむ）
+            if to == "ならむ" && ends(&r, "ない") && neg_is_verb(&cut(&r, 2)) {
+                // 行かないでしょう → 行かざらむ（打消し ず のザリ活用の未然形＋む）
+                let mut m = mizen_for_neg(&cut(&r, 2));
+                push(&mut m, "ざらむ");
+                return Some(m);
+            }
+            if to == "ならむ" && r.last() == Some(&'い') {
+                let kana_adj = ["いい", "よい", "ない"].iter().any(|a| {
+                    ends(&r, a) && {
+                        let n = r.len() - a.chars().count();
+                        n == 0 || !is_hira(r[n - 1]) || is_particle(r[n - 1])
+                    }
+                });
+                if kana_adj || keiyoushi(&r).is_some() {
+                    if ends(&r, "いい") {
+                        r = cut(&r, 2);
+                        r.push('よ');
+                    } else {
+                        r = cut(&r, 1);
+                    }
+                    push(&mut r, "からむ");
+                    return Some(r);
+                }
+            }
             // 「行くのでした」「行くんだろう」の の・ん は「なり」に呑ませる
             nomi(&mut r);
             push(&mut r, to);
@@ -1109,6 +1164,15 @@ fn bunmatsu(b: &[char]) -> Option<Chars> {
 /// 「行くのです」「行くんだ」の の・ん を落とす（「なり」が連体形を受けるので要らない）。
 /// 過去の「た」の後なら、文語の連体形「たる」にする（ゐたのである → ゐたるなり）。
 fn nomi(r: &mut Chars) {
+    // 「広まったやうです」→ 廣まりたるやうなり（過去の た は連体形 たる で やう に掛かる）
+    if (ends(r, "たやう") || ends(r, "だやう")) && r.len() > 3 {
+        let voiced = r[r.len() - 3] == 'だ';
+        if let Some(mut x) = renyou_of_te(&cut(r, 3), voiced) {
+            push(&mut x, "たるやう");
+            *r = x;
+            return;
+        }
+    }
     if ends(r, "なの") || ends(r, "なん") {
         // 本なのです → 本なり
         r.truncate(r.len() - 2);
@@ -1141,6 +1205,16 @@ fn nomi(r: &mut Chars) {
         return;
     }
     r.pop();
+    // 「だったのです」→ なりしなり（指定 なり の連用形＋過去 き の連体形）。
+    // 「かったのです」→ かりしなり（形容詞のカリ活用＋し）
+    for (kougo, bungo) in [("だった", "なりし"), ("かった", "かりし")] {
+        if ends(r, kougo) && r.len() > 3 {
+            let mut t = cut(r, 3);
+            push(&mut t, bungo);
+            *r = t;
+            return;
+        }
+    }
     if matches!(r.last(), Some('た' | 'だ')) {
         r.push('る');
     }
@@ -1240,6 +1314,10 @@ fn shushi(b: &[char]) -> Option<Chars> {
     let pp = b[b.len() - 3];
     // サ変「する」— 漢語・「を」の後
     if p == 'す' && (is_kanji(pp) || pp == 'を') {
+        return Some(cut(b, 1));
+    }
+    // サ変の濁り「ずる」（辨ずる・論ずる・信ずる）— 口語では終止形にも使ふが、文語の終止形は「ず」
+    if p == 'ず' && is_kanji(pp) {
         return Some(cut(b, 1));
     }
     let stem_body = cut(b, 2);
@@ -1929,7 +2007,7 @@ mod tests {
         assert_eq!(b("雨は降りません。"), "雨は降らず。");
         assert_eq!(b("誰も来ませんでした。"), "誰も來ざりき。");
         assert_eq!(b("一緒に行きましょう。"), "一緒に行かむ。");
-        assert_eq!(b("そう思います。"), "そう思ふ。");
+        assert_eq!(b("そう思います。"), "さう思ふ。");
         assert_eq!(b("よく考えます。"), "よく考ふ。");
         assert_eq!(b("山が見えます。"), "山が見ゆ。");
         assert_eq!(b("毎日勉強します。"), "每日勉強す。");
@@ -1968,6 +2046,8 @@ mod tests {
         assert_eq!(b("花を植える。"), "花を植う。");
         assert_eq!(b("朝早く起きる。"), "朝早く起く。");
         assert_eq!(b("それを信じる。"), "それを信ず。");
+        assert_eq!(b("用を弁ずる。"), "用を辨ず。");
+        assert_eq!(b("これを論ずる。"), "これを論ず。");
         assert_eq!(b("それを信じます。"), "それを信ず。");
         assert_eq!(b("寒さを感じません。"), "寒さを感ぜず。");
         assert_eq!(b("身を案じました。"), "身を案じたり。");
@@ -2011,6 +2091,44 @@ mod tests {
     }
 
     #[test]
+    fn 書記の答えに残る口語() {
+        assert_eq!(b("用を弁ずる。"), "用を辨ず。");
+        assert_eq!(
+            b("これは私の解釈にすぎません。"),
+            "これは私の解釋にすぎず。"
+        );
+        assert_eq!(b("時が過ぎます。"), "時が過ぐ。");
+        assert_eq!(b("朝早く起きません。"), "朝早く起きず。");
+        assert_eq!(b("試みます。"), "試みる。");
+        assert_eq!(b("もう少し調べてみますね。"), "もう少し調べてみる。");
+        assert_eq!(
+            b("書くこともできますが、一般的ではありません。"),
+            "書くこともできるが、一般的にあらず。"
+        );
+        assert_eq!(
+            b("なるほど、そういうことだったのですね。"),
+            "なるほど、さういふことなりしなり。"
+        );
+        assert_eq!(
+            b("江戸時代の用例だと思います。"),
+            "江戶時代の用例なりと思ふ。"
+        );
+        assert_eq!(
+            b("明治以降に広まったようです。"),
+            "明治以降に廣まりたるやうなり。"
+        );
+        assert_eq!(
+            b("これを使うのがよいでしょう。"),
+            "これを使ふのがよからむ。"
+        );
+        assert_eq!(b("行かないでしょう。"), "行かざらむ。");
+        assert_eq!(b("ご質問ありがとうございます。"), "ご質問ありがたし。");
+        assert_eq!(b("串戲じゃありませんか。"), "串戲にあらずや。");
+        assert_eq!(b("ほんとうにそうだ。"), "ほんたうにさうなり。");
+        assert_eq!(b("極光ともいう。"), "極光ともいふ。");
+    }
+
+    #[test]
     fn 敬体の依頼と丁寧語() {
         assert_eq!(b("ご意見をお聞かせください。"), "ご意見を聞かせ給へ。");
         assert_eq!(b("こちらでお待ちください。"), "こちらで待ち給へ。");
@@ -2021,13 +2139,14 @@ mod tests {
         assert_eq!(b("これは私の本でございます。"), "これは私の本なり。");
         assert_eq!(b("ここに筆がございます。"), "ここに筆があり。");
         assert_eq!(b("昨日は雨でございました。"), "昨日は雨なりき。");
-        // 形容詞のウ音便＋ございます は書き換へない（点検は咎める）
-        assert_eq!(b("ありがとうございます。"), "ありがとうございます。");
+        // ありがたうございます は規則の表で ありがたし。他の形容詞のウ音便＋ございます は書き換へない
+        assert_eq!(b("ありがとうございます。"), "ありがたし。");
+        assert_eq!(b("おはようございます。"), "おはようございます。");
         let rules = |t: &str| kenten(t).into_iter().map(|k| k.rule).collect::<Vec<_>>();
         assert!(rules("ご意見をお聞かせください。").contains(&"Y2"));
         assert!(rules("どうぞお入りくださいませ。").contains(&"Y2"));
         assert!(rules("確認してください。").contains(&"Y2"));
-        assert!(rules("ありがとうございます。").contains(&"Y2"));
+        assert!(rules("おはようございます。").contains(&"Y2"));
         assert!(!rules("ご意見を聞かせ給へ。").contains(&"Y2"));
     }
 
