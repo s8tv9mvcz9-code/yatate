@@ -1245,6 +1245,23 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
         }
     }
 
+    // 名詞として使つた語は送り仮名を付けない形を前に（志しを → 志を。「送り仮名の付け方」通則4 の例外、
+    // ssot/kokugo.tsv の「名詞送らず」）。送つた形も候補に残す。
+    if let Some(n) = okuri::okurazu(&candidates[chosen].surface) {
+        let k = to_kyuji(&n);
+        let cand = match candidates.iter().position(|c| to_kyuji(&c.surface) == k) {
+            Some(i) => candidates.remove(i),
+            None => Cand {
+                surface: n,
+                cost: candidates[chosen].cost,
+                in_jisho: true,
+            },
+        };
+        let at = chosen.min(candidates.len());
+        candidates.insert(at, cand);
+        chosen = at;
+    }
+
     // **仮名のままの控へを必ず一つ残す。**
     //
     // 頭を仮名に戻しただけでは尻尾が漢字のまま残る（「けふは良き」）。
