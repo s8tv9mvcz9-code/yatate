@@ -217,7 +217,7 @@ class TestKakite(Base):
         self.assertEqual(r["answer"], "我は考へてゐる。國の事を。")
         self.assertEqual(r["remaining_kizu"], [])
         names = [t["tool"] for t in r["tools"]]
-        self.assertEqual(names, ["henkan", "kenten", "kenten", "kyuji"])
+        self.assertEqual(names, ["henkan", "kenten", "kenten", "sakubun", "kyuji"])
         # 模型には道具が渡り、道具の結果（核の変換）が返つてゐる
         first = self.ff.seen[0]
         self.assertEqual(first["model"], "claude-haiku-4-5")
@@ -245,6 +245,33 @@ class TestKakite(Base):
         self.assertTrue(g["考"].get("shutten"), g["考"])
         self.assertTrue(all(set(s) == {"mei", "naiyou"} for s in g["考"]["shutten"]))
 
+    def test_buntai_and_hyouki_are_separate(self):
+        # 既定は口語・正字正かな: 文末の「ます」は咎めず（直させない）、仮名遣ひと字体だけを機械で直す
+        k = self.kakite()
+        self.ff.script = [text("私はそう思います。国へ帰ろう。")]
+        r = k.ask("一言")
+        self.assertEqual(r["answer"], "私はさう思ひます。國へ歸らう。")
+        self.assertEqual((r["buntai"], r["hyouki"]), ("kougo", "seiji"))
+        self.assertEqual(r["remaining_kizu"], [])
+        self.assertEqual(len(self.ff.seen), 1)  # 口語の文末で直させない
+        self.assertIn("**口語**", self.ff.seen[0]["system"])
+        self.assertEqual([t["tool"] for t in r["tools"]], ["kenten", "sakubun", "kyuji"])
+        # 文語では同じ文末を直させ、系の指図も文語
+        self.ff.script = [text("私は思います。"), text("我は思ふ。")]
+        r = k.ask("一言", buntai="bungo")
+        self.assertEqual(r["answer"], "我は思ふ。")
+        self.assertIn("**文語体**", self.ff.seen[1]["system"])
+        # 対外向けのコンバータ: 文体はそのまま、正字正かなで書き上げてから新字新かなへ
+        self.ff.script = [text("我は思ふ。國へ歸らむ。")]
+        r = k.ask("一言", buntai="bungo", hyouki="shinji")
+        self.assertEqual(r["answer"], "我は思う。国へ帰らむ。")
+        self.assertEqual(r["tools"][-1], {"tool": "sakubun", "args": {"text": "（答へ全体）", "hyouki": "shinji"}})
+        self.ff.script = [text("私はそう思います。")]
+        self.assertEqual(k.ask("一言", hyouki="shinji")["answer"], "私はそう思います。")
+        for bad in ({"buntai": "x"}, {"hyouki": "x"}):
+            with self.assertRaises(ValueError):
+                k.ask("x", **bad)
+
     def test_yurai_furigana_from_real_henkan(self):
         # 字音假名遣ひの讀み（こむがう）から、字ごとのふりがな（金 こむ・剛 がう）と出典が返る
         k = self.kakite()
@@ -256,6 +283,19 @@ class TestKakite(Base):
         self.assertEqual(g["金剛"]["rubi"], [{"moji": "金", "yomi": "こむ"}, {"moji": "剛", "yomi": "がう"}])
         self.assertEqual(g["金剛"]["source"], "azooKey 辭書")
         self.assertTrue(any("宣長" in s["mei"] and s["naiyou"].startswith("剛 がう") for s in g["金剛"]["shutten"]), g["金剛"])
+
+    def test_odoriji_yomi_reaches_kakite(self):
+        # 讀みの踊り字（こゝろ・ひと〴〵）でも變換が通り、答への語にふりがなと踊り字の規則の出典が添ふ
+        k = self.kakite()
+        self.ff.script = [tool_use("henkan", {"yomi": "ひと〴〵のこゝろ"}), text("人々の心は移ろふ。")]
+        r = k.ask("ひと〴〵のこゝろ を使つて一文")
+        self.assertEqual(r["answer"], "人々の心は移ろふ。")
+        tr = self.ff.seen[1]["messages"][-1]["content"][0]
+        self.assertNotIn("仮名でない", tr["content"])
+        g = {x["surface"]: x for x in r["glosses"]}
+        self.assertIn("人々", g, r["glosses"])
+        self.assertEqual(g["人々"]["rubi"], [{"moji": "人", "yomi": "ひと"}, {"moji": "々", "yomi": "びと"}])
+        self.assertTrue(any("をどり字法" in s["mei"] for s in g["人々"]["shutten"]), g["人々"])
 
     def test_context_goes_into_model_request(self):
         k = self.kakite()
@@ -339,6 +379,14 @@ class TestServe(Base):
         self.assertIn("矢立の書記", page)
         for bad in ("http://", "https://", "<script src", "innerHTML"):
             self.assertNotIn(bad, page)
+
+    def test_ask_buntai_and_hyouki_fields(self):
+        self.ff.script = [text("さうです。")]
+        code, j = self.post({"message": "一言", "buntai": "kougo", "hyouki": "shinji"}, {})
+        self.assertEqual(code, 200, j)
+        self.assertEqual((j["buntai"], j["hyouki"], j["answer"]), ("kougo", "shinji", "そうです。"))
+        self.assertEqual(self.post({"message": "x", "buntai": "z"}, {})[0], 400)
+        self.assertEqual(self.post({"message": "x", "hyouki": "z"}, {})[0], 400)
 
     def test_ask_context_field(self):
         self.ff.script = [text("答へ。")]

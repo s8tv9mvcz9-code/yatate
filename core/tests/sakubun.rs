@@ -111,3 +111,87 @@ fn 音便の文末を辞書の語幹で文語にする() {
     assert!(before >= 35, "物差しが小さすぎる: {before}");
     assert!(left.is_empty(), "音便の口語が残つた: {left:?}");
 }
+
+#[test]
+fn 書記の答へのやうな敬体の文に口語を残さない() {
+    let lines = surfaces("tests/data/sakubun_shoki.tsv");
+    assert_eq!(lines.len(), 40);
+    let left: Vec<String> = lines
+        .iter()
+        .map(|l| bungoka(l).text)
+        .filter(|t| {
+            kenten(t)
+                .iter()
+                .any(|k| k.omosa == Omosa::Error && k.rule != "R1")
+        })
+        .collect();
+    assert!(left.is_empty(), "口語の咎めが残つた: {left:?}");
+}
+
+/// 文体はそのまま正字正かなで書く（seiji_seikana）の物差し — 見てゐない旧字旧仮名の 320 文を新字新仮名へ
+/// 戻したもの（scripts/make_seikana_roundtrip.py）から、元の表記へ戻る文の数。
+#[test]
+fn 新字新仮名へ戻した文を元の表記へ戻す() {
+    use yatate_core::kyuji::to_kyuji;
+    use yatate_core::sakubun::seiji_seikana;
+    let text = std::fs::read_to_string("tests/data/seikana_roundtrip.tsv").unwrap();
+    let (mut n, mut only, mut ok) = (0, 0, 0);
+    for line in text
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+    {
+        let (orig, modern) = line.split_once('\t').unwrap();
+        // 字体は表の選んだ形（印刷標準字体 嘘→噓・剥→剝）に揃へて比べる — 測るのは仮名遣ひ
+        let want: String = to_kyuji(orig)
+            .chars()
+            .map(|c| yatate_core::seiji::insatsu(c).map_or(c, |(_, t)| t))
+            .collect();
+        n += 1;
+        only += usize::from(to_kyuji(modern) == want);
+        ok += usize::from(to_kyuji(&seiji_seikana(modern, false).text) == want);
+    }
+    assert_eq!(n, 320);
+    // 旧字体だけでは 224 文。仮名遣ひの規則で 317 文まで戻る（2026-12-23）。下がつたら規則が崩れた
+    assert!(only < ok, "仮名遣ひの手柄が無い: {only} → {ok}");
+    assert!(ok >= 317, "元の表記へ戻つた文 {ok}/{n}（317 を下回つた）");
+}
+
+/// 文体と表記は別の軸 — 四通りのどれでも書ける。既定（文体そのまま・正字正かな）は口語を口語のまま正字正かなへ。
+#[test]
+fn 文体と表記を別々に選ぶ() {
+    use yatate_core::sakubun::{kaku, Buntai, Hyouki};
+    let seiji = Hyouki::Seiji { ookaki: false };
+    let src = "私はそう思います。国へ帰ろう。";
+    assert_eq!(
+        kaku(src, Buntai::Mama, seiji, false).text,
+        "私はさう思ひます。國へ歸らう。"
+    );
+    let bungo = kaku(src, Buntai::Bungo, seiji, false).text;
+    assert!(bungo.contains("思ふ") && bungo.contains("國"), "{bungo}");
+    // 新字新かな（対外向けのコンバータ）: 正字正かなの文は文体を変へずに新字新かなへ、新字新かなの文はそのまま
+    assert_eq!(
+        kaku(
+            "私はさう思ひます。國へ歸らう。",
+            Buntai::Mama,
+            Hyouki::Shinji,
+            false
+        )
+        .text,
+        src
+    );
+    assert_eq!(kaku(src, Buntai::Mama, Hyouki::Shinji, false).text, src);
+    let gai = kaku(src, Buntai::Bungo, Hyouki::Shinji, false).text;
+    assert!(gai.contains("思う") && gai.contains("国"), "{gai}");
+    // 大書きと踊り字は正字正かなの時だけ
+    let r = kaku(
+        "ちょっと人人に言った。",
+        Buntai::Mama,
+        Hyouki::Seiji { ookaki: true },
+        true,
+    );
+    assert_eq!(r.text, "ちよつと人々に言つた。");
+    assert_eq!(
+        kaku("人々", Buntai::Mama, Hyouki::Shinji, true).text,
+        "人々"
+    );
+}

@@ -155,7 +155,8 @@ pub fn yurai_tsv(yomi: &str, surface: &str) -> String {
 /// ```
 pub fn gojuon_tsv() -> String {
     let mut out = String::new();
-    for gyo in gojuon::all() {
+    // 五十音の 10 行と、機能列に置く踊り字の行（ゝ・ヽ・〳〵、濁れば ゞ・ヾ・〴〵）
+    for gyo in gojuon::all().chain(std::iter::once(&gojuon::ODORI)) {
         for (plane, slots) in [("sei", Some(gyo.seion)), ("daku", gyo.daku), ("ko", gyo.ko)] {
             let Some(slots) = slots else { continue };
             out.push_str(gyo.name);
@@ -175,11 +176,18 @@ pub fn gojuon_tsv() -> String {
 pub fn lines_tsv() -> String {
     let first: Vec<&str> = gojuon::FIRST_LINE.iter().map(|g| g.name).collect();
     let second: Vec<&str> = gojuon::SECOND_LINE.iter().map(|g| g.name).collect();
+    // extra は機能列に置く行（踊り字）。古い殻は知らない行を捨てるので足しても落ちない
     format!(
-        "first\t{}\nsecond\t{}\n",
+        "first\t{}\nsecond\t{}\nextra\t{}\n",
         first.join("\t"),
-        second.join("\t")
+        second.join("\t"),
+        gojuon::ODORI.name
     )
+}
+
+/// 記号の面（約物・記号・数・半角）。一行一段: `頁の名\t字\t字…`（核の表をそのまま）。
+pub fn kigou_tsv() -> String {
+    yatate_core::yakumono::men_tsv()
 }
 
 // ── ここから下は Android でしか意味を持たない ─────────────────
@@ -452,6 +460,14 @@ mod jni_bridge {
     ) -> jstring {
         out(&mut env, &lines_tsv())
     }
+
+    #[no_mangle]
+    pub extern "system" fn Java_jp_yatate_ime_Core_nativeKigou(
+        mut env: JNIEnv,
+        _class: JClass,
+    ) -> jstring {
+        out(&mut env, &kigou_tsv())
+    }
 }
 
 #[cfg(test)]
@@ -550,8 +566,11 @@ mod tests {
         assert!(tsv.contains("は\tko\t"), "は行だけが半濁点を持つ");
         // ゐ・ゑ は第一級（わ行の 1・3 段目）
         assert!(tsv.contains("わ\tsei\tわ\tゐ\t\tゑ\tを"), "{tsv}");
-        // 全 10 行が清音の面を持つ
-        assert_eq!(tsv.lines().filter(|l| l.contains("\tsei\t")).count(), 10);
+        // 全 10 行と踊り字の行が清音の面を持つ
+        assert_eq!(tsv.lines().filter(|l| l.contains("\tsei\t")).count(), 11);
+        // 踊り字の行 — 書き下ろしで ゝ・ヽ・〳〵、右へ逸らせば濁る
+        assert!(tsv.contains("ゝ\tsei\tゝ\tヽ\t〳〵\t\t\n"), "{tsv}");
+        assert!(tsv.contains("ゝ\tdaku\tゞ\tヾ\t〴〵\t\t\n"), "{tsv}");
     }
 
     /// 候補の由来 — Apple の殻の `yatate_yurai` と同じ形で吐くこと。
@@ -605,5 +624,20 @@ mod tests {
         let t = lines_tsv();
         assert!(t.contains("first\tあ\tか\tさ\tた\tな"), "{t}");
         assert!(t.contains("second\tは\tま\tや\tら\tわ"), "{t}");
+        assert!(t.contains("extra\tゝ\n"), "{t}");
+    }
+
+    /// 硝子の踊り字の鍵で積んだ符号は、開いた読みで変換される（こ ゝ ろ → 心）。
+    #[test]
+    fn 踊り字を積んで変換できる() {
+        let mut b = Bridge::new();
+        for k in ["こ", "ゝ", "ろ"] {
+            let act = b.henkan_mut().insert_kana(k);
+            b.absorb(act);
+        }
+        let act = b.henkan_mut().convert();
+        b.absorb(act);
+        let joined = b.candidates();
+        assert!(joined.split('\n').any(|c| c == "心"), "{joined}");
     }
 }

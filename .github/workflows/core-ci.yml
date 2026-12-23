@@ -23,6 +23,7 @@ on:
       - "scripts/gen_rensetsu_tables.py"
       - "scripts/gen_kokugo_tables.py"
       - "scripts/gen_onbin_tables.py"
+      - "scripts/make_seikana_roundtrip.py"
       - "scripts/gen_hyouki_tables.py"
       - "scripts/gen_go_no_kumi.py"
       - "scripts/harvest_hoi.py"
@@ -46,6 +47,7 @@ on:
       - "scripts/gen_rensetsu_tables.py"
       - "scripts/gen_kokugo_tables.py"
       - "scripts/gen_onbin_tables.py"
+      - "scripts/make_seikana_roundtrip.py"
       - "scripts/gen_hyouki_tables.py"
       - "scripts/gen_go_no_kumi.py"
       - "scripts/harvest_hoi.py"
@@ -130,6 +132,7 @@ jobs:
       #   表（データが SSOT）    : core/data/jisho.tsv（＋jisho_unidic.tsv） → core/src/generated/jisho_table.rs
       #   表（データが SSOT）    : core/data/rensetsu.tsv    → core/src/generated/rensetsu_table.rs
       #   表（データが SSOT）    : core/data/azookey/jisho.tsv → core/src/generated/onbin_table.rs
+      #   物差し                 : core/tests/data/heldout_bungo.tsv → core/tests/data/seikana_roundtrip.tsv
       #   表（國語の規則）       : ssot/kokugo.tsv           → core/src/generated/kokugo_table.rs
       #   ベクトル（Python）     : ssot/kyuji.py           → core/vectors/kyuji.json
       #   ベクトル（核がSSOT）   : core/src/*.rs           → core/vectors/{gojuon,kehai,genki,bunsetsu}.json
@@ -149,10 +152,11 @@ jobs:
           python3 scripts/harvest_hoi.py --selftest
           python3 scripts/gen_kokugo_tables.py
           python3 scripts/gen_onbin_tables.py
+          python3 scripts/make_seikana_roundtrip.py
           python3 scripts/gen_hyouki_tables.py
           python3 scripts/gen_parity_vectors.py
           cargo run --quiet --manifest-path core/Cargo.toml --bin gen-vectors
-          git diff --exit-code -- core/src/generated core/vectors core/data
+          git diff --exit-code -- core/src/generated core/vectors core/data core/tests/data/seikana_roundtrip.tsv
 
   # Windows の殻（TSF）— **ubuntu で検査する**（課金 1 倍）。
   # 頭脳（session）は OS を知らないので host で試験でき、COM 側は

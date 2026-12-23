@@ -70,7 +70,9 @@ pub static A: Gyo = gyo!("あ", [Some("あ"), Some("い"), Some("う"), Some("�
     ko:   [Some("ぁ"), Some("ぃ"), Some("ぅ"), Some("ぇ"), Some("ぉ")]);
 #[rustfmt::skip]
 pub static KA: Gyo = gyo!("か", [Some("か"), Some("き"), Some("く"), Some("け"), Some("こ")],
-    daku: [Some("が"), Some("ぎ"), Some("ぐ"), Some("げ"), Some("ご")]);
+    daku: [Some("が"), Some("ぎ"), Some("ぐ"), Some("げ"), Some("ご")],
+    // 小書きの ヵ・ヶ（一ヶ月・三ヶ所）。文の中では片仮名の形で書くので片仮名で置く
+    ko:   [Some("ヵ"), None, None, Some("ヶ"), None]);
 #[rustfmt::skip]
 pub static SA: Gyo = gyo!("さ", [Some("さ"), Some("し"), Some("す"), Some("せ"), Some("そ")],
     daku: [Some("ざ"), Some("じ"), Some("ず"), Some("ぜ"), Some("ぞ")]);
@@ -92,7 +94,19 @@ pub static YA: Gyo = gyo!("や", [Some("や"), None, Some("ゆ"), None, Some("�
 #[rustfmt::skip]
 pub static RA: Gyo = gyo!("ら", [Some("ら"), Some("り"), Some("る"), Some("れ"), Some("ろ")]);
 #[rustfmt::skip]
-pub static WA: Gyo = gyo!("わ", [Some("わ"), Some("ゐ"), None, Some("ゑ"), Some("を")]);
+pub static WA: Gyo = gyo!("わ", [Some("わ"), Some("ゐ"), None, Some("ゑ"), Some("を")],
+    // わ行の濁り（ヷ ヸ ヹ ヺ）は片仮名にしか字が無い。小書きの ゎ（くゎ・ぐゎ）
+    daku: [Some("ヷ"), Some("ヸ"), None, Some("ヹ"), Some("ヺ")],
+    ko:   [Some("ゎ"), None, None, None, None]);
+
+/// 踊り字の行 — 硝子の鍵盤（二行配列）の機能列に置く、仮名を繰り返す符号の「行」。
+///
+/// 五十音の行ではないので [`all`] には入れない（逆引き・氣配・原器の地図に混ぜない）。
+/// 段は書き下ろしで ゝ・ヽ・〳〵、右へ逸らせば濁る（ゞ・ヾ・〴〵）。原器の第二面（`genki::ODORI_PLANE`）と同じ字。
+/// 符号は読みへ積み、変換は開いた読みで引く（`core/src/odoriji.rs`）。
+#[rustfmt::skip]
+pub static ODORI: Gyo = gyo!("ゝ", [Some("ゝ"), Some("ヽ"), Some("〳〵"), None, None],
+    daku: [Some("ゞ"), Some("ヾ"), Some("〴〵"), None, None]);
 
 /// 二行配列の第一の行（画面右列・上→下）— 縦書きの読み順で先。
 pub static FIRST_LINE: [&Gyo; 5] = [&A, &KA, &SA, &TA, &NA];
@@ -167,5 +181,26 @@ mod tests {
         assert_eq!(reverse_lookup('ぱ'), Some(("は", 0)));
         assert_eq!(reverse_lookup('ゐ'), Some(("わ", 1)));
         assert_eq!(reverse_lookup('ん'), None); // 体系外は殻が字として扱ふ
+    }
+
+    #[test]
+    fn 旧仮名に要る字が揃ふ() {
+        let all: Vec<&str> = super::all()
+            .flat_map(|g| {
+                (0..5).flat_map(move |d| {
+                    [Deflect::None, Deflect::Daku, Deflect::Ko]
+                        .into_iter()
+                        .filter_map(move |f| g.kana(d, f))
+                })
+            })
+            .collect();
+        for k in [
+            "ゐ", "ゑ", "を", "ゎ", "ヵ", "ヶ", "ヷ", "ヸ", "ヹ", "ヺ", "ゔ", "っ", "ゃ",
+        ] {
+            assert!(all.contains(&k), "{k}");
+        }
+        // 原器の濁点（後置の b）も同じ表を引く: ゐ → ヸ・ゑ → ヹ
+        assert_eq!(crate::genki::dakuten('ゐ'), Some('ヸ'));
+        assert_eq!(crate::genki::dakuten('ゑ'), Some('ヹ'));
     }
 }
