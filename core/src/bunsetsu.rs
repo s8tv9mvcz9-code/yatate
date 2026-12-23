@@ -89,6 +89,10 @@ struct State {
     /// 2: その後に用言（動詞・形容詞・助動詞）でない自立語が来た。文末で 2 なら
     /// [`KAKARI_PENALTY`] を足す（1 のまま終はる「御冗談を」「封筒にて」は省略の言ひさしとして許す）。
     pend: u8,
+    /// **係り結び**の待ち（[`musubi`]）— 下の二ビットが係助詞の求める結びの形（0: 無い、
+    /// 1: 連体形〔ぞ・なむ・や・か〕、2: 已然形〔こそ〕）、4・8 が「いま最後の語が結びとして
+    /// 合はない」印。この印のまま句点・文末に着けば [`MUSUBI_PENALTY`] を足す。
+    musubi: u8,
     cost: i32,
     /// 来た道: (前の位置, 前の状態の番号, 語, 語の開始位置)
     back: Option<(usize, usize, Option<Word>)>,
@@ -340,6 +344,188 @@ pub(crate) mod kakari {
     }
 }
 
+// ── 係り結び ────────────────────────────────────────────────
+//
+// 文語の文法の規則——係助詞「ぞ・なむ・や・か」を受ける文末（結び）は**連体形**、「こそ」は
+// **已然形**で結ぶ。連接の表も語の二つ組も隣の二語しか見ないので、係助詞から幾語も離れた結びの
+// 形は見えない。係り受けの待ち（[`kakari`]）と同じく、状態に小さな値（求める結びの形と、
+// いま最後の語が結びとして合はないかの印）を足し、合はないまま句点・文末に着いた道を重くする。
+//
+// 合はないと見るのは二つだけで、どちらも**形が確かに分かるとき**に限る（分からなければ重くしない）。
+// ① 結びの助動詞の形が係助詞の求める形と違ふ（「こそ…ける」「ぞ…けれ」「ぞ…けり」）。
+// ② 結びの助動詞（連用形に付く「けり・つ・ぬ・けむ」の形）が**体言の直後**に付いてゐる
+//    ——結ぶべき用言が欠けてゐる（「花こそ塵けれ」）。体言に付く助動詞一般を重くする案は
+//    実文で崩れが多くて捨てた（`kenkyu/shizen/README.md`）ので、係助詞の後の結びに限る。
+//
+// 四段の動詞は終止形と連体形が同じ形なので見分けず、現代語の助動詞（「です」「た」）も見ない
+// ——普段の言葉の「何か食べた」を崩さないため。疑問の「か」「や」で終はる文（「これか」）は、
+// 最後の語が助詞なので印が立たない。
+
+/// 係助詞を受ける結びが合はないまま句点・文末に着いたときの費用。
+/// 値は見てゐない作品の採点表の練習の側と、関門（普段 70・文語 30）だけで決めた（`kenkyu/shizen/`）。
+pub const MUSUBI_PENALTY: i32 = 2000;
+
+pub(crate) mod musubi {
+    use super::{Kind, State, MUSUBI_PENALTY};
+    use crate::jisho::{gendai, Pos, Word};
+
+    /// 求める結び — 連体形。
+    const RENTAI: u8 = 1;
+    /// 求める結び — 已然形。
+    const IZEN: u8 = 2;
+    /// 結びの形 — 終止形（どちらの係助詞にも合はない）。
+    const SHUSHI: u8 = 3;
+    /// 状態の印 — いま最後の語の形が、係助詞の求める結びの形と違ふ（①）。
+    const MISMATCH: u8 = 4;
+    /// 状態の印 — いま最後の語が体言の直後の結びの助動詞で、結ぶ用言が欠けてゐる（②）。
+    const KAKE: u8 = 8;
+
+    /// 研究用 — 環境変数 `YATATE_MUSUBI` で費用を差し替へる（機能 `kenkyu` のときだけ）。
+    fn penalty() -> i32 {
+        #[cfg(feature = "kenkyu")]
+        {
+            static V: std::sync::OnceLock<i32> = std::sync::OnceLock::new();
+            *V.get_or_init(|| {
+                std::env::var("YATATE_MUSUBI")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(MUSUBI_PENALTY)
+            })
+        }
+        #[cfg(not(feature = "kenkyu"))]
+        {
+            MUSUBI_PENALTY
+        }
+    }
+
+    /// この語が係助詞なら、求める結びの形。**表記で見る**——azooKey の品詞 ID は係助詞
+    /// （こそ 255・ぞ 259・や 263）のほかに、同じ表記の終助詞（ぞ 270）・並立助詞（や 366）・
+    /// 助動詞（なむ 506）などを持ち、ID で絞ると格子は ID を替へて規則を避けて通る。
+    /// 終助詞の「ぞ」「か」で終はる文は最後の語が助詞なので印が立たず、別の ID を数へても崩れない。
+    /// 「や」の助動詞（関西の「や」・503）だけは除く。
+    fn kakari_of(w: &Word) -> Option<u8> {
+        if w.pos != Pos::Fuzoku {
+            return None;
+        }
+        match w.surface {
+            "こそ" => Some(IZEN),
+            "ぞ" | "なむ" => Some(RENTAI),
+            "や" | "か" if !(370..=554).contains(&w.rcid) => Some(RENTAI),
+            _ => None,
+        }
+    }
+
+    /// 接続助詞（「ど」「ば」「て」…）— 文がまだ続くので、係りは結ばずに流れる（結びの流れ）。
+    fn nagare(w: &Word) -> bool {
+        if w.pos != Pos::Fuzoku {
+            return false;
+        }
+        if w.rcid == gendai::NO_CID {
+            return matches!(
+                w.surface,
+                "ば" | "ど" | "ども" | "て" | "して" | "つつ" | "ながら" | "ものの"
+            );
+        }
+        (296..=322).contains(&w.rcid)
+    }
+
+    /// 結びの形の分かる文語の助動詞（表記で見る）。現代語にも在る形（「た」「ぬ」「なり」の
+    /// 副助詞・並立助詞）を避けるため、ID を持つ語は助動詞の ID（370〜554）のものだけを見る。
+    fn form_of(w: &Word) -> u8 {
+        if w.pos != Pos::Fuzoku {
+            return 0;
+        }
+        if w.rcid != gendai::NO_CID && !(370..=554).contains(&w.rcid) {
+            return 0;
+        }
+        match w.surface {
+            "ける" | "つる" | "ぬる" | "ざる" | "べき" | "まじき" | "める" | "らる" | "るる" => {
+                RENTAI
+            }
+            "けれ" | "つれ" | "ぬれ" | "ざれ" | "らめ" | "けめ" | "べけれ" | "まじけれ"
+            | "めれ" | "なれ" | "たれ" | "らるれ" | "るれ" => IZEN,
+            "けり" | "べし" | "まじ" | "めり" | "らし" => SHUSHI,
+            _ => 0,
+        }
+    }
+
+    /// 連用形に付く助動詞の形（結びに来るもの）。体言の直後に在れば結ぶ用言が欠けてゐる。
+    /// 「たり」「なり」（体言に付く断定）・「し」（副助詞にもなる）・「つ」（格助詞にもなる）は入れない。
+    fn renyou_aux(w: &Word) -> bool {
+        w.pos == Pos::Fuzoku
+            && (w.rcid == gendai::NO_CID || (370..=554).contains(&w.rcid))
+            && matches!(
+                w.surface,
+                "けり" | "ける" | "けれ" | "つる" | "つれ" | "ぬる" | "ぬれ" | "けむ" | "けめ"
+            )
+    }
+
+    /// 体言（名詞・代名詞・接尾など、品詞 ID 1283〜1314）で終はる状態か。
+    ///
+    /// 同じ読み・同じ表記で用言（動詞・形容詞）にもなる語（「見え」「思ひ」）は体言と見ない
+    /// ——表記は同じなので、品詞 ID の付け違ひを重くしても、正しい表記の道を崩すだけになる。
+    fn after_noun(prev: &State) -> bool {
+        if prev.kind != Kind::Jiritsu as usize || !(1283..=1314).contains(&prev.cid) {
+            return false;
+        }
+        let Some((_, _, Some(noun))) = prev.back else {
+            return false;
+        };
+        !crate::jisho::lookup(noun.yomi).iter().any(|v| {
+            v.surface == noun.surface
+                && v.pos == Pos::Jiritsu
+                && ((13..=146).contains(&v.lcid) || (561..=1280).contains(&v.lcid))
+        })
+    }
+
+    /// 状態を分ける鍵に入れる部分 — 「いま合はない」印だけ。求める結びの形は鍵に入れず、
+    /// 意味 ID と同じく畳むときに安い方の道のものを引き継ぐ（近似）。形まで鍵に入れると、
+    /// 歴史的仮名遣ひの「しやう」「じや」の「や」ごとに状態が倍に割れ、文語の文で格子が倍近く遅くなる。
+    pub(super) fn key(m: u8) -> u8 {
+        m & (MISMATCH | KAKE)
+    }
+
+    /// 語を置いた後の係り結びの値。
+    pub(super) fn after_word(prev: &State, w: &Word) -> u8 {
+        if let Some(want) = kakari_of(w) {
+            return want;
+        }
+        let want = prev.musubi & 3;
+        if want == 0 || nagare(w) {
+            return 0;
+        }
+        if renyou_aux(w) && after_noun(prev) {
+            return want | KAKE;
+        }
+        match form_of(w) {
+            0 => want,
+            got if got == want => want,
+            _ => want | MISMATCH,
+        }
+    }
+
+    /// 辞書に無い一字を置いたときの（費用, 係り結びの値）。句点で印が残れば費用を足して閉ぢる。
+    /// 読点でも閉ぢるが、形の違ひ（①）は重くしない——「花こそ散れ、」の逆接のやうに、已然形の
+    /// まま読点で続く文や、結ばずに流れる文が多いため。結ぶ用言の欠け（②）は読点の前でも重くする。
+    pub(super) fn after_char(m: u8, ch: Option<char>, fixed: bool) -> (i32, u8) {
+        match ch {
+            Some('。') | Some('．') => (at_end(m, fixed), 0),
+            Some('、') | Some('，') => (at_end(m & KAKE, fixed), 0),
+            // 仮名のまま置いた一字は用言の一部かもしれないので、印は下ろす
+            _ => (0, m & 3),
+        }
+    }
+
+    /// 文末の費用。区切りを外から決めた文節（`fixed`）は文末ではないので数へない。
+    pub(super) fn at_end(m: u8, fixed: bool) -> i32 {
+        if m & (MISMATCH | KAKE) != 0 && !fixed {
+            penalty()
+        } else {
+            0
+        }
+    }
+}
+
 /// 最短路の一節点。
 struct PathNode {
     yomi: String,
@@ -369,7 +555,7 @@ fn node_kind(w: &Option<Word>) -> Kind {
 struct Slot {
     states: Vec<State>,
     /// （種別・右ID）→ その組の状態の番号（[`CTX_BEAM`] 本まで）。
-    groups: std::collections::HashMap<(usize, u16, u8), Vec<usize>>,
+    groups: std::collections::HashMap<(usize, u16, u8, u8), Vec<usize>>,
 }
 
 /// 同じ（種別・右ID）で、二つ組の番号の違ふ状態を幾つまで持つか。
@@ -380,7 +566,7 @@ pub const CTX_BEAM: usize = 2;
 fn relax(slot: &mut Slot, cand: State) {
     let group = slot
         .groups
-        .entry((cand.kind, cand.cid, cand.pend))
+        .entry((cand.kind, cand.cid, cand.pend, musubi::key(cand.musubi)))
         .or_default();
     if let Some(&i) = group.iter().find(|&&i| slot.states[i].ctx == cand.ctx) {
         if cand.cost < slot.states[i].cost {
@@ -425,13 +611,22 @@ fn best_path(yomi: &str, fixed: bool) -> Vec<PathNode> {
         .enumerate()
         .filter(|(_, s)| s.kind != BOS)
         .min_by(|(_, a), (_, b)| {
-            (a.cost + eos(a, fixed) + kakari::at_end(a.pend, fixed))
-                .cmp(&(b.cost + eos(b, fixed) + kakari::at_end(b.pend, fixed)))
-                .then(a.kind.cmp(&b.kind))
-                .then(a.cid.cmp(&b.cid))
-                .then(a.pend.cmp(&b.pend))
-                .then(a.mid.cmp(&b.mid))
-                .then(a.ctx.cmp(&b.ctx))
+            (a.cost
+                + eos(a, fixed)
+                + kakari::at_end(a.pend, fixed)
+                + musubi::at_end(a.musubi, fixed))
+            .cmp(
+                &(b.cost
+                    + eos(b, fixed)
+                    + kakari::at_end(b.pend, fixed)
+                    + musubi::at_end(b.musubi, fixed)),
+            )
+            .then(a.kind.cmp(&b.kind))
+            .then(a.cid.cmp(&b.cid))
+            .then(a.pend.cmp(&b.pend))
+            .then(a.musubi.cmp(&b.musubi))
+            .then(a.mid.cmp(&b.mid))
+            .then(a.ctx.cmp(&b.ctx))
         })
         .map(|(i, _)| i)
     else {
@@ -449,6 +644,7 @@ impl State {
             mid: gendai::NO_MID,
             ctx: rensetsu::NO_WORD,
             pend: 0,
+            musubi: 0,
             cost: 0,
             back: None,
         }
@@ -525,6 +721,7 @@ fn forward(yomi: &str, fixed: bool, seed: State) -> Vec<Slot> {
                         mid,
                         ctx,
                         pend: kakari::after_word(prev.pend, w),
+                        musubi: musubi::after_word(&prev, w),
                         cost,
                         back: Some((pos, si, Some(*w))),
                     },
@@ -541,7 +738,8 @@ fn forward(yomi: &str, fixed: bool, seed: State) -> Vec<Slot> {
                     .unwrap_or_else(|| head(&prev, kind, fixed));
                 let first = rest.chars().next();
                 let (close, pend) = kakari::after_char(prev.pend, first, fixed);
-                let cost = prev.cost + into + UNKNOWN_CHAR_COST + close;
+                let (close2, musubi) = musubi::after_char(prev.musubi, first, fixed);
+                let cost = prev.cost + into + UNKNOWN_CHAR_COST + close + close2;
                 relax(
                     &mut slots[pos + ch_len],
                     State {
@@ -554,6 +752,7 @@ fn forward(yomi: &str, fixed: bool, seed: State) -> Vec<Slot> {
                         mid: prev.mid,
                         ctx: rensetsu::NO_WORD,
                         pend,
+                        musubi,
                         cost,
                         back: Some((pos, si, None)),
                     },
@@ -797,6 +996,7 @@ pub mod debug {
             mid: gendai::NO_MID,
             ctx: rensetsu::NO_WORD,
             pend: 0,
+            musubi: 0,
             cost: 0,
             back: None,
         };
@@ -844,6 +1044,7 @@ pub mod debug {
                 mid,
                 ctx,
                 pend: 0,
+                musubi: 0,
                 cost: total,
                 back: None,
             };
@@ -980,6 +1181,7 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
             mid: gendai::NO_MID,
             ctx: rensetsu::NO_WORD,
             pend: 0,
+            musubi: 0,
             cost: 0,
             back: None,
         };
@@ -1601,5 +1803,73 @@ mod tests {
         assert_eq!(commit(&segment("みえけれ")), "見えけれ");
         assert_eq!(commit(&segment("おもふべけれ")), "思ふべけれ");
         assert_eq!(commit(&segment("かきつる")), "書きつる");
+    }
+
+    #[test]
+    #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
+    fn 係り結びの結ぶ用言を欠く道を重くする() {
+        // 「こそ…けれ」「や…ける」の結びの助動詞が体言（「塵」「杉」）に付く道を、用言の連用形へ戻す
+        assert_eq!(commit(&segment("はなこそちりけれ")), "花こそ散りけれ");
+        assert_eq!(commit(&segment("はなこそすぎけれ")), "花こそ過ぎけれ");
+        assert_eq!(commit(&segment("かぜやちりける")), "風や散りける");
+        // 読点の前の結びも同じ（結ぶ用言の欠けは読点で許さない）
+        assert_eq!(commit(&segment("はなこそちりけれ、")), "花こそ散りけれ、");
+    }
+
+    #[test]
+    #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
+    fn 係り結びの規則で正しい道を崩さない() {
+        // 同じ表記で用言にもなる語（「見え」）は体言と見ない——品詞 ID の付け違ひで重くしない
+        assert_eq!(commit(&segment("かぜやみえける")), "風や見えける");
+        assert_eq!(commit(&segment("ひとなむみえける")), "人なむ見えける");
+        assert_eq!(commit(&segment("ゆきぞふりける")), "雪ぞ降りける");
+        assert_eq!(
+            commit(&segment("わすられぬこそかなしけれ")),
+            "忘られぬこそ悲しけれ"
+        );
+    }
+
+    #[test]
+    fn 係り結びの形の食ひ違ひだけを数へる() {
+        fn fz(surface: &'static str) -> Word {
+            Word {
+                yomi: surface,
+                surface,
+                cost: 0,
+                pos: Pos::Fuzoku,
+                lcid: gendai::NO_CID,
+                rcid: gendai::NO_CID,
+                mid: gendai::NO_MID,
+                bungo: true,
+            }
+        }
+        // 語を順に置いた後の値（前の状態は自立語の後とする——体言の直後の判定は入れない）
+        let run = |ws: &[&'static str]| {
+            let mut st = State::bos();
+            st.kind = Kind::Jiritsu as usize;
+            for &s in ws {
+                st.musubi = musubi::after_word(&st, &fz(s));
+            }
+            st.musubi
+        };
+        let end = |m: u8| musubi::at_end(m, false);
+        // こそ → 已然形、ぞ・なむ・や・か → 連体形
+        assert_eq!(end(run(&["こそ", "けれ"])), 0);
+        assert!(end(run(&["こそ", "ける"])) > 0);
+        assert!(end(run(&["こそ", "けり"])) > 0);
+        assert_eq!(end(run(&["ぞ", "ける"])), 0);
+        assert!(end(run(&["なむ", "けれ"])) > 0);
+        // 疑問の「か」で終はる文は、最後の語が助詞なので重くしない
+        assert_eq!(end(run(&["か"])), 0);
+        // 形の分からない語（現代語の「た」など）は重くしない
+        assert_eq!(end(run(&["こそ", "た"])), 0);
+        // 接続助詞で結びが流れたら、その後の形は問はない
+        assert_eq!(end(run(&["こそ", "ど", "ける"])), 0);
+        // 読点の前の形の違ひは重くしない（逆接で続く文が多い）。句点の前は重くする
+        let m = run(&["ぞ", "けれ"]);
+        assert_eq!(musubi::after_char(m, Some('、'), false), (0, 0));
+        assert!(musubi::after_char(m, Some('。'), false).0 > 0);
+        // 区切りを外から決めた文節は文末ではない
+        assert_eq!(musubi::at_end(m, true), 0);
     }
 }
