@@ -130,6 +130,9 @@ pub fn lookup(yomi: &str) -> Vec<Word> {
             .into_iter()
             .filter_map(|w| respell(w, yomi, modern, false))
         {
+            if loose_mu(yomi, modern, None) && !jion::fit(w.surface, yomi) {
+                continue;
+            }
             w.cost += kanazukai_penalty(w.surface, yomi);
             extra.push(w);
         }
@@ -438,6 +441,9 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
             }
             respell(w, hist, modern, rest[end..].starts_with('う'))
         }) {
+            if loose_mu(hist, modern, rest[end..].chars().next()) && !jion::fit(w.surface, hist) {
+                continue;
+            }
             w.cost += kanazukai_penalty(w.surface, hist);
             out.push((end, w));
         }
@@ -578,6 +584,7 @@ pub fn hiki(yomi: &str, surface: &str) -> Option<Hiki> {
             && gendai::lookup(modern)
                 .into_iter()
                 .filter_map(|w| respell(w, yomi, modern, false))
+                .filter(|w| !loose_mu(yomi, modern, None) || jion::fit(w.surface, yomi))
                 .any(|w| w.surface == surface)
         {
             found = Some(Hiki::Kanazukai(modern.to_string()));
@@ -1035,7 +1042,15 @@ fn kanazukai_penalty(surface: &str, hist: &str) -> i32 {
         // 一字の語（「樣」やう）は仮名で書くことも多いので、字音に適つても軽くしない
         // 語の尻の「ぢ」「づ」だけが歴史的な書き分けの語（「しぢ」支持）は軽くしない——文語では
         // 「ぢや」「づつ」の頭であることの方が遙かに多い（「金絲ぢや」が「金支持や」に割れた）
-        jion::Judge::Fit if surface.chars().count() >= 2 && !jion::only_tail_ji(hist) => 0,
+        // 字音仮名遣ひの書き分け（ゐ・ゑ・合拗音・開合・入声）を含む綴りがちやうど適ふ漢語は、打ち手が
+        // その語を指してゐる強い証拠なので、少し軽くする（「けんゐ」が「兼｜居」に割れない）
+        jion::Judge::Fit if surface.chars().count() >= 2 && !jion::only_tail_ji(hist) => {
+            if jion::is_distinctive(hist) {
+                -JION_FIT_BONUS
+            } else {
+                0
+            }
+        }
         jion::Judge::Fit => KANAZUKAI_PENALTY,
         jion::Judge::Misfit => KANAZUKAI_PENALTY + JION_MISFIT,
         jion::Judge::Unknown => KANAZUKAI_PENALTY,
@@ -1044,6 +1059,9 @@ fn kanazukai_penalty(surface: &str, hist: &str) -> i32 {
 
 /// 字音仮名遣ひの書き分けを含む綴りなのに、漢語のどの字の韻尾にも適はないときに足す費用。
 pub const JION_MISFIT: i32 = 600;
+
+/// 字音仮名遣ひの書き分けを含む綴りがちやうど適ふ二字以上の漢語から引く費用（[`kanazukai_penalty`]）。
+pub const JION_FIT_BONUS: i32 = 500;
 
 /// 字音仮名遣ひ — 漢語の綴りが、各字の歴史的な読みに適つてゐるか。
 ///
@@ -1137,6 +1155,13 @@ pub mod jion {
                 || (c == 'わ' && matches!(pv, Some('く' | 'ぐ')))
                 || "ゐゑをぢづ".contains(c)
         })
+    }
+
+    /// 綴りが字音仮名遣ひの書き分け（ゐ・ゑ・合拗音・開合・入声・ぢづ）を含むか。-m の「む」は数へない
+    /// ——係助詞の「なむ」・助動詞の「む」（出でむ）と同じ字なので、それだけでは漢語を指す証拠にならない。
+    pub fn is_distinctive(hist: &str) -> bool {
+        let hs: Vec<char> = hist.chars().filter(|&c| c != 'む').collect();
+        distinctive(&hs)
     }
 
     /// 歴史的な書き分けが語の尻の「ぢ」「づ」だけか。
@@ -1334,6 +1359,24 @@ fn sokuon_follows(c: char) -> bool {
 ///
 /// 助詞の頭になる字（と・に・の・も・は）は除く——文語では推量の「む」に「と」「に」が続く
 /// （「いでむと」「行かむに」）ので、そこで撥音に読むと「遺伝と」のやうに崩れる。
+/// 現代の綴り `modern` が、子音の前でない語中の「む」を撥音と読んで得たものか（[`kana_variants`]）。
+/// `next` は読みの続き（この語の後ろの字。読みの終はりなら `None`）。
+fn loose_mu(hist: &str, modern: &str, next: Option<char>) -> bool {
+    let hc: Vec<char> = hist.chars().collect();
+    let justified = (1..hc.len())
+        .filter(|&i| {
+            hc[i] == 'む'
+                && hc
+                    .get(i + 1)
+                    .copied()
+                    .or(next)
+                    .map_or(true, hatsuon_follows)
+        })
+        .count();
+    let n = |s: &str| s.chars().filter(|&c| c == 'ん').count();
+    n(modern) > n(hist) + justified
+}
+
 fn hatsuon_follows(c: char) -> bool {
     "かきくけこがぎぐげごさしすせそざじずぜぞたちつてだぢづでどなぬねばびぶべぼぱぴぷぺぽまみむめゐゑを"
         .contains(c)
@@ -1468,6 +1511,12 @@ pub fn kana_variants(rest: &str, whole: bool, f: &mut dyn FnMut(usize, &str)) {
         // 読みの尻の「む」を撥音と読む（漢語の古字音「きようかむ」→ 共感）。直した道には費用が
         // 乗るので、動詞・助動詞の「む」（読む・行かむ）は直さない道が勝つ
         if i > 0 && i + 1 == chars.len() && full && chars[i] == 'む' {
+            steps.push((1, "ん".to_string()));
+        }
+        // 語中の「む」を撥音と読む（-m の古字音「しむりやく」→ 侵略・「いむれう」→ 飲料）。後ろが
+        // 子音で始まらない時（り・に・あ行・や行）は動詞の「む」（読むに・住むや）とも読めるので、
+        // この直しで引いた語は字音仮名遣ひにちやうど適ふ漢語に限る（[`prefix_matches`]）
+        if i > 0 && chars[i] == 'む' && chars.get(i + 1).is_some_and(|&n| !hatsuon_follows(n)) {
             steps.push((1, "ん".to_string()));
         }
         for (k, m) in steps.drain(..) {

@@ -2211,6 +2211,18 @@ mod tests {
 
     #[test]
     #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
+    fn 字音仮名遣ひの書き分けで漢語に届く() {
+        // 語中の -m の「む」（後ろが り・れ・い でも）、喉音の合口の「ゐ」
+        assert_eq!(compose(&segment("しむりやく")), "侵略");
+        assert_eq!(compose(&segment("いむれう")), "飲料");
+        assert_eq!(compose(&segment("がくゐ")), "学位");
+        // 動詞の「む」は撥音にしない
+        assert_eq!(compose(&segment("よむに")), "読むに");
+        assert!(compose(&segment("のがれいでむと")).ends_with("むと"));
+    }
+
+    #[test]
+    #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
     fn 係り結びの結ぶ用言を欠く道を重くする() {
         // 「こそ…けれ」「や…ける」の結びの助動詞が体言（「塵」「杉」）に付く道を、用言の連用形へ戻す
         assert_eq!(commit(&segment("はなこそちりけれ")), "花こそ散りけれ");

@@ -252,6 +252,18 @@ fn okosu_with(c: &Chii, only: Option<&str>) -> Vec<String> {
             {
                 continue;
             }
+            // 声の無い字（影・云・以）の合口は「ゐ」「ゑ」だけ（位・為・維 ゐ、衛 ゑい）。同じ韻の
+            // 「い」「えい」の型は舌・歯の声（水 すい・税 せい）と牙音（季 き）のためのもの。宣長
+            // 『字音假字用格』の喉音の合口の書き分け
+            if matches!(g, '0' | 'w') && c.ko == Some('合') {
+                let to = |a: char, b: char| {
+                    k.strip_prefix(a)
+                        .is_some_and(|r| ks.iter().any(|w| w.strip_prefix(b) == Some(r)))
+                };
+                if to('イ', 'ヰ') || to('エ', 'ヱ') {
+                    continue;
+                }
+            }
             // わ行は合口だけ（匣・云の開口に「わ」を立てない）
             if g == 'w' && c.ko != Some('合') && !k.starts_with(['ワ', 'ヰ', 'ヱ']) {
                 continue;
@@ -340,6 +352,18 @@ mod tests {
 
     fn has(c: char, r: &str) -> bool {
         jion(c).iter().any(|x| x == r)
+    }
+
+    #[test]
+    fn 喉音の合口は_ゐ_ゑ_だけ() {
+        // 位 云合三脂・維 以合三脂・威 影合三微 → ゐ（い は立てない）、衛 云合三祭 → ゑい
+        for c in ['位', '維', '威'] {
+            assert!(has(c, "ゐ") && !has(c, "い"), "{c}");
+        }
+        assert!(has('衛', "ゑい") && !has('衛', "えい"));
+        // 舌・歯の声の合口（水 すい）と牙音（季 き）は い のまま
+        assert!(has('水', "すい"));
+        assert!(has('季', "き"));
     }
 
     #[test]

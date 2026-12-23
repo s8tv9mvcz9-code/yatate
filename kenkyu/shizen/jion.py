@@ -155,6 +155,15 @@ def learn() -> dict[str, Counter]:
 
 PROBES = 300
 DOUON = 100
+KAKIWAKE = 60  # 字音の書き分けの組ごと（合拗音・開・入声・ゐゑ・-m）
+
+# 字音の書き分けの組（宣長『字音假字用格』の分け方に倣ひ、『廣韻』の地位から規則で起こした綴りで見る）
+KAKIWAKE_KUMI = [
+    ("書き分け合拗", lambda h: "くわ" in h or "ぐわ" in h),
+    ("書き分け入声", lambda h: re.search(r"[^ぁ]ふ", h) is not None),
+    ("書き分け開", lambda h: re.search(r"[かがさざただなはばぱまやらわけげせぜてでねへべぺめれ]う", h) is not None),
+    ("書き分けゐゑ", lambda h: "ゐ" in h or "ゑ" in h),
+]
 
 # 一つの新字体が幾つもの舊字體に当たる字（core/src/kyuji.rs の AMBIGUOUS_SHINJI）。変換が舊字體を選んでも
 # 正しいので、期待にはどちらも書く（弁当|辨當…）。核の舊字の写像は、この字を書き換へない。
@@ -227,6 +236,21 @@ def rule_probes() -> list[str]:
     out.append("こむがう\t金剛\t古字音")
     for h, s in douon[:DOUON]:
         out.append(f"{h}\t{want(s)}\t字音同音")
+    # 字音の書き分け: 上の 300 語の外から、書き分けの字を含む語を組ごとに採る（頻度の順）
+    rest = jion[PROBES:]
+    for name, has in KAKIWAKE_KUMI:
+        pool = [x for x in rest if has(x[0])]
+        if len(pool) < KAKIWAKE:  # 足りない組（ゐゑ）は上の 300 語からも採る
+            pool = [x for x in jion if has(x[0])]
+        for h, s in pool[:KAKIWAKE]:
+            out.append(f"{h}\t{want(s)}\t{name}")
+    mu = []
+    for h, s in rest:
+        m = {x for x in compose(s, rules) or () if "む" in x and fold_one_word(x, s, rules) == h}
+        if len(m) == 1:
+            mu.append((m.pop(), s))
+    for h, s in mu[:KAKIWAKE]:
+        out.append(f"{h}\t{want(s)}\t書き分け撥む")
     for y, s in WAGO:
         out.append(f"{y}\t{s}\t和語")
     for y, s in NA:
