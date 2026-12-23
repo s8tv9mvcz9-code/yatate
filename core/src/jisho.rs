@@ -429,6 +429,26 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
             out.push((end, w));
         }
     }
+    // -m の「む」で打つた漢語（くわんおむ → 觀音・こむがう → 金剛）を、文語の辞書（ルビ）が「ん」で
+    // 知つてゐる綴りからも引く。宣長『字音假字用格』は -m の韻尾を「ム」と書き分け、後の字音仮名遣ひは
+    // -n と同じく「ン」と書く。どちらで打つても届くやうにし、「む」の綴りは字音にちやうど適ふ漢語に限る
+    // （「む」を語の尻に持つ動詞・助動詞を漢語に化けさせない）
+    for (end, _) in rest.char_indices().skip(2).chain([(rest.len(), ' ')]) {
+        let hist = &rest[..end];
+        if hist.chars().count() > MAX_PREFIX_CHARS || !hist.chars().skip(1).any(|c| c == 'む') {
+            continue;
+        }
+        let alt: String = hist
+            .chars()
+            .enumerate()
+            .map(|(i, c)| if i > 0 && c == 'む' { 'ん' } else { c })
+            .collect();
+        for w in lookup_bungo(&alt) {
+            if w.surface.chars().count() >= 2 && jion::fit(w.surface, hist) {
+                out.push((end, w));
+            }
+        }
+    }
     kana_variants(rest, false, &mut |end, modern| {
         let hist = &rest[..end];
         for mut w in gendai::lookup(modern).into_iter().filter_map(|w| {

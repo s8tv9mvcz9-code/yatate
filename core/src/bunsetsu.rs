@@ -2216,9 +2216,13 @@ mod tests {
         assert_eq!(compose(&segment("しむりやく")), "侵略");
         assert_eq!(compose(&segment("いむれう")), "飲料");
         assert_eq!(compose(&segment("がくゐ")), "学位");
+        // -m の「む」でも「ん」でも（觀音 くわんおむ・くわんおん、金剛 こむがう）
+        assert_eq!(compose(&segment("くわんおむ")), "觀音"); // 文語の辞書（ルビ）の表記
+        assert_eq!(compose(&segment("くわんおん")), "觀音");
+        assert_eq!(compose(&segment("こむがう")), "金剛");
         // 動詞の「む」は撥音にしない
         assert_eq!(compose(&segment("よむに")), "読むに");
-        assert!(compose(&segment("のがれいでむと")).ends_with("むと"));
+        assert!(compose(&segment("このふるさとをのがれいでむと")).ends_with("出むと"));
     }
 
     #[test]
