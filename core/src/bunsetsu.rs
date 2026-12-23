@@ -1275,8 +1275,17 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
     for (surface, cost, in_jisho) in heads {
         let is_chosen = surface == chosen_surface;
         let full = format!("{surface}{tail}");
-        // 同じ表記になる候補は畳む（安い方が残る＝先に来た方）
-        if let Some(i) = candidates.iter().position(|c| c.surface == full) {
+        // 同じ表記になる候補は畳む（安い方が残る＝先に来た方）。新字体と旧字体の違ひだけの候補
+        // （辞書の補遺の「気障」と収穫の辞書の「氣障」）も、確定すれば同じ字なので畳む。
+        let full_k = to_kyuji(&full);
+        if let Some(i) = candidates
+            .iter()
+            .position(|c| to_kyuji(&c.surface) == full_k)
+        {
+            // 表記は新字体のまま持つ（旧字体は確定のとき定める）ので、新字体の方の形を残す
+            if candidates[i].surface == full_k && full != full_k {
+                candidates[i].surface = full;
+            }
             if is_chosen {
                 chosen = i;
             }
@@ -1392,6 +1401,9 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
     // 同じ読みの語を書き手の習ひ（青空文庫の本文での表記の度数）で並べる。規則（仮名書き・語の組）はこの後に掛かる
     hyouki_erabi(&mut out);
     kanagaki(&mut out);
+    keishiki_meishi(&mut out);
+    kandoushi(&mut out);
+    shuujoshi(&mut out);
     // 同じ読みの語を、係り先・係り元の語で選ぶ規則（國語の規則表の「語の組」）
     crate::bunmyaku::kumi(&mut out);
     out
@@ -1493,6 +1505,79 @@ fn kanagaki(segs: &mut [Bunsetsu]) {
             .or_else(|| seg.candidates.iter().position(|c| c.surface == seg.yomi));
         if let Some(k) = pick {
             seg.chosen = k;
+        }
+    }
+}
+
+/// 形式名詞（國語の規則表の「形式名詞」・出典 公用文）— 連体の形で終はる文節の後に立つ「時・所・者・訳」などを、
+/// 同じ文節の候補に仮名の形が在れば選ぶ（事故の時は → 事故のときは・正しい者と → 正しいものと）。
+/// 前の文節が助詞（を・が・に・は…）で終はるとき（「時が経つ」の頭、「者を呼ぶ」）は名詞として触らない。
+fn keishiki_meishi(segs: &mut [Bunsetsu]) {
+    use crate::generated::kokugo_table::KEISHIKI_MEISHI;
+    // 連体の形の尻: 動詞・形容詞・助動詞の連体形（る・た・だ・い・う・ぬ・き・し）と、連体の助詞「の」・「な」
+    const RENTAI: &str = "るただいうぬきしのな";
+    for i in 1..segs.len() {
+        let Some(last) = segs[i - 1].surface().chars().last() else {
+            continue;
+        };
+        if !RENTAI.contains(last) {
+            continue;
+        }
+        let seg = &mut segs[i];
+        let cur = seg.surface().to_string();
+        let Some(&(k, kana)) = KEISHIKI_MEISHI.iter().find(|&&(k, _)| cur.starts_with(k)) else {
+            continue;
+        };
+        let rest = &cur[k.len()..];
+        if rest.chars().any(is_kanji_char) {
+            continue;
+        }
+        let want = format!("{kana}{rest}");
+        if let Some(j) = seg.candidates.iter().position(|c| c.surface == want) {
+            seg.chosen = j;
+        }
+    }
+}
+
+/// 感動詞（國語の規則表の「感動詞」・出典 文法）— 文の頭に立ち、読点・感嘆符・疑問符が続く呼びかけ・応答の語を
+/// 仮名で書く（追い、→ おい、・言え、→ いえ、）。
+fn kandoushi(segs: &mut [Bunsetsu]) {
+    use crate::generated::kokugo_table::KANDOUSHI;
+    const KIRE: &str = "、。！？!?」』　 ";
+    for i in 0..segs.len() {
+        let head = i == 0
+            || segs[i - 1]
+                .surface()
+                .chars()
+                .last()
+                .is_some_and(|c| KIRE.contains(c) || "「『".contains(c));
+        let next = segs
+            .get(i + 1)
+            .and_then(|s| s.surface().chars().next())
+            .is_some_and(|c| "、！？!?…ー".contains(c));
+        let seg = &mut segs[i];
+        if head && next && KANDOUSHI.contains(&seg.yomi.as_str()) {
+            if let Some(j) = seg.candidates.iter().position(|c| c.surface == seg.yomi) {
+                seg.chosen = j;
+            }
+        }
+    }
+}
+
+/// 終助詞（國語の規則表の「終助詞」・出典 文法）— 文の終はりに一文節で立つ「かい・ね・よ・ぞ」などを仮名で書く
+/// （本當会 → 本當かい・んだ可 → んだい）。前に文節が在るときだけ（一語だけの入力は名詞かもしれない）。
+fn shuujoshi(segs: &mut [Bunsetsu]) {
+    use crate::generated::kokugo_table::SHUUJOSHI;
+    for i in 1..segs.len() {
+        let end = segs.get(i + 1).map_or(true, |s| {
+            s.surface()
+                .starts_with(['。', '！', '？', '!', '?', '」', '』'])
+        });
+        let seg = &mut segs[i];
+        if end && SHUUJOSHI.contains(&seg.yomi.as_str()) {
+            if let Some(j) = seg.candidates.iter().position(|c| c.surface == seg.yomi) {
+                seg.chosen = j;
+            }
         }
     }
 }
@@ -2135,6 +2220,69 @@ mod tests {
         assert_eq!(commit(&segment("やまのうへにくもあり")), "山の上に雲あり");
         assert_eq!(commit(&segment("じがいをした")), "自害をした");
         assert_eq!(debug::dangling("じがいをした"), 0);
+    }
+
+    #[test]
+    #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
+    fn 字音仮名遣ひの書き分けは漢語の証() {
+        // 現代の綴りに無い書き分け（ゐ・ア段の後の「う」）が二字の漢語の字音にちやうど適へば、一字の語に割らない
+        assert_eq!(compose(&segment("けんゐ")), "権威");
+        assert_eq!(compose(&segment("ゐにん")), "委任");
+        // 一語だけの「よばう」は 予防 とも 呼ばう（意志）とも読めるので、文の中で見る
+        assert_eq!(compose(&segment("びやうきをよばうする")), "病気を予防する");
+    }
+
+    #[test]
+    #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
+    fn 形式名詞と感動詞と終助詞は仮名で書く() {
+        // 公用文における漢字使用等について（平成22年内閣訓令第1号）1(2)キ の用例
+        assert_eq!(
+            compose(&segment("じこのときはれんらくする")),
+            "事故のときは連絡する"
+        );
+        assert_eq!(
+            compose(&segment("ただしいものとみとめる")),
+            "正しいものと認める"
+        );
+        // 名詞として使ふ「時」の頭は触らない
+        assert_eq!(compose(&segment("ときがたつ")).chars().next(), Some('時'));
+        assert_eq!(compose(&segment("いえ、ちがいます")), "いえ、違います");
+        assert_eq!(compose(&segment("なにいつてるんだい")), "何言つてるんだい");
+    }
+
+    #[test]
+    #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
+    fn 正字正かなの口語() {
+        // 意志の「う」の前の未然形はア段（行かう・食はう）、促音は大書きの「つ」（待つて）——どちらも書き誤りではない
+        assert_eq!(compose(&segment("めしでもくはうぜ")), "飯でも食はうぜ");
+        assert_eq!(compose(&segment("ちよつとまつてくれ")), "一寸待つてくれ");
+        assert_eq!(compose(&segment("はやくかへらうよ")), "早く帰らうよ");
+    }
+
+    #[test]
+    fn 旧字体と新字体の違ひだけの候補は畳む() {
+        let segs = segment("きざな");
+        let k: Vec<String> = segs[0]
+            .candidates
+            .iter()
+            .map(|c| to_kyuji(&c.surface))
+            .collect();
+        let mut u = k.clone();
+        u.sort();
+        u.dedup();
+        assert_eq!(k.len(), u.len(), "{k:?}");
+    }
+
+    #[test]
+    #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
+    fn 語の尻のふはハ行四段か字音の韻尾だけ() {
+        // 副詞・助動詞の「そう」（さう）、漢語の「可能」（かのう）、縮約の「まう」を「ふ」で書き直して立てない
+        assert_eq!(compose(&segment("そふ")), "沿ふ");
+        assert_eq!(compose(&segment("かなふ")), "叶ふ");
+        assert_eq!(compose(&segment("まふ")), "舞ふ");
+        // 尻がワ行五段の動詞で終はる付属語（といふ）は仮名のまま
+        assert_eq!(compose(&segment("つらいといふのか")), "辛いといふのか");
+        assert_eq!(compose(&segment("かいてしまふ")), "書いてしまふ");
     }
 
     #[test]

@@ -189,6 +189,27 @@ fn unwanted(w: &Word) -> bool {
 
 // ── 予測（打ちかけの語を伸ばす） ─────────────────────────────
 
+/// 読みの末尾を、三字以上の一つの語として（打ち手の綴りのまま辞書に在る形で）打ち終へてゐるなら、その語の始まり（バイト位置・最も長いもの）。
+///
+/// 二字の語（「いて」）は次の語の打ちかけと見分けられない（「いいて」は「いい天氣」の打ちかけ）ので数へない。
+/// 打ち手がその語を打ち終へたところで、語の途中から別の語を伸ばす候補（「いろいろ」の後ろ半分の
+/// 「いろ」を頭に「色男」）は、打つた語を壊すだけなので出さない。語の頭から伸ばす候補と、語の後ろから
+/// 始まる候補はそのまま。
+fn kansei(yomi: &str) -> Option<usize> {
+    let starts: Vec<usize> = yomi.char_indices().map(|(i, _)| i).collect();
+    let n = starts.len();
+    starts[n.saturating_sub(MAX_TAIL + 2)..]
+        .iter()
+        .copied()
+        .filter(|&p| yomi[p..].chars().count() >= 3)
+        .find(|&p| {
+            // 打ち手の綴りのままで引ける語だけ（現代の綴りへ畳んで当てた語——「けふは」の「教派」——は数へない）
+            let t = &yomi[p..];
+            jisho::lookup_bungo(t).iter().any(|w| !unwanted(w))
+                || gendai::lookup(t).iter().any(|w| !unwanted(w))
+        })
+}
+
 fn nobasu(yomi: &str, cx: &Context, mode: Kanazukai, limit: usize) -> Vec<Yosoku> {
     // 伸ばした語の、打ち手の綴りでの読み（打ちかけ＋辞書の残り）。語は 'static なので
     // 読みだけを別に覚えておく（打つたびに文字列を確保して漏らさないため）。
@@ -263,8 +284,13 @@ fn nobasu(yomi: &str, cx: &Context, mode: Kanazukai, limit: usize) -> Vec<Yosoku
         out
     };
     let opens = bunsetsu::open_end(yomi, cx, MAX_TAIL, limit * 2, &mut complete);
+    let whole = kansei(yomi);
     let mut out: Vec<Yosoku> = Vec::new();
     for o in opens {
+        // 打ち終へた語の途中から伸ばさない（「いろいろ」を「いろ｜色男」と割らない）
+        if whole.is_some_and(|p| o.at > p) {
+            continue;
+        }
         let tail = &yomi[o.at..];
         let key = (
             tail.to_string(),
@@ -763,6 +789,23 @@ mod tests {
         assert_eq!(kanazukai("彼が言った"), Kanazukai::Shin);
         assert_eq!(kanazukai("雨が降る"), Kanazukai::Fumei);
         assert_eq!(kanazukai(""), Kanazukai::Fumei);
+    }
+
+    #[test]
+    fn 打ち終へた語の途中から伸ばさない() {
+        // 「いろいろ」を打ち終へたら、後ろ半分の「いろ」を頭に「色男」を伸ばさない
+        for y in yosoku("", "いろいろ", 8) {
+            assert!(
+                y.yomi.starts_with("いろいろ") && !y.surface.contains('男'),
+                "{y:?}"
+            );
+            let k: Vec<char> = y.surface.chars().collect();
+            assert!(!(k.len() >= 2 && k[0] == '色' && k[1] == '色'), "{y:?}");
+        }
+        // 語の頭から伸ばす候補はそのまま
+        assert!(yosoku("", "かんがへ", 8)
+            .iter()
+            .any(|y| y.surface == "考へる"));
     }
 
     #[test]
