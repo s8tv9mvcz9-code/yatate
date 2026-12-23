@@ -2359,6 +2359,26 @@ mod tests {
 
     #[test]
     #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
+    fn 字音仮名遣ひの書き分けで漢語に届く() {
+        // 語中の -m の「む」（後ろが り・れ・い でも）、喉音の合口の「ゐ」
+        assert_eq!(compose(&segment("しむりやく")), "侵略");
+        assert_eq!(compose(&segment("いむれう")), "飲料");
+        assert_eq!(compose(&segment("がくゐ")), "学位");
+        // -m の「む」でも「ん」でも（觀音 くわんおむ・くわんおん、金剛 こむがう）
+        assert_eq!(compose(&segment("くわんおむ")), "觀音"); // 文語の辞書（ルビ）の表記
+        assert_eq!(compose(&segment("くわんおん")), "觀音");
+        assert_eq!(compose(&segment("こむがう")), "金剛");
+        // 合口と開を混ぜない（觀 は見合一桓 くわん、漢 は曉開一寒 かん）
+        assert_eq!(compose(&segment("かんおむ")), "漢音");
+        // 現代仮名遣ひとしても読める「か」の綴りは順位を変へない（けんか → 喧嘩）
+        assert_eq!(compose(&segment("けんか")), "喧嘩");
+        // 動詞の「む」は撥音にしない
+        assert_eq!(compose(&segment("よむに")), "読むに");
+        assert!(compose(&segment("このふるさとをのがれいでむと")).ends_with("出むと"));
+    }
+
+    #[test]
+    #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
     fn 係り結びの結ぶ用言を欠く道を重くする() {
         // 「こそ…けれ」「や…ける」の結びの助動詞が体言（「塵」「杉」）に付く道を、用言の連用形へ戻す
         assert_eq!(commit(&segment("はなこそちりけれ")), "花こそ散りけれ");
