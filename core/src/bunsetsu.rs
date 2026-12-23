@@ -2222,9 +2222,9 @@ mod tests {
         assert_eq!(compose(&segment("こむがう")), "金剛");
         // 合口と開を混ぜない（觀 は見合一桓 くわん、漢 は曉開一寒 かん）
         assert_eq!(compose(&segment("かんおむ")), "漢音");
-        assert_eq!(compose(&segment("かんおん")), "漢音");
-        assert_eq!(compose(&segment("はいかい")), "俳諧"); // 徘徊 は はいくわい
-                                                           // 動詞の「む」は撥音にしない
+        // 現代仮名遣ひとしても読める「か」の綴りは順位を変へない（けんか → 喧嘩）
+        assert_eq!(compose(&segment("けんか")), "喧嘩");
+        // 動詞の「む」は撥音にしない
         assert_eq!(compose(&segment("よむに")), "読むに");
         assert!(compose(&segment("このふるさとをのがれいでむと")).ends_with("出むと"));
     }

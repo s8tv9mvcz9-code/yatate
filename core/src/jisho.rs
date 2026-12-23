@@ -426,10 +426,10 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
             break;
         }
         for mut w in lookup_exact(prefix) {
-            // 合口の「くわ」「ぐわ」を求める漢語を、「か」「が」で引いた（「かんおん」の 桓温 は「くわんおん」、
-            // 「はいかい」の 徘徊 は「はいくわい」）。開と合を混ぜない。ただ打ち手が現代仮名遣ひで打つてゐる
-            // 読み（小書きの ゃゅょっ を含む）では咎めない
-            if !modern_style(rest) && jion::lacks_mark(w.surface, prefix) {
+            // 合口の「くわ」「ぐわ」を求める漢語を、「か」「が」で引いた（桓温 は「くわんおん」、徘徊 は
+            // 「はいくわい」）。開と合を混ぜない。ただ「か」と打つのは現代仮名遣ひでも普通なので、その読みの
+            // 続きに歴史的仮名遣ひの印（ゐ・ゑ・ぢ・づ・くわ・語中の ふ）がある時だけ咎める（[`hist_style`]）
+            if hist_style(rest) && jion::lacks_mark(w.surface, prefix) {
                 w.cost += KANAZUKAI_PENALTY + JION_MISFIT;
             }
             out.push((end, w));
@@ -1441,10 +1441,16 @@ fn loose_mu(hist: &str, modern: &str, next: Option<char>) -> bool {
     n(modern) > n(hist) + justified
 }
 
-/// 読みが現代仮名遣ひで打たれてゐる印（小書きの ゃ・ゅ・ょ・っ・ぁ…）を含むか。歴史的仮名遣ひは
-/// 拗音・促音を大きく書く。
-fn modern_style(rest: &str) -> bool {
-    rest.chars().any(|c| "ゃゅょっぁぃぅぇぉゎ".contains(c))
+/// 読み `rest`（この語の頭から読みの終はりまで）に、歴史的仮名遣ひで打つてゐる印（ゐ・ゑ・ぢ・づ・
+/// 合拗音の くわ／ぐわ・語中の ふ）があるか。印の無い読みは現代仮名遣ひとしても読めるので、
+/// 開合の書き分けでは順位を変へない。
+fn hist_style(rest: &str) -> bool {
+    let cs: Vec<char> = rest.chars().collect();
+    cs.iter().enumerate().any(|(i, &c)| {
+        "ゐゑぢづ".contains(c)
+            || (i > 0 && c == 'ふ')
+            || (matches!(c, 'く' | 'ぐ') && cs.get(i + 1) == Some(&'わ'))
+    })
 }
 
 fn hatsuon_follows(c: char) -> bool {
