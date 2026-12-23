@@ -393,6 +393,23 @@ pub(crate) mod setsuzoku {
     const U_DAN: &str = "うくぐすずつづぬふぶぷむゆる";
     const E_DAN: &str = "えけげせぜてでねへべぺめれゑ";
 
+    /// 接続助詞「て」・打消の「ず」は用言の連用形・未然形に付く。前の語が**送り仮名の無い漢字だけの語**で、
+    /// 読みが活用語尾の仮名で終はる（文語の辞書のルビ 植 うゑ・恋 こひ・強 しひ、名詞の 末 すゑ）なら、用言なら
+    /// 活用語尾を送つてゐない（「送り仮名の付け方」通則1）、体言なら「て」「ず」は付かない。どちらも立たない
+    /// ——「うゑて」は 植ゑて、「こひて」は 恋ひて。
+    fn okuri_kake(p: &Word) -> bool {
+        const GOBI: &str = "いきぎしじちぢにひびみりゐえけげせぜてでねへべめれゑ";
+        let kanji_only = p
+            .surface
+            .chars()
+            .all(|c| ('\u{4E00}'..='\u{9FFF}').contains(&c) || c == '々');
+        let ido = p.yomi.chars().count() > p.surface.chars().count();
+        kanji_only
+            && ido
+            && p.yomi.chars().last().is_some_and(|c| GOBI.contains(c))
+            && (p.lcid == crate::jisho::gendai::NO_CID || (1283..=1314).contains(&p.lcid))
+    }
+
     /// 語 `w` を前の状態 `prev` の後に置くときの費用。
     pub(super) fn cost(prev: &State, w: &Word) -> i32 {
         let Some((_, _, Some(p))) = prev.back else {
@@ -406,6 +423,8 @@ pub(crate) mod setsuzoku {
                 || (617..=625).contains(&p.rcid)
                 || (636..=674).contains(&p.rcid)
                 || !E_DAN.contains(last)
+        } else if matches!(w.surface, "て" | "ず") && w.pos == crate::jisho::Pos::Fuzoku {
+            okuri_kake(&p)
         } else {
             false
         };
@@ -1320,11 +1339,26 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
         // 古い送り仮名（終はる → 終る・静かに → 静に）を、今の送り方のすぐ後ろに並べる
         // （ssot/kokugo.tsv の「古送り」）。並びの頭は動かさないので、変換の当たり外れは変はらない。
         let furui = okuri::furui(&full).map(|(s, _)| s);
+        // 約物の書き方（こころ → こゝろ・色々 → 色〳〵）を、その形のすぐ後ろに並べる
+        // （core/src/odoriji.rs・國語の規則表の「踊り字」）。頭の語の中だけで書く。並びの頭は動かさない。
+        let odori: Vec<String> = crate::odoriji::kakikae(&surface, &head.yomi)
+            .into_iter()
+            .map(|k| format!("{k}{tail}"))
+            .collect();
         candidates.push(Cand {
             surface: full,
             cost,
             in_jisho,
         });
+        for k in odori {
+            if !candidates.iter().any(|c| c.surface == k) {
+                candidates.push(Cand {
+                    surface: k,
+                    cost,
+                    in_jisho,
+                });
+            }
+        }
         if let Some(f) = furui {
             let k = to_kyuji(&f);
             if !candidates.iter().any(|c| to_kyuji(&c.surface) == k) {
@@ -1354,6 +1388,22 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
         chosen = at;
     }
 
+    // 告示の本則の送り方（静かなり・勢ひ・仰せ）を、古い送り方（静なり・勢・仰）より前に。ssot/kokugo.tsv の
+    // 「古送り」の行で、本則の形が同じ文節の候補に在る時だけ（読みの違ふ語を作らない）。古い形も候補に残る。
+    let cur = candidates[chosen].surface.clone();
+    for (m, _) in okuri::imano(&cur) {
+        let k = to_kyuji(&m);
+        if let Some(i) = candidates.iter().position(|c| to_kyuji(&c.surface) == k) {
+            if i < chosen {
+                chosen = i;
+            } else if i > chosen {
+                let c = candidates.remove(i);
+                candidates.insert(chosen, c);
+            }
+            break;
+        }
+    }
+
     // **仮名のままの控へを必ず一つ残す。**
     //
     // 頭を仮名に戻しただけでは尻尾が漢字のまま残る（「けふは良き」）。
@@ -1371,11 +1421,44 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
         });
     }
 
+    // **片仮名の控へ**も一つ残す（ゐ → ヰ・ゑびす → ヱビス・くゎし → クヮシ）。辞書に片仮名の語が無くても
+    // 片仮名へ辿り着けるやうに。読みを字ごとに片仮名へ移すだけで、末尾に立つので既定の形は動かさない。
+    let kata = katakana(&yomi);
+    if kata != yomi && !candidates.iter().any(|c| c.surface == kata) {
+        candidates.push(Cand {
+            surface: kata,
+            cost: UNKNOWN_CHAR_COST * (yomi.chars().count() as i32 + 1),
+            in_jisho: false,
+        });
+    }
+
+    // 記号の読み（のま → 々・かっこ → 「」・くりかへし → ゝ ゞ 〳〵 …）は末尾に足す（core/src/yakumono.rs）。
+    // 文節の読みがちやうど記号の読みのときだけ。既定の形は動かさない。
+    for k in crate::yakumono::yomi(&yomi) {
+        if !candidates.iter().any(|c| c.surface == *k) {
+            candidates.push(Cand {
+                surface: (*k).to_string(),
+                cost: UNKNOWN_CHAR_COST * (yomi.chars().count() as i32 + 1),
+                in_jisho: false,
+            });
+        }
+    }
+
     Bunsetsu {
         yomi,
         candidates,
         chosen,
     }
+}
+
+/// 平仮名を片仮名へ（ゝ ゞ も ヽ ヾ へ）。ほかの字はそのまま。
+pub fn katakana(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            '\u{3041}'..='\u{3096}' | 'ゝ' | 'ゞ' => char::from_u32(c as u32 + 0x60).unwrap_or(c),
+            _ => c,
+        })
+        .collect()
 }
 
 /// 読みの列を文節へ分ける。**これが変換の入口**である。
@@ -1879,6 +1962,23 @@ fn modosu(yomi: &str, atoms: &[crate::odoriji::Atom], mut segs: Vec<Bunsetsu>) -
                 c.surface = typed.clone();
             }
         }
+        // 戻した形が約物の書き方の候補と重なれば畳む（こゝろ と打てば、こゝろ は一つ）
+        let mut k = 0;
+        while k < s.candidates.len() {
+            let dup = s.candidates[..k]
+                .iter()
+                .position(|c| c.surface == s.candidates[k].surface);
+            if let Some(first) = dup {
+                s.candidates.remove(k);
+                if s.chosen == k {
+                    s.chosen = first;
+                } else if s.chosen > k {
+                    s.chosen -= 1;
+                }
+            } else {
+                k += 1;
+            }
+        }
         s.yomi = typed;
     }
     segs
@@ -2133,6 +2233,20 @@ mod tests {
             surfaces.contains(&"もの"),
             "仮名のままの控へが要る: {surfaces:?}"
         );
+    }
+
+    #[test]
+    fn 片仮名の控へが在る() {
+        assert_eq!(katakana("ゐゑゎゝゞいろ〳〵"), "ヰヱヮヽヾイロ〳〵");
+        for y in ["ゐ", "くゎし", "ゑびす"] {
+            let segs = segment(y);
+            let all: Vec<&str> = segs
+                .iter()
+                .flat_map(|s| s.candidates.iter().map(|c| c.surface.as_str()))
+                .collect();
+            let want = katakana(&segs[0].yomi);
+            assert!(all.contains(&want.as_str()), "{y}: {all:?}");
+        }
     }
 
     #[test]
@@ -2413,7 +2527,9 @@ mod tests {
     #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
     fn 字音仮名遣ひの書き分けは漢語の証() {
         // 現代の綴りに無い書き分け（ゐ・ア段の後の「う」）が二字の漢語の字音にちやうど適へば、一字の語に割らない
-        assert_eq!(compose(&segment("けんゐ")), "権威");
+        // 權 は牙喉音の合口（『廣韻』巨員切）なので字音は くゑん に一本化（けんゐ では届かない）
+        assert_eq!(compose(&segment("くゑんゐ")), "権威");
+        assert_ne!(compose(&segment("けんゐ")), "権威");
         assert_eq!(compose(&segment("ゐにん")), "委任");
         // 一語だけの「よばう」は 予防 とも 呼ばう（意志）とも読めるので、文の中で見る
         assert_eq!(compose(&segment("びやうきをよばうする")), "病気を予防する");
@@ -2585,6 +2701,23 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "gendai")]
+    fn 二段と上一段の活用は行を混ぜず歴史的仮名遣ひの語幹から起こす() {
+        // 語幹の歴史的仮名遣ひ（をし）から終止・連体・已然を起こす
+        assert_eq!(compose(&segment("をしふ")), "教ふ");
+        assert_eq!(compose(&segment("をしふること")), "教ふること");
+        // 下二段の行は國語の規則表で縛る（絶 は ヤ行、耐 は ハ行）
+        assert_eq!(compose(&segment("たゆべし")), "絶ゆべし");
+        // 可能動詞（追える・食える）からは二段を起こさない
+        assert!(!jisho::katsuyo("おゆ").iter().any(|w| w.surface == "追ゆ"));
+        // 送り仮名の無い漢字だけの語（ルビ 植 うゑ）に「て」を付けない
+        assert_eq!(compose(&segment("うゑて")), "植ゑて");
+        assert_eq!(compose(&segment("もちゐて")), "用ゐて");
+        // 「聞こう」（カ行五段の意志形）を可能動詞の元と取り違へない
+        assert_eq!(compose(&segment("とりのこゑきこゆ")), "鳥の声聞こゆ");
+    }
+
+    #[test]
     #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
     fn 字音仮名遣ひの書き分けで漢語に届く() {
         // 語中の -m の「む」（後ろが り・れ・い でも）、喉音の合口の「ゐ」
@@ -2599,6 +2732,12 @@ mod tests {
         assert_eq!(compose(&segment("かんおむ")), "漢音");
         // 現代仮名遣ひとしても読める「か」の綴りは順位を変へない（けんか → 喧嘩）
         assert_eq!(compose(&segment("けんか")), "喧嘩");
+        // 続きに歴史的仮名遣ひの印があれば、「か」の綴りで合口の語（關 くわん）を引かない。
+        // 新字の語（関西）も字音は舊字で見る
+        assert_eq!(compose(&segment("かんさい")), "関西");
+        assert_eq!(compose(&segment("かんさいといふ")), "艦載といふ");
+        assert_eq!(compose(&segment("くわんさいといふ")), "関西といふ");
+        assert_eq!(compose(&segment("かんりをいふ")), "監理を言ふ");
         // 動詞の「む」は撥音にしない
         assert_eq!(compose(&segment("よむに")), "読むに");
         assert!(compose(&segment("このふるさとをのがれいでむと")).ends_with("出むと"));

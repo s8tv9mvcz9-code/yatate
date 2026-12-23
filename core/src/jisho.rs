@@ -167,8 +167,50 @@ fn lookup_exact(yomi: &str) -> Vec<Word> {
         }
     }
     kana_floor(yomi, &az, &mut out);
+    u_onbin(&mut out);
     sort_words(&mut out);
     out
+}
+
+/// 普段の言葉の辞書で、現代の五段ワ行の終止形（歴史的にはハ行四段。品詞 ID 817）の語。
+const WA_GODAN_SHUSHI: u16 = 817;
+/// 同じく、連用形のウ音便（「思うて」「乞うた」の「思う」「乞う」。品詞 ID 810）。
+const WA_GODAN_U_ONBIN: u16 = 810;
+/// ウ音便の形を足すときの、終止形からの重さ（1/256 ビット）。azooKey が両方を持つ「思う」の
+/// 差（4350 − 3374）より軽くする——さもないと「かうて」で名詞「手」（817 → 名詞 −1392）に負ける。
+/// ウ音便の形は「て」「た」の前でだけ安く（810 → 名詞は 5261）、終止形の「買う手」「思う人」は
+/// 今まで通り終止形で取る。
+pub const U_ONBIN_COST: i32 = 300;
+
+/// ハ行四段の連用形のウ音便（思ひて → 思うて、買ひて → 買うて、迷ひて → 迷うて）を、
+/// 終止形と同じ表記で足す。
+///
+/// 文語文法の活用表では、ハ行四段の連用形「ひ」は「て」「た（り）」の前でウ音便「う」になり、
+/// 歴史的仮名遣ひでも「う」と書く（「思ふて」とは書かない）。azooKey の辞書は「思う」「食う」
+/// 「乞う」など数語にしかウ音便の形（品詞 ID 810）を持たず、「かうて」が「買う手」になってゐた。
+/// 終止形（品詞 ID 817）の語ごとに、表記の同じウ音便の形を連用形として足す。
+fn u_onbin(out: &mut Vec<Word>) {
+    let add: Vec<Word> = out
+        .iter()
+        .filter(|w| {
+            w.pos == Pos::Jiritsu
+                && w.lcid == WA_GODAN_SHUSHI
+                && w.rcid == WA_GODAN_SHUSHI
+                && w.surface.ends_with('う')
+        })
+        .filter(|w| {
+            !out.iter().any(|e| {
+                e.surface == w.surface && e.lcid == WA_GODAN_U_ONBIN && e.rcid == WA_GODAN_U_ONBIN
+            })
+        })
+        .map(|w| Word {
+            lcid: WA_GODAN_U_ONBIN,
+            rcid: WA_GODAN_U_ONBIN,
+            cost: w.cost + U_ONBIN_COST,
+            ..*w
+        })
+        .collect();
+    out.extend(add);
 }
 
 /// 文語の収穫辞書の漢字の語が、普段の言葉の辞書の**仮名書き**より安くならないやうにする。
@@ -430,8 +472,8 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
             // 合口の「くわ」「ぐわ」を求める漢語を、「か」「が」で引いた（桓温 は「くわんおん」、徘徊 は
             // 「はいくわい」）。開と合を混ぜない。ただ「か」と打つのは現代仮名遣ひでも普通なので、その読みの
             // 続きに歴史的仮名遣ひの印（ゐ・ゑ・ぢ・づ・くわ・語中の ふ）がある時だけ咎める（[`hist_style`]）
-            if hist_style(rest) && jion::lacks_mark(w.surface, prefix) {
-                w.cost += KANAZUKAI_PENALTY + JION_MISFIT;
+            if hist_style(rest) && yomi_misfit(w.surface, prefix) {
+                w.cost += KAIGOU_MISFIT;
             }
             out.push((end, w));
         }
@@ -482,6 +524,11 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
             } else {
                 kanazukai_penalty(&w, hist, modern)
             };
+            // 現代の綴りと同じに打つた読み（かんさい）でも、続きに歴史的仮名遣ひの印があれば
+            // 歴史的仮名遣ひとして見る: 合口の 關西（くわんさい）を「かんさい」では引かない
+            if hist == modern && hist_style(rest) && yomi_misfit(w.surface, hist) {
+                w.cost += KAIGOU_MISFIT;
+            }
             out.push((end, w));
         }
     });
@@ -696,6 +743,32 @@ fn nidan_rows(u: char) -> &'static [(char, char)] {
     }
 }
 
+/// 現代語のえ段の字（可能動詞の尾）に当たる五段の終止形の字（え → う・け → く）。
+fn godan_u(e: char) -> Option<char> {
+    let (e_row, u_row) = ("えけげせぜてでねべぺめれ", "うくぐすずつづぬぶぷむる");
+    e_row
+        .chars()
+        .position(|c| c == e)
+        .and_then(|i| u_row.chars().nth(i))
+}
+
+/// 下二段の語幹 `k`（漢字＋送り）を終止形の尾 `u`（ふ・ゆ・う）で起こしてよいか。國語の規則表が語幹の行を
+/// 知つてゐれば、その行の尾だけを許す（ハ行 ふ・ヤ行 ゆ・ワ行 う）。表に無い語幹は咎めない。
+fn shimo2_gyou_ok(k: &str, u: char) -> bool {
+    use crate::generated::kokugo_table as hyou;
+    let gyou = [
+        ('ふ', hyou::HA_SHIMO2_GOKAN),
+        ('ゆ', hyou::YA_SHIMO2_GOKAN),
+        ('う', hyou::WA_SHIMO2_GOKAN),
+    ];
+    let known: Vec<char> = gyou
+        .iter()
+        .filter(|(_, t)| t.iter().any(|g| k.ends_with(g)))
+        .map(|&(c, _)| c)
+        .collect();
+    known.is_empty() || !matches!(u, 'ふ' | 'ゆ' | 'う') || known.contains(&u)
+}
+
 /// 文語の命令形の語尾の字（い段・え段）を、現代語の綴りの字へ。
 fn modern_kana(c: char) -> char {
     match c {
@@ -787,56 +860,91 @@ pub fn katsuyo(yomi: &str) -> Vec<Word> {
             continue;
         }
         let u = cs[n - back];
+        // 語幹は打ち手の歴史的仮名遣ひ（をし・うゑ・かむが）。現代の綴りへ畳んで普段の言葉の辞書を引く
+        let hist_stem = s(0, n - back);
+        let mut stems = vec![hist_stem.clone()];
+        for m in to_modern(&hist_stem, true) {
+            if !stems.contains(&m) {
+                stems.push(m);
+            }
+        }
         for &(i_kana, e_kana) in nidan_rows(u) {
             for row in [i_kana, e_kana] {
-                let m = format!("{}{row}る", s(0, n - back));
-                for w in gendai::lookup(&m) {
-                    if w.lcid != ICHIDAN_CID || w.rcid != ICHIDAN_CID {
-                        continue;
-                    }
-                    let Some(k) = w.surface.strip_suffix(&format!("{row}る")) else {
-                        continue;
-                    };
-                    // 語幹は漢字で終はる語だけ。ただし本則の送り仮名で語幹に仮名を含む語（聞こえる・起こる）は、
-                    // 國語の規則表の古送り（ssot/kokugo.tsv）に在れば起こす（聞こゆ）
-                    let honsoku = crate::okuri::furui(w.surface).is_some();
-                    if k.is_empty() || (is_hira(k.chars().last().unwrap_or('あ')) && !honsoku) {
-                        continue;
-                    }
-                    // 可能動詞（「置ける」は五段「置く」の可能）は文語の二段ではない。
-                    // 同じ語幹の五段動詞が在れば起こさない（「置くる」を立てない）
-                    let godan = format!("{k}{u}");
-                    if row == e_kana
-                        && gendai::lookup(&format!("{}{u}", s(0, n - back)))
+                for stem in &stems {
+                    let m = format!("{stem}{row}る");
+                    for w in gendai::lookup(&m) {
+                        if w.lcid != ICHIDAN_CID || w.rcid != ICHIDAN_CID {
+                            continue;
+                        }
+                        let Some(k) = w.surface.strip_suffix(&format!("{row}る")) else {
+                            continue;
+                        };
+                        // 語幹は漢字で終はる語だけ。ただし本則の送り仮名で語幹に仮名を含む語（聞こえる・起こる）は、
+                        // 國語の規則表の古送り（ssot/kokugo.tsv）に在れば起こす（聞こゆ）
+                        let honsoku = crate::okuri::furui(w.surface).is_some();
+                        if k.is_empty() || (is_hira(k.chars().last().unwrap_or('あ')) && !honsoku)
+                        {
+                            continue;
+                        }
+                        // 下二段の行は語幹ごとに決まる（契沖。ssot/kokugo.tsv のハ下二語幹・ヤ下二語幹・ワ下二語幹）。
+                        // 表が別の行と知る語幹では起こさない（絶 は ヤ行「絶ゆ」、堪 は ハ行「堪ふ」、植 は ワ行「植う」）
+                        if row == e_kana && !shimo2_gyou_ok(k, u) {
+                            continue;
+                        }
+                        // 可能動詞（「置ける」は五段「置く」の可能）は文語の二段ではない。
+                        // 同じ語幹の五段動詞が在れば起こさない（「置くる」を立てない）
+                        let godan = format!("{k}{u}");
+                        if row == e_kana
+                            && gendai::lookup(&format!("{}{u}", s(0, n - back)))
+                                .iter()
+                                .any(|g| {
+                                    g.surface == godan
+                                        && g.lcid != ICHIDAN_CID
+                                        && g.pos == Pos::Jiritsu
+                                })
+                        {
+                            continue;
+                        }
+                        // 現代語の綴りで見た可能動詞も同じ（「追える」は五段「追う」の可能、「食える」は
+                        // 「食う」の。文語の「追ゆ」「食ゆ」は立たない）
+                        if row == e_kana {
+                            if let Some(mu) = godan_u(row) {
+                                let g5 = format!("{k}{mu}");
+                                if gendai::lookup(&format!("{stem}{mu}")).iter().any(|g| {
+                                    g.surface == g5
+                                        && g.lcid != ICHIDAN_CID
+                                        && g.pos == Pos::Jiritsu
+                                        // 「う」で終はる五段はワ行五段の終止形（817）だけ（「聞こう」は
+                                        // カ行五段の意志形で、聞こえる の元ではない）
+                                        && (mu != 'う' || g.lcid == 817)
+                                }) {
+                                    continue;
+                                }
+                            }
+                        }
+                        // 已然形は現代語の仮定形（「受けれ」ば）と同じ所へ繋がる
+                        let rcid = if tail == "れ" {
+                            ICHIDAN_KATEI_CID
+                        } else {
+                            w.rcid
+                        };
+                        // 許容の送り仮名の語（聞える）から起こした形は、本則の語（聞こえる）から起こした形の
+                        // 後ろに立てる（聞こゆ・聞ゆ の順。「送り仮名の付け方」通則2、ssot/kokugo.tsv の古送り）
+                        let mut w = w;
+                        if let Some(c) = crate::okuri::imano(w.surface)
                             .iter()
-                            .any(|g| {
-                                g.surface == godan && g.lcid != ICHIDAN_CID && g.pos == Pos::Jiritsu
+                            .filter_map(|(m, _)| {
+                                gendai::lookup(&format!("{}{row}る", s(0, n - back)))
+                                    .into_iter()
+                                    .find(|v| v.surface == m.as_str() && v.lcid == w.lcid)
+                                    .map(|v| v.cost)
                             })
-                    {
-                        continue;
+                            .min()
+                        {
+                            w.cost = w.cost.max(c + 1);
+                        }
+                        push(w, format!("{k}{u}{tail}"), rcid, &mut out);
                     }
-                    // 已然形は現代語の仮定形（「受けれ」ば）と同じ所へ繋がる
-                    let rcid = if tail == "れ" {
-                        ICHIDAN_KATEI_CID
-                    } else {
-                        w.rcid
-                    };
-                    // 許容の送り仮名の語（聞える）から起こした形は、本則の語（聞こえる）から起こした形の
-                    // 後ろに立てる（聞こゆ・聞ゆ の順。「送り仮名の付け方」通則2、ssot/kokugo.tsv の古送り）
-                    let mut w = w;
-                    if let Some(c) = crate::okuri::imano(w.surface)
-                        .iter()
-                        .filter_map(|(m, _)| {
-                            gendai::lookup(&format!("{}{row}る", s(0, n - back)))
-                                .into_iter()
-                                .find(|v| v.surface == m.as_str() && v.lcid == w.lcid)
-                                .map(|v| v.cost)
-                        })
-                        .min()
-                    {
-                        w.cost = w.cost.max(c + 1);
-                    }
-                    push(w, format!("{k}{u}{tail}"), rcid, &mut out);
                 }
             }
         }
@@ -1184,6 +1292,9 @@ fn gobi_fu_ok(w: &Word, hist: &str, modern: &str) -> bool {
 
 /// 字音仮名遣ひの書き分けを含む綴りなのに、漢語のどの字の韻尾にも適はないときに足す費用。
 pub const JION_MISFIT: i32 = 600;
+/// 歴史的仮名遣ひで打つてゐる読み（[`hist_style`]）で、二字以上の漢語の字音が綴りに適はない（合口の
+/// 關西 を「かんさい」で引いた）時の費用。現代の綴りと同じ読みなので頻度の差を跳び越えるだけ重くする。
+const KAIGOU_MISFIT: i32 = 3000;
 
 /// 現代の綴りと違ふ字音仮名遣ひが二字以上の漢語にちやうど適ふときに引く費用（[`kanazukai_penalty`]）。
 pub const JION_FIT_BONUS: i32 = 800;
@@ -1300,6 +1411,46 @@ pub mod jion {
         matches!(hs.last(), Some('ぢ' | 'づ')) && !distinctive(&hs[..hs.len() - 1])
     }
 
+    /// 連声 — 前の字の字音が ん・む・つ で終はり、次の字が ア行・ワ行・ヤ行で始まるとき、次の字を
+    /// ナ行・マ行・タ行で読む（観音 くわん＋おん → くわんのん、三位 さむ＋ゐ → さんみ、陰陽 おむ＋やう →
+    /// おんみやう、雪隠 せつ＋いん → せつちん、天皇 てん＋わう → てんのう）。出典は橋本進吉「国語音韻の
+    /// 変遷」（連声の例 三位・輪廻・尾の上）。連声で生じた形は打ち手がさう綴るので、字音の見立てで受ける。
+    fn renjou(prev: Option<char>, r: &str) -> Option<Vec<Vec<char>>> {
+        let p = prev?;
+        let rc: Vec<char> = r.chars().collect();
+        let (&h, rest) = rc.split_first()?;
+        if p == 'ん' && rc.starts_with(&['わ', 'う']) {
+            return Some(vec![[&['の', 'う'][..], &rc[2..]].concat()]);
+        }
+        let dan = match h {
+            'あ' => 0,
+            'い' | 'ゐ' => 1,
+            'う' => 2,
+            'え' | 'ゑ' => 3,
+            'お' | 'を' => 4,
+            // 陰陽 おむ＋やう → おんみやう（-m の後のヤ行は み＋や）
+            'や' | 'ゆ' | 'よ' if matches!(p, 'ん' | 'む') => {
+                return Some(vec![[&['み', h][..], rest].concat()]);
+            }
+            _ => return None,
+        };
+        // ん は -n でも -m でもあり得る（三 さむ を さん と綴る）ので、ナ行とマ行の両方
+        let rows: &[&str] = match p {
+            'ん' => &["なにぬねの", "まみむめも"],
+            'む' => &["まみむめも"],
+            'つ' => &["たちつてと"],
+            _ => return None,
+        };
+        Some(
+            rows.iter()
+                .map(|row| {
+                    let k = row.chars().nth(dan).unwrap_or(h);
+                    [&[k][..], rest].concat()
+                })
+                .collect(),
+        )
+    }
+
     /// 漢語と綴りの見立て。
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
     pub enum Judge {
@@ -1318,9 +1469,9 @@ pub mod jion {
         let Some(rs): Option<Vec<&[Box<str>]>> = ks.iter().map(|&c| readings(c)).collect() else {
             return Judge::Unknown;
         };
-        // (字の番号, 綴りの位置) を深さ優先で
-        let mut stack = vec![(0usize, 0usize)];
-        while let Some((i, j)) = stack.pop() {
+        // (字の番号, 綴りの位置, 前の字の読みの尻) を深さ優先で
+        let mut stack = vec![(0usize, 0usize, None::<char>)];
+        while let Some((i, j, prev)) = stack.pop() {
             if i == ks.len() {
                 if j == hs.len() {
                     return Judge::Fit;
@@ -1328,9 +1479,13 @@ pub mod jion {
                 continue;
             }
             for r in rs[i] {
-                let n = r.chars().count();
-                if j + n <= hs.len() && hs[j..j + n].iter().copied().eq(r.chars()) {
-                    stack.push((i + 1, j + n));
+                let mut forms: Vec<Vec<char>> = vec![r.chars().collect()];
+                forms.extend(renjou(prev, r).into_iter().flatten());
+                for f in forms {
+                    let n = f.len();
+                    if j + n <= hs.len() && hs[j..j + n] == f[..] {
+                        stack.push((i + 1, j + n, f.last().copied()));
+                    }
                 }
             }
         }
@@ -1450,6 +1605,14 @@ pub mod jion {
         #[test]
         fn 字音仮名遣ひに適ふ綴り() {
             assert_eq!(judge("金剛", "こむがう"), Judge::Fit); // 金 こむ（-m の古字音）・剛 がう
+                                                               // 連声（橋本進吉「国語音韻の変遷」）— ん・む・つ の後のア行・ワ行・ヤ行をナ行・マ行・タ行で
+            assert_eq!(judge("反応", "はんのう"), Judge::Fit);
+            assert_eq!(judge("天皇", "てんのう"), Judge::Fit);
+            assert_eq!(judge("三位", "さんみ"), Judge::Fit);
+            assert_eq!(judge("陰陽", "おんみやう"), Judge::Fit);
+            assert_eq!(judge("雪隠", "せつちん"), Judge::Fit);
+            assert_eq!(judge("観音", "くわんのん"), Judge::Fit);
+            assert_eq!(judge("漢音", "くわんおむ"), Judge::Misfit); // 連声でも合口・開口は崩れない
             assert_eq!(judge("金剛", "こんがう"), Judge::Fit);
             assert_eq!(judge("混合", "こむがう"), Judge::Misfit); // 混 こん・合 がふ
             assert_eq!(judge("混合", "こんがう"), Judge::Misfit);
@@ -1545,6 +1708,13 @@ fn loose_mu(hist: &str, modern: &str, next: Option<char>) -> bool {
     n(modern) > n(hist) + justified
 }
 
+/// 二字以上の漢語 `surface` の字音が、打ち手の綴り `hist` に適はない（字音の表と、現代の綴りへ畳めば
+/// 同じになる綴り——「關西」を「かんさい」、「桓温」を「かんおん」）。
+fn yomi_misfit(surface: &str, hist: &str) -> bool {
+    surface.chars().count() >= 2
+        && (jion::lacks_mark(surface, hist) || jion::judge(surface, hist) == jion::Judge::Misfit)
+}
+
 /// 読み `rest`（この語の頭から読みの終はりまで）に、歴史的仮名遣ひで打つてゐる印（ゐ・ゑ・ぢ・づ・
 /// 合拗音の くわ／ぐわ・語中の ふ）があるか。印の無い読みは現代仮名遣ひとしても読めるので、
 /// 開合の書き分けでは順位を変へない。
@@ -1612,6 +1782,17 @@ fn kana_steps(cs: &[char], head: bool, out: &mut Vec<(usize, String)>) {
         if u_like(n2) {
             out.push((3, format!("{}う", k.1)));
         }
+    }
+    // くゐ・ぐゐ・くゑ・ぐゑ（合拗音。帰 くゐ・化 くゑ・權 くゑん・元 ぐゑん）— 現代の き・ぎ・け・げ。
+    // 『字音仮字用格』（本居宣長）の牙喉音の合口の書き分け、橋本進吉「国語音韻の変遷」のクヰ・クヱ
+    if matches!(c, 'く' | 'ぐ') && matches!(n1, Some('ゐ' | 'ゑ')) {
+        let k = match (c, n1) {
+            ('く', Some('ゐ')) => "き",
+            ('ぐ', Some('ゐ')) => "ぎ",
+            ('く', _) => "け",
+            _ => "げ",
+        };
+        out.push((2, k.to_string()));
     }
     // い段＋や・ゆ・よ（拗音を大書きした物）、い段＋やう（「しやう」→「しょう」）
     if let Some(&(_, base)) = I_DAN.iter().find(|(k, _)| *k == c) {
@@ -2039,6 +2220,21 @@ pub fn word_cost(freq: u32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ハ行四段のウ音便を連用形として引く() {
+        // 買う は azooKey の辞書に終止形（817）しか無い。表記の同じウ音便（810）を足す
+        let ws = lookup_exact("かう");
+        assert!(ws
+            .iter()
+            .any(|w| w.surface == "買う" && w.lcid == WA_GODAN_U_ONBIN));
+        // 既に持つ語（思う 810）は二重に足さない
+        let n = lookup_exact("おもう")
+            .iter()
+            .filter(|w| w.surface == "思う" && w.lcid == WA_GODAN_U_ONBIN)
+            .count();
+        assert_eq!(n, 1);
+    }
 
     #[test]
     fn 辞書の語数が表と合ふ() {

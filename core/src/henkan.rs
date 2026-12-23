@@ -425,6 +425,29 @@ mod tests {
         assert!(h.candidates().is_empty(), "未変換に候補は無い");
     }
 
+    /// 原器の第二面の踊り字（`^:` ＝ゝ・`^l` ＝〳〵・`^k` ＝〴〵、`b` で ゞ）を読みへ積んで変換する
+    /// （Windows・Android の外付け鍵盤・macOS・web の殻が同じ核を通る）。硝子の鍵盤は insert_kana で同じ字を積む。
+    #[test]
+    fn 原器の踊り字は読みへ積まれて変換される() {
+        for (keys, yomi, want) in [
+            ("y^:^1", "こゝろ", "心"),
+            ("9^1^l", "いろ〳〵", "色々"),
+            ("f1^k", "ひと〴〵", "人々"),
+        ] {
+            let mut h = typed(keys);
+            assert_eq!(h.preedit(), yomi, "{keys}");
+            h.convert();
+            let cs: Vec<String> = h.candidates().iter().map(|c| c.surface.clone()).collect();
+            assert!(cs.iter().any(|c| c.contains(want)), "{yomi} → {cs:?}");
+        }
+        assert_eq!(typed("y^:b").preedit(), "こゞ", "濁点の後置で ゞ");
+        let mut g = Henkan::new();
+        for k in ["こ", "ゝ", "ろ"] {
+            g.insert_kana(k);
+        }
+        assert_eq!(g.preedit(), "こゝろ", "硝子の鍵盤（insert_kana）でも同じ");
+    }
+
     #[test]
     fn 空のときの変換は何も起こさない() {
         let mut h = Henkan::new();

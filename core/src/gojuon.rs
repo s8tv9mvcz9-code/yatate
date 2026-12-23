@@ -11,7 +11,7 @@ pub enum Deflect {
     None,
     /// 右: 濁点（か→が）
     Daku,
-    /// 左: 半濁点（は→ぱ）または小書き（や→ゃ、つ→っ、あ→ぁ）
+    /// 左: 半濁点（は→ぱ）または小書き（や→ゃ、つ→っ、い→ぃ）
     Ko,
 }
 
@@ -67,9 +67,11 @@ macro_rules! gyo {
 #[rustfmt::skip]
 pub static A: Gyo = gyo!("あ", [Some("あ"), Some("い"), Some("う"), Some("え"), Some("お")],
     daku: [None, None, Some("ゔ"), None, None],
-    ko:   [Some("ぁ"), Some("ぃ"), Some("ぅ"), Some("ぇ"), Some("ぉ")]);
+    // 小書きは ぃ・ぇ だけ（ぁ・ぅ・ぉ は使はない方針——「フアイル」のやうに並字で書く。本人・2026-12-23）
+    ko:   [None, Some("ぃ"), None, Some("ぇ"), None]);
 #[rustfmt::skip]
 pub static KA: Gyo = gyo!("か", [Some("か"), Some("き"), Some("く"), Some("け"), Some("こ")],
+    // 小書きの ヵ・ヶ は置かない（「一箇月」と漢字で書く。本人・2026-12-23「小書きの か は漢字だと思つてる」）
     daku: [Some("が"), Some("ぎ"), Some("ぐ"), Some("げ"), Some("ご")]);
 #[rustfmt::skip]
 pub static SA: Gyo = gyo!("さ", [Some("さ"), Some("し"), Some("す"), Some("せ"), Some("そ")],
@@ -87,12 +89,26 @@ pub static HA: Gyo = gyo!("は", [Some("は"), Some("ひ"), Some("ふ"), Some("�
 #[rustfmt::skip]
 pub static MA: Gyo = gyo!("ま", [Some("ま"), Some("み"), Some("む"), Some("め"), Some("も")]);
 #[rustfmt::skip]
-pub static YA: Gyo = gyo!("や", [Some("や"), None, Some("ゆ"), None, Some("よ")],
-    ko:   [Some("ゃ"), None, Some("ゅ"), None, Some("ょ")]);
+// や行・わ行も五段を空けない（や い ゆ え よ・わ ゐ う ゑ を。本人・2026-12-23）。や行の え は ア行と同じ「え」
+// （あめつちの詞「えのえを なれゐて」はア行の え とヤ行の え を書き分けるが、ヤ行の え の字 𛀁 は
+// 文字コードの上で扱ひ難いので、同じ字を使ふ）。小書きもや行の五段に ゃ ぃ ゅ ぇ ょ。
+pub static YA: Gyo = gyo!("や", [Some("や"), Some("い"), Some("ゆ"), Some("え"), Some("よ")],
+    ko:   [Some("ゃ"), Some("ぃ"), Some("ゅ"), Some("ぇ"), Some("ょ")]);
 #[rustfmt::skip]
 pub static RA: Gyo = gyo!("ら", [Some("ら"), Some("り"), Some("る"), Some("れ"), Some("ろ")]);
 #[rustfmt::skip]
-pub static WA: Gyo = gyo!("わ", [Some("わ"), Some("ゐ"), None, Some("ゑ"), Some("を")]);
+pub static WA: Gyo = gyo!("わ", [Some("わ"), Some("ゐ"), Some("う"), Some("ゑ"), Some("を")],
+    // わ行の濁り（ヷ ヸ ヹ ヺ）は片仮名にしか字が無い。小書きの ゎ は置かない（くゎ は並字で くわ と書く）
+    daku: [Some("ヷ"), Some("ヸ"), None, Some("ヹ"), Some("ヺ")]);
+
+/// 踊り字の行 — 硝子の鍵盤（二行配列）の機能列に置く、仮名を繰り返す符号の「行」。
+///
+/// 五十音の行ではないので [`all`] には入れない（逆引き・氣配・原器の地図に混ぜない）。
+/// 段は書き下ろしで ゝ・ヽ・〳〵、右へ逸らせば濁る（ゞ・ヾ・〴〵）。原器の第二面（`genki::ODORI_PLANE`）と同じ字。
+/// 符号は読みへ積み、変換は開いた読みで引く（`core/src/odoriji.rs`）。
+#[rustfmt::skip]
+pub static ODORI: Gyo = gyo!("ゝ", [Some("ゝ"), Some("ヽ"), Some("〳〵"), None, None],
+    daku: [Some("ゞ"), Some("ヾ"), Some("〴〵"), None, None]);
 
 /// 二行配列の第一の行（画面右列・上→下）— 縦書きの読み順で先。
 pub static FIRST_LINE: [&Gyo; 5] = [&A, &KA, &SA, &TA, &NA];
@@ -149,7 +165,7 @@ mod tests {
     fn ゐゑは第一級市民() {
         assert_eq!(WA.kana(1, Deflect::None), Some("ゐ"));
         assert_eq!(WA.kana(3, Deflect::None), Some("ゑ"));
-        assert_eq!(WA.kana(2, Deflect::None), None); // 空きは空きのまま
+        assert_eq!(WA.kana(2, Deflect::None), Some("う")); // わ行も五段を空けない（わ ゐ う ゑ を）
     }
 
     #[test]
@@ -167,5 +183,43 @@ mod tests {
         assert_eq!(reverse_lookup('ぱ'), Some(("は", 0)));
         assert_eq!(reverse_lookup('ゐ'), Some(("わ", 1)));
         assert_eq!(reverse_lookup('ん'), None); // 体系外は殻が字として扱ふ
+    }
+
+    #[test]
+    fn 旧仮名に要る字が揃ふ() {
+        let all: Vec<&str> = super::all()
+            .flat_map(|g| {
+                (0..5).flat_map(move |d| {
+                    [Deflect::None, Deflect::Daku, Deflect::Ko]
+                        .into_iter()
+                        .filter_map(move |f| g.kana(d, f))
+                })
+            })
+            .collect();
+        for k in [
+            "ゐ", "ゑ", "を", "ヷ", "ヸ", "ヹ", "ヺ", "ゔ", "っ", "ゃ", "ゅ", "ょ", "ぃ", "ぇ",
+        ] {
+            assert!(all.contains(&k), "{k}");
+        }
+        // 使はない小書き（並字で書く・漢字で書く。本人・2026-12-23）
+        for k in ["ぁ", "ぅ", "ぉ", "ゎ", "ヵ", "ヶ"] {
+            assert!(!all.contains(&k), "{k} は置かない");
+        }
+        // や行・わ行は五段を空けない
+        for g in [&YA, &WA] {
+            assert!(
+                (0..5).all(|d| g.kana(d, Deflect::None).is_some()),
+                "{}",
+                g.name
+            );
+        }
+        assert_eq!(
+            YA.kana(3, Deflect::None),
+            Some("え"),
+            "や行の え は ア行と同じ字"
+        );
+        // 原器の濁点（後置の b）も同じ表を引く: ゐ → ヸ・ゑ → ヹ
+        assert_eq!(crate::genki::dakuten('ゐ'), Some('ヸ'));
+        assert_eq!(crate::genki::dakuten('ゑ'), Some('ヹ'));
     }
 }

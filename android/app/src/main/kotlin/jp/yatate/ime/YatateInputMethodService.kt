@@ -46,6 +46,10 @@ class YatateInputMethodService : InputMethodService() {
         v.onChooseCandidate = { i -> session?.let { apply(it.choose(i)) } }
         // 候補の長押し — その候補の由来（ふりがなと出典）を鍵の場所に出す。選びはしない
         v.onCandidateDetail = { i -> v.yurai = session?.candidateYurai(i) }
+        v.onSymbol = { text -> symbol(text) }
+        v.onSpace = { hankaku -> direct(if (hankaku) " " else "　") }
+        // 改行は入力欄の動作（検索・送信）があればそれになる（InputMethodService.sendKeyChar）
+        v.onEnter = { sendKeyChar('\n') }
         board = v
         return v
     }
@@ -106,6 +110,24 @@ class YatateInputMethodService : InputMethodService() {
         session?.let { apply(it.op(o)) }
     }
 
+    /// 英数・記号の面の一打。仮名の踊り字（ゝ ゞ 〳〵 …）は打ちかけの読みへ積む
+    /// （「こ ゝ ろ」→ 心。核の core/src/odoriji.rs）。ほかは未確定を確定してから欄へ送る。
+    private fun symbol(text: String) {
+        val s = session ?: return
+        if (s.isComposing && text in KANA_ODORIJI) {
+            apply(s.kana(text))
+            return
+        }
+        direct(text)
+    }
+
+    /// 未確定があれば確定してから、字を欄へそのまま送る。
+    private fun direct(text: String) {
+        val s = session ?: return
+        if (s.isComposing) op(Op.COMMIT)
+        currentInputConnection?.commitText(text, 1)
+    }
+
     /// 未確定が無いときの削除は、アプリの一字消しへ返す。
     private fun deleteOrBackspace() {
         val s = session ?: return
@@ -150,5 +172,10 @@ class YatateInputMethodService : InputMethodService() {
             // 打てば由来の欄は閉ぢる（見てゐた候補はもう無いかもしれない）
             it.yurai = null
         }
+    }
+
+    private companion object {
+        /// 読みへ積む踊り字（國語の規則表の「踊り字」のうち仮名を繰り返すもの。iOS の殻と同じ）。
+        val KANA_ODORIJI = setOf("ゝ", "ゞ", "ヽ", "ヾ", "〳〵", "〴〵")
     }
 }

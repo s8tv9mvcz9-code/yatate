@@ -38,7 +38,7 @@
 //!
 //! ## 英字配列でも原器は成立する
 //!
-//! macOS の殻は**英字（US）配列のハード鍵盤**を前提にするが、原器の 33 鍵が要る
+//! macOS の殻は**英字（US）配列のハード鍵盤**を前提にするが、原器の 40 鍵が要る
 //! 物理位置は US にもすべて在る（`'` `;` `=` の三つが JIS の `:` `;` `^` に当たる）。
 //! 刻印は違ふが**指の置き場は同じ**なので、原器はそのまま打てる。
 //! これは「位置で引く」設計の当然の帰結であり、配列ごとの分岐は要らない。
@@ -79,12 +79,12 @@ const fn k(genki: char, code: &'static str, scan: Scan, mac: Mac, hid: Hid) -> K
     }
 }
 
-/// 原器が使ふ 33 鍵。清音 30 ＋ 前置シフト ＋ 濁点 ＋ 半濁点。
+/// 原器が使ふ 40 鍵。清音 30 ＋ 前置シフト ＋ 濁点 ＋ 半濁点 ＋ 最下段の句読点 3（、。・）＋ 小書きの z x c n（`^z` ＝ ょ ほか）。
 ///
 /// 並びは原器の紙面の順（`genki::FIRST_PLANE`）に合はせてある——
 /// 表を眺めたときに配列の形が見えるやうに。
 #[rustfmt::skip]
-pub static KAGI: [Kagi; 33] = [
+pub static KAGI: [Kagi; 40] = [
     // 右半面・数字列（あ〜お）
     k('0', "Digit0", 0x0B, 0x1D, 0x27), k('9', "Digit9", 0x0A, 0x19, 0x26),
     k('8', "Digit8", 0x09, 0x1C, 0x25), k('7', "Digit7", 0x08, 0x1A, 0x24),
@@ -114,6 +114,16 @@ pub static KAGI: [Kagi; 33] = [
     k(SHIFT,      "Equal", 0x0D, 0x18, 0x2E),
     k(DAKUTEN,    "KeyB",  0x30, 0x0B, 0x05),
     k(HANDAKUTEN, "KeyV",  0x2F, 0x09, 0x19),
+    // 最下段の句読点（、。・）— JIS・US とも刻印も位置も同じ
+    k(',', "Comma",  0x33, 0x2B, 0x36),
+    k('.', "Period", 0x34, 0x2F, 0x37),
+    k('/', "Slash",  0x35, 0x2C, 0x38),
+    // 第二面の小書き（^z ＝ ょ・^x ＝ ぇ・^c ＝ ゅ・^n ＝ っ。^v ＝ ぃ・^b ＝ ゃ は半濁点・濁点の鍵）
+    // — 前置シフトの後でだけ意味を持つ
+    k('z', "KeyZ",   0x2C, 0x06, 0x1D),
+    k('x', "KeyX",   0x2D, 0x07, 0x1B),
+    k('c', "KeyC",   0x2E, 0x08, 0x06),
+    k('n', "KeyN",   0x31, 0x2D, 0x11),
 ];
 
 /// `KeyboardEvent.code` から原器の文字へ。原器に無い鍵は `None`。
@@ -165,9 +175,9 @@ mod tests {
     use crate::genki::{FIRST_PLANE, SECOND_PLANE};
 
     #[test]
-    fn 三十三鍵ちやうどを覆ふ() {
-        // 清音 30 ＋ 前置シフト ＋ 濁点 ＋ 半濁点
-        assert_eq!(KAGI.len(), 33);
+    fn 四十鍵ちやうどを覆ふ() {
+        // 清音 30 ＋ 前置シフト ＋ 濁点 ＋ 半濁点 ＋ 句読点 3 ＋ 小書きの z x c n
+        assert_eq!(KAGI.len(), 40);
     }
 
     #[test]
@@ -209,7 +219,7 @@ mod tests {
             assert_eq!(genki_of_mac(k.mac), Some(k.genki), "kVK {:#04X}", k.mac);
             assert_eq!(genki_of_hid(k.hid), Some(k.genki), "HID {:#04X}", k.hid);
         }
-        assert_eq!(genki_of_code("KeyZ"), None, "原器に無い鍵");
+        assert_eq!(genki_of_code("KeyM"), None, "原器に無い鍵");
         assert_eq!(genki_of_code(""), None);
     }
 

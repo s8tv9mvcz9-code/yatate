@@ -38,8 +38,30 @@ import kotlin.math.roundToInt
 // 鍵盤の高さは変へない。「閉ぢる」か、次の一打（下段の鍵・外付け鍵盤・候補を選ぶ）で閉ぢる。
 // 由来を決めるのは核（core/src/yurai.rs）で、この View は貰つたものを明朝で描くだけである。
 //
+// ## 踊り字の鍵
+//
+// 仮名の面の左の列（iOS の機能列と同じ場所）の一番上に踊り字の鍵（核の `gojuon::ODORI`）を置く。
+// 行キーと同じ作法で、下へ書き下ろして ゝ・ヽ・〳〵、右へ逸らせば ゞ・ヾ・〴〵。字は打ちかけの読みへ積み、核が開いて変換する
+// （こ ゝ ろ → 心・いろ 〳〵 → 色々。core/src/odoriji.rs）。原器の第二面（^: ^; ^l ^k）と同じ字である。
+//
+// その下に ん・ー・、・。 の鍵（iOS の機能列と同じ四つ）。打ちかけの読みへ積む。
+// 小書き（っ ゃ ぃ ゅ ぇ ょ）と半濁点は行キーを左へ逸らす、濁点（ゔ・ヷヸヹヺ も）は右へ逸らす。
+//
 // 候補と由来の字は**康熙字典以來の活字の字形**（一點明體、[Kouki]）で出す（iOS と同じ）。
 // 書體が資源に無ければ明朝（Typeface.SERIF）に落ちる。
+
+/// 鍵盤の面 — 仮名（二行配列）・英数・記号（iOS の `Men` と同じ三つ）。
+enum class Men(val label: String) {
+    KANA("かな"), EISU("英数"), KIGOU("記号");
+
+    /// 次に出る面（面を替へる鍵にはこの名を書く）。
+    val next: Men
+        get() = when (this) {
+            KANA -> EISU
+            EISU -> KIGOU
+            KIGOU -> KANA
+        }
+}
 
 class FutakudariView(context: Context) : View(context) {
 
@@ -53,6 +75,12 @@ class FutakudariView(context: Context) : View(context) {
     var onChooseCandidate: ((Int) -> Unit)? = null
     /// 候補を長押しした（殻がその候補の由来を核から取つて [yurai] へ入れる）。選びはしない。
     var onCandidateDetail: ((Int) -> Unit)? = null
+    /// 英数・記号の面の一打（殻が、未確定を確定してから欄へ送る。仮名の踊り字は読みへ積む）。
+    var onSymbol: ((String) -> Unit)? = null
+    /// 未確定が無いときの空白（英数の面なら半角）。
+    var onSpace: ((Boolean) -> Unit)? = null
+    /// 未確定が無いときの改行（入力欄の動作——検索・送信——があればそれ）。
+    var onEnter: (() -> Unit)? = null
 
     /// 殻が入れ替へる表示（核から来たものをそのまま持つ）。
     var preedit: String = ""
@@ -73,6 +101,18 @@ class FutakudariView(context: Context) : View(context) {
         }
 
     private val layoutTable: Layout = Core.layout()
+
+    /// 記号の面の頁（核の表 core/src/yakumono.rs。iOS と同じ）。
+    private val kigouMen: List<KigouMen> = Core.kigou()
+
+    /// いまの面。面を替へる鍵で かな → 英数 → 記号 → かな。
+    private var men = Men.KANA
+    /// 英数の面の大文字（一打で降りる）。
+    private var shift = false
+    /// 記号の面の頁。記号の面へ入るたびに一頁目（約物）から。
+    private var kigouPage = 0
+    /// 押してゐる英数・記号の鍵。
+    private var gridPress: GridKey? = null
 
     // ── 触れてゐる最中の状態 ──────────────────────────────
     private var pressed: Gyo? = null
@@ -110,6 +150,7 @@ class FutakudariView(context: Context) : View(context) {
     private var barH = 0f          // 作業帯（未確定＋候補）
     private var keyH = 0f
     private var colW = 0f
+    private var fnW = 0f           // 仮名の面の左の列（踊り字・ん・ー・、・。）
     private var funcH = 0f
 
     private val paperPaint = Paint().apply { isAntiAlias = true }
@@ -121,6 +162,13 @@ class FutakudariView(context: Context) : View(context) {
     private val fringePaint = Paint().apply {
         isAntiAlias = true
         textAlign = Paint.Align.CENTER
+    }
+
+    /// 英数・記号の鍵の字。
+    private val gridPaint = Paint().apply {
+        isAntiAlias = true
+        textAlign = Paint.Align.CENTER
+        color = Color.rgb(0x25, 0x22, 0x1E)
     }
 
     /// 康熙字典以來の活字の字形（一點明體）。無ければ明朝。
@@ -175,7 +223,8 @@ class FutakudariView(context: Context) : View(context) {
         barH = h * 0.16f
         funcH = h * 0.14f
         keyH = (h - barH - funcH) / 5f
-        colW = w / 2f
+        fnW = w * 0.15f
+        colW = (w - fnW) / 2f
         textPaint.textSize = keyH * 0.46f
         fringePaint.textSize = barH * 0.30f
         candPaint.textSize = barH * 0.32f
@@ -201,7 +250,12 @@ class FutakudariView(context: Context) : View(context) {
         if (y != null) {
             // 候補を長押しした — 鍵の場所にその候補の由来を出す（高さは変へない）
             drawYurai(canvas, y)
+        } else if (men != Men.KANA) {
+            // 英数・記号の面 — 行キーの場所（高さは変へない）に四段で並べる
+            drawGrid(canvas)
         } else {
+            // 左の列 — 踊り字・ん・ー・、・。
+            drawKanaColumn(canvas)
             // 行キー — 左が第二の行、右が第一の行（縦書きの紙面に合はせる）
             for (row in 0 until 5) {
                 layoutTable.second.getOrNull(row)?.let { drawGyo(canvas, it, 0, row) }
@@ -239,7 +293,7 @@ class FutakudariView(context: Context) : View(context) {
 
     private fun gyoRect(col: Int, row: Int): RectF {
         val pad = 4f
-        val l = col * colW + pad
+        val l = fnW + col * colW + pad
         val t = barH + row * keyH + pad
         return RectF(l, t, l + colW - pad * 2, t + keyH - pad * 2)
     }
@@ -410,18 +464,149 @@ class FutakudariView(context: Context) : View(context) {
         }
     }
 
-    private data class FuncKey(val label: String, val rect: RectF, val action: () -> Unit)
+    /// 機能の鍵。[gyo] が在れば行キーと同じく**書き下ろしで段を選ぶ**鍵（左の列の踊り字）で、[action] は使はない。
+    private data class FuncKey(
+        val label: String,
+        val rect: RectF,
+        val gyo: Gyo? = null,
+        val action: () -> Unit = {},
+    )
 
+    /// 踊り字の行（核の `gojuon::ODORI`）。古い核なら無い。
+    private val odori: Gyo? = layoutTable.extra.firstOrNull()
+
+    // 下の段 — 面の切り替へ・変換（未確定が無ければ空白）・次候補・削除・確定（無ければ改行）。
+    // どの面でも空白と改行が打てる（以前は未確定が無いと何も起きなかつた）。
     private fun functionKeys(): List<FuncKey> {
         val top = height - funcH
-        val w = width / 4f
+        val w = width / 5f
         fun r(i: Int) = RectF(i * w + 4f, top + 4f, (i + 1) * w - 4f, height - 4f)
+        val empty = preedit.isEmpty()
         return listOf(
-            FuncKey("変換", r(0)) { onConvert?.invoke() },
-            FuncKey("次候補", r(1)) { onNextCandidate?.invoke() },
-            FuncKey("削除", r(2)) { onDelete?.invoke() },
-            FuncKey("確定", r(3)) { onCommit?.invoke() },
+            FuncKey(men.next.label, r(0)) { switchMen() },
+            FuncKey(if (empty) "空白" else "変換", r(1)) {
+                if (empty) onSpace?.invoke(men == Men.EISU) else onConvert?.invoke()
+            },
+            FuncKey("次候補", r(2)) { onNextCandidate?.invoke() },
+            FuncKey("削除", r(3)) { onDelete?.invoke() },
+            FuncKey(if (empty) "改行" else "確定", r(4)) {
+                if (empty) onEnter?.invoke() else onCommit?.invoke()
+            },
         )
+    }
+
+    // 仮名の面の左の列 — 一番上が踊り字（書き下ろしで段を選ぶ）、その下が ん・ー・、・。（触れて積む）。
+    private fun kanaColumnKeys(): List<FuncKey> {
+        fun r(row: Int) = RectF(4f, barH + row * keyH + 4f, fnW - 4f, barH + (row + 1) * keyH - 4f)
+        val keys = ArrayList<FuncKey>()
+        odori?.let { keys.add(FuncKey(it.name, r(0), gyo = it)) }
+        for (k in listOf("ん", "ー", "、", "。")) {
+            if (keys.size >= 5) break
+            keys.add(FuncKey(k, r(keys.size)) { onKana?.invoke(k) })
+        }
+        return keys
+    }
+
+    private fun drawKanaColumn(canvas: Canvas) {
+        for (k in kanaColumnKeys()) {
+            keyPaint.color = if (k.gyo != null && pressed === k.gyo) slipFace else keyFace
+            canvas.drawRoundRect(k.rect, 10f, 10f, keyPaint)
+            keyPaint.color = keyEdge
+            canvas.drawRoundRect(k.rect, 10f, 10f, Paint(keyPaint).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 1.5f
+            })
+            textPaint.color = sumi
+            canvas.drawText(
+                k.label, k.rect.centerX(), k.rect.centerY() + textPaint.textSize * 0.35f, textPaint
+            )
+        }
+    }
+
+    private fun switchMen() {
+        men = men.next
+        shift = false
+        kigouPage = 0
+        gridPress = null
+        pressed = null
+        pressedRect = null
+        invalidate()
+    }
+
+    // ── 英数・記号の面 ────────────────────────────────────
+    //
+    // 四段。最下段の左に ⇧（英数）か頁を替へる鍵（記号、次の頁の名）を置く。⌫ は下の段の「削除」。
+
+    private data class GridKey(val label: String, val rect: RectF, val kind: Int, val text: String)
+
+    private fun gridRows(): List<List<String>> = when (men) {
+        Men.EISU -> EISU_ROWS
+        Men.KIGOU -> kigouMen.getOrNull(kigouPage)?.rows ?: emptyList()
+        Men.KANA -> emptyList()
+    }
+
+    private fun gridKeys(): List<GridKey> {
+        val rows = gridRows()
+        if (rows.isEmpty()) return emptyList()
+        val top = barH
+        val rowH = (height - barH - funcH) / rows.size
+        val out = ArrayList<GridKey>()
+        rows.forEachIndexed { r, row ->
+            val lead = if (r == rows.size - 1) 1 else 0
+            val w = width.toFloat() / (row.size + lead)
+            fun rect(i: Int) =
+                RectF(i * w + 3f, top + r * rowH + 3f, (i + 1) * w - 3f, top + (r + 1) * rowH - 3f)
+            if (lead == 1) {
+                if (men == Men.EISU) {
+                    out.add(GridKey(if (shift) "⇪" else "⇧", rect(0), KIND_SHIFT, ""))
+                } else {
+                    val next = kigouMen.getOrNull((kigouPage + 1) % kigouMen.size.coerceAtLeast(1))
+                    out.add(GridKey(next?.name ?: "", rect(0), KIND_PAGE, ""))
+                }
+            }
+            row.forEachIndexed { i, ch ->
+                val t = if (men == Men.EISU && shift) ch.uppercase() else ch
+                out.add(GridKey(t, rect(i + lead), KIND_CHAR, t))
+            }
+        }
+        return out
+    }
+
+    private fun drawGrid(canvas: Canvas) {
+        for (k in gridKeys()) {
+            keyPaint.color = when {
+                gridPress?.rect == k.rect -> slipFace
+                k.kind != KIND_CHAR -> Color.rgb(0xF0, 0xEA, 0xDC)
+                else -> keyFace
+            }
+            canvas.drawRoundRect(k.rect, 8f, 8f, keyPaint)
+            keyPaint.color = keyEdge
+            canvas.drawRoundRect(k.rect, 8f, 8f, Paint(keyPaint).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 1.5f
+            })
+            gridPaint.textSize = minOf(k.rect.height() * 0.46f, k.rect.width() * 0.62f)
+            if (k.label.length > 1) gridPaint.textSize *= 0.8f
+            canvas.drawText(
+                k.label, k.rect.centerX(),
+                k.rect.centerY() + gridPaint.textSize * 0.35f, gridPaint
+            )
+        }
+    }
+
+    private fun gridKeyAt(x: Float, y: Float): GridKey? =
+        gridKeys().firstOrNull { it.rect.contains(x, y) }
+
+    private fun pressGrid(k: GridKey) {
+        when (k.kind) {
+            KIND_SHIFT -> shift = !shift
+            KIND_PAGE -> if (kigouMen.isNotEmpty()) kigouPage = (kigouPage + 1) % kigouMen.size
+            else -> {
+                onSymbol?.invoke(k.text)
+                shift = false
+            }
+        }
+        invalidate()
     }
 
     private fun drawFunctionRow(canvas: Canvas) {
@@ -479,7 +664,29 @@ class FutakudariView(context: Context) : View(context) {
                     }
                     return true
                 }
-                val col = if (x < colW) 0 else 1
+                if (men != Men.KANA) {
+                    gridPress = gridKeyAt(x, y)
+                    invalidate()
+                    return true
+                }
+                if (x < fnW) {
+                    val k = kanaColumnKeys().firstOrNull { it.rect.contains(x, y) } ?: return true
+                    val g = k.gyo
+                    if (g == null) {
+                        k.action()
+                        return true
+                    }
+                    // 踊り字の鍵 — 行キーと同じく、書き下ろしで段、右へ逸らして濁り
+                    pressed = g
+                    pressedRect = k.rect
+                    startX = x
+                    startY = y
+                    curDan = 0
+                    curDeflect = Deflect.NONE
+                    invalidate()
+                    return true
+                }
+                val col = if (x - fnW < colW) 0 else 1
                 val row = ((y - barH) / keyH).toInt().coerceIn(0, 4)
                 val line = if (col == 0) layoutTable.second else layoutTable.first
                 pressed = line.getOrNull(row) ?: return true
@@ -550,6 +757,13 @@ class FutakudariView(context: Context) : View(context) {
                     panelDrag = false
                     return true
                 }
+                val g = gridPress
+                if (g != null) {
+                    gridPress = null
+                    // 押した鍵の上で離した時だけ打つ（滑らせて外したら打たない）
+                    if (gridKeyAt(event.x, event.y)?.rect == g.rect) pressGrid(g) else invalidate()
+                    return true
+                }
                 val gyo = pressed
                 pressed = null
                 pressedRect = null
@@ -565,6 +779,7 @@ class FutakudariView(context: Context) : View(context) {
                 candLongFired = false
                 closePressed = false
                 panelDrag = false
+                gridPress = null
                 pressed = null
                 pressedRect = null
                 invalidate()
@@ -589,5 +804,17 @@ class FutakudariView(context: Context) : View(context) {
     private companion object {
         /// 長押しと見なすまでの時間。iOS の殻（`onLongPressGesture(minimumDuration: 0.45)`）に揃へる。
         const val LONG_PRESS_MS = 450L
+
+        const val KIND_CHAR = 0
+        const val KIND_SHIFT = 1
+        const val KIND_PAGE = 2
+
+        /// 英数の面の並び（QWERTY。iOS の殻と同じ）。
+        val EISU_ROWS = listOf(
+            listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
+            listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
+            listOf("a", "s", "d", "f", "g", "h", "j", "k", "l", "-"),
+            listOf("z", "x", "c", "v", "b", "n", "m", ",", ".", "?"),
+        )
     }
 }

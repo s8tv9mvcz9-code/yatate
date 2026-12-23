@@ -913,6 +913,15 @@ pub extern "C" fn yatate_gojuon_lines() -> *mut c_char {
     out(s)
 }
 
+/// 記号の面（約物・記号・数・半角）。TSV 一行一段: `頁の名\t字\t字…`（核の `yakumono::men_tsv`）。
+///
+/// # Safety
+/// 返り値は [`yatate_string_free`] へ渡すこと。
+#[no_mangle]
+pub extern "C" fn yatate_kigou_men() -> *mut c_char {
+    out(yatate_core::yakumono::men_tsv())
+}
+
 /// 仮名から（行, 段）への逆引き。TSV: `仮名\t行\t段`。
 ///
 /// 濁点・半濁点・小書きも基底の鍵へ畳まれる（核の `reverse_lookup` そのもの）。
@@ -1310,7 +1319,7 @@ mod tests {
     fn 表がすべて核から出る() {
         unsafe {
             let kagi = take(yatate_kagi_table());
-            assert_eq!(kagi.lines().count(), kagi::KAGI.len(), "33 鍵ちやうど");
+            assert_eq!(kagi.lines().count(), kagi::KAGI.len(), "40 鍵ちやうど");
 
             let planes = take(yatate_genki_planes());
             let first = planes.lines().filter(|l| l.starts_with("1\t")).count();
@@ -1323,6 +1332,10 @@ mod tests {
             assert!(gojuon.lines().count() > 50);
             assert!(gojuon.contains("わ\t1\tnone\tゐ"), "ゐ は第一級");
             assert!(gojuon.contains("わ\t3\tnone\tゑ"), "ゑ は第一級");
+
+            let men = take(yatate_kigou_men());
+            assert!(men.starts_with("約物\t"), "記号の面の一頁目は約物");
+            assert!(men.contains("〳〵"));
 
             let lines = take(yatate_gojuon_lines());
             assert_eq!(lines.lines().count(), 10);

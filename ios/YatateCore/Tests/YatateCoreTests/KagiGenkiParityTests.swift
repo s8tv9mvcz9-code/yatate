@@ -137,7 +137,7 @@ final class KagiParityTests: XCTestCase {
         }
     }
 
-    /// **この表の存在理由。** 原器の 33 鍵すべてが、位置から引いて打てること。
+    /// **この表の存在理由。** 原器の 40 鍵すべてが、位置から引いて打てること。
     ///
     /// 位置 → 原器の文字 → 仮名、が最後まで繋がるかを見る。
     /// どこか一つでも欠ければ「その鍵だけ黙つて効かない」になる。
@@ -150,6 +150,8 @@ final class KagiParityTests: XCTestCase {
             XCTAssertEqual(fromMac, fromHid, "macOS と iOS が違ふ鍵を指してゐる")
 
             let s = Session()
+            // 第二面だけの鍵（小書きの c ＝ ^c）は前置シフトの後で受ける
+            if !s.wantsKey(fromMac) { _ = s.key("^") }
             XCTAssertTrue(s.wantsKey(fromMac), "'\(fromMac)' を殻が受けない")
         }
     }

@@ -746,7 +746,8 @@ fn jibiki(args: &Value) -> Out {
         return Err(ToolError("読みが空。".into()));
     }
     let limit = limit_arg(args, 20, 50)?;
-    let mut words = jisho::lookup(&yomi);
+    // 読みの踊り字は開いてから引く（こゝろ → こころ、いろ〳〵 → いろいろ）。由来は打つた読みで調べる
+    let mut words = jisho::lookup(&yatate_core::odoriji::hiraku(&yomi));
     words.sort_by(|a, b| a.cost.cmp(&b.cost).then(a.surface.cmp(b.surface)));
     // 同じ表記（旧字へ揃へて）は一つにまとめる——品詞 ID ごとに語が分かれて出るため
     let mut seen: Vec<String> = Vec::new();
@@ -798,7 +799,12 @@ fn key_name(k: &KeyId) -> String {
 fn kehai_tool(args: &Value) -> Out {
     let text = str_arg(args, "text", false)?;
     check_len(text, MAX_TEXT, "文")?;
-    let prev = text
+    // 末尾の踊り字は開いて、繰り返した仮名を前の一字とする（こゝ → こ）
+    let tail: String = {
+        let cs: Vec<char> = text.chars().collect();
+        cs[cs.len().saturating_sub(8)..].iter().collect()
+    };
+    let prev = yatate_core::odoriji::hiraku(&tail)
         .chars()
         .last()
         .map(|c| to_hira(&c.to_string()).chars().next().unwrap_or(c));
@@ -1228,6 +1234,33 @@ mod tests {
         assert_eq!(sc(&r)["text"], "國々の學びいよ〳〵");
         let r = call("kehai", &json!({ "text": "いよ〳〵" })).unwrap();
         assert_eq!(r["isError"], false);
+    }
+
+    /// 讀みを受ける道具は、讀みの踊り字を開いて引く（字引・補完・墨の氣配）
+    #[test]
+    fn yomi_tools_open_odoriji() {
+        let r = call("jibiki", &json!({ "yomi": "こゝろ" })).unwrap();
+        assert_eq!(sc(&r)["yomi"], "こゝろ", "打つた讀みのまま返す");
+        assert!(sc(&r)["words"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w["surface"] == "心"));
+        let r = call("jibiki", &json!({ "yomi": "いろ〳〵" })).unwrap();
+        assert!(sc(&r)["words"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w["surface"] == "色々"));
+        let r = call("hokan", &json!({ "yomi": "こゝ" })).unwrap();
+        assert!(
+            !sc(&r)["candidates"].as_array().unwrap().is_empty(),
+            "こゝ → ここ… の候補"
+        );
+        // こゝ の次は こ の次と同じ氣配
+        let a = call("kehai", &json!({ "text": "こゝ" })).unwrap();
+        let b = call("kehai", &json!({ "text": "こ" })).unwrap();
+        assert_eq!(sc(&a)["gyo"], sc(&b)["gyo"]);
     }
 
     /// 一點明體はくの字点の上下を em の枠の端まで描く — 縱に一字分づつ隙間なく積めば一つに繋がる。
