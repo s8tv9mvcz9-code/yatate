@@ -264,6 +264,17 @@ fn okosu_with(c: &Chii, only: Option<&str>) -> Vec<String> {
                     continue;
                 }
             }
+            // 牙喉音の合口で「ゑ」の型が立つ韻（仙・元・先・齊・祭・麻の合口）は「くゑ」「ぐゑ」だけ——
+            // 權 くゑん・縣 くゑん・元 ぐゑん・化 くゑ。同じ韻の「え」の型（けん）は舌・歯の声（全 ぜん・
+            // 説 せつ）のためのもの。宣長『字音假字用格』は クヰ・クヱ を立てず キ・ケ に含めたが（權 けん）、
+            // 古例は区別する（沼本克明『日本漢字音の歴史』293 頁）。古例に拠つて くゑ に一本化する
+            if matches!(g, 'k' | 'g') && c.ko == Some('合') {
+                if let Some(r) = k.strip_prefix('エ') {
+                    if ks.iter().any(|w| w.strip_prefix('ヱ') == Some(r)) {
+                        continue;
+                    }
+                }
+            }
             // わ行は合口だけ（匣・云の開口に「わ」を立てない）
             if g == 'w' && c.ko != Some('合') && !k.starts_with(['ワ', 'ヰ', 'ヱ']) {
                 continue;
@@ -375,6 +386,16 @@ mod tests {
         );
         let c = parse("幫二山入").unwrap();
         assert_eq!((c.ko, c.yun, c.sei), (None, '山', '入'));
+    }
+
+    #[test]
+    fn 牙喉音の合口の_ゑ_の韻は_くゑ_ぐゑ_だけ() {
+        // 權 群合三仙・縣 匣合四先・元 疑合三元 → くゑん・ぐゑん（けん・げん は立てない）
+        let r = jion('權');
+        assert!(r.iter().any(|x| x == "くゑん") && !r.iter().any(|x| x == "けん"));
+        assert!(jion('元').iter().any(|x| x == "ぐゑん"));
+        // 舌・歯の声の合口は え のまま（全 從合三仙 ぜん）
+        assert!(jion('全').iter().any(|x| x == "ぜん"));
     }
 
     #[test]

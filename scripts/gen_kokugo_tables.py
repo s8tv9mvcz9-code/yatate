@@ -67,7 +67,7 @@ KINDS = {
 }
 
 # 古送りの補（品詞）。核（core/src/okuri.rs）がこれで後ろに来てよい仮名を決める。
-OKURI_HINSHI = {"動詞", "形容詞", "形容動詞"}
+OKURI_HINSHI = {"動詞", "形容詞", "形容動詞", "名詞"}
 
 
 def read_rows(path: str = SRC) -> list[list[str]]:
