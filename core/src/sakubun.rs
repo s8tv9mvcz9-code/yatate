@@ -1158,6 +1158,18 @@ fn bunmatsu(b: &[char]) -> Option<Chars> {
         "でしまった",
         "てしまつた",
         "でしまつた",
+        "て仕舞いました",
+        "で仕舞いました",
+        "て仕舞ひました",
+        "で仕舞ひました",
+        "て仕舞った",
+        "で仕舞った",
+        "て終いました",
+        "で終いました",
+        "て終ひました",
+        "で終ひました",
+        "て終った",
+        "で終った",
     ] {
         if ends(b, p) {
             let inner = cut(b, p.chars().count());
@@ -1815,6 +1827,7 @@ fn setsuzoku(s: &mut Chars, book: &mut Book) {
             && matches!(out.last(), Some('っ' | 'ん' | 'い'))
             && s.get(i + 1)
                 .is_some_and(|&c| matches!(c, '、' | 'ゐ' | 'も') || is_kanji(c))
+            && !jukushita_te(&out, &s[i + 1..])
         {
             if let Some(mut r) = renyou_of_te(&out, s[i] == 'で') {
                 let from = format!("{}{}", st(&out[out.len().saturating_sub(2)..]), s[i]);
@@ -2195,6 +2208,22 @@ fn one_sentence(sent: &[char], book: &mut Book) -> Chars {
     out.extend_from_slice(aside);
     out.extend_from_slice(post);
     out
+}
+
+/// て形を連用形＋て に戻さない、熟した言ひ方か。`before` は て の前、`after` は て の後ろ。
+///
+/// - 「やって来る」— 遣る の連用形に戻した「やりて來る」は文語の用例に無い熟した形なので、て形のまま残す
+///   （文末の 來ました は 來たり へ直る）
+/// - 補助動詞の「〜て仕舞ふ・〜て終ふ」— 文末なら文末の段が完了の ぬ／つ へ直す（默りぬ）。文中は
+///   て形だけを戻すと「止みて終つた」と半ば口語の形になるので、句ごと触らない
+fn jukushita_te(before: &[char], after: &[char]) -> bool {
+    let n = before.len();
+    let yatte = n >= 2 && before[n - 2] == 'や' && before[n - 1] == 'っ' && {
+        n == 2 || !is_hira(before[n - 3]) || is_particle(before[n - 3])
+    };
+    (yatte && matches!(after.first(), Some('来' | '來')))
+        || starts_at(after, 0, &['仕', '舞'])
+        || after.first() == Some(&'終')
 }
 
 /// 大書きの促音（漢字か仮名の後の つた・つて・つたら）を小書きに直し、直したかを返す。
@@ -2903,8 +2932,8 @@ mod tests {
         assert_eq!(b("本を読んで、眠った。"), "本を讀みて、眠りたり。");
         assert_eq!(b("川で泳いで渡った。"), "川にて泳ぎて渡りたり。");
         assert_eq!(b("ここで待っている。"), "ここにて待ちてゐる。"); // 補助動詞 ゐる の前も連用形＋て
-        assert_eq!(b("それについて、考えた。"), "それについて、考へたり。");
-        // 通う／通る は直前の格助詞で決める
+        assert_eq!(b("それについて、考えた。"), "それにつきて、考へたり。"); // 複合辞 について は 付く の連用形＋て
+                                                                             // 通う／通る は直前の格助詞で決める
         assert_eq!(b("道を通った。"), "道を通りたり。");
         assert_eq!(b("毎日学校に通った。"), "每日學校に通ひたり。");
         assert_eq!(b("事件が起った。"), "事件が起りたり。");
@@ -2963,8 +2992,9 @@ mod tests {
             b("莫迦なことをおっしゃいますな。"),
             "莫迦なことをのたまふ。"
         );
-        // 大書きの促音で書いた て形も連用形＋て（やつて → やりて）
-        assert_eq!(b("その下へやつて來ました。"), "その下へやりて來たり。");
+        // 熟した「やって来る」は て形のまま（遣りて來 は文語の用例に無い）。文末の 來ました は 來たり
+        assert_eq!(b("その下へやつて來ました。"), "その下へやつて來たり。");
+        assert_eq!(b("默つて仕舞つた。"), "默りぬ。"); // 補助動詞の 仕舞ふ は完了の ぬ
         assert_eq!(b("宜しゅうございます。"), "宜し。");
         assert_eq!(b("ええ可うございますともね。"), "ええ可し。");
         assert_eq!(
