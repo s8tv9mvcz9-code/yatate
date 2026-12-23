@@ -570,8 +570,10 @@ fn verb_of_stem(stem: &[char]) -> Option<Verb> {
         let rentai = match last {
             '出' => "出づる",
             '寝' => "寝ぬる",
+            '寢' => "寢ぬる",
             '得' => "得る",
             '経' => "経る",
+            '經' => "經る",
             _ => s,
         };
         return Some(Verb {
@@ -620,12 +622,16 @@ fn renyou_of_onbin(r: &[char], table: &[(&str, char)]) -> Option<Chars> {
             .iter()
             .map(|&c| if c == 'は' { 'わ' } else { c })
             .collect();
-        let hit = [key.as_str(), modern.as_str()].into_iter().find_map(|k| {
-            table
-                .binary_search_by(|(s, _)| s.cmp(&k))
-                .ok()
-                .map(|i| table[i])
-        });
+        // 正字で書いた語幹（讀・會・歸）も辞書の新字の語幹で引く。書き出すのは書き手の字のまま
+        let shinji: String = modern.chars().map(crate::shinkana::shinji_of).collect();
+        let hit = [key.as_str(), modern.as_str(), shinji.as_str()]
+            .into_iter()
+            .find_map(|k| {
+                table
+                    .binary_search_by(|(s, _)| s.cmp(&k))
+                    .ok()
+                    .map(|i| table[i])
+            });
         let Some((stem, gyou)) = hit else {
             continue;
         };
@@ -633,8 +639,13 @@ fn renyou_of_onbin(r: &[char], table: &[(&str, char)]) -> Option<Chars> {
         let gyou = &*gyou.encode_utf8(&mut buf);
         let renyou = hyou::ONBIN_GYOU.iter().find(|&&(k, _)| k == gyou)?.1;
         let mut out = cut(r, n);
-        // 語幹の現代仮名遣ひの「わ」（終わ・味わ）は歴史的仮名遣ひの「は」
-        push(&mut out, &respell_stem(stem));
+        // 語幹の現代仮名遣ひの「わ」（終わ・味わ）は歴史的仮名遣ひの「は」。字は書き手のまま（讀 を 読 にしない）
+        if shinji != modern && stem == shinji {
+            // 正字の語幹で当たつた（讀 → 読）。書き手の字（と は）をそのまま残す
+            out.extend_from_slice(tail);
+        } else {
+            push(&mut out, &respell_stem(stem));
+        }
         push(&mut out, renyou);
         return Some(out);
     }
@@ -686,7 +697,8 @@ fn renyou_of_te(inner: &[char], voiced: bool) -> Option<Chars> {
             let n = w.chars().count();
             let word_start = w == "行" || r.len() == n || {
                 let prev = r[r.len() - n - 1];
-                !is_hira(prev) || is_particle(prev)
+                // 強くなつた・靜かになつた の な は「なる」（形容詞の連用形・に の後）
+                !is_hira(prev) || is_particle(prev) || (w == "な" && prev == 'く')
             };
             if ends(&r, w) && word_start {
                 r = cut(&r, n);
@@ -1362,6 +1374,15 @@ fn ishi_mu(b: &[char]) -> Option<Chars> {
         return None;
     }
     if b.last() == Some(&'う') && n > 2 && is_kanji(b[n - 3]) {
+        // 正字正かなの意志（行かう・思はう・歸らう）は あ段＋う → あ段＋む
+        if matches!(
+            b[n - 2],
+            'か' | 'が' | 'さ' | 'た' | 'な' | 'ば' | 'ま' | 'ら' | 'は' | 'わ'
+        ) {
+            let mut r = cut(b, 1);
+            r.push('む');
+            return Some(r);
+        }
         let a = match b[n - 2] {
             'こ' => 'か',
             'ご' => 'が',
@@ -1448,6 +1469,7 @@ fn tsunagi_katsuyou(out: &[char], rest: &[char]) -> Option<(usize, Chars, &'stat
     let at = |p: &str| starts_at(rest, 0, &chars(p));
     for (p, ba) in [
         ("ので、", true),
+        ("から、", true),
         ("けれど、", false),
         ("けれども、", false),
         ("けど、", false),
@@ -2141,6 +2163,10 @@ fn one_sentence(sent: &[char], book: &mut Book) -> Chars {
         return out;
     }
 
+    // 促音を大書きにした正字正かな（待つて・行つた・暑かつた）は、規則を当てる間だけ小書きにして、
+    // 書き上げた後に大書きへ戻す（書き手の書き方を変へない）
+    let ookaki = sokuon_ookaki(&mut s);
+
     buntou(&mut s, 0, book);
     goi(&mut s, book);
     kanazukai(&mut s, book);
@@ -2156,12 +2182,36 @@ fn one_sentence(sent: &[char], book: &mut Book) -> Chars {
         book.add("bunmatsu", &from, &to, "文末を文語へ");
         s = r;
     }
+    if ookaki {
+        for c in s.iter_mut() {
+            if *c == 'っ' {
+                *c = 'つ';
+            }
+        }
+    }
 
     let mut out = pre.to_vec();
     out.extend(s);
     out.extend_from_slice(aside);
     out.extend_from_slice(post);
     out
+}
+
+/// 大書きの促音（漢字か仮名の後の つた・つて・つたら）を小書きに直し、直したかを返す。
+/// 「につこり」のやうな仮名書きの副詞は た・て が続かないので触らない。
+fn sokuon_ookaki(s: &mut Chars) -> bool {
+    let mut changed = false;
+    for i in 1..s.len() {
+        let prev = s[i - 1];
+        if s[i] == 'つ'
+            && matches!(s.get(i + 1), Some('た' | 'て'))
+            && (is_kanji(prev) || (is_hira(prev) && !matches!(prev, 'っ' | 'つ')))
+        {
+            s[i] = 'っ';
+            changed = true;
+        }
+    }
+    changed
 }
 
 /// 引用（「」『』とコードの ``）の範囲に印を付ける。閉ぢの無い開きは引用と見ない。
@@ -2913,7 +2963,8 @@ mod tests {
             b("莫迦なことをおっしゃいますな。"),
             "莫迦なことをのたまふ。"
         );
-        assert_eq!(b("その下へやつて來ました。"), "その下へやつて來たり。");
+        // 大書きの促音で書いた て形も連用形＋て（やつて → やりて）
+        assert_eq!(b("その下へやつて來ました。"), "その下へやりて來たり。");
         assert_eq!(b("宜しゅうございます。"), "宜し。");
         assert_eq!(b("ええ可うございますともね。"), "ええ可し。");
         assert_eq!(

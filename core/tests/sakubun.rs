@@ -231,3 +231,28 @@ fn 回す前に書いた答へ合はせ() {
         .count();
     assert!(ok >= 25, "期待どほりの文 {ok}/50（25 を下回つた）");
 }
+
+/// 正字正かなで書いた口語（さう思ひます・行かう・待つてゐる）→ 文語の答へ合はせ（回す前に書いた表
+/// tests/data/sakubun_seikana_kougo.tsv、50 文）。2026-12-23 に 29 → 47。既定（文体そのまま・正字正かな）は
+/// 第一欄を書き換へない — 書き換はる 2 文は表の入力の新字（駅・毎）で、正字へ直るのが正しい
+#[test]
+fn 正字正かなの口語から文語へ() {
+    use yatate_core::sakubun::seiji_seikana;
+    let text = std::fs::read_to_string("tests/data/sakubun_seikana_kougo.tsv").unwrap();
+    let (mut ok, mut mama, mut n) = (0, 0, 0);
+    for line in text
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+    {
+        let (src, want) = line.split_once('\t').unwrap();
+        n += 1;
+        ok += usize::from(bungoka(src).text == want);
+        mama += usize::from(seiji_seikana(src, false).text == src);
+    }
+    assert_eq!(n, 50);
+    assert!(ok >= 47, "期待どほりの文 {ok}/50（47 を下回つた）");
+    assert!(
+        mama >= 48,
+        "既定で書き換はらない文 {mama}/50（48 を下回つた）"
+    );
+}
