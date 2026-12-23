@@ -30,6 +30,7 @@ DATA = os.path.join(ROOT, "core", "data", "jisho.tsv")
 OUT_RUST = os.path.join(ROOT, "core", "src", "generated", "jisho_table.rs")
 AZOOKEY = os.path.join(ROOT, "core", "data", "azookey", "jisho.tsv")
 UNIDIC = os.path.join(ROOT, "core", "data", "jisho_unidic.tsv")
+HOI = os.path.join(ROOT, "ssot", "jisho_hoi.tsv")
 
 JIRITSU, FUZOKU = "自", "付"
 POS_RUST = {JIRITSU: "Pos::Jiritsu", FUZOKU: "Pos::Fuzoku"}
@@ -212,6 +213,26 @@ def load_unidic(path: str = UNIDIC) -> list:
     return out
 
 
+def load_hoi(path: str = HOI) -> list:
+    """辞書の補遺（ssot/jisho_hoi.tsv・人が書く）。(読み, 表記, 品詞, 出典, 品詞の手本) の並び。
+
+    品詞の手本は、品詞 ID と意味 ID を借りる普段の言葉の語の表記（過客 → 旅客）。同じ表記の語が
+    azooKey に無いと ID 無しの素朴な規則で繋がり、前後の語と繋がる候補に負けるため。"""
+    out = []
+    if not os.path.exists(path):
+        return out
+    with open(path, encoding="utf-8") as f:
+        for lineno, line in enumerate(f, 1):
+            line = line.rstrip("\n")
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if len(parts) not in (4, 5) or parts[2] not in POS_RUST or not parts[3].strip():
+                raise SystemExit(f"{path}:{lineno} 形が違ふ（読み・表記・品詞・出典・品詞の手本）: {line!r}")
+            out.append(tuple(parts[:4]) + ((parts[4] if len(parts) == 5 else ""),))
+    return out
+
+
 def with_unidic(rows, unidic):
     """文語の辞書に無い UniDic の語を、最も稀な度数（1）で足す（並びは normalize と同じ）。"""
     have = {(y, s) for y, s, _, _ in rows}
@@ -219,12 +240,16 @@ def with_unidic(rows, unidic):
     return normalize(list(rows) + extra)
 
 
-def emit_rust(rows, meta: dict, cids: dict | None = None, unidic: list | None = None) -> str:
+def emit_rust(rows, meta: dict, cids: dict | None = None, unidic: list | None = None,
+              hoi: list | None = None) -> str:
     """読み単位に畳んだ静的配列。実行時パースをしない。"""
     cids = cids or {}
     grouped: list[tuple[str, list]] = []
+    model = {(y, s): m for y, s, _, _, m in (hoi or []) if m}
     for yomi, surface, freq, pos in rows:
         cid = lend(cids, yomi, surface, pos)
+        if not cid and (yomi, surface) in model:
+            cid = cids.get((model[(yomi, surface)], pos), [])
         if grouped and grouped[-1][0] == yomi:
             grouped[-1][1].append((surface, freq, pos, cid))
         else:
@@ -279,6 +304,14 @@ def emit_rust(rows, meta: dict, cids: dict | None = None, unidic: list | None = 
     ]
     lines += ['    ("%s", "%s", "%s"),' % t for t in uni]
     lines += ["];", ""]
+    ho = sorted({(y, s, src) for y, s, _, src, _ in (hoi or [])})
+    lines += [
+        "/// 辞書の補遺の語と出典（読み, 表記, 用例の作品）。(読み, 表記) の昇順。ssot/jisho_hoi.tsv から。",
+        "#[rustfmt::skip]",
+        "pub static HOI: [(&str, &str, &str); %d] = [" % len(ho),
+    ]
+    lines += ['    ("%s", "%s", "%s"),' % t for t in ho]
+    lines += ["];", ""]
     return "\n".join(lines)
 
 
@@ -290,9 +323,11 @@ def main() -> None:
     _, meta = load()
 
     unidic = load_unidic()
+    hoi = load_hoi()
     os.makedirs(os.path.dirname(OUT_RUST), exist_ok=True)
     with open(OUT_RUST, "w", encoding="utf-8") as f:
-        f.write(emit_rust(with_unidic(rows, unidic), meta, azookey_cids(), unidic))
+        f.write(emit_rust(with_unidic(rows, unidic + [(y, s, p, "hoi") for y, s, p, _, _ in hoi]),
+                          meta, azookey_cids(), unidic, hoi))
     print("wrote %s" % os.path.relpath(DATA, ROOT))
     print("wrote %s" % os.path.relpath(OUT_RUST, ROOT))
     print("（読み %d 種・語 %d・収穫 %s）"
