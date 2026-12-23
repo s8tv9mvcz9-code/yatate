@@ -478,6 +478,14 @@ pub static ONBIN_GYOU: &[(&str, &str)] = &[
     ("ぬ", "に"), // 文法
 ];
 
+/// 音便の文脈（3 行）。順は SSOT のまま。
+#[rustfmt::skip]  // 一行一規則・行末に出典の形を SSOT と揃へて置く
+pub static ONBIN_BUNMYAKU: &[(&str, &[&str])] = &[
+    ("通", &["を:る", "が:る", "に:う", "へ:う"]), // 文法
+    ("分", &["が:る", "を:つ"]), // 文法
+    ("起", &["が:る"]), // 文法
+];
+
 /// 敬体（11 行）。順は SSOT のまま。
 #[rustfmt::skip]  // 一行一規則・行末に出典の形を SSOT と揃へて置く
 pub static KEITAI: &[(&str, &str)] = &[

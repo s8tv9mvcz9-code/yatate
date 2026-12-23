@@ -570,6 +570,33 @@ fn renyou_of_onbin(r: &[char], table: &[(&str, char)]) -> Option<Chars> {
     None
 }
 
+/// 二つの行に在って決まらない音便の語幹（`r` の尻 `n` 字）を、その前の格助詞で決める。
+///
+/// 語幹の前を遡り、名詞（仮名でない字）の直後に立つ最も近い助詞を見る（「道を通」の を、
+/// 「毎日学校に通」の に）。読点・句点を越えては遡らない。規則の表（「音便の文脈」）に
+/// その語幹とその助詞の行が無ければ決めない（`None`）。
+fn renyou_by_bunmyaku(r: &[char], n: usize) -> Option<Chars> {
+    let stem: String = r[r.len() - n..].iter().collect();
+    let rules = hyou::ONBIN_BUNMYAKU.iter().find(|(s, _)| *s == stem)?.1;
+    let before = &r[..r.len() - n];
+    let joshi = (1..before.len()).rev().take(12).find_map(|i| {
+        let (prev, c) = (before[i - 1], before[i]);
+        if matches!(c, '、' | '。') || matches!(prev, '、' | '。') {
+            return Some(None);
+        }
+        (is_particle(c) && !is_hira(prev)).then_some(Some(c))
+    })??;
+    let gyou = rules.iter().find_map(|rule| {
+        let (j, g) = rule.split_once(':')?;
+        j.starts_with(joshi).then_some(g)
+    })?;
+    let renyou = hyou::ONBIN_GYOU.iter().find(|&&(k, _)| k == gyou)?.1;
+    let mut out = before.to_vec();
+    push(&mut out, &respell_stem(&stem));
+    push(&mut out, renyou);
+    Some(out)
+}
+
 /// 口語の「て／た」の前（書い・待っ・見・食べ・し）から連用形を戻す。決まらなければ `None`。
 ///
 /// 促音便（っ）はハ行四段の語幹・行く・ある・なる・やる を文法で、残りは辞書の語幹の表で戻す。
@@ -601,12 +628,13 @@ fn renyou_of_te(inner: &[char], voiced: bool) -> Option<Chars> {
         if let Some(out) = renyou_of_onbin(&r, onbin::SOKUON) {
             return Some(out);
         }
-        let undecided = (1..=onbin::MAX_STEM_CHARS.min(r.len())).any(|n| {
+        let undecided = (1..=onbin::MAX_STEM_CHARS.min(r.len())).rev().find(|&n| {
             let tail: String = r[r.len() - n..].iter().collect();
             onbin::SOKUON_UNDECIDED.contains(&tail.as_str())
         });
-        if undecided {
-            return None;
+        if let Some(n) = undecided {
+            // 「道を通った」「学校に通った」— 直前の格助詞で行を決める（規則の表の「音便の文脈」）
+            return renyou_by_bunmyaku(&r, n);
         }
         // 辞書に無い語幹は規則の表（ハ四語幹）で。「行った」は上で「行き」に取つた（おこなつた は戻さない）
         for stem in hyou::HA_YODAN_GOKAN.iter().filter(|s| **s != "行") {
@@ -1249,6 +1277,23 @@ fn setsuzoku(s: &mut Chars, book: &mut Book) {
     'scan: while i < s.len() {
         // 文頭（読点の直後・文の始まり）の「だが、」は文頭の段が受け持つ
         let mid = i > 0 && !is_opener(s[i - 1]) && s[i - 1] != '、';
+        // 文中の て形の音便（持って帰った・読んで、・書いて、）→ 連用形＋て。
+        // 後ろが読点か漢字（次の動詞）の時だけ。補助動詞の前（鳴いてゐる・読んでみる）は
+        // 口語体の旧字旧仮名にも普通に在る形なので触らない。文末の「てください」「てしまつた」は文末の段。
+        if matches!(s[i], 'て' | 'で')
+            && matches!(out.last(), Some('っ' | 'ん' | 'い'))
+            && s.get(i + 1).is_some_and(|&c| c == '、' || is_kanji(c))
+        {
+            if let Some(mut r) = renyou_of_te(&out, s[i] == 'で') {
+                let from = format!("{}{}", st(&out[out.len().saturating_sub(2)..]), s[i]);
+                r.push('て');
+                let to = st(&r[r.len().saturating_sub(3)..]);
+                book.add("setsuzoku", &from, &to, "文中の て形の音便を連用形へ");
+                out = r;
+                i += 1;
+                continue 'scan;
+            }
+        }
         if mid {
             for &(from, to) in hyou::TSUNAGI {
                 let f = chars(from);
@@ -1892,10 +1937,25 @@ mod tests {
         assert_eq!(b("犬が死んでしまった。"), "犬が死にぬ。");
         assert_eq!(b("手紙を読んでしまった。"), "手紙を讀みつ。");
         assert_eq!(b("川で泳いでください。"), "川で泳がれたし。");
-        // 二つの行に在って決まらない語幹（通う／通る）は口語のまま残す
-        assert_eq!(b("道を通った。"), "道を通った。");
+        // 二つの行に在って決まらない語幹（遣う／遣る）は口語のまま残す
+        assert_eq!(b("人を遣った。"), "人を遣った。");
         // 「行くんだ」の ん は撥音便ではない
         assert_eq!(b("行くんだ。"), "行くなり。");
+    }
+
+    #[test]
+    fn 文中のて形と文脈で決める音便() {
+        assert_eq!(b("荷物を持って帰った。"), "荷物を持ちて歸りたり。");
+        assert_eq!(b("本を読んで、眠った。"), "本を讀みて、眠りたり。");
+        assert_eq!(b("川で泳いで渡った。"), "川で泳ぎて渡りたり。");
+        assert_eq!(b("ここで待っている。"), "ここで待ってゐる。"); // 補助動詞の前は触らない
+        assert_eq!(b("それについて、考えた。"), "それについて、考へたり。");
+        // 通う／通る は直前の格助詞で決める
+        assert_eq!(b("道を通った。"), "道を通りたり。");
+        assert_eq!(b("毎日学校に通った。"), "每日學校に通ひたり。");
+        assert_eq!(b("事件が起った。"), "事件が起りたり。");
+        // 助詞が無ければ決めない
+        assert_eq!(b("通った。"), "通った。");
     }
 
     #[test]
