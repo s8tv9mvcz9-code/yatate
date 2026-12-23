@@ -104,6 +104,7 @@ const AOZORA: &str = "文語の辞書（青空文庫のルビから数へた語�
 const AZOOKEY: &str = "普段の言葉の辞書（azooKey 既定辞書）";
 const UNIDIC_KINDAI: &str = "UniDic 近代文語（国立国語研究所）";
 const UNIDIC_CHUKO: &str = "UniDic 中古和文（国立国語研究所）";
+const HOI: &str = "辞書の補遺（用例の出典つきで足した語・ssot/jisho_hoi.tsv）";
 const KEICHU: &str = "歴史的仮名遣ひ（契沖『和字正濫鈔』）";
 const BUNPOU: &str = "文語の活用（文語文法）";
 const NORINAGA: &str = "字音仮名遣ひ（本居宣長『字音仮字用格』・『廣韻』）";
@@ -231,6 +232,15 @@ pub fn shiraberu(yomi: &str, surface: &str) -> Yurai {
         }
     }
     match &hit {
+        Some((s, r, Hiki::Bungo)) if jisho::hoi_source(r, s).is_some() => y.shutten.push(Shutten {
+            kind: "jisho",
+            mei: HOI,
+            naiyou: format!(
+                "{r} → {}（用例: {}）",
+                to_kyuji(s),
+                jisho::hoi_source(r, s).unwrap_or("")
+            ),
+        }),
         Some((s, r, Hiki::Bungo)) => y.shutten.push(Shutten {
             kind: "jisho",
             mei: match jisho::unidic_source(r, s) {

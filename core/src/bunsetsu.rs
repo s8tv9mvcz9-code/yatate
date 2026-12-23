@@ -1367,9 +1367,79 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
     }
     // 連用形の後の助動詞を漢語に呑ませない（國語の規則表の「助動詞の境」）
     sakaime(&mut out);
+    joshi_sakai(&mut out);
+    kanagaki(&mut out);
     // 同じ読みの語を、係り先・係り元の語で選ぶ規則（國語の規則表の「語の組」）
     crate::bunmyaku::kumi(&mut out);
     out
+}
+
+/// 助詞の境（國語の規則表の「助詞の境」・出典 文法）— 名詞の直後の「には」を、同じ読みの名詞「庭」に
+/// 呑ませない（朝｜庭 → 朝には）。前の文節が漢字で終はり、次の文節の形が規則の名詞で始まり読みが
+/// 助詞の並びで始まるとき、助詞を前の文節へ戻して組み直す。組み直した前の文節が助詞で終はらなければ何もしない。
+fn joshi_sakai(segs: &mut Vec<Bunsetsu>) {
+    use crate::generated::kokugo_table::JOSHI_SAKAI;
+    let mut i = 1;
+    while i < segs.len() {
+        let last = segs[i - 1].surface().chars().last();
+        let hit = JOSHI_SAKAI.iter().find(|&&(joshi, meishi)| {
+            last.is_some_and(is_kanji_char)
+                && segs[i].yomi.starts_with(joshi)
+                && segs[i].surface().starts_with(meishi)
+        });
+        if let Some(&(joshi, _)) = hit {
+            // 前の文節はそのまま、候補の形の後ろに助詞を足す（語の選びは変へない）
+            let mut a = segs[i - 1].clone();
+            a.yomi.push_str(joshi);
+            for c in &mut a.candidates {
+                c.surface.push_str(joshi);
+            }
+            let rest = segs[i].yomi[joshi.len()..].to_string();
+            if rest.is_empty() {
+                segs[i - 1] = a;
+                segs.remove(i);
+                continue;
+            } else if let Some(b) = one(&rest) {
+                segs[i - 1] = a;
+                segs[i] = b;
+            }
+        }
+        i += 1;
+    }
+}
+
+/// 仮名書き（國語の規則表の「仮名書き」）— 文の中でふつう仮名で書く語（事→こと・其れ→それ・良く→よく）を、
+/// 同じ文節の候補に仮名の形が在れば選ぶ。頭の漢字の並びが規則の字ちやうどのときだけで、熟語には触らない。
+fn kanagaki(segs: &mut [Bunsetsu]) {
+    use crate::generated::kokugo_table::KANAGAKI;
+    for seg in segs.iter_mut() {
+        let cur = seg.surface().to_string();
+        let head: String = cur.chars().take_while(|&c| is_kanji_char(c)).collect();
+        let Some(&(_, kana)) = KANAGAKI
+            .iter()
+            .find(|&&(k, _)| !head.is_empty() && k == head)
+        else {
+            continue;
+        };
+        // 頭の後ろが仮名だけなら、仮名の形（読みのままの候補）を選ぶ（其ぢや→それぢや・事を→ことを）
+        let rest = &cur[head.len()..];
+        if rest.chars().any(is_kanji_char) {
+            continue;
+        }
+        let want = format!("{kana}{rest}");
+        let pick = seg
+            .candidates
+            .iter()
+            .position(|c| c.surface == want)
+            .or_else(|| seg.candidates.iter().position(|c| c.surface == seg.yomi));
+        if let Some(k) = pick {
+            seg.chosen = k;
+        }
+    }
+}
+
+fn is_kanji_char(c: char) -> bool {
+    matches!(c, '\u{4E00}'..='\u{9FFF}' | '々' | '\u{3400}'..='\u{4DBF}')
 }
 
 /// 助動詞の境（國語の規則表の「助動詞の境」・出典 文法）— 連用形の後の助動詞の読みを、次の文節の漢語に
@@ -1645,6 +1715,24 @@ mod tests {
             assert_eq!(coverage_error(y, &segs), None, "{y}");
             assert_eq!(compose(&segs), want, "{y}");
         }
+    }
+
+    #[test]
+    fn 仮名で書く語と助詞の境と補遺() {
+        // 仮名書き（事→こと）・助詞の境（朝｜庭→朝には）・辞書の補遺（百代・過客は『おくのほそ道』）
+        for (y, want) in [
+            ("それはやすいことだ", "ことだ"),
+            ("それぢやいけない", "それぢや"),
+            ("あさには", "朝には"),
+            ("つきひははくたいのくわかくにして", "月日は百代の過客にして"),
+            ("いづれのおほんときにか", "いづれの御時にか"),
+        ] {
+            let segs = segment(y);
+            assert_eq!(coverage_error(y, &segs), None, "{y}");
+            assert!(compose(&segs).contains(want), "{y} → {}", compose(&segs));
+        }
+        // 熟語は辞書の一語なので助詞の境は触らない
+        assert_eq!(compose(&segment("うらには")), "裏庭");
     }
 
     #[test]

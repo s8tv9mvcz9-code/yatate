@@ -543,6 +543,14 @@ pub fn unidic_source(yomi: &str, surface: &str) -> Option<&'static str> {
         .map(|i| t[i].2)
 }
 
+/// 文語の辞書の語が辞書の補遺（ssot/jisho_hoi.tsv）から足したものなら、その用例の出典（作品）。
+pub fn hoi_source(yomi: &str, surface: &str) -> Option<&'static str> {
+    let t = &crate::generated::jisho_table::HOI;
+    t.binary_search_by(|&(y, s, _)| (y, s).cmp(&(yomi, surface)))
+        .ok()
+        .map(|i| t[i].2)
+}
+
 /// 語をどこから引いたか（候補の出典を見せるため）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Hiki {
