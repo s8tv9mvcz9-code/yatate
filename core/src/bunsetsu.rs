@@ -1365,8 +1365,18 @@ fn kanagaki(segs: &mut [Bunsetsu]) {
         else {
             continue;
         };
-        let want = format!("{kana}{}", &cur[head.len()..]);
-        if let Some(k) = seg.candidates.iter().position(|c| c.surface == want) {
+        // 頭の後ろが仮名だけなら、仮名の形（読みのままの候補）を選ぶ（其ぢや→それぢや・事を→ことを）
+        let rest = &cur[head.len()..];
+        if rest.chars().any(is_kanji_char) {
+            continue;
+        }
+        let want = format!("{kana}{rest}");
+        let pick = seg
+            .candidates
+            .iter()
+            .position(|c| c.surface == want)
+            .or_else(|| seg.candidates.iter().position(|c| c.surface == seg.yomi));
+        if let Some(k) = pick {
             seg.chosen = k;
         }
     }
@@ -1656,6 +1666,7 @@ mod tests {
         // 仮名書き（事→こと）・助詞の境（朝｜庭→朝には）・辞書の補遺（百代・過客は『おくのほそ道』）
         for (y, want) in [
             ("それはやすいことだ", "ことだ"),
+            ("それぢやいけない", "それぢや"),
             ("あさには", "朝には"),
             ("つきひははくたいのくわかくにして", "月日は百代の過客にして"),
             ("いづれのおほんときにか", "いづれの御時にか"),
