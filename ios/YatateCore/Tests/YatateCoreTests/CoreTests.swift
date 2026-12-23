@@ -34,9 +34,11 @@ final class CoreTests: XCTestCase {
         // 歴史的仮名遣ひの第一級市民
         XCTAssertEqual(wa.kana(dan: 1), "ゐ")
         XCTAssertEqual(wa.kana(dan: 3), "ゑ")
+        // や行・わ行も五段を空けない（や い ゆ え よ・わ ゐ う ゑ を。や行の え は ア行と同じ字）
+        XCTAssertEqual(ya.kana(dan: 1), "い")
+        XCTAssertEqual(ya.kana(dan: 3), "え")
+        XCTAssertEqual(wa.kana(dan: 2), "う")
         // 空きスロットは埋めない（位置の筋肉記憶を守る）
-        XCTAssertNil(ya.kana(dan: 1))
-        XCTAssertNil(wa.kana(dan: 2))
         XCTAssertNil(na.kana(dan: 0, deflect: .daku))
         // 二行配列の列も核の並びから来る
         XCTAssertEqual(Gojuon.firstLine.map(\.name), ["あ", "か", "さ", "た", "な"])
