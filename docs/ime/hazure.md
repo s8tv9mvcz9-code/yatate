@@ -45,7 +45,14 @@
 仮名・各漢字でそれぞれ何回書いたか」を `core/data/hyouki.tsv` へ数へる。これが出来れば同じ読みの語の並びに
 （方針の通り、度数は同じ読みの選び分けにだけ）使へる。それまでは一語づつ試して落ちの無い語だけを仮名書きの規則に置く。
 
-    python3 scripts/harvest_hyouki.py --cache ~/青空文庫の控へ
+    python3 scripts/harvest_hyouki.py --cache ~/青空文庫の控へ   # → core/data/hyouki.tsv
+    cd core && cargo run --release --example hyouki_eval -- data/hyouki.tsv --bai 2,3,4,8
+    # 落 0 の倍のうち得の多いものを core/src/hyouki.rs の BAI に置いてから
+    python3 scripts/gen_hyouki_tables.py && python3 scripts/check_artifacts.py --update
+
+選び分けの規則（`bunsetsu::hyouki_erabi`・表が空のいまは何もしない）: 選んだ候補の頭の語（表に在るいちばん長い頭）
+より、同じ尻を持つ別の候補の頭の語が本文で `BAI` 倍以上・`MIN`（10）回以上書かれてゐれば、そちらを選ぶ。
+いまの語が表に無ければ触らない。規則（仮名書き・語の組）はこの後に掛かるので、度数は規則を覆さない。
 
 試して採らなかつたもの:
 - 同じ読みの漢語を青空文庫のルビの度数だけで並べ直す — 関門の文語 23 → 18〜21、普段 65 → 61〜64 に下がる

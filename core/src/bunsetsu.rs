@@ -1385,6 +1385,8 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
     // 連用形の後の助動詞を漢語に呑ませない（國語の規則表の「助動詞の境」）
     sakaime(&mut out);
     joshi_sakai(&mut out);
+    // 同じ読みの語を書き手の習ひ（青空文庫の本文での表記の度数）で並べる。規則（仮名書き・語の組）はこの後に掛かる
+    hyouki_erabi(&mut out);
     kanagaki(&mut out);
     // 同じ読みの語を、係り先・係り元の語で選ぶ規則（國語の規則表の「語の組」）
     crate::bunmyaku::kumi(&mut out);
@@ -1423,6 +1425,42 @@ fn joshi_sakai(segs: &mut Vec<Bunsetsu>) {
         }
         i += 1;
     }
+}
+
+/// 表記の度数（[`crate::hyouki`]）— 選んだ候補の頭の語（表に在るいちばん長い頭）より、同じ尻を持つ別の候補の
+/// 頭の語の方が、青空文庫の本文で倍以上（[`crate::hyouki::BAI`]）書かれてゐれば、そちらを選ぶ
+/// （わからない／分からない）。いまの語が表に無ければ触らない——数へられてゐない語は、使はれなかつた証にならない。
+/// 度数は同じ文節の候補、つまり同じ読みの語の間でだけ比べる。
+fn hyouki_erabi(segs: &mut [Bunsetsu]) {
+    crate::hyouki::with(|count, bai, min| {
+        for seg in segs.iter_mut() {
+            let cur = seg.surface().to_string();
+            let Some((head_len, n_cur)) = cur
+                .char_indices()
+                .map(|(i, c)| i + c.len_utf8())
+                .rev()
+                .find_map(|end| count(&cur[..end]).map(|n| (end, n)))
+            else {
+                continue;
+            };
+            let tail = &cur[head_len..];
+            let best = seg
+                .candidates
+                .iter()
+                .enumerate()
+                .filter(|&(k, _)| k != seg.chosen)
+                .filter_map(|(k, c)| {
+                    let h = c.surface.strip_suffix(tail)?;
+                    (!h.is_empty()).then(|| count(h).map(|n| (n, k)))?
+                })
+                .max();
+            if let Some((n, k)) = best {
+                if n >= min && n >= n_cur.saturating_mul(bai) {
+                    seg.chosen = k;
+                }
+            }
+        }
+    });
 }
 
 /// 仮名書き（國語の規則表の「仮名書き」）— 文の中でふつう仮名で書く語（事→こと・其れ→それ・良く→よく）を、
@@ -2093,6 +2131,26 @@ mod tests {
         assert_eq!(commit(&segment("やまのうへにくもあり")), "山の上に雲あり");
         assert_eq!(commit(&segment("じがいをした")), "自害をした");
         assert_eq!(debug::dangling("じがいをした"), 0);
+    }
+
+    #[test]
+    fn 表記の度数で同じ読みの語を選ぶ() {
+        use crate::hyouki::{set, Hyouki};
+        let base = compose(&segment("わからない"));
+        let kana_ga_ooi = format!("わからない\tわからない\t200\nわからない\t{base}\t10\n");
+        let kanji_ga_ooi = format!("わからない\tわからない\t200\nわからない\t{base}\t100\n");
+        set(Some(Hyouki::from_tsv(&kana_ga_ooi, 4, 10)));
+        let got = compose(&segment("わからない"));
+        set(Some(Hyouki::from_tsv(&kanji_ga_ooi, 4, 10)));
+        let kept = compose(&segment("わからない"));
+        set(Some(Hyouki::from_tsv("", 4, 10)));
+        let empty = compose(&segment("わからない"));
+        set(None);
+        if base != "わからない" {
+            assert_eq!(got, "わからない", "本文で仮名が多ければ仮名へ");
+        }
+        assert_eq!(kept, base, "倍に満たなければ動かさない");
+        assert_eq!(empty, base, "表が空なら何も変はらない");
     }
 
     #[test]

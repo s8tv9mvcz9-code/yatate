@@ -23,6 +23,7 @@ on:
       - "scripts/gen_rensetsu_tables.py"
       - "scripts/gen_kokugo_tables.py"
       - "scripts/gen_onbin_tables.py"
+      - "scripts/gen_hyouki_tables.py"
       - "scripts/gen_go_no_kumi.py"
       - "scripts/harvest_hoi.py"
       - "scripts/import_azookey_dict.py"
@@ -45,6 +46,7 @@ on:
       - "scripts/gen_rensetsu_tables.py"
       - "scripts/gen_kokugo_tables.py"
       - "scripts/gen_onbin_tables.py"
+      - "scripts/gen_hyouki_tables.py"
       - "scripts/gen_go_no_kumi.py"
       - "scripts/harvest_hoi.py"
       - "scripts/import_azookey_dict.py"
@@ -147,6 +149,7 @@ jobs:
           python3 scripts/harvest_hoi.py --selftest
           python3 scripts/gen_kokugo_tables.py
           python3 scripts/gen_onbin_tables.py
+          python3 scripts/gen_hyouki_tables.py
           python3 scripts/gen_parity_vectors.py
           cargo run --quiet --manifest-path core/Cargo.toml --bin gen-vectors
           git diff --exit-code -- core/src/generated core/vectors core/data
