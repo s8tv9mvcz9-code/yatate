@@ -2372,6 +2372,12 @@ mod tests {
         assert_eq!(compose(&segment("かんおむ")), "漢音");
         // 現代仮名遣ひとしても読める「か」の綴りは順位を変へない（けんか → 喧嘩）
         assert_eq!(compose(&segment("けんか")), "喧嘩");
+        // 続きに歴史的仮名遣ひの印があれば、「か」の綴りで合口の語（關 くわん）を引かない。
+        // 新字の語（関西）も字音は舊字で見る
+        assert_eq!(compose(&segment("かんさい")), "関西");
+        assert_eq!(compose(&segment("かんさいといふ")), "艦載といふ");
+        assert_eq!(compose(&segment("くわんさいといふ")), "関西といふ");
+        assert_eq!(compose(&segment("かんりをいふ")), "監理を言ふ");
         // 動詞の「む」は撥音にしない
         assert_eq!(compose(&segment("よむに")), "読むに");
         assert!(compose(&segment("このふるさとをのがれいでむと")).ends_with("出むと"));

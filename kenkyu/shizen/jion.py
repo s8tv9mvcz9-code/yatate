@@ -258,6 +258,12 @@ def rule_probes() -> list[str]:
                 pairs += [(h, s), (k, t)]
     for h, s in pairs[:KAKIWAKE]:
         out.append(f"{h}\t{want(s)}\t書き分け合開")
+    # 同じ組を文の中で: 「か」の綴りは現代仮名遣ひとしても読めるので、一語だけでは歴史的仮名遣ひで
+    # 打つたとは決まらない（關西 を「かんさい」と打つ人もゐる）。続きに歴史的仮名遣ひの印（「といふ」の
+    # 語中の ふ）を置けば、合口の語は「くわ」でしか書けない
+    for h, s in pairs[:KAKIWAKE]:
+        w = "|".join(a + "といふ" for a in want(s).split("|"))
+        out.append(f"{h}といふ\t{w}\t書き分け合開文中")
     mu = []
     for h, s in rest:
         m = {x for x in compose(s, rules) or () if "む" in x and fold_one_word(x, s, rules) == h}
