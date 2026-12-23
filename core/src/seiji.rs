@@ -17,7 +17,7 @@
 
 use std::sync::OnceLock;
 
-use crate::generated::kokugo_table::{JITAI_SEIRI, SEIJI_GO, SEIJI_KUMI};
+use crate::generated::kokugo_table::{INSATSU, JITAI_SEIRI, SEIJI_GO, SEIJI_KUMI};
 use crate::kyuji::{is_ambiguous, kyuji_of, to_kyuji};
 
 /// 表の一行を引きやすい形にしたもの。
@@ -83,12 +83,14 @@ pub struct Naoshi {
     pub row: Option<usize>,
     /// 係る語で決めたなら、その行（[`SEIJI_KUMI`] の添字）。
     pub kumi: Option<usize>,
+    /// 略した形を印刷標準字体へ直したなら、その行（[`INSATSU`] の添字）。
+    pub insatsu: Option<usize>,
 }
 
 impl Naoshi {
     /// 1:1 の表だけで決めた直しか。
     pub fn by_hyou(&self) -> bool {
-        self.row.is_none() && self.kumi.is_none()
+        self.row.is_none() && self.kumi.is_none() && self.insatsu.is_none()
     }
 }
 
@@ -186,11 +188,21 @@ pub fn naoshi(text: &[char]) -> Vec<Option<Naoshi>> {
     let mut out: Vec<Option<Naoshi>> = text
         .iter()
         .map(|&c| {
-            kyuji_of(c).map(|to| Naoshi {
-                to,
-                row: None,
-                kumi: None,
-            })
+            kyuji_of(c)
+                .map(|to| Naoshi {
+                    to,
+                    row: None,
+                    kumi: None,
+                    insatsu: None,
+                })
+                .or_else(|| {
+                    insatsu(c).map(|(row, to)| Naoshi {
+                        to,
+                        row: None,
+                        kumi: None,
+                        insatsu: Some(row),
+                    })
+                })
         })
         .collect();
     if !text.iter().any(|&c| is_trigger(c)) {
@@ -212,6 +224,7 @@ pub fn naoshi(text: &[char]) -> Vec<Option<Naoshi>> {
                             to,
                             row: None,
                             kumi: Some(row),
+                            insatsu: None,
                         });
                     }
                 }
@@ -229,6 +242,7 @@ pub fn naoshi(text: &[char]) -> Vec<Option<Naoshi>> {
                     to,
                     row: Some(g.row),
                     kumi: None,
+                    insatsu: None,
                 });
             } else if g.same {
                 // 元と先が同じ語（天台）は、1:1 の表の字にしない（天台の台はもとから台）
@@ -255,6 +269,27 @@ pub fn to_seiji(text: &str) -> String {
         .zip(&t)
         .map(|(n, &c)| n.map_or(c, |n| n.to))
         .collect()
+}
+
+/// 略した形（表外字の拡張新字体・常用漢字表の許容字体）なら、表の行と印刷標準字体・通用字体。
+///
+/// ```
+/// use yatate_core::seiji::{insatsu, to_seiji};
+/// assert_eq!(insatsu('鴎').map(|(_, to)| to), Some('鷗'));
+/// assert_eq!(to_seiji("鴎外の頬"), "鷗外の頰");
+/// ```
+pub fn insatsu(c: char) -> Option<(usize, char)> {
+    INSATSU.iter().enumerate().find_map(|(i, (a, b, _))| {
+        (a.starts_with(c) && a.chars().count() == 1)
+            .then(|| b.chars().next())
+            .flatten()
+            .map(|to| (i, to))
+    })
+}
+
+/// 印刷標準字体の表の一行（略した形・標準の形・出典）。
+pub fn insatsu_row(i: usize) -> (&'static str, &'static str, &'static str) {
+    INSATSU[i]
 }
 
 /// 表の一行（元・先・出典）。

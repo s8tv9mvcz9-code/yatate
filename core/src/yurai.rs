@@ -120,6 +120,8 @@ fn kokugo_mei(src: &str) -> &'static str {
         "告示" => "國語の規則表（「送り仮名の付け方」昭和48年内閣告示第2号）",
         "青空" => "國語の規則表（青空文庫の用例）",
         "字義" => "國語の規則表（字義）",
+        "常用漢字表" => "國語の規則表（常用漢字表 平成22年内閣告示第2号の通用字体）",
+        "字体表" => "國語の規則表（表外漢字字体表 平成12年国語審議会答申の印刷標準字体）",
         _ => "國語の規則表",
     }
 }
@@ -332,6 +334,23 @@ pub fn shiraberu(yomi: &str, surface: &str) -> Yurai {
                 "正字語「{a}」→ {}（一つの新字が分かれる正字を語で定める）",
                 to_kyuji(b)
             ),
+        });
+    }
+    // 印刷標準字体（略した形 → 標準の形）
+    let mut insatsu: Vec<usize> = Vec::new();
+    for n in naoshi.iter().flatten() {
+        if let Some(r) = n.insatsu {
+            if !insatsu.contains(&r) {
+                insatsu.push(r);
+            }
+        }
+    }
+    for r in insatsu {
+        let (a, b, src) = seiji::insatsu_row(r);
+        y.shutten.push(Shutten {
+            kind: "insatsu",
+            mei: kokugo_mei(src),
+            naiyou: format!("略した形「{a}」→「{b}」"),
         });
     }
     // 舊字體
