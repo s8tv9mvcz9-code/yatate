@@ -1300,6 +1300,20 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
             heads.push((w.surface.to_string(), heads_cost(w), true));
         }
     }
+    // 文節の読み全体で、現代仮名遣ひの読みとしてふさいだ語（はらう の 払う）を、頭の語と後ろの語から組み立て直して
+    // 出さない（拂｜う）。ふさいだのは表記の語なので、組み立てても同じ表記になるものは落とす
+    {
+        let blocked: Vec<String> = jisho::lookup_exact_raw(&yomi)
+            .iter()
+            .filter(|w| !jisho::rekishi_ok(w, &yomi))
+            .map(|w| crate::kyuji::to_kyuji(w.surface))
+            .collect();
+        if !blocked.is_empty() {
+            heads.retain(|(s, _, _)| {
+                !blocked.contains(&crate::kyuji::to_kyuji(&format!("{s}{tail}")))
+            });
+        }
+    }
     let kana_cost = UNKNOWN_CHAR_COST * head.yomi.chars().count() as i32;
     if !heads.iter().any(|(s, _, _)| *s == head.yomi) {
         heads.push((head.yomi.clone(), kana_cost, false));
@@ -1369,6 +1383,41 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
                     in_jisho,
                 });
             }
+        }
+    }
+
+    // 文節が二語以上に割れた（し｜た・はら｜う）とき、文節の読み全体で辞書に在る漢字の語（下・波浪）も候補に置く。
+    // 格子は割れた道を採つたが、同じ読みの一語が候補から消えると打ち手は選べない。並びは割れた道の後ろ
+    if nodes.len() > 1 {
+        let mut whole: Vec<(i32, String)> = jisho::lookup(&yomi)
+            .into_iter()
+            .filter(|w| w.surface.chars().any(is_kanji_char))
+            .map(|w| (w.cost(), w.surface.to_string()))
+            .collect();
+        whole.sort();
+        let at = candidates
+            .iter()
+            .position(|c| !c.in_jisho)
+            .unwrap_or(candidates.len());
+        let floor = candidates.iter().map(|c| c.cost).max().unwrap_or(0);
+        let mut k = 0;
+        for (cost, sf) in whole {
+            let key = to_kyuji(&sf);
+            if candidates.iter().any(|c| to_kyuji(&c.surface) == key) {
+                continue;
+            }
+            candidates.insert(
+                at + k,
+                Cand {
+                    surface: sf,
+                    cost: cost.max(floor),
+                    in_jisho: true,
+                },
+            );
+            if chosen >= at + k {
+                chosen += 1;
+            }
+            k += 1;
         }
     }
 
@@ -2592,7 +2641,7 @@ mod tests {
         );
         // 名詞として使ふ「時」の頭は触らない
         assert_eq!(compose(&segment("ときがたつ")).chars().next(), Some('時'));
-        assert_eq!(compose(&segment("いえ、ちがいます")), "いえ、違います");
+        assert_eq!(compose(&segment("いえ、ちがひます")), "いえ、違ひます");
         assert_eq!(compose(&segment("なにいつてるんだい")), "何言つてるんだい");
     }
 
@@ -2625,7 +2674,7 @@ mod tests {
         );
         // 連用修飾の後で文が終はれば、漢語の名詞より動詞の意志の形
         assert_eq!(compose(&segment("いつしよにいかう")), "一緒に行かう");
-        assert_eq!(compose(&segment("いっしょにいこう")), "一緒に行こう");
+        assert_eq!(compose(&segment("いつしよにいこう")), "一緒に行こう");
         assert_eq!(compose(&segment("いしやをよばう")), "医者を呼ばう");
     }
 
@@ -2639,12 +2688,12 @@ mod tests {
         assert_eq!(compose(&segment("ひとにあはう")), "人に会はう");
         // 相手の と の後の仮名のままの意志の形、命令形・新仮名の未然形に付いた で
         assert_eq!(compose(&segment("ともとあそぼう")), "友と遊ぼう");
-        assert_eq!(compose(&segment("いえでやすもう")), "家で休もう");
-        assert_eq!(compose(&segment("かわでおよごう")), "川で泳ごう");
+        assert_eq!(compose(&segment("いへでやすもう")), "家で休もう");
+        assert_eq!(compose(&segment("かはでおよごう")), "川で泳ごう");
         // 残りが用言にならなければ触らない
         assert_eq!(compose(&segment("けふはへいてんする")), "今日は閉店する");
         assert_eq!(
-            compose(&segment("きのうともだちとあそんだ")),
+            compose(&segment("きのふともだちとあそんだ")),
             "昨日友達と遊んだ"
         );
     }
@@ -2747,7 +2796,9 @@ mod tests {
         // 形容詞のウ音便・カ行のイ音便・四段の連用形はハ行・ワ行で書かない
         assert_eq!(compose(&segment("ひろふ")), "拾ふ");
         assert_eq!(compose(&segment("あゐ")), "藍");
-        assert_eq!(compose(&segment("かひ")), "貝");
+        // かひ は 貝 か ハ行四段 買ふ の連用形 買ひ（どちらも正しい）。カ行のイ音便 書い を「書ひ」にはしない
+        let kahi = compose(&segment("かひ"));
+        assert!(kahi == "貝" || kahi == "買ひ", "{kahi}");
         // 一段・二段はハ行・ワ行の送り仮名を持てる
         assert_eq!(compose(&segment("かむがへる")), "考へる");
         assert_eq!(compose(&segment("もちゐる")), "用ゐる");
@@ -2791,11 +2842,14 @@ mod tests {
         assert_eq!(compose(&segment("こむがう")), "金剛");
         // 合口と開を混ぜない（觀 は見合一桓 くわん、漢 は曉開一寒 かん）
         assert_eq!(compose(&segment("かんおむ")), "漢音");
-        // 現代仮名遣ひとしても読める「か」の綴りは順位を変へない（けんか → 喧嘩）
-        assert_eq!(compose(&segment("けんか")), "喧嘩");
+        // 現代仮名遣ひの綴り（けんか）では 喧嘩 に届かない（矢立の方針・2026-12-23）。字音は合口の側で通すので
+        // 喧（曉母元韻合口）は くゑん、嘩 は くわ（權威 くゑんゐ と同じ）
+        assert_ne!(compose(&segment("けんか")), "喧嘩");
+        assert_eq!(compose(&segment("くゑんくわ")), "喧嘩");
         // 続きに歴史的仮名遣ひの印があれば、「か」の綴りで合口の語（關 くわん）を引かない。
         // 新字の語（関西）も字音は舊字で見る
-        assert_eq!(compose(&segment("かんさい")), "関西");
+        // 現代仮名遣ひの かんさい では 關 くわん の 関西 に届かない（矢立の方針・2026-12-23）
+        assert_ne!(compose(&segment("かんさい")), "関西");
         assert_eq!(compose(&segment("かんさいといふ")), "艦載といふ");
         assert_eq!(compose(&segment("くわんさいといふ")), "関西といふ");
         assert_eq!(compose(&segment("かんりをいふ")), "監理を言ふ");
