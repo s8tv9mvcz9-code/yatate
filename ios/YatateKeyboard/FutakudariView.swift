@@ -174,6 +174,7 @@ struct FutakudariView: View {
     ) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
+                tsuzuriKeys
                 ForEach(Array(words.enumerated()), id: \.offset) { i, surface in
                     Text(surface)
                         .font(Kouki.font(size: 19))
@@ -193,6 +194,45 @@ struct FutakudariView: View {
             }
             .padding(.horizontal, 4)
         }
+    }
+
+    /// 綴りの鍵 — 列の頭に、**普通の候補とは見た目を分けて**置く（点線の枠・「綴」の印）。
+    ///
+    /// - 元の綴りへ戻す鍵（↶ こんごう）: 綴りを差し替へた後だけ出る。
+    /// - 綴りの代案（こむがう）: 押すと確定せずに読みを差し替へ、そのまま変換し直す。
+    @ViewBuilder private var tsuzuriKeys: some View {
+        if let back = state.revertLabel {
+            tsuzuriKey("↶ " + back, mark: "戻", hint: "元の綴り \(back) へ戻す", action: state.revertDaian)
+        }
+        ForEach(Array(state.daian.enumerated()), id: \.offset) { i, spelling in
+            tsuzuriKey(spelling, mark: "綴", hint: "綴りの代案。押すと読みを差し替へて変換し直す") {
+                state.pickDaian(i)
+            }
+        }
+    }
+
+    private func tsuzuriKey(
+        _ label: String, mark: String, hint: String, action: @escaping () -> Void
+    ) -> some View {
+        HStack(alignment: .top, spacing: 2) {
+            Text(mark)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.secondary)
+            Text(label).font(Kouki.font(size: 17))
+        }
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .frame(minHeight: 34)
+        .overlay(
+            RoundedRectangle(cornerRadius: 6)
+                .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                .foregroundStyle(.secondary)
+        )
+        .foregroundStyle(.primary)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: action)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint(hint)
     }
 
     /// 候補の由来 — 字ごとのふりがな（歴史的仮名遣ひ）と、拠つた辞書・規則。押せば閉ぢる。

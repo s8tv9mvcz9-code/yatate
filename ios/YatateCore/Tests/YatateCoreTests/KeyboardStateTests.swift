@@ -330,6 +330,54 @@ final class KeyboardStateTests: XCTestCase {
         XCTAssertEqual(store.saves, 0, "何も仕舞はない")
     }
 
+    // ── 綴りの代案（こんごう → こむがう → 金剛） ─────────────────
+
+    func testSpellingAlternativeSwapsTheReadingWithoutCommitting() throws {
+        let s = KeyboardState()
+        let f = Field()
+        f.attach(s)
+        for ch in "こんごう" { s.tap(String(ch), from: .gyo("か")) }
+        XCTAssertEqual(s.daian, ["こむがう"], "打つてゐる間から代案が出る")
+        XCTAssertFalse(s.suggestions.contains("こむがう"), "代案は普通の候補に混ぜない")
+
+        s.pickDaian(0)
+        XCTAssertEqual(f.inserts, [], "代案を押しても確定しない")
+        XCTAssertTrue(s.converting, "差し替へた読みで変換し直してゐる")
+        let ref = Henkan()
+        ref.insertKana("こむがう")
+        ref.convert()
+        XCTAssertEqual(s.preedit, ref.preedit, "差し替へた読みの既定の形")
+        XCTAssertEqual(f.marked, ref.preedit, "欄の印付きの未確定も替はる")
+        XCTAssertEqual(s.revertLabel, "こんごう", "元の綴りへ戻す鍵が出る")
+        XCTAssertEqual(s.daian, [], "もう歴史的仮名遣ひ")
+
+        s.revertDaian()
+        XCTAssertTrue(s.converting, "戻しても変換中のまま")
+        XCTAssertNil(s.revertLabel)
+        XCTAssertEqual(s.daian, ["こむがう"])
+        let back = Henkan()
+        back.insertKana("こんごう")
+        back.convert()
+        XCTAssertEqual(s.preedit, back.preedit, "元の読みの姿へ戻る")
+        XCTAssertEqual(f.inserts, [])
+    }
+
+    func testSpellingAlternativeNeverTouchesCommittedText() throws {
+        let s = KeyboardState()
+        let f = Field()
+        f.attach(s)
+        for ch in "こんごう" { s.tap(String(ch), from: .gyo("か")) }
+        s.pickDaian(0)
+        s.commit()
+        let written = f.text
+        XCTAssertEqual(written, Henkan().commitOf("こむがう"))
+        XCTAssertNil(s.revertLabel, "確定した後は戻す鍵が無い")
+        s.revertDaian()
+        s.pickDaian(0)
+        XCTAssertEqual(f.text, written, "確定した文は動かない")
+        XCTAssertEqual(f.inserts.count, 1)
+    }
+
     func testOdorijiWithoutReadingIsTypedAsIs() {
         let s = KeyboardState()
         let f = Field()
@@ -556,5 +604,15 @@ final class KeyboardStateTests: XCTestCase {
         let before = f.text
         s.bungokaBeforeCursor()
         XCTAssertEqual(f.text, before, "記録した文がカーソルの直前に無ければ何もしない")
+    }
+}
+
+extension Henkan {
+    /// 読みを変換して既定の形で確定した文（試験の期待値を素の核から作る）。
+    fileprivate func commitOf(_ yomi: String) -> String? {
+        reset()
+        insertKana(yomi)
+        convert()
+        return commit().committed
     }
 }

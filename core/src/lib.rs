@@ -41,6 +41,7 @@ pub mod sakubun;
 pub mod seiji;
 pub mod session;
 pub mod shinkana;
+pub mod tsuzuri;
 pub mod yakumono;
 pub mod yurai;
 

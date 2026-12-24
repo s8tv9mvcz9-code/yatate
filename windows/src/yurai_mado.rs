@@ -122,6 +122,26 @@ impl Panel {
         self
     }
 
+    /// 綴りの代案と戻す鍵を添へる。Windows の殻は候補窓を持たないので、
+    /// **代案があることはこの窓で知らせる**（送るのは Shift+↓、戻すのは Shift+↑）。
+    pub fn with_tsuzuri(mut self, henkan: &Henkan) -> Self {
+        let daian = henkan.daian();
+        if !daian.is_empty() {
+            self.lines.push((
+                "綴りの代案".to_string(),
+                format!(
+                    "{}（Shift+↓ で読みを差し替へて変換し直す）",
+                    daian.join("・")
+                ),
+            ));
+        }
+        if let Some(back) = henkan.swapped_from() {
+            self.lines
+                .push(("元の綴り".to_string(), format!("{back}（Shift+↑ で戻す）")));
+        }
+        self
+    }
+
     /// ふりがなを一行に——「金《こむ》剛《がう》」。窓の題（読み上げ）や試験に使ふ。
     pub fn ruby_inline(&self) -> String {
         self.ruby
@@ -211,6 +231,7 @@ impl YuraiMado {
         match selected_yurai(henkan) {
             Some(y) => {
                 self.shown = Some(Panel::from_yurai(&y).with_oboe(henkan));
+                self.shown = Some(Panel::from_yurai(&y).with_tsuzuri(henkan));
                 PanelAct::Opened
             }
             // 変換中なら候補は必ず在るが、無くても鍵は食ふ（`wants` と食ひ違はせない）
@@ -476,5 +497,23 @@ mod tests {
         h.forget_chosen();
         m.key(KEY, &h);
         assert!(!m.panel().unwrap().plain_text().contains("覚え："));
+    }
+
+    #[test]
+    fn 窓は綴りの代案と戻す鍵を知らせる() {
+        let mut h = Henkan::new();
+        h.insert_kana("こんごう");
+        h.convert();
+        let mut m = YuraiMado::new();
+        assert_eq!(m.key(KEY, &h), PanelAct::Opened);
+        let text = m.panel().unwrap().plain_text();
+        assert!(text.contains("綴りの代案：こむがう"), "{text}");
+        m.close();
+        h.cycle_tsuzuri();
+        assert_eq!(h.yomi(), "こむがう");
+        assert_eq!(m.key(KEY, &h), PanelAct::Opened);
+        let text = m.panel().unwrap().plain_text();
+        assert!(text.contains("元の綴り：こんごう"), "{text}");
+        assert!(!text.contains("綴りの代案"), "{text}");
     }
 }
