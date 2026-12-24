@@ -529,11 +529,10 @@ class Kakite:
             msgs.append({"role": "user", "content": "檢點で次の咎めが出た。直した全文だけを書く（説明しない）。\n" + "\n".join(kizu)})
             text = self._loop(msgs, used, log, gl, system)
             kizu = self._kenten(text, used, kougo)
-        if kougo:
-            # 口語の答へは、仮名遣ひの残りも機械で正字正かなへ（文末と語には触らない）
-            sc = self.mcp.call("sakubun", {"text": text[:MAX_MESSAGE]}).get("structuredContent", {})
-            text = sc.get("text", text)
-            used.append({"tool": "sakubun", "args": {"text": "（答へ全体）"}})
+        # 仮名遣ひの残りも機械で正字正かなへ、促音・拗音は並の字へ（言つて・ちよつと）。文体（文末と語）には触らない
+        sc = self.mcp.call("sakubun", {"text": text[:MAX_MESSAGE]}).get("structuredContent", {})
+        text = sc.get("text", text)
+        used.append({"tool": "sakubun", "args": {"text": "（答へ全体）"}})
         # 旧字の 1:1 置き換へを機械で掛ける（一対多の字は置き換へない）
         final = self.mcp.call("kyuji", {"text": text})
         sc = final.get("structuredContent", {})

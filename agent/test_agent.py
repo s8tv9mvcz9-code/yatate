@@ -272,6 +272,16 @@ class TestKakite(Base):
             with self.assertRaises(ValueError):
                 k.ask("x", **bad)
 
+    def test_answer_in_namiji(self):
+        # 促音・拗音は並の字で（言つて・ちよつと）— 口語でも文語でも。対外向けの新字新かなは小書き
+        k = self.kakite()
+        self.ff.script = [text("ちょっと言ってゐます。")]
+        self.assertEqual(k.ask("一言")["answer"], "ちよつと言つてゐます。")
+        self.ff.script = [text("いささか言ひてゐたり。ちょっと。")]
+        self.assertNotIn("ょ", k.ask("一言", buntai="bungo")["answer"])
+        self.ff.script = [text("ちよつと言つてゐます。")]
+        self.assertEqual(k.ask("一言", hyouki="shinji")["answer"], "ちょっと言っています。")
+
     def test_yurai_furigana_from_real_henkan(self):
         # 字音假名遣ひの讀み（こむがう）から、字ごとのふりがな（金 こむ・剛 がう）と出典が返る
         k = self.kakite()

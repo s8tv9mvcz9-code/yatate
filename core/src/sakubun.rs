@@ -311,10 +311,14 @@ fn kanazukai(s: &mut Chars, book: &mut Book) {
         let mut out = Chars::with_capacity(s.len());
         let mut i = 0;
         while i < s.len() {
-            let ok_start = !word_start || i == 0 || {
+            let ok_start = (!word_start || i == 0 || {
                 let p = s[i - 1];
                 !(is_hira(p) || is_kanji(p) || is_kata(p)) || is_particle(p)
-            };
+            })
+                // 並の字で書いた拗音（むしよう・ちよつと）の や・ゆ・よ を語の頭と取らない
+                && !(i > 0
+                    && matches!(f.first(), Some('や' | 'ゆ' | 'よ'))
+                    && "きしちにひみりぎじぢびぴ".contains(s[i - 1]));
             if ok_start && starts_at(s, i, &f) {
                 push(&mut out, to);
                 book.add("kana", from, to, "歴史的仮名遣ひへ");
@@ -2295,6 +2299,12 @@ fn quoted(t: &[char]) -> Vec<bool> {
 ///
 /// 本物の文語を渡しても仮名遣ひ・旧字体の段は何も変へない（冪等）。
 pub fn bungoka(text: &str) -> Sakubun {
+    ookaki_ni(bungoka_kogaki(text))
+}
+
+/// [`bungoka`] の、促音・拗音の小書き（っ・ゃ・ゅ・ょ）を大書きにしない形。矢立の既定は並の字
+/// （言つて・ちよつと）なので、小書きで書きたい時（`Hyouki::Seiji { ookaki: false }`）だけに使ふ。
+fn bungoka_kogaki(text: &str) -> Sakubun {
     kakinaoshi(text, &mut |seg, book| one_sentence(seg, book))
 }
 
@@ -2326,9 +2336,9 @@ pub enum Hyouki {
 /// `odoriji` は正字正かなの時だけ効く（新字新かなでは踊り字を開いたまま）。
 pub fn kaku(text: &str, buntai: Buntai, hyouki: Hyouki, odoriji: bool) -> Sakubun {
     let r = match (buntai, hyouki) {
-        (Buntai::Bungo, Hyouki::Seiji { .. }) => bungoka(text),
+        (Buntai::Bungo, Hyouki::Seiji { .. }) => bungoka_kogaki(text),
         (Buntai::Mama, Hyouki::Seiji { .. }) => seiji_seikana(text, false),
-        (Buntai::Bungo, Hyouki::Shinji) => return shinkana_ni(bungoka(text)),
+        (Buntai::Bungo, Hyouki::Shinji) => return shinkana_ni(bungoka_kogaki(text)),
         (Buntai::Mama, Hyouki::Shinji) => {
             return shinkana_ni(Sakubun {
                 text: text.to_string(),
@@ -2923,7 +2933,7 @@ mod tests {
         assert_eq!(b("手紙を読んでしまった。"), "手紙を讀みつ。");
         assert_eq!(b("川で泳いでください。"), "川にて泳がれたし。");
         // 二つの行に在って決まらない語幹（遣う／遣る）は口語のまま残す
-        assert_eq!(b("人を遣った。"), "人を遣った。");
+        assert_eq!(b("人を遣つた。"), "人を遣つた。");
         // 「行くんだ」の ん は撥音便ではない
         assert_eq!(b("行くんだ。"), "行くなり。");
     }
@@ -2940,7 +2950,7 @@ mod tests {
         assert_eq!(b("毎日学校に通った。"), "每日學校に通ひたり。");
         assert_eq!(b("事件が起った。"), "事件が起りたり。");
         // 助詞が無ければ決めない
-        assert_eq!(b("通った。"), "通った。");
+        assert_eq!(b("通つた。"), "通つた。");
     }
 
     #[test]
@@ -3003,9 +3013,9 @@ mod tests {
             b("蟹です、あのすくすくと刺のある。"),
             "蟹なり、あのすくすくと刺のある。"
         );
-        // 方言の台詞は書き換へず、点検も咎めない
+        // 方言の台詞は言葉を書き換へず（表記の並の字だけ）、点検も咎めない
         let d = "ようござらっせえました、御參詣でがすかな。";
-        assert_eq!(b(d), d);
+        assert_eq!(b(d), "ようござらつせえました、御參詣でがすかな。");
         assert!(kenten(d).iter().all(|k| k.rule == "R1" || k.rule == "Y1"));
         assert!(kenten("内宮におはします。").is_empty());
     }
@@ -3055,7 +3065,7 @@ mod tests {
         assert_eq!(b("内容をご確認ください。"), "内容を確認し給へ。");
         assert_eq!(b("お名前をお書き下さい。"), "お名前を書き給へ。");
         assert_eq!(b("どうぞお入りくださいませ。"), "どうぞ入り給へ。");
-        assert_eq!(b("ゆっくり休んでくださいませ。"), "ゆっくり休まれたし。");
+        assert_eq!(b("ゆっくり休んでくださいませ。"), "ゆつくり休まれたし。");
         assert_eq!(b("これは私の本でございます。"), "これは私の本なり。");
         assert_eq!(b("ここに筆がございます。"), "ここに筆があり。");
         assert_eq!(b("昨日は雨でございました。"), "昨日は雨なりき。");
