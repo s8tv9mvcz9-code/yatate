@@ -109,7 +109,7 @@ pub fn list() -> Vec<Value> {
                     "text": { "type": "string", "description": "書き直す文（4000 字まで）。" },
                     "buntai": { "type": "string", "enum": ["mama", "bungo"], "description": "mama＝文体はそのまま（既定）、bungo＝文語体へ。" },
                     "hyouki": { "type": "string", "enum": ["seiji", "shinji"], "description": "seiji＝正字正かな（既定）、shinji＝新字新かな（対外向けのコンバータ）。" },
-                    "ookaki": { "type": "boolean", "description": "正字正かなの時、促音・拗音を大書きにする（言つた・ちよつと）。既定 false。" },
+                    "ookaki": { "type": "boolean", "description": "正字正かなの時、促音・拗音を並の字で書く（言つた・ちよつと）。既定 true。false で小書き（言った・ちょっと）のまま。" },
                     "odoriji": { "type": "boolean", "description": "正字正かなの時、踊り字で書く（人々・こゝろ・たゞ・いろ〳〵。一語の中だけ）。既定 false。" }
                 },
                 "required": ["text"],
@@ -539,8 +539,9 @@ fn sakubun(args: &Value) -> Out {
     };
     let flag = |k: &str| args.get(k).and_then(Value::as_bool) == Some(true);
     let hyouki = match args.get("hyouki").and_then(Value::as_str) {
+        // 矢立の既定は並の字（言つて・ちよつと）。小書きで書きたい時は ookaki: false
         None | Some("seiji") => Hyouki::Seiji {
-            ookaki: flag("ookaki"),
+            ookaki: args.get("ookaki").and_then(Value::as_bool) != Some(false),
         },
         Some("shinji") => Hyouki::Shinji,
         Some(other) => {
@@ -1090,12 +1091,28 @@ mod tests {
         assert_eq!(sc(&r)["buntai"], "mama");
         assert_eq!(sc(&r)["hyouki"], "seiji");
         assert!(sc(&r)["kizu"].as_array().unwrap().is_empty(), "{r}");
+        // 既定は並の字（ちよつと・言つた）。ookaki: false で小書きのまま
+        let r = call("sakubun", &json!({ "text": "ちょっと言った。" })).unwrap();
+        assert_eq!(sc(&r)["text"], "ちよつと言つた。");
         let r = call(
             "sakubun",
-            &json!({ "text": "ちょっと言った。", "ookaki": true }),
+            &json!({ "text": "ちょっと言った。", "ookaki": false }),
         )
         .unwrap();
-        assert_eq!(sc(&r)["text"], "ちよつと言つた。");
+        assert_eq!(sc(&r)["text"], "ちょっと言った。");
+        let r = call(
+            "sakubun",
+            &json!({ "text": "ちょっと言った。", "buntai": "bungo" }),
+        )
+        .unwrap();
+        assert!(!sc(&r)["text"].as_str().unwrap().contains('っ'), "{r}");
+        // 対外向けの新字新かなは小書き
+        let r = call(
+            "sakubun",
+            &json!({ "text": "言つた。", "hyouki": "shinji" }),
+        )
+        .unwrap();
+        assert_eq!(sc(&r)["text"], "言った。");
         // 対外向けのコンバータ: 正字正かな → 新字新かな、文体はそのまま
         let r = call(
             "sakubun",

@@ -1270,6 +1270,29 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
         .into_iter()
         .map(|w| (w.surface.to_string(), heads_cost(&w), true))
         .collect();
+    // 「て」「た」まで一語の見出し（あつくて＝暑くて）しか無い読みは、その前までの語（暑く・熱く・厚く）に
+    // 「て」「た」を付けた形も候補に置く。同じ読みの形容詞・動詞の連用形が見出しの一語に隠れないやうに
+    // （お茶が｜あつくて に 熱くて が無かつた）。費用は連用形の語の費用のまま、見出しの一語より後ろに来る。
+    if let Some(stem) = ["て", "で", "た", "だ"]
+        .iter()
+        .find_map(|t| head.yomi.strip_suffix(t).map(|s| (s, *t)))
+        .filter(|(s, _)| s.chars().count() >= 2)
+    {
+        let (y, t) = stem;
+        let floor = heads.iter().map(|h| h.1).min().unwrap_or(0);
+        for w in jisho::lookup(y) {
+            let last = w.surface.chars().last();
+            if w.pos == jisho::Pos::Jiritsu
+                && last.is_some_and(|c| ('\u{3041}'..='\u{3096}').contains(&c))
+                && w.surface.chars().any(is_kanji_char)
+            {
+                let sf = format!("{}{t}", w.surface);
+                if !heads.iter().any(|(s, _, _)| *s == sf) {
+                    heads.push((sf, heads_cost(&w).max(floor + 1), true));
+                }
+            }
+        }
+    }
     // 格子が採つた語は必ず候補に入れる。読みだけで引き直すと、後ろの字を見て起こした語
     // （「行か｜う」の「行か」——長音の前半だけを直した綴り）が引けないことがある。
     if let Some(w) = &head.word {
@@ -1482,12 +1505,14 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
     // 連用形の後の助動詞を漢語に呑ませない（國語の規則表の「助動詞の境」）
     sakaime(&mut out);
     joshi_sakai(&mut out);
+    he_sakai(&mut out);
     // 同じ読みの語を書き手の習ひ（青空文庫の本文での表記の度数）で並べる。規則（仮名書き・語の組）はこの後に掛かる
     hyouki_erabi(&mut out);
     kanagaki(&mut out);
     keishiki_meishi(&mut out);
     kandoushi(&mut out);
     shuujoshi(&mut out);
+    ishi_shuushi(&mut out);
     // 同じ読みの語を、係り先・係り元の語で選ぶ規則（國語の規則表の「語の組」）
     crate::bunmyaku::kumi(&mut out);
     out
@@ -1561,6 +1586,86 @@ fn hyouki_erabi(segs: &mut [Bunsetsu]) {
             }
         }
     });
+}
+
+/// 格助詞の境（文法）— 名詞の直後の文節が、格助詞の仮名（へ・に）で始まる語に呑まれてゐて
+/// （海｜並行・人｜似合おう・駅｜塀｜外号）、その仮名を除いた残りが用言（動詞・形容詞の形）として一文節に立つなら、
+/// 仮名を前の名詞の文節へ戻して組み直す（海へ｜行かう・人に｜会おう・駅へ｜急ごう）。名詞の後に助詞を置かずに
+/// 用言や漢語を続けることは無いからである。残りが用言にならなければ（日本｜兵が・今日｜閉店）何もしない。
+/// 組み直した用言で文が終はるとき（「へ」は後ろに助詞が続くときも）だけ。「と」「で」は語の中に多く立つ
+/// （門徒・友・戸）ので扱はない。
+fn he_sakai(segs: &mut Vec<Bunsetsu>) {
+    // 用言の終止・連体・意志の形の尻
+    const OWARI: &str = "うくぐすつぬぶむるいただ";
+    let yougen = |c: &Cand| {
+        let cs: Vec<char> = c.surface.chars().collect();
+        // 頭の漢字の後は仮名だけの一語（行かう・急ごう）。途中に漢字や片仮名を挟む句（最ダチと遊んだ）は採らない
+        let k = cs.iter().take_while(|&&c| is_kanji_char(c)).count();
+        c.in_jisho
+            && cs.len() >= 2
+            && k >= 1
+            && cs[k..].iter().all(|&c| ('\u{3041}'..='\u{3096}').contains(&c))
+            // 送り仮名と活用語尾だけ（行かう・急ごう・行きたい）。「行こうけんという」のやうな句は採らない
+            && cs.len() - k <= 3
+            && cs.last().is_some_and(|&l| OWARI.contains(l))
+            && !c.surface.ends_with("です")
+    };
+    let kire = |s: Option<&Bunsetsu>| {
+        s.map_or(true, |s| {
+            s.surface()
+                .starts_with(['。', '！', '？', '!', '?', '」', '』', '、'])
+        })
+    };
+    let mut i = 1;
+    while i < segs.len() {
+        let joshi = ['へ', 'に']
+            .into_iter()
+            .find(|&j| segs[i].yomi.starts_with(j));
+        // 前は名詞（漢字で終はる）。仮名の指示の語（そこ・ここ）は「へ」の前だけ
+        let prev_noun = segs[i - 1].surface().chars().last().is_some_and(|c| {
+            is_kanji_char(c) || (joshi == Some('へ') && segs[i - 1].surface() == segs[i - 1].yomi)
+        });
+        let swallowed = segs[i].surface().chars().next().is_some_and(is_kanji_char);
+        let (Some(j), true, true) = (joshi, prev_noun, swallowed) else {
+            i += 1;
+            continue;
+        };
+        let rest = segs[i].yomi[j.len_utf8()..].to_string();
+        // 残りだけで用言になるか、次の文節まで合はせて用言になるか（へい｜そごう → いそごう）
+        let mut tries: Vec<(String, usize)> = vec![(rest.clone(), 1)];
+        if i + 1 < segs.len() && !kire(segs.get(i + 1)) {
+            tries.push((format!("{rest}{}", segs[i + 1].yomi), 2));
+        }
+        let hit = tries.into_iter().find_map(|(y, n)| {
+            if y.is_empty() {
+                return None;
+            }
+            let mut b = one(&y)?;
+            let k = b.candidates.iter().position(yougen)?;
+            b.chosen = k;
+            let ends = kire(segs.get(i + n));
+            // 「へ」の後は、組み直した用言の後ろが文の切れ目か助詞で始まる文節のとき（海へ行かうと思ふ）
+            let joshi_next = segs.get(i + n).is_some_and(|s| {
+                s.surface().starts_with([
+                    'と', 'か', 'が', 'よ', 'ね', 'ぞ', 'ぜ', 'さ', 'わ', 'の', 'も', 'や',
+                ])
+            });
+            (ends || (j == 'へ' && joshi_next)).then_some((b, n))
+        });
+        if let Some((b, n)) = hit {
+            let mut a = segs[i - 1].clone();
+            a.yomi.push(j);
+            for c in &mut a.candidates {
+                c.surface.push(j);
+            }
+            segs[i - 1] = a;
+            segs[i] = b;
+            if n == 2 {
+                segs.remove(i + 1);
+            }
+        }
+        i += 1;
+    }
 }
 
 /// 仮名書き（國語の規則表の「仮名書き」）— 文の中でふつう仮名で書く語（事→こと・其れ→それ・良く→よく）を、
@@ -1648,17 +1753,99 @@ fn kandoushi(segs: &mut [Bunsetsu]) {
     }
 }
 
+/// 文の終はりの意志・推量の形（國語の規則表には置かない・出典 文法）— 連用修飾の文節（一緒に・早く・そこへ・医者を）の後で
+/// 文が終はり、その文節が漢語の名詞（移行・予防）か、同じ読みの動詞の意志・推量の形（行かう・呼ばう）かで迷ふとき、
+/// 動詞を選ぶ。連用修飾は用言に係るので、体言で言ひ止めるより用言で結ぶ方が文として自然である。
+fn ishi_shuushi(segs: &mut [Bunsetsu]) {
+    let n = segs.len();
+    for i in 1..n {
+        let end = segs.get(i + 1).map_or(true, |s| {
+            s.surface()
+                .starts_with(['。', '！', '？', '!', '?', '」', '』', '、'])
+        });
+        let prev = segs[i - 1].surface().chars().last();
+        if !end || !prev.is_some_and(|c| "にへくをと".contains(c)) {
+            continue;
+        }
+        let seg = &mut segs[i];
+        if !seg.yomi.ends_with('う') || !seg.surface().chars().all(is_kanji_char) {
+            continue;
+        }
+        // 頭が漢字で尻がア段・オ段＋う（行かう・呼ばう・行こう）の候補
+        let verb = seg.candidates.iter().position(|c| {
+            let cs: Vec<char> = c.surface.chars().collect();
+            c.in_jisho
+                && cs.len() >= 3
+                && cs.ends_with(&['う'])
+                && is_kanji_char(cs[0])
+                && cs[1..].iter().all(|&c| !is_kanji_char(c))
+        });
+        if let Some(j) = verb {
+            seg.chosen = j;
+        }
+    }
+}
+
+/// 疑問符の前の文節の尻の「かい・かね・かな」が、接尾の一字（会・界・金…）に呑まれてゐたら（本当会？）、
+/// 終助詞へ戻す（本当かい？）。その一字がその読みであることは、頭を仮名にした候補（ほんたう会）で確かめる。
+fn toi_kai(seg: &mut Bunsetsu) {
+    for s in ["かい", "かね", "かな"] {
+        let Some(head_yomi) = seg.yomi.strip_suffix(s) else {
+            continue;
+        };
+        let cur = seg.surface().to_string();
+        let Some(k) = cur.chars().last().filter(|&c| is_kanji_char(c)) else {
+            return;
+        };
+        let head = &cur[..cur.len() - k.len_utf8()];
+        let proof = format!("{head_yomi}{k}");
+        if head.is_empty() || !seg.candidates.iter().any(|c| c.surface == proof) {
+            return;
+        }
+        let want = format!("{head}{s}");
+        let at = seg
+            .candidates
+            .iter()
+            .position(|c| c.surface == want)
+            .unwrap_or_else(|| {
+                let cost = seg.candidates[seg.chosen].cost;
+                seg.candidates.insert(
+                    seg.chosen,
+                    Cand {
+                        surface: want,
+                        cost,
+                        in_jisho: true,
+                    },
+                );
+                seg.chosen
+            });
+        seg.chosen = at;
+        return;
+    }
+}
+
 /// 終助詞（國語の規則表の「終助詞」・出典 文法）— 文の終はりに一文節で立つ「かい・ね・よ・ぞ」などを仮名で書く
 /// （本當会 → 本當かい・んだ可 → んだい）。前に文節が在るときだけ（一語だけの入力は名詞かもしれない）。
 fn shuujoshi(segs: &mut [Bunsetsu]) {
     use crate::generated::kokugo_table::SHUUJOSHI;
+    for i in 0..segs.len().saturating_sub(1) {
+        if segs[i + 1].surface().starts_with(['？', '?']) {
+            toi_kai(&mut segs[i]);
+        }
+    }
     for i in 1..segs.len() {
         let end = segs.get(i + 1).map_or(true, |s| {
             s.surface()
                 .starts_with(['。', '！', '？', '!', '?', '」', '』'])
         });
+        // 打消の「ない」が「な｜い…」と割れて、尻の「い」と終助詞が一文節になつたもの（ぢやな｜如何 → ぢやな｜いか）
+        let nai = segs[i - 1].surface().ends_with('な')
+            && segs[i]
+                .yomi
+                .strip_prefix('い')
+                .is_some_and(|r| r.is_empty() || SHUUJOSHI.contains(&r) || r == "か");
         let seg = &mut segs[i];
-        if end && SHUUJOSHI.contains(&seg.yomi.as_str()) {
+        if end && (nai || SHUUJOSHI.contains(&seg.yomi.as_str())) {
             if let Some(j) = seg.candidates.iter().position(|c| c.surface == seg.yomi) {
                 seg.chosen = j;
             }
@@ -2374,6 +2561,46 @@ mod tests {
         assert_eq!(compose(&segment("めしでもくはうぜ")), "飯でも食はうぜ");
         assert_eq!(compose(&segment("ちよつとまつてくれ")), "一寸待つてくれ");
         assert_eq!(compose(&segment("はやくかへらうよ")), "早く帰らうよ");
+    }
+
+    #[test]
+    #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
+    fn 候補の組み方() {
+        // 打消の「ない」が な｜いか と割れても終助詞へ戻す
+        assert_eq!(
+            compose(&segment("まあいいぢやないか")),
+            "まあいいぢやないか"
+        );
+        // 疑問符の前で接尾の一字に呑まれた かい を戻す
+        assert_eq!(
+            compose(&segment("それはほんたうかい？")),
+            "それは本当かい？"
+        );
+        // 「て」まで一語の見出しに隠れた連用形（熱くて）も候補に置く
+        assert_eq!(
+            compose(&segment("おちやがあつくてのめない")),
+            "お茶が熱くて飲めない"
+        );
+        // 連用修飾の後で文が終はれば、漢語の名詞より動詞の意志の形
+        assert_eq!(compose(&segment("いつしよにいかう")), "一緒に行かう");
+        assert_eq!(compose(&segment("いっしょにいこう")), "一緒に行こう");
+        assert_eq!(compose(&segment("いしやをよばう")), "医者を呼ばう");
+    }
+
+    #[test]
+    #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
+    fn 名詞の後の格助詞を漢語や動詞に呑ませない() {
+        // 探り文は tests/data/joshi_doushi_cases.tsv（examples/henkan_eval.rs で測る）
+        assert_eq!(compose(&segment("うみへいかう")), "海へ行かう");
+        assert_eq!(compose(&segment("うみへいこう")), "海へ行こう");
+        assert_eq!(compose(&segment("えきへいそごう")), "駅へ急ごう");
+        assert_eq!(compose(&segment("ひとにあはう")), "人に会はう");
+        // 残りが用言にならなければ触らない
+        assert_eq!(compose(&segment("けふはへいてんする")), "今日は閉店する");
+        assert_eq!(
+            compose(&segment("きのうともだちとあそんだ")),
+            "昨日友達と遊んだ"
+        );
     }
 
     #[test]

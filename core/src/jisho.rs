@@ -1230,15 +1230,27 @@ fn ichihon_misfit(surface: &str, hist: &str) -> bool {
 /// 書き分けであり、一字の語に割つた道（兼｜居・居｜人・呼ば｜う）より確かな証だからである。
 /// 人名・地名（品詞 ID 1288〜1293）は軽くしない（「ついたらう」が「繼い太郞」に割れる）。
 ///
-/// 促音を大書きの「つ」で書いただけの綴り（まつて ↔ まって・いつた ↔ いった）は、歴史的仮名遣ひの決まり
+/// 促音・拗音を大書きで書いただけの綴り（まつて ↔ まって・ちよつと ↔ ちょっと）は、歴史的仮名遣ひの決まり
 /// どほりの書き方なので軽くしない（松｜て が 待つて に勝つてゐた）。
 fn kanazukai_penalty(w: &Word, hist: &str, modern: &str) -> i32 {
     let surface = w.surface;
-    if hist.chars().count() == modern.chars().count()
-        && hist
-            .chars()
-            .zip(modern.chars())
-            .all(|(h, m)| h == m || (h, m) == ('つ', 'っ'))
+    let (hc, mc): (Vec<char>, Vec<char>) = (hist.chars().collect(), modern.chars().collect());
+    // 促音の「つ」はどこでも（待つて・なかつた）、拗音の「や・ゆ・よ」は漢字の受け持つ読み（一緒 いつしよ・写真 しやしん）
+    // だけ。送り仮名と仮名だけの語の拗音は縮約（冠しゃ ＝ 冠すりゃ・しゃ ＝ しは）なので軽くしない——軽くすると
+    // 「冠しや」が「感謝」に勝つ（かんしや）
+    let tail = surface
+        .chars()
+        .rev()
+        .take_while(|&c| ('\u{3041}'..='\u{30FF}').contains(&c))
+        .count();
+    if hc.len() == mc.len()
+        && (0..hc.len()).all(|i| {
+            let (h, m) = (hc[i], mc[i]);
+            h == m
+                || (h, m) == ('つ', 'っ')
+                || (i + tail < hc.len()
+                    && matches!((h, m), ('や', 'ゃ') | ('ゆ', 'ゅ') | ('よ', 'ょ')))
+        })
     {
         return 0;
     }

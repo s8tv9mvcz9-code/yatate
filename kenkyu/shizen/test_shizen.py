@@ -87,6 +87,26 @@ class Shizen(unittest.TestCase):
         self.assertTrue(yourei.SHIN_MARK.search("と云うことはやっぱり"))
         self.assertTrue(yourei.KYU_MARK.search("と云ふことはやはり"))
 
+    def test_入力の方針の探り文は起こし直しても同じ(self):
+        before = (HERE / "nyuryoku.tsv").read_text(encoding="utf-8")
+        subprocess.run([sys.executable, str(HERE / "nyuryoku.py")], check=True, capture_output=True)
+        self.assertEqual(before, (HERE / "nyuryoku.tsv").read_text(encoding="utf-8"))
+
+    def test_入力の方針の探り文は組ごとに揃ふ(self):
+        rows = [l.split("\t") for l in (HERE / "nyuryoku.tsv").read_text(encoding="utf-8").splitlines()
+                if l and not l.startswith("#")]
+        groups = {r[3] for r in rows}
+        for g in ("届く・字音", "塞ぐ・字音", "重なる・字音", "同じ・字音", "届く・和語", "塞ぐ・和語", "重なる・和語", "同じ・和語"):
+            self.assertIn(g, groups)
+        # 重なる組は、別の語（期待）と元の語（禁）の両方を持ち、両者は重ならない
+        for r in rows:
+            if r[3].startswith("重なる"):
+                self.assertTrue(r[1] and r[2])
+                self.assertFalse(set(r[1].split("|")) & set(r[2].split("|")))
+        # こう は 工・功・口 の正しい綴り（高 は かう）。塞ぎ過ぎを見る対が入つてゐる
+        kou = [r for r in rows if r[0] == "こう" and r[3] == "重なる・一字"]
+        self.assertTrue(kou and "工" in kou[0][1].split("|") and "高" in kou[0][2].split("|"))
+
     def test_字音を現代仮名遣ひへ畳む(self):
         import jion
         for h, m in [("かう", "こう"), ("がふ", "ごう"), ("けう", "きょう"), ("しやう", "しょう"),
