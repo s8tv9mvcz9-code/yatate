@@ -111,6 +111,17 @@ impl Panel {
         }
     }
 
+    /// 選んでゐる語を覚えてゐれば、その旨と忘れ方を添へる（Windows の殻は候補窓を持たない）。
+    pub fn with_oboe(mut self, henkan: &Henkan) -> Self {
+        if henkan.chosen_is_learned() {
+            self.lines.push((
+                "覚え".to_string(),
+                "選び直したので上に出してゐる（Shift+Delete で忘れる）".to_string(),
+            ));
+        }
+        self
+    }
+
     /// ふりがなを一行に——「金《こむ》剛《がう》」。窓の題（読み上げ）や試験に使ふ。
     pub fn ruby_inline(&self) -> String {
         self.ruby
@@ -199,7 +210,7 @@ impl YuraiMado {
         }
         match selected_yurai(henkan) {
             Some(y) => {
-                self.shown = Some(Panel::from_yurai(&y));
+                self.shown = Some(Panel::from_yurai(&y).with_oboe(henkan));
                 PanelAct::Opened
             }
             // 変換中なら候補は必ず在るが、無くても鍵は食ふ（`wants` と食ひ違はせない）
@@ -449,5 +460,21 @@ mod tests {
         );
         // 上にも下にも入らない → 作業域の下端に寄せる
         assert_eq!(place((0, 100, 10, 130), (400, 1000), work, 4), (0, 40));
+    }
+
+    #[test]
+    fn 覚えてゐる語なら窓が忘れ方を知らせる() {
+        let mut h = Henkan::new();
+        h.load_oboe("# yatate oboe v1\nこむがう\t混合\t1\t1\n");
+        h.insert_kana("こむがう");
+        h.convert();
+        let mut m = YuraiMado::new();
+        assert_eq!(m.key(KEY, &h), PanelAct::Opened);
+        let text = m.panel().unwrap().plain_text();
+        assert!(text.contains("Shift+Delete で忘れる"), "{text}");
+        m.close();
+        h.forget_chosen();
+        m.key(KEY, &h);
+        assert!(!m.panel().unwrap().plain_text().contains("覚え："));
     }
 }

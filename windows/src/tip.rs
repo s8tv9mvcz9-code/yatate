@@ -41,6 +41,7 @@ use yatate_core::henkan::{Act, Henkan};
 use crate::edit::{request, CompositionCell, CompositionEdit, EditAction, YuraiEdit};
 use crate::keymap::{self, Scan, Vk};
 use crate::mado;
+use crate::oboe_file::OboeFile;
 use crate::yurai_mado::{PanelAct, YuraiMado};
 
 /// テキストサービス本体。TSF がスレッドごとに 1 つ作る。
@@ -59,6 +60,8 @@ pub struct Tip {
     composition: CompositionCell,
     /// 候補の由来の窓（変換中の Tab で開く）。開閉は**OS 非依存**、描くのは [`mado`]。
     mado: Rc<RefCell<YuraiMado>>,
+    /// 選び直した変換の覚えを仕舞ふファイル（`%APPDATA%\Yatate\oboe.tsv`）。
+    oboe: RefCell<OboeFile>,
 }
 
 impl Default for Tip {
@@ -75,6 +78,7 @@ impl Tip {
             thread_mgr: RefCell::new(None),
             composition: Rc::new(RefCell::new(None)),
             mado: Rc::new(RefCell::new(YuraiMado::new())),
+            oboe: RefCell::new(OboeFile::appdata()),
         }
     }
 
@@ -153,6 +157,7 @@ impl Tip {
                     | keymap::VK_RIGHT
                     | keymap::VK_UP
                     | keymap::VK_DOWN
+                    | keymap::VK_DELETE
             )
         {
             return true;
@@ -165,6 +170,10 @@ impl Tip {
 
     /// 核が返した指示を文書へ移す。返り値は「食つたか」。
     fn apply_act(&self, context: &ITfContext, sink: &ITfCompositionSink, act: Act) -> bool {
+        // 確定・忘れるで覚えが変はつてゐれば仕舞ふ（書けなければ黙つて諦める）
+        self.oboe
+            .borrow_mut()
+            .save_if_dirty(&mut self.henkan.borrow_mut());
         match act {
             Act::Update => {
                 let text = self.henkan.borrow().preedit();
@@ -246,8 +255,20 @@ impl Tip {
         // 仮名のまま入れたいときは Enter で確定する。
         if self.is_composing() {
             let shift = Self::shift_held();
+            // 変換を始める前に、他のアプリの矢立が覚えを書き換へてゐれば読み直す
+            if vk == keymap::VK_SPACE
+                && self.henkan.borrow().phase() == yatate_core::henkan::Phase::Kana
+            {
+                self.oboe
+                    .borrow_mut()
+                    .refresh(&mut self.henkan.borrow_mut());
+            }
             let act = match vk {
                 keymap::VK_SPACE => Some(self.henkan.borrow_mut().convert()),
+                // Shift+Delete は選んでゐる語を覚えから忘れる
+                keymap::VK_DELETE if shift => Some(self.henkan.borrow_mut().forget_chosen()),
+                // 素の Delete は未確定を壊さぬやう食ふだけ（wants と食ひ違はせない）
+                keymap::VK_DELETE => Some(Act::Swallow),
                 keymap::VK_RETURN => Some(self.henkan.borrow_mut().commit()),
                 keymap::VK_ESCAPE => Some(self.henkan.borrow_mut().cancel()),
                 keymap::VK_BACK => Some(self.henkan.borrow_mut().backspace()),

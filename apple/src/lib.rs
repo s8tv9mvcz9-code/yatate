@@ -316,6 +316,65 @@ pub unsafe extern "C" fn yatate_henkan_choose(h: *mut HenkanHandle, index: usize
     }
 }
 
+act_fn!(
+    /// 注目文節で選んでゐる表記を覚えから忘れる（覚えてゐなければ何もしない）。
+    yatate_henkan_forget_chosen => forget_chosen
+);
+
+/// 注目文節の `index` 番の候補を覚えから忘れる（長押しした語を外す）。
+///
+/// # Safety
+/// `h` は生きてゐる手綱か `NULL` であること。
+#[no_mangle]
+pub unsafe extern "C" fn yatate_henkan_forget_candidate(h: *mut HenkanHandle, index: usize) -> i32 {
+    unsafe {
+        with(h, ACT_SWALLOW, |x| {
+            let a = x.inner.forget_candidate(index);
+            x.act(a)
+        })
+    }
+}
+
+/// 注目文節の `index` 番の候補を覚えてゐるか。
+///
+/// # Safety
+/// `h` は生きてゐる手綱か `NULL` であること。
+#[no_mangle]
+pub unsafe extern "C" fn yatate_henkan_candidate_is_learned(
+    h: *mut HenkanHandle,
+    index: usize,
+) -> i32 {
+    unsafe { with(h, 0, |x| i32::from(x.inner.candidate_is_learned(index))) }
+}
+
+/// 仕舞つておいた覚え（[`yatate_henkan_oboe_tsv`] の形）を渡す。殻が起きたときに一度。
+///
+/// # Safety
+/// `h` は生きてゐる手綱か `NULL`。`tsv` は NUL 終端の UTF-8 か `NULL`（空として扱ふ）。
+#[no_mangle]
+pub unsafe extern "C" fn yatate_henkan_load_oboe(h: *mut HenkanHandle, tsv: *const c_char) {
+    let tsv = unsafe { as_str(tsv) }.unwrap_or("");
+    unsafe { with(h, (), |x| x.inner.load_oboe(tsv)) }
+}
+
+/// この欄で覚えるか（`0` ならパスワード欄など——覚えず、覚えを使ひもしない）。
+///
+/// # Safety
+/// `h` は生きてゐる手綱か `NULL` であること。
+#[no_mangle]
+pub unsafe extern "C" fn yatate_henkan_set_learning(h: *mut HenkanHandle, on: i32) {
+    unsafe { with(h, (), |x| x.inner.set_learning(on != 0)) }
+}
+
+/// 覚えを全部忘れる。
+///
+/// # Safety
+/// `h` は生きてゐる手綱か `NULL` であること。
+#[no_mangle]
+pub unsafe extern "C" fn yatate_henkan_clear_oboe(h: *mut HenkanHandle) {
+    unsafe { with(h, (), |x| x.inner.clear_oboe()) }
+}
+
 /// 入力欄が替はつた等で全部捨てる。
 ///
 /// # Safety
@@ -386,6 +445,10 @@ text_fn!(
     }
 );
 text_fn!(
+    /// 覚えを仕舞ふ形で（一行一対 `読み\t表記\t回数\t順`）。殻は自分の入れ物にだけ書く。
+    yatate_henkan_oboe_tsv => |x| x.inner.oboe_tsv()
+);
+text_fn!(
     /// 変換中の文節。一行一文節の TSV: `読み\t選んでゐる番号\t表記`。
     yatate_henkan_segments => |x| {
         let mut s = String::new();
@@ -428,6 +491,18 @@ int_fn!(
 int_fn!(
     /// 前置シフトが立つてゐるか（殻が面の表示を替へる手掛かり）。
     yatate_henkan_is_shifted -> i32, 0 => |x| i32::from(x.inner.is_shifted())
+);
+int_fn!(
+    /// 覚えが変はつたか（読むと降りる）。立つてゐたら殻は仕舞ひ直す。
+    yatate_henkan_take_oboe_dirty -> i32, 0 => |x| i32::from(x.inner.take_oboe_dirty())
+);
+int_fn!(
+    /// 覚えてゐる対の数。
+    yatate_henkan_oboe_count -> usize, 0 => |x| x.inner.oboe_count()
+);
+int_fn!(
+    /// 注目文節で選んでゐる表記を覚えてゐるか（「忘れる」鍵を出す手掛かり）。
+    yatate_henkan_chosen_is_learned -> i32, 0 => |x| i32::from(x.inner.chosen_is_learned())
 );
 int_fn!(
     /// 注目してゐる文節の番号。
@@ -1284,6 +1359,52 @@ mod tests {
             assert_eq!(yatate_henkan_phase(h), PHASE_KANA);
             assert_eq!(take(yatate_henkan_yomi(h)), "けふはよきてんきなり");
             yatate_henkan_free(h);
+        }
+    }
+
+    #[test]
+    fn 選び直しを覚えて仕舞ひ戻せる() {
+        unsafe {
+            let h = yatate_henkan_new();
+            yatate_henkan_insert_kana(h, c("こむがう").as_ptr());
+            yatate_henkan_convert(h);
+            let cands = take(yatate_henkan_candidates(h));
+            let i = cands
+                .lines()
+                .position(|l| l.starts_with("混合\t"))
+                .expect("混合");
+            yatate_henkan_choose(h, i);
+            assert_eq!(yatate_henkan_commit(h), ACT_COMMIT);
+            take(yatate_henkan_take_commit(h));
+            assert_eq!(yatate_henkan_take_oboe_dirty(h), 1);
+            assert_eq!(yatate_henkan_oboe_count(h), 1);
+            let tsv = take(yatate_henkan_oboe_tsv(h));
+            assert!(tsv.contains("こむがう\t混合"), "{tsv}");
+
+            let g = yatate_henkan_new();
+            yatate_henkan_load_oboe(g, c(&tsv).as_ptr());
+            yatate_henkan_insert_kana(g, c("こむがう").as_ptr());
+            yatate_henkan_convert(g);
+            assert_eq!(take(yatate_henkan_preedit(g)), "混合");
+            assert_eq!(yatate_henkan_chosen_is_learned(g), 1);
+            assert_eq!(yatate_henkan_candidate_is_learned(g, 0), 1);
+            assert_eq!(yatate_henkan_candidate_is_learned(g, 1), 0);
+            assert_eq!(yatate_henkan_forget_chosen(g), ACT_UPDATE);
+            assert_eq!(yatate_henkan_oboe_count(g), 0);
+
+            yatate_henkan_set_learning(h, 0);
+            yatate_henkan_insert_kana(h, c("こむがう").as_ptr());
+            yatate_henkan_convert(h);
+            assert_eq!(
+                take(yatate_henkan_preedit(h)),
+                "金剛",
+                "覚えない欄では使はない"
+            );
+            yatate_henkan_clear_oboe(h);
+            assert_eq!(yatate_henkan_oboe_count(h), 0);
+            yatate_henkan_load_oboe(h, std::ptr::null());
+            yatate_henkan_free(h);
+            yatate_henkan_free(g);
         }
     }
 

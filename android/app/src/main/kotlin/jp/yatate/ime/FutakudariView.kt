@@ -75,6 +75,10 @@ class FutakudariView(context: Context) : View(context) {
     var onChooseCandidate: ((Int) -> Unit)? = null
     /// 候補を長押しした（殻がその候補の由来を核から取つて [yurai] へ入れる）。選びはしない。
     var onCandidateDetail: ((Int) -> Unit)? = null
+    /// 由来の欄で「この語を忘れる」を押した（長押しした語を覚えから外す）。
+    var onForgetYurai: (() -> Unit)? = null
+    /// 由来の欄で「覚えを消す」を二度押した（覚えを全部消す）。
+    var onClearOboe: (() -> Unit)? = null
     /// 英数・記号の面の一打（殻が、未確定を確定してから欄へ送る。仮名の踊り字は読みへ積む）。
     var onSymbol: ((String) -> Unit)? = null
     /// 未確定が無いときの空白（英数の面なら半角）。
@@ -92,9 +96,19 @@ class FutakudariView(context: Context) : View(context) {
 
     /// 長押しした候補の由来。null なら鍵を出す。殻は打てば null へ戻す（見てゐた候補は
     /// もう無いかもしれない）。
+    /// 由来の欄で見てゐる語を覚えてゐるか（「この語を忘れる」を出す）。
+    var yuraiLearned: Boolean = false
+        set(v) { field = v; invalidate() }
+    /// 覚えてゐる対の数（「覚えを消す」を出すか）。
+    var oboeCount: Int = 0
+        set(v) { field = v; invalidate() }
+    /// 「覚えを消す」を一度押して構へてゐる（もう一度で消す）。
+    private var clearArmed = false
+
     var yurai: Yurai? = null
         set(v) {
             field = v
+            clearArmed = false
             yuraiScroll = 0f
             yuraiBlocks = null
             invalidate()
@@ -143,6 +157,8 @@ class FutakudariView(context: Context) : View(context) {
     private var panelDrag = false
     private var panelLastY = 0f
     private var closePressed = false
+    /// 由来の欄の覚えの鍵（0 無し・1 忘れる・2 全部消す）を押してゐる。
+    private var oboePressed = 0
     /// 出典の行を折り返したもの（幅と由来が変はるまで使ひ回す）。
     private var yuraiBlocks: List<Pair<StaticLayout, Float>>? = null
 
@@ -291,6 +307,14 @@ class FutakudariView(context: Context) : View(context) {
         canvas.drawRect(0f, barH - 1f, width.toFloat(), barH, keyPaint)
     }
 
+    private fun drawPanelKey(canvas: Canvas, r: RectF, label: String, on: Boolean) {
+        keyPaint.color = if (on) accent else slipFace
+        canvas.drawRoundRect(r, 10f, 10f, keyPaint)
+        closePaint.textSize = r.height() * 0.40f
+        closePaint.color = if (on) paper else sumi
+        canvas.drawText(label, r.centerX(), r.centerY() + closePaint.textSize * 0.35f, closePaint)
+    }
+
     private fun gyoRect(col: Int, row: Int): RectF {
         val pad = 4f
         val l = fnW + col * colW + pad
@@ -351,6 +375,23 @@ class FutakudariView(context: Context) : View(context) {
 
     private fun panelRect() = RectF(6f, barH + 6f, width - 6f, height - funcH - 6f)
 
+    /// 「この語を忘れる」の鍵（閉ぢるの左）。覚えてゐる語のときだけ出す。
+    private fun forgetRect(): RectF? {
+        if (!yuraiLearned) return null
+        val c = closeRect()
+        val w = c.height() * 3.6f
+        return RectF(c.left - 10f - w, c.top, c.left - 10f, c.bottom)
+    }
+
+    /// 「覚えを消す」の鍵（忘れるの左、無ければ閉ぢるの左）。覚えが在るときだけ出す。
+    private fun clearRect(): RectF? {
+        if (oboeCount <= 0) return null
+        val right = (forgetRect() ?: closeRect()).left - 10f
+        val c = closeRect()
+        val w = c.height() * 4.4f
+        return RectF(right - w, c.top, right, c.bottom)
+    }
+
     private fun closeRect(): RectF {
         val p = panelRect()
         val pad = keyH * 0.14f
@@ -395,6 +436,13 @@ class FutakudariView(context: Context) : View(context) {
         closePaint.textSize = c.height() * 0.48f
         closePaint.color = if (closePressed) paper else sumi
         canvas.drawText("閉ぢる", c.centerX(), c.centerY() + closePaint.textSize * 0.35f, closePaint)
+
+        // 覚えの鍵 — 長押しした語を忘れる／覚えを全部消す（二度押しで）
+        forgetRect()?.let { drawPanelKey(canvas, it, "この語を忘れる", oboePressed == 1) }
+        clearRect()?.let {
+            val label = if (clearArmed) "もう一度で全部消す" else "覚えを消す（$oboeCount）"
+            drawPanelKey(canvas, it, label, oboePressed == 2)
+        }
 
         // ふりがな付きの表記 — 字（または漢字の並び）の上に読みを小さく。仮名には振らない。
         val rubi = y.rubi.ifEmpty { listOf(Rubi(y.surface, "")) }
@@ -658,6 +706,12 @@ class FutakudariView(context: Context) : View(context) {
                     if (closeRect().contains(x, y)) {
                         closePressed = true
                         invalidate()
+                    } else if (forgetRect()?.contains(x, y) == true) {
+                        oboePressed = 1
+                        invalidate()
+                    } else if (clearRect()?.contains(x, y) == true) {
+                        oboePressed = 2
+                        invalidate()
                     } else {
                         panelDrag = true
                         panelLastY = y
@@ -753,6 +807,24 @@ class FutakudariView(context: Context) : View(context) {
                     if (closeRect().contains(event.x, event.y)) yurai = null else invalidate()
                     return true
                 }
+                if (oboePressed != 0) {
+                    val which = oboePressed
+                    oboePressed = 0
+                    when {
+                        which == 1 && forgetRect()?.contains(event.x, event.y) == true ->
+                            onForgetYurai?.invoke()
+                        which == 2 && clearRect()?.contains(event.x, event.y) == true -> {
+                            if (clearArmed) {
+                                clearArmed = false
+                                onClearOboe?.invoke()
+                            } else {
+                                clearArmed = true
+                            }
+                        }
+                    }
+                    invalidate()
+                    return true
+                }
                 if (panelDrag) {
                     panelDrag = false
                     return true
@@ -778,6 +850,7 @@ class FutakudariView(context: Context) : View(context) {
                 candPress = -1
                 candLongFired = false
                 closePressed = false
+                oboePressed = 0
                 panelDrag = false
                 gridPress = null
                 pressed = null

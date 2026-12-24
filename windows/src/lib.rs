@@ -11,6 +11,7 @@
 //! | [`Session`]（核から再エクスポート） | **なし** | 打鍵 → 未確定文字列の状態機械 |
 //! | [`keymap`] | **なし**（値のみ） | **JIS 物理鍵盤 → 原器**。配列で動く 3 鍵を物理位置で縛る |
 //! | [`registration`] | 値は無依存／書込は Windows | CLSID・プロファイル・カテゴリ |
+//! | [`oboe_file`] | **なし**（`std::fs` のみ） | 選び直した変換の覚えを `%APPDATA%` に仕舞ふ |
 //! | [`yurai_mado`] | **なし** | 候補の由来（ふりがな・出典）の窓——何を見せるか・開閉の鍵・置き場 |
 //! | [`dll`] | Windows | COM の四つの出口（`DllGetClassObject` 等） |
 //! | [`factory`] | Windows | `IClassFactory` |
@@ -37,6 +38,7 @@
 //! 手順は `windows/README.md` の「実機での確認」にある。
 
 pub mod keymap;
+pub mod oboe_file;
 pub mod registration;
 pub mod yurai_mado;
 
