@@ -14,13 +14,14 @@ use yatate_core::seiji::to_seiji;
 
 #[test]
 fn 普段の言葉が変換される() {
+    // 読みは歴史的仮名遣ひで打つ（矢立の方針・2026-12-23。現代仮名遣ひの読みでは漢字に届かない）
     for (yomi, want) in [
         ("わたし", "私"),
-        ("へんかん", "変換"),
+        ("へんくわん", "変換"),
         ("こんにちは", "こんにちは"),
-        ("きょうはいいてんきです", "今日はいい天気です"),
+        ("けふはいいてんきです", "今日はいい天気です"),
         ("わたしはがくせいです", "私は学生です"),
-        ("にほんごをにゅうりょくする", "日本語を入力する"),
+        ("にほんごをにふりよくする", "日本語を入力する"),
     ] {
         let segs = segment(yomi);
         assert_eq!(compose(&segs), want, "{yomi}");
@@ -30,11 +31,60 @@ fn 普段の言葉が変換される() {
 
 #[test]
 fn 確定で旧字が定まる() {
-    assert_eq!(commit(&segment("へんかん")), "變換");
+    assert_eq!(commit(&segment("へんくわん")), "變換");
     assert_eq!(
-        commit(&segment("きょうはいいてんきです")),
+        commit(&segment("けふはいいてんきです")),
         "今日はいい天氣です"
     );
+}
+
+#[test]
+fn 現代仮名遣ひの読みでは漢字に届かず綴りの代案が出る() {
+    // 「現代風に金剛って書いても届いちゃダメ」（2026-12-23）。候補にも出さない
+    for (yomi, kanji) in [
+        ("こんごう", "金剛"),
+        ("へんかん", "変換"),
+        ("かんがえる", "考える"),
+        ("きょう", "今日"),
+        ("いじょう", "以上"),
+        ("ちょうちょう", "蝶々"),
+    ] {
+        let segs = segment(yomi);
+        assert!(
+            segs.iter()
+                .all(|s| s.candidates.iter().all(|c| !c.surface.contains(kanji))),
+            "{yomi} → {kanji} が候補に出た"
+        );
+    }
+    // 綴りの代案は漢字を見せず、歴史的仮名遣ひの綴りだけを返す。選んだ綴りで引き直せば漢字に届く
+    for (yomi, hist, want) in [
+        ("こんごう", "こむがう", "金剛"),
+        ("かんがえる", "かんがへる", "考へる"),
+        ("きょう", "けふ", "今日"),
+        ("がっこう", "がくかう", "学校"),
+        ("いう", "いふ", "言ふ"),
+        ("ちょうちょう", "てふてふ", "蝶"),
+    ] {
+        let d = jisho::tsuzuri_daian(yomi);
+        assert!(d.iter().any(|h| h == hist), "{yomi}: {d:?}");
+        assert!(
+            d.iter()
+                .all(|h| h.chars().all(|c| ('\u{3041}'..='\u{3096}').contains(&c))),
+            "{d:?}"
+        );
+        let segs = segment(hist);
+        assert!(
+            segs.iter().any(|s| s
+                .candidates
+                .iter()
+                .any(|c| yatate_core::kyuji::to_kyuji(&c.surface)
+                    .contains(&yatate_core::kyuji::to_kyuji(want)))),
+            "{hist} → {want}"
+        );
+    }
+    // 歴史的仮名遣ひのままの読みには代案が無い（山・恩）
+    assert!(jisho::tsuzuri_daian("やま").is_empty());
+    assert_eq!(compose(&segment("やま")), "山");
 }
 
 #[test]
@@ -106,7 +156,9 @@ fn score(text: &str) -> (usize, usize, Vec<String>) {
 
 #[test]
 fn 採点表の正答率() {
-    let (ok, n, misses) = score(include_str!("data/gendai_cases.tsv"));
+    // 読みを歴史的仮名遣ひへ綴り直した表で縛る（矢立の方針・2026-12-23。現代仮名遣ひの読みでは漢字に届かないので、
+    // 元の表 gendai_cases.tsv は綴りの塞ぎ方を見るために残す）。綴り直した表で main 64/70・この直しの後も 64/70
+    let (ok, n, misses) = score(include_str!("data/gendai_cases_rekishi.tsv"));
     // 2026-12-20 の二度目の取り込み（意味の繋がり・活用語＋付属語の一続き）で 64/70、
     // 語の二つ組（青空文庫の連接）を入れて 65/70。
     // 下限は 62——辞書や費用を変へて三問より多く落ちたら、変へた人が理由を確かめること。
@@ -142,7 +194,8 @@ fn 埋め込んだ辞書が引ける() {
     );
     // 二つの辞書を合はせて引ける
     assert!(jisho::lookup("けふ").iter().any(|w| w.surface == "今日"));
-    assert!(jisho::lookup("きょう").iter().any(|w| w.surface == "今日"));
+    // 現代仮名遣ひの読み（きょう）では 今日 を引かない（矢立の方針・2026-12-23）
+    assert!(!jisho::lookup("きょう").iter().any(|w| w.surface == "今日"));
 }
 
 #[test]
