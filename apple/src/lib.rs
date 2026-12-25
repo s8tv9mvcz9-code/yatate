@@ -1464,7 +1464,9 @@ mod tests {
             yatate_henkan_insert_kana(h, c("こんごう").as_ptr());
             assert_eq!(take(yatate_henkan_daian(h)), "", "仮名の段では立たない");
             yatate_henkan_convert(h);
-            assert_eq!(take(yatate_henkan_daian(h)), "こむがう\n");
+            assert!(take(yatate_henkan_daian(h))
+                .lines()
+                .any(|l| l == "こむがう"));
             assert_eq!(yatate_henkan_can_revert(h), 0);
             assert_eq!(
                 yatate_henkan_swap_yomi(h, c("ちから").as_ptr()),
@@ -1483,15 +1485,14 @@ mod tests {
             assert_eq!(take(yatate_henkan_swapped_from(h)), "こんごう");
             assert_eq!(yatate_henkan_revert_yomi(h), ACT_UPDATE);
             assert_eq!(take(yatate_henkan_yomi(h)), "こんごう");
+            let first = take(yatate_henkan_daian(h))
+                .lines()
+                .next()
+                .unwrap()
+                .to_string();
             assert_eq!(yatate_henkan_cycle_tsuzuri(h), ACT_UPDATE);
-            assert_eq!(
-                take(yatate_henkan_yomi(h)),
-                "こむがう",
-                "送れば一つ目の代案"
-            );
-            assert_eq!(yatate_henkan_cycle_tsuzuri(h), ACT_UPDATE);
-            assert_eq!(take(yatate_henkan_yomi(h)), "こんごう", "尽きたら元へ");
-            assert_eq!(yatate_henkan_can_revert(h), 0);
+            assert_eq!(take(yatate_henkan_yomi(h)), first, "送れば一つ目の代案");
+            assert_eq!(yatate_henkan_can_revert(h), 1);
             yatate_henkan_free(h);
         }
     }

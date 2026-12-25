@@ -95,7 +95,12 @@ struct Swap {
     segs: Vec<Bunsetsu>,
     focus: usize,
     yomi: String,
+    /// 差し替へられた読み（注目文節から、代案が覆つた文節まで）。
+    from: String,
 }
+
+/// 綴りの代案を探すとき、注目文節から後ろへ何文節まで繋いで見るか。
+pub const DAIAN_SPAN: usize = 3;
 
 impl Henkan {
     pub fn new() -> Self {
@@ -305,14 +310,32 @@ impl Henkan {
     ///
     /// 変換中だけ立つ。殻はこれを**普通の候補とは別に**見せる——選んでも確定せず、
     /// [`Self::swap_yomi`] で読みを差し替へて変換し直すからである。
+    ///
+    /// 区切りが語の途中に入つてゐても（がっ｜こう）拾へるやう、注目文節から後ろへ
+    /// [`DAIAN_SPAN`] 文節まで繋いだ読みも見る。長く繋いだ方を先に並べる。
     pub fn daian(&self) -> Vec<String> {
-        if self.phase != Phase::Henkan {
-            return Vec::new();
+        self.daian_spans().into_iter().map(|(_, d)| d).collect()
+    }
+
+    /// 代案と、それが差し替へる文節の終はり（注目文節から `end` 番の手前まで）。
+    fn daian_spans(&self) -> Vec<(usize, String)> {
+        let mut out: Vec<(usize, String)> = Vec::new();
+        if self.phase != Phase::Henkan || self.focus >= self.segs.len() {
+            return out;
         }
-        match self.segs.get(self.focus) {
-            Some(b) => crate::tsuzuri::bunsetsu_daian(&b.yomi),
-            None => Vec::new(),
+        let last = (self.focus + DAIAN_SPAN).min(self.segs.len());
+        for end in (self.focus + 1..=last).rev() {
+            let yomi: String = self.segs[self.focus..end]
+                .iter()
+                .map(|b| b.yomi.as_str())
+                .collect();
+            for d in crate::tsuzuri::bunsetsu_daian(&yomi) {
+                if !out.iter().any(|(_, x)| *x == d) {
+                    out.push((end, d));
+                }
+            }
         }
+        out
     }
 
     /// 注目文節の読みを綴りの代案 `spelling` へ**差し替へて変換し直す**。確定はしない。
@@ -324,21 +347,34 @@ impl Henkan {
     ///
     /// 前の姿は [`Self::revert_yomi`] で戻せる。
     pub fn swap_yomi(&mut self, spelling: &str) -> Act {
-        if self.phase != Phase::Henkan || !self.daian().iter().any(|d| d == spelling) {
+        if self.phase != Phase::Henkan {
             return Act::Swallow;
         }
+        let Some(end) = self
+            .daian_spans()
+            .into_iter()
+            .find(|(_, d)| d == spelling)
+            .map(|(e, _)| e)
+        else {
+            return Act::Swallow;
+        };
         let Some(seg) = bunsetsu::one(spelling) else {
             return Act::Swallow;
         };
         // 新しい文節だけを文脈で選び直す（他の文節は打ち手が選び直したかもしれないので触らない）
         let mut fresh = vec![seg];
         crate::bunmyaku::erabu(&self.context, &mut fresh);
+        let from: String = self.segs[self.focus..end]
+            .iter()
+            .map(|b| b.yomi.as_str())
+            .collect();
         let before = Swap {
             segs: self.segs.clone(),
             focus: self.focus,
             yomi: self.session.preedit().to_string(),
+            from,
         };
-        self.segs.splice(self.focus..=self.focus, fresh);
+        self.segs.splice(self.focus..end, fresh);
         let yomi: String = self.segs.iter().map(|b| b.yomi.as_str()).collect();
         self.set_yomi(&yomi);
         debug_assert!(bunsetsu::coverage_error(self.yomi(), &self.segs).is_none());
@@ -385,8 +421,7 @@ impl Henkan {
         if self.phase != Phase::Henkan {
             return None;
         }
-        let s = self.swaps.last()?;
-        s.segs.get(s.focus).map(|b| b.yomi.as_str())
+        self.swaps.last().map(|s| s.from.as_str())
     }
 
     /// 直前の差し替へを取り消し、**元の読みと文節**へ戻す（変換中のまま）。
@@ -1145,7 +1180,7 @@ mod tests {
         assert!(h.daian().is_empty(), "仮名の段では立たない");
         assert_eq!(h.swap_yomi("こむがう"), Act::Swallow);
         h.convert();
-        assert_eq!(h.daian(), ["こむがう"]);
+        assert!(h.daian().iter().any(|d| d == "こむがう"), "{:?}", h.daian());
         assert!(
             !h.candidates().iter().any(|c| c.surface == "こむがう"),
             "代案は普通の候補に混ぜない"
@@ -1193,7 +1228,11 @@ mod tests {
         h.next_candidate();
         let tail = (h.segments()[1].yomi.clone(), h.segments()[1].chosen);
         h.focus_prev();
-        assert_eq!(h.daian(), ["こむがうの"]);
+        assert!(
+            h.daian().iter().any(|d| d == "こむがうの"),
+            "{:?}",
+            h.daian()
+        );
         h.swap_yomi("こむがうの");
         assert_eq!(h.swapped_from(), Some("こんごうの"));
         assert_eq!(h.yomi(), "こむがうのちから");
@@ -1206,6 +1245,68 @@ mod tests {
         h.revert_yomi();
         assert_eq!(h.yomi(), "こんごうのちから");
         assert_eq!(h.segments()[1].chosen, tail.1);
+    }
+
+    #[test]
+    fn 現代仮名遣ひの読みは代案を選んで初めて漢字に届く() {
+        for (yomi, spelling, kanji) in [
+            ("こんごう", "こむがう", "金剛"),
+            ("がっこう", "がくかう", "学校"),
+        ] {
+            let mut h = kana(yomi);
+            h.convert();
+            let k = crate::kyuji::to_kyuji(kanji);
+            let has = |h: &Henkan| {
+                h.candidates()
+                    .iter()
+                    .any(|c| crate::kyuji::to_kyuji(&c.surface) == k)
+            };
+            assert!(!has(&h), "{yomi} のままでは {kanji} に届かない");
+            assert_eq!(
+                h.swap_yomi(spelling),
+                Act::Update,
+                "{yomi}: {:?}",
+                h.daian()
+            );
+            assert!(
+                has(&h),
+                "{spelling} で {kanji} に届く: {:?}",
+                h.candidates()
+                    .iter()
+                    .map(|c| &c.surface)
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
+
+    /// 候補窓の無い物理鍵盤（Windows・macOS・外付け鍵盤）の道 — Shift+↓ を押して代案を送る。
+    #[test]
+    fn 物理鍵盤は代案を送つて漢字に届く() {
+        for (yomi, spelling, kanji) in [
+            ("こんごう", "こむがう", "金剛"),
+            ("がっこう", "がくかう", "學校"),
+        ] {
+            let mut h = kana(yomi);
+            h.convert();
+            let n = h.daian().len();
+            let mut hit = false;
+            for _ in 0..n {
+                h.cycle_tsuzuri();
+                if h.yomi() == spelling {
+                    hit = true;
+                    break;
+                }
+            }
+            assert!(hit, "{yomi}: Shift+↓ で {spelling} まで送れる");
+            let k = crate::kyuji::to_kyuji(kanji);
+            let i = h
+                .candidates()
+                .iter()
+                .position(|c| crate::kyuji::to_kyuji(&c.surface) == k)
+                .expect(kanji);
+            h.choose(i);
+            assert_eq!(h.commit(), Act::Commit(k), "{yomi}");
+        }
     }
 
     #[test]
@@ -1257,16 +1358,19 @@ mod tests {
     fn 代案を送り続けると元の読みへ一巡する() {
         let mut h = kana("こう");
         h.convert();
-        assert_eq!(h.daian(), ["かう", "くわう", "かふ"]);
+        let ds = h.daian();
+        assert!(ds.len() >= 2, "{ds:?}");
         let mut seen = Vec::new();
-        for _ in 0..4 {
+        for _ in 0..=ds.len() {
             assert_eq!(h.cycle_tsuzuri(), Act::Update);
             seen.push(h.yomi().to_string());
         }
-        assert_eq!(seen, ["かう", "くわう", "かふ", "こう"], "尽きたら元へ");
+        let mut want = ds.clone();
+        want.push("こう".to_string());
+        assert_eq!(seen, want, "尽きたら元へ");
         assert!(!h.can_revert(), "元へ戻つたら戻す物は無い");
         assert_eq!(h.cycle_tsuzuri(), Act::Update);
-        assert_eq!(h.yomi(), "かう", "また一つ目から");
+        assert_eq!(h.yomi(), ds[0], "また一つ目から");
     }
 
     #[test]

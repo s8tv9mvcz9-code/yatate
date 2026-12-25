@@ -337,10 +337,10 @@ final class KeyboardStateTests: XCTestCase {
         let f = Field()
         f.attach(s)
         for ch in "こんごう" { s.tap(String(ch), from: .gyo("か")) }
-        XCTAssertEqual(s.daian, ["こむがう"], "打つてゐる間から代案が出る")
+        let i = try XCTUnwrap(s.daian.firstIndex(of: "こむがう"), "打つてゐる間から代案が出る: \(s.daian)")
         XCTAssertFalse(s.suggestions.contains("こむがう"), "代案は普通の候補に混ぜない")
 
-        s.pickDaian(0)
+        s.pickDaian(i)
         XCTAssertEqual(f.inserts, [], "代案を押しても確定しない")
         XCTAssertTrue(s.converting, "差し替へた読みで変換し直してゐる")
         let ref = Henkan()
@@ -354,7 +354,7 @@ final class KeyboardStateTests: XCTestCase {
         s.revertDaian()
         XCTAssertTrue(s.converting, "戻しても変換中のまま")
         XCTAssertNil(s.revertLabel)
-        XCTAssertEqual(s.daian, ["こむがう"])
+        XCTAssertTrue(s.daian.contains("こむがう"))
         let back = Henkan()
         back.insertKana("こんごう")
         back.convert()
@@ -362,12 +362,26 @@ final class KeyboardStateTests: XCTestCase {
         XCTAssertEqual(f.inserts, [])
     }
 
+    func testSpellingAlternativeCrossesASplitInsideTheWord() throws {
+        // 区切りが語の途中に入つても（がっ｜こう）、繋いだ読みの代案（がくかう）が出る
+        let s = KeyboardState()
+        let f = Field()
+        f.attach(s)
+        for ch in "がっこう" { s.tap(String(ch), from: .gyo("か")) }
+        let i = try XCTUnwrap(s.daian.firstIndex(of: "がくかう"), "\(s.daian)")
+        s.pickDaian(i)
+        XCTAssertEqual(f.inserts, [], "確定しない")
+        XCTAssertEqual(s.revertLabel, "がっこう")
+        XCTAssertTrue(
+            s.candidates.contains { toKyuji($0) == "學校" }, "がくかう で 學校 に届く: \(s.candidates)")
+    }
+
     func testSpellingAlternativeNeverTouchesCommittedText() throws {
         let s = KeyboardState()
         let f = Field()
         f.attach(s)
         for ch in "こんごう" { s.tap(String(ch), from: .gyo("か")) }
-        s.pickDaian(0)
+        s.pickDaian(try XCTUnwrap(s.daian.firstIndex(of: "こむがう")))
         s.commit()
         let written = f.text
         XCTAssertEqual(written, Henkan().commitOf("こむがう"))

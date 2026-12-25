@@ -758,7 +758,7 @@ mod tests {
         assert_eq!(b.daian(), "", "仮名の段では立たない");
         let a = b.henkan_mut().convert();
         b.absorb(a);
-        assert_eq!(b.daian(), "こむがう");
+        assert!(b.daian().lines().any(|l| l == "こむがう"), "{}", b.daian());
         assert_eq!(b.swapped_from(), "");
         let a = b.henkan_mut().swap_yomi("こむがう");
         assert_eq!(b.absorb(a), ACT_UPDATE, "確定しない");

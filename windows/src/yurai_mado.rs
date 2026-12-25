@@ -507,9 +507,12 @@ mod tests {
         let mut m = YuraiMado::new();
         assert_eq!(m.key(KEY, &h), PanelAct::Opened);
         let text = m.panel().unwrap().plain_text();
-        assert!(text.contains("綴りの代案：こむがう"), "{text}");
+        assert!(
+            text.contains("綴りの代案：") && text.contains("こむがう"),
+            "{text}"
+        );
         m.close();
-        h.cycle_tsuzuri();
+        assert_eq!(h.swap_yomi("こむがう"), yatate_core::henkan::Act::Update);
         assert_eq!(h.yomi(), "こむがう");
         assert_eq!(m.key(KEY, &h), PanelAct::Opened);
         let text = m.panel().unwrap().plain_text();
