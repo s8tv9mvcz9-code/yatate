@@ -30,7 +30,8 @@ class YatateInputMethodService : InputMethodService() {
     private var yuraiIndex = -1
 
     /// 覚え（選び直した変換・読みと字だけ）を仕舞ふファイル。アプリの内部の領域だけに置き、
-    /// 外へは送らない（バックアップからも外す: res/xml の規則が無いので `noBackupFilesDir`）。
+    /// 外へは送らない。自動バックアップに載らない `noBackupFilesDir` に置く（アプリも
+    /// AndroidManifest で `allowBackup="false"`）。機種を替へると覚えは引き継がれない。
     private val oboeFile: File get() = File(noBackupFilesDir, "oboe.tsv")
 
     override fun onCreate() {

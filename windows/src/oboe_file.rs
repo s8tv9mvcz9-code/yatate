@@ -1,5 +1,6 @@
 //! 覚えのファイル — 打ち手が選び直した変換（読みと字だけ・[`yatate_core::oboe`]）を
-//! 利用者の領域（`%APPDATA%\Yatate\oboe.tsv`）に仕舞ふ。外へは送らない。
+//! この端末だけの領域（`%LOCALAPPDATA%\Yatate\oboe.tsv`）に仕舞ふ。外へは送らない。
+//! `%APPDATA%`（Roaming）は移動プロファイルで別の機械へ同期されるので使はない。
 //!
 //! TIP は入力欄を持つ**アプリのプロセスごと**に読み込まれるので、覚えはプロセスの数だけ
 //! 写しができる。そこで変換を始める前にファイルが替はつてゐないかを見て読み直し、
@@ -21,10 +22,16 @@ pub struct OboeFile {
 }
 
 impl OboeFile {
-    /// `%APPDATA%\Yatate\oboe.tsv`。`APPDATA` が無ければ仕舞はない。
-    pub fn appdata() -> Self {
-        let path =
-            std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("Yatate").join("oboe.tsv"));
+    /// `%LOCALAPPDATA%\Yatate\oboe.tsv`（この端末だけ・移動プロファイルで同期されない）。
+    /// `LOCALAPPDATA` が無ければ仕舞はない（`APPDATA` へは落ちない）。
+    pub fn local_appdata() -> Self {
+        Self::from_env(std::env::var_os("LOCALAPPDATA"))
+    }
+
+    fn from_env(dir: Option<std::ffi::OsString>) -> Self {
+        let path = dir
+            .filter(|d| !d.is_empty())
+            .map(|d| PathBuf::from(d).join("Yatate").join("oboe.tsv"));
         Self { path, seen: None }
     }
 
@@ -139,6 +146,22 @@ mod tests {
         assert!(fa.refresh(&mut a));
         assert_eq!(a.oboe_count(), 0);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn 置き場はこの端末だけの領域で移動プロファイルへは置かない() {
+        let f = OboeFile::from_env(Some(r"C:\Users\a\AppData\Local".into()));
+        let p = f.path.unwrap();
+        assert!(p.starts_with(r"C:\Users\a\AppData\Local"), "{p:?}");
+        assert!(p.ends_with("oboe.tsv"));
+        assert!(
+            OboeFile::from_env(None).path.is_none(),
+            "APPDATA へは落ちない"
+        );
+        assert!(OboeFile::from_env(Some("".into())).path.is_none());
+        let src = include_str!("oboe_file.rs");
+        let roaming = ["var_os(\"", "APPDATA\")"].concat();
+        assert!(!src.contains(&roaming), "Roaming を読まない");
     }
 
     #[test]

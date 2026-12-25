@@ -7,7 +7,7 @@
 ## 約束
 
 - **読みと選んだ字だけ**を覚える（`読み → 表記` の対と、回数・新しさ）。前後の文は持たない。
-- **端末の外へは出さない。** 送信も同期もしない。iCloud・Android のバックアップにも載せない。
+- **端末の外へは出さない。** 送信も同期もしない。iCloud・Time Machine・Android のバックアップ・Windows の移動プロファイルにも載せない。機種を替へると覚えは引き継がれない（承知の上）。
 - **いまの規則で候補に出る語しか上げない。** 覚えは文節の候補を並べ替へるだけで、候補に無い字を足さない。
   現代仮名遣ひの読み（こんごう）から漢字へ届く道は、覚えでも開かない。
 - **覚えが空なら変換は何も変はらない**（`core/tests/oboe_kara.rs` が関門の表の読みを全部比べる）。
@@ -27,9 +27,9 @@
 | 殻 | 置き場 | 一つ忘れる | 全部消す | 覚えない欄 |
 |---|---|---|---|---|
 | iOS | 拡張の自前の入れ物（Application Support・バックアップから外す） | 候補を長押し → 由来の欄の「この語を忘れる」 | 由来の欄の「覚えを消す」を二度押す | 伏せ字の欄・パスワード・ワンタイムコード・カード番号の欄 |
-| Android | アプリの内部の領域（`noBackupFilesDir`） | 候補を長押し → 「この語を忘れる」／外付け鍵盤の Shift+Delete | 「覚えを消す」を二度押す | パスワード欄・`IME_FLAG_NO_PERSONALIZED_LEARNING` の欄 |
-| macOS | `~/Library/Application Support/Yatate/oboe.tsv` | Shift+⌦ | 入力メニューの「覚えを全部消す」 | パスワード欄は OS が入力方式を通さない |
-| Windows | `%APPDATA%\Yatate\oboe.tsv` | Shift+Delete（Tab の窓が覚えてゐる語を知らせる） | ファイルを消す（次の変換で空に戻る） | パスワード欄は OS が入力方式を通さない |
+| Android | アプリの内部の領域（`noBackupFilesDir`・アプリも `allowBackup="false"`） | 候補を長押し → 「この語を忘れる」／外付け鍵盤の Shift+Delete | 「覚えを消す」を二度押す | パスワード欄・`IME_FLAG_NO_PERSONALIZED_LEARNING` の欄 |
+| macOS | `~/Library/Application Support/Yatate/oboe.tsv`（Time Machine から外す） | Shift+⌦ | 入力メニューの「覚えを全部消す」 | パスワード欄は OS が入力方式を通さない |
+| Windows | `%LOCALAPPDATA%\Yatate\oboe.tsv`（この端末だけ。移動プロファイルで同期される `%APPDATA%` には置かない） | Shift+Delete（Tab の窓が覚えてゐる語を知らせる） | ファイルを消す（次の変換で空に戻る） | パスワード欄は OS が入力方式を通さない |
 
 iOS の鍵盤は**フルアクセス無し**のまま。Apple の手引きは、フルアクセスの無い鍵盤について
 「鍵盤の自前の入れ物のほかにはファイルに触れない」「親アプリとは入れ物を共有できない」と書く

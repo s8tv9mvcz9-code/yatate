@@ -60,7 +60,7 @@ pub struct Tip {
     composition: CompositionCell,
     /// 候補の由来の窓（変換中の Tab で開く）。開閉は**OS 非依存**、描くのは [`mado`]。
     mado: Rc<RefCell<YuraiMado>>,
-    /// 選び直した変換の覚えを仕舞ふファイル（`%APPDATA%\Yatate\oboe.tsv`）。
+    /// 選び直した変換の覚えを仕舞ふファイル（`%LOCALAPPDATA%\Yatate\oboe.tsv`・この端末だけ）。
     oboe: RefCell<OboeFile>,
 }
 
@@ -78,7 +78,7 @@ impl Tip {
             thread_mgr: RefCell::new(None),
             composition: Rc::new(RefCell::new(None)),
             mado: Rc::new(RefCell::new(YuraiMado::new())),
-            oboe: RefCell::new(OboeFile::appdata()),
+            oboe: RefCell::new(OboeFile::local_appdata()),
         }
     }
 

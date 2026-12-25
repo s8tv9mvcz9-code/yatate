@@ -4,7 +4,10 @@
 // キーボード拡張はフルアクセス無しでも**自分の入れ物**（コンテナ）には書ける
 // （Apple の手引き「No access to file system apart from keyboard's own container」）。
 // 親アプリとは共有できないので、消す手段は鍵盤の中に置く（由来の欄の「忘れる」「全部消す」）。
-// 外へは送らない。iCloud にも載せない（`isExcludedFromBackup`）。
+//
+// **端末の外へは出さない。** ファイルにも置き場の folder にも「バックアップから外す」印
+// （`isExcludedFromBackup`）を付ける。iOS では iCloud・パソコンへのバックアップから、
+// macOS では Time Machine から外れる。機種を替へると覚えは引き継がれない（承知の上）。
 
 import Foundation
 
@@ -14,14 +17,20 @@ public protocol OboeStore: AnyObject {
     func save(_ tsv: String)
 }
 
-/// 拡張の自前の入れ物（Application Support）に一つのファイルとして仕舞ふ。
+/// 自前の入れ物（Application Support/Yatate）に一つのファイルとして仕舞ふ。
 public final class FileOboeStore: OboeStore {
-    private let url: URL?
+    public let url: URL?
 
-    public init(fileName: String = "oboe.tsv") {
+    /// 既定は Application Support/Yatate/oboe.tsv（拡張なら拡張の、入力方式ならその自前の領域）。
+    public convenience init(fileName: String = "oboe.tsv") {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
             .first?.appendingPathComponent("Yatate", isDirectory: true)
-        url = dir?.appendingPathComponent(fileName)
+        self.init(directory: dir, fileName: fileName)
+    }
+
+    /// 置き場の folder を決めて（試験用）。
+    public init(directory: URL?, fileName: String = "oboe.tsv") {
+        url = directory?.appendingPathComponent(fileName)
     }
 
     public func load() -> String {
@@ -31,11 +40,17 @@ public final class FileOboeStore: OboeStore {
 
     /// 書けなければ黙つて諦める（覚えが残らないだけで、打鍵は止めない）。
     public func save(_ tsv: String) {
-        guard var url else { return }
-        let dir = url.deletingLastPathComponent()
+        guard let url else { return }
+        var dir = url.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        guard (try? Data(tsv.utf8).write(to: url, options: .atomic)) != nil
-        else { return }
+        Self.excludeFromBackup(&dir)
+        guard (try? Data(tsv.utf8).write(to: url, options: .atomic)) != nil else { return }
+        // 書くたびに付け直す（.atomic は差し替へなので、前の印は新しいファイルに残らない）
+        var file = url
+        Self.excludeFromBackup(&file)
+    }
+
+    private static func excludeFromBackup(_ url: inout URL) {
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try? url.setResourceValues(values)
