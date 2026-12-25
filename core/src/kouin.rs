@@ -36,7 +36,7 @@ pub fn parse(d: &str) -> Option<Chii> {
     let bo = it.next()?;
     let ko = it.next_if(|c| matches!(c, '開' | '合'));
     let to = it.next()?;
-    it.next_if(|c| matches!(c, 'A' | 'B' | 'C'));
+    it.next_if(|c| matches!(c, 'A'..='C'));
     let yun = it.next()?;
     let sei = it.next()?;
     it.next().is_none().then_some(Chii {
