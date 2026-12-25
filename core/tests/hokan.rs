@@ -96,7 +96,8 @@ fn measure(path: &str) -> hyouka::Tally {
 #[test]
 fn 打鍵の節約率の下限() {
     // 測つた値（普段 7.5%・文語 4.1%）から数打ぶん下げた下限
-    let gendai = measure("tests/data/gendai_cases.tsv");
+    // 読みは歴史的仮名遣ひで打つ（矢立の方針・2026-12-23）ので、綴り直した表で測る
+    let gendai = measure("tests/data/gendai_cases_rekishi.tsv");
     assert!(gendai.saving() >= 0.065, "普段の文: {gendai:?}");
     let bungo = measure("tests/data/bungo_cases.tsv");
     assert!(bungo.saving() >= 0.035, "文語: {bungo:?}");

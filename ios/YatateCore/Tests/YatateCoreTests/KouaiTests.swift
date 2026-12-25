@@ -94,9 +94,10 @@ final class KouaiTests: XCTestCase {
         XCTAssertEqual(after.filter { $0 == "今日は" }.count, 1, "既に有る語は足さない")
     }
 
-    /// 普段の言葉が端末の中だけで変換される（azooKey 由来の辞書・通信なし）。
+    /// 普段の言葉が端末の中だけで変換される（azooKey 由来の辞書・通信なし）。読みは歴史的仮名遣ひで打つ
+    /// （矢立の方針・2026-12-23。現代仮名遣ひの へんかん・きょう では漢字に届かない）。
     func testEverydayWordsConvertOffline() {
-        for (yomi, want) in [("わたし", "私"), ("へんかん", "変換"), ("きょうはいいてんきです", "今日はいい天気です")] {
+        for (yomi, want) in [("わたし", "私"), ("へんくわん", "変換"), ("けふはいいてんきです", "今日はいい天気です")] {
             let h = Henkan()
             h.insertKana(yomi)
             XCTAssertEqual(h.convert(), .update, yomi)

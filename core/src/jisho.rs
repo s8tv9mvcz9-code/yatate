@@ -349,7 +349,26 @@ pub fn rekishi_ok(w: &Word, yomi: &str) -> bool {
             {
                 return false
             }
-            jion::Judge::Unknown => {}
+            jion::Judge::Unknown => {
+                // 全体が字音の表で割り振れなくても（颯介 の 介 すけ は名乗りの訓）、頭の字の読みが表の読みの現代の綴り
+                // でしかないなら（颯 は さふ・そふ、打ち手は そう）現代仮名遣ひの綴り
+                if let (Some(c0), Some(rs)) = (
+                    full.chars().next(),
+                    full.chars().next().and_then(jion::readings),
+                ) {
+                    let _ = c0;
+                    let exact = rs.iter().any(|r| yomi.starts_with(r.as_ref()));
+                    let folded = rs.iter().any(|r| {
+                        to_modern(r, true).iter().any(|m| {
+                            let m = narabi(m);
+                            m != narabi(r) && yomi.starts_with(m.as_str())
+                        })
+                    });
+                    if !exact && folded {
+                        return false;
+                    }
+                }
+            }
         }
     }
     let head: String = w.surface.chars().take_while(|&c| is_kanji(c)).collect();
@@ -521,7 +540,10 @@ fn okuri_kyu(w: &Word, yomi: &str) -> Option<String> {
     for p in 0..t.min(3) {
         let body: String = sc[..sc.len() - t + p].iter().collect();
         let c = tail[p];
-        let to = if w.lcid == gendai::NO_CID && ends(&body, hyou::HA_YODAN_GOKAN) {
+        // ハ行四段の語幹の表は、活用の型を持たない語（文語の辞書）と名詞（連用形の名詞 願ひ・向ひ・担ひ。品詞 ID
+        // 1283〜1300）にだけ当てる。動詞の活用形（担いで の イ音便）には当てない
+        let table_ok = w.lcid == gendai::NO_CID || (1283..=1300).contains(&w.lcid);
+        let to = if table_ok && ends(&body, hyou::HA_YODAN_GOKAN) {
             match c {
                 'い' => Some('ひ'),
                 'う' => Some('ふ'),
