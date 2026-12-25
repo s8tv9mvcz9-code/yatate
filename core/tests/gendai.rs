@@ -156,7 +156,9 @@ fn score(text: &str) -> (usize, usize, Vec<String>) {
 
 #[test]
 fn 採点表の正答率() {
-    let (ok, n, misses) = score(include_str!("data/gendai_cases.tsv"));
+    // 読みを歴史的仮名遣ひへ綴り直した表で縛る（矢立の方針・2026-12-23。現代仮名遣ひの読みでは漢字に届かないので、
+    // 元の表 gendai_cases.tsv は綴りの塞ぎ方を見るために残す）。綴り直した表で main 64/70・この直しの後も 64/70
+    let (ok, n, misses) = score(include_str!("data/gendai_cases_rekishi.tsv"));
     // 2026-12-20 の二度目の取り込み（意味の繋がり・活用語＋付属語の一続き）で 64/70、
     // 語の二つ組（青空文庫の連接）を入れて 65/70。
     // 下限は 62——辞書や費用を変へて三問より多く落ちたら、変へた人が理由を確かめること。

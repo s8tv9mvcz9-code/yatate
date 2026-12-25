@@ -540,7 +540,10 @@ fn okuri_kyu(w: &Word, yomi: &str) -> Option<String> {
     for p in 0..t.min(3) {
         let body: String = sc[..sc.len() - t + p].iter().collect();
         let c = tail[p];
-        let to = if w.lcid == gendai::NO_CID && ends(&body, hyou::HA_YODAN_GOKAN) {
+        // ハ行四段の語幹の表は、活用の型を持たない語（文語の辞書）と名詞（連用形の名詞 願ひ・向ひ・担ひ。品詞 ID
+        // 1283〜1300）にだけ当てる。動詞の活用形（担いで の イ音便）には当てない
+        let table_ok = w.lcid == gendai::NO_CID || (1283..=1300).contains(&w.lcid);
+        let to = if table_ok && ends(&body, hyou::HA_YODAN_GOKAN) {
             match c {
                 'い' => Some('ひ'),
                 'う' => Some('ふ'),
