@@ -160,7 +160,7 @@ const PUNCT_TOUTEN_CID: u16 = 10;
 /// 前の状態から次の語へ渡る費用。
 ///
 /// 両方が品詞 ID を持てば azooKey の連接表で、さうでなければ自立語／付属語の素朴な規則
-/// （[`conn`]）で数へる。文頭からの一歩は常に素朴な規則（文頭の助詞を重くする）。
+/// （[`conn`]）で数へる。文頭からの一歩は [`bos`]。
 /// `bungo` は次の語が文語の収穫辞書の語か（[`SEED_FALLBACK`]）。
 fn link(prev: &State, cid: u16, kind: Kind, fixed: bool, bungo: bool) -> i32 {
     if prev.kind != BOS {
@@ -173,6 +173,59 @@ fn link(prev: &State, cid: u16, kind: Kind, fixed: bool, bungo: bool) -> i32 {
     }
     head(prev, kind, fixed)
 }
+
+/// 文頭から語へ渡る費用。
+///
+/// azooKey の連接表には文頭（品詞 ID [`gendai::BOS_CID`]）からの行があるのに、これまでは素朴な規則だけで
+/// 数へてゐたので、文頭に立てない語（補助動詞「〜ゆき」・助数詞・接尾）が普通の名詞と同じ費用で
+/// 文頭に立つてゐた。表の値から一般の名詞の値（[`BOS_BASE`]）を引き、半分に効かせる。
+/// 連接の表は現代語の統計なので、文語の収穫辞書の語には [`BOS_BUNGO_CAP`] より重くしない。
+/// 読みが短い（[`BOS_MIN_CHARS`] 字に満たない）とき（`tango`）は、文ではなく語を打つたものと見て数へない
+/// （「そふ」の 沿ふ と 祖父、「かうた」の 買うた と 浩太 は語の出やすさだけで並べる）。
+fn bos(cid: u16, kind: Kind, fixed: bool, bungo: bool, tango: bool) -> i32 {
+    let naive = head(&State::bos(), kind, fixed);
+    if fixed || tango {
+        return naive;
+    }
+    let Some(c) = gendai::connection(gendai::BOS_CID, cid) else {
+        return naive;
+    };
+    let c = (c + gendai::WORD_OFFSET - BOS_BASE) * BOS_PERMILLE / 1000;
+    if bungo {
+        c.min(naive + BOS_BUNGO_CAP)
+    } else {
+        c
+    }
+}
+
+/// 文頭から一般の名詞（品詞 ID 1285）への連接の値。これとの差だけを数へる。
+const BOS_BASE: i32 = 517;
+
+/// 文頭からの連接の重み（千分率）。採点に使はない普段の文と正字正かなの口語で 300・500・650・1000 を
+/// 比べて選んだ（`kenkyu/jitsuyou/README.md`）。
+pub const BOS_PERMILLE: i32 = 500;
+
+/// この字数に満たない読みは語だけを打つたものと見る。
+const BOS_MIN_CHARS: usize = 5;
+
+/// 読みが文ではなく語だけの長さか。
+fn is_tango(yomi: &str) -> bool {
+    yomi.chars().nth(BOS_MIN_CHARS - 1).is_none()
+}
+
+/// 語の費用。一語だけを打つたとき（`whole`: 読みの全体が一語）は、収穫辞書の語の重し
+/// （[`jisho::SEED_JIRITSU_COST`]）を引き戻す。「いへ」の 家 と 言へ、「つくゑ」の 机 と 付くゑ のやうに語だけを
+/// 並べるときは、ルビに出た読みそのものが証になる（重しは、文の中で当て字が普段の語に割り込むのを防ぐためのもの）。
+fn go_cost(w: &Word, whole: bool) -> i32 {
+    if whole {
+        w.cost() - jisho::seed_omoshi(w)
+    } else {
+        w.cost()
+    }
+}
+
+/// 文語の収穫辞書の語を文頭に置くときの費用の上限。
+pub const BOS_BUNGO_CAP: i32 = 300;
 
 /// 文語の語へ渡るとき、素朴な規則から引く値。
 ///
@@ -758,6 +811,7 @@ pub fn segment_in(context: &str, yomi: &str) -> Vec<Bunsetsu> {
 /// 格子を前から張る。`seed` は位置 0 の状態（文頭、または前の文脈を引き継いだ状態）。
 fn forward(yomi: &str, fixed: bool, seed: State) -> Vec<Slot> {
     let n = yomi.len();
+    let tango = is_tango(yomi);
     let mut slots: Vec<Slot> = vec![Slot::default(); n + 1];
     relax(&mut slots[0], seed);
 
@@ -786,9 +840,14 @@ fn forward(yomi: &str, fixed: bool, seed: State) -> Vec<Slot> {
                 let kind = node_kind(&Some(*w));
                 let (mm, mid) = meaning(&prev, w);
                 let (pp, ctx) = pair(&prev, w, id);
+                let step = if prev.kind == BOS {
+                    bos(w.lcid, kind, fixed, w.bungo, tango)
+                } else {
+                    link(&prev, w.lcid, kind, fixed, w.bungo)
+                };
                 let cost = prev.cost
-                    + link(&prev, w.lcid, kind, fixed, w.bungo)
-                    + w.cost()
+                    + step
+                    + go_cost(w, pos == 0 && *len == n)
                     + mm
                     + pp
                     + setsuzoku::cost(&prev, w);
@@ -1081,6 +1140,7 @@ pub mod debug {
         };
         let mut total = 0;
         let mut rows = Vec::new();
+        let tango = is_tango(&nodes.iter().map(|(y, _)| y.as_str()).collect::<String>());
         for (y, w) in nodes {
             let kind = node_kind(w);
             let (l, c, cid, mid, ctx, s) = match w {
@@ -1092,8 +1152,12 @@ pub mod debug {
                     };
                     let (pp, ctx) = pair(&prev, w, id);
                     (
-                        link(&prev, w.lcid, kind, false, w.bungo),
-                        w.cost() + mm + pp,
+                        if prev.kind == BOS {
+                            bos(w.lcid, kind, false, w.bungo, tango)
+                        } else {
+                            link(&prev, w.lcid, kind, false, w.bungo)
+                        },
+                        go_cost(w, nodes.len() == 1) + mm + pp,
                         w.rcid,
                         mid,
                         ctx,
@@ -1666,6 +1730,7 @@ fn he_sakai(segs: &mut Vec<Bunsetsu>) {
                 .starts_with(['。', '！', '？', '!', '?', '」', '』', '、'])
         })
     };
+    he_setsubi(segs, &yougen, &kire);
     let mut i = 1;
     while i < segs.len() {
         let joshi = ['へ', 'に']
@@ -1712,6 +1777,40 @@ fn he_sakai(segs: &mut Vec<Bunsetsu>) {
             segs[i] = b;
             if n == 2 {
                 segs.remove(i + 1);
+            }
+        }
+        i += 1;
+    }
+}
+
+/// 格助詞「へ」が接尾の漢語に呑まれて前の名詞と一文節になつたもの（駅兵｜そごう）を、
+/// 残りと次の文節を合はせて用言になり、そこで文が切れるときだけ組み直す（駅へ｜急ごう）。
+fn he_setsubi(
+    segs: &mut [Bunsetsu],
+    yougen: &dyn Fn(&Cand) -> bool,
+    kire: &dyn Fn(Option<&Bunsetsu>) -> bool,
+) {
+    let mut i = 0;
+    while i + 1 < segs.len() {
+        let cut = segs[i]
+            .yomi
+            .match_indices('へ')
+            .map(|(p, _)| p)
+            .find(|&p| p > 0 && p + 'へ'.len_utf8() < segs[i].yomi.len());
+        let all_kanji = segs[i].surface().chars().all(is_kanji_char);
+        if let (Some(p), true, true) = (cut, all_kanji, kire(segs.get(i + 2))) {
+            let mae = &segs[i].yomi[..p + 'へ'.len_utf8()];
+            let ato = format!("{}{}", &segs[i].yomi[mae.len()..], segs[i + 1].yomi);
+            let noun = |b: &Bunsetsu| {
+                let s = b.surface();
+                s.ends_with('へ') && s.chars().next().is_some_and(is_kanji_char)
+            };
+            if let (Some(a), Some(mut b)) = (one(mae).filter(noun), one(&ato)) {
+                if let Some(k) = b.candidates.iter().position(yougen) {
+                    b.chosen = k;
+                    segs[i] = a;
+                    segs[i + 1] = b;
+                }
             }
         }
         i += 1;
@@ -2429,7 +2528,9 @@ mod tests {
     fn 候補を選び直せる() {
         let mut segs = segment("もの");
         let before = segs[0].surface().to_string();
-        assert!(segs[0].choose(1));
+        // いま選ばれてゐるのとは別の候補へ
+        let other = usize::from(segs[0].chosen == 0);
+        assert!(segs[0].choose(other));
         assert_ne!(segs[0].surface(), before);
         assert!(!segs[0].choose(999), "範囲外は撥ねる");
     }

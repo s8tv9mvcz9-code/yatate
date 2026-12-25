@@ -97,7 +97,7 @@ pub fn lookup_bungo(yomi: &str) -> Vec<Word> {
         let word = |(cid, mid): (u16, u16)| Word {
             yomi: key,
             surface,
-            cost: word_cost(*freq),
+            cost: seed_cost(*freq, *pos),
             pos: *pos,
             lcid: cid,
             rcid: cid,
@@ -1065,6 +1065,9 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
             // 続きに歴史的仮名遣ひの印（ゐ・ゑ・ぢ・づ・くわ・語中の ふ）がある時だけ咎める（[`hist_style`]）
             if hist_style(rest) && yomi_misfit(w.surface, prefix) {
                 w.cost += KAIGOU_MISFIT;
+            }
+            if itsu_sokuon(prefix, &rest[end..]) && w.surface == "五" {
+                w.cost += ITSU_GO;
             }
             out.push((end, w));
         }
@@ -2681,6 +2684,8 @@ pub mod gendai {
     pub const NO_CID: u16 = u16::MAX;
     /// 文末の品詞 ID（azooKey の連接表で、文末へ渡る列）。
     pub const EOS_CID: u16 = 1316;
+    /// 文頭の品詞 ID（連接の表の行）。
+    pub const BOS_CID: u16 = 0;
 
     #[cfg(feature = "gendai")]
     const _: () = assert!(CONN.len() == CID_COUNT * CID_COUNT * 2);
@@ -2965,6 +2970,51 @@ pub fn log2_fp(x: u32) -> i32 {
 /// 一桁違ふことと二倍違ふことを同じ重みで扱ひたくないからである。
 pub fn word_cost(freq: u32) -> i32 {
     BASE_WORD_COST - log2_fp(freq.max(1))
+}
+
+/// 「いつ」の後ろが か・さ・た・ぱ行（いつかげつ・いつさつ・いつぽん）か。この「いつ」は「一」の促音（いっ）で、
+/// 「五」の和語の読みではない——いつ（五）が付くのは和語の助数詞（五つ・五日・五年 いつとせ）だけで、それらは
+/// 一語として辞書に在る。
+fn itsu_sokuon(prefix: &str, rest: &str) -> bool {
+    prefix == "いつ" && rest.starts_with(|c| "かきくけこさしすせそたちてとぱぴぷぺぽ".contains(c))
+}
+
+/// 促音の「いつ」を「五」と読む語（[`itsu_sokuon`]）に足す費用。
+const ITSU_GO: i32 = 1000;
+
+/// 文語の収穫辞書の自立語に足す費用。普段の言葉の辞書と釣り合はせるための重しである。
+///
+/// 収穫辞書の度数は 300 作品のルビの数で、普段の言葉の辞書（azooKey）の費用は大きな本文の対数確率から
+/// 来る。[`word_cost`] は度数 1 を 6000 に置くが、azooKey の語は 6500〜7500 が最も多いので、ルビに
+/// 二、三度しか出ない当て字（合 つき・木 き・術 て …）が、普段の語より安く引けてゐた。
+/// 助詞・助動詞の度数は手で決めた重みなので触らない。
+///
+/// 値は、採点に使はない普段の文 1500 で 0・400・800・1000・1200 を比べ、1000 とほぼ同じ点で、前に当てた文を
+/// 落とすことの少ない 800 にした（`kenkyu/jitsuyou/README.md`）。一語だけを打つたときは掛けない
+/// （[`seed_omoshi`] を [`crate::bunsetsu`] が引き戻す）。
+pub const SEED_JIRITSU_COST: i32 = 800;
+
+/// 語 `w` の費用に入つてゐる [`SEED_JIRITSU_COST`]。収穫辞書に見出しのある自立語なら その値、さうでなければ 0
+/// （普段の言葉の辞書から起こした活用形 [`katsuyo`] は重しを負はない）。
+pub fn seed_omoshi(w: &Word) -> i32 {
+    let harvested = w.bungo
+        && w.pos == Pos::Jiritsu
+        && gendai::enabled()
+        && bungo_row(w.yomi).is_some_and(|(_, items)| items.iter().any(|(s, ..)| *s == w.surface));
+    if harvested {
+        SEED_JIRITSU_COST
+    } else {
+        0
+    }
+}
+
+/// 文語の収穫辞書の語の費用。
+fn seed_cost(freq: u32, pos: Pos) -> i32 {
+    match pos {
+        // 普段の言葉の辞書を外した組み立てでは、釣り合はせる相手が無い
+        Pos::Jiritsu if gendai::enabled() => word_cost(freq) + SEED_JIRITSU_COST,
+        _ => word_cost(freq),
+    }
 }
 
 #[cfg(test)]
