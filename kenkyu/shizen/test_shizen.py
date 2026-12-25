@@ -55,6 +55,19 @@ class Shizen(unittest.TestCase):
         subprocess.run([sys.executable, str(HERE / "rekishi_yomi.py")], check=True, capture_output=True)
         self.assertEqual(before, out.read_text(encoding="utf-8"))
 
+    def test_許した一致は厳しい一致を包み見てゐない表だけに出す(self):
+        rows = [
+            {"set": "heldout_bungo", "split": "renshu", "dist": 0, "len": 3, "dangling": 0, "yurushi": True, "kouho": True},
+            {"set": "heldout_bungo", "split": "renshu", "dist": 1, "len": 3, "dangling": 0, "yurushi": True, "kouho": True},
+            {"set": "heldout_bungo", "split": "renshu", "dist": 2, "len": 3, "dangling": 0, "yurushi": False, "kouho": True},
+            {"set": "heldout_bungo", "split": "renshu", "dist": 2, "len": 3, "dangling": 0, "yurushi": False, "kouho": False},
+            {"set": "gendai70", "split": "kanmon", "dist": 1, "len": 3, "dangling": 0},
+        ]
+        m = shizen.summarize(rows, ("renshu",))
+        self.assertEqual((m["heldout_bungo/renshu"]["ok"], m["heldout_bungo/renshu"]["yu"],
+                          m["heldout_bungo/renshu"]["ko"]), (1, 2, 3))
+        self.assertEqual((m["gendai70/kanmon"]["ok"], m["gendai70/kanmon"]["yu"]), (0, 0))
+
     def test_辺が通つたかは助動詞の仮名と前の漢字で見る(self):
         ok = {"q": "ちりけれ", "want": "散りけれ", "got": "散りけれ"}
         kana = {"q": "ちりけれ", "want": "散りけれ", "got": "ちりけれ"}

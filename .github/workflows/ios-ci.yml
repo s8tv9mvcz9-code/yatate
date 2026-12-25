@@ -10,8 +10,16 @@ name: Apple CI
 # ⚠ paths を ios/** だけに狭めないこと。②のゲートは
 # 「core/ が動いたのに Swift が追随してゐない」を捕まへる関門で、
 # 引き金に核・束縛・SSOT・生成スクリプトを含めないと素通りになる。
+#
+# 引き金: 枝への push と、その枝の PR の pull_request が同じコミットで**二つとも**走ると、
+# 少ない macOS の実行機（arm64）を同じ中身で二度食ひ合ひ、割り当て待ちのまま取り消される
+# （「The job was not acquired by Runner of type hosted even after multiple attempts」。2026-12）。
+# そこで push は main だけに絞る。作業の枝は pull_request の回だけで見る（中身は同じ）。
+# PR を出してゐない枝で見たいときは workflow_dispatch で手で回す。
 on:
   push:
+    branches:
+      - main
     paths:
       - "ios/**"
       - "macos/**"
@@ -29,6 +37,7 @@ on:
       - "ssot/**"
       - "scripts/build-apple-ffi.sh"
       - ".github/workflows/ios-ci.yml"
+  workflow_dispatch:
 concurrency:
   group: ios-ci-${{ github.ref }}
   cancel-in-progress: true
