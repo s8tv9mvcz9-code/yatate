@@ -39,6 +39,35 @@ class Shizen(unittest.TestCase):
                           m["heldout_bungo/renshu"]["ko"]), (1, 2, 3))
         self.assertEqual((m["gendai70/kanmon"]["ok"], m["gendai70/kanmon"]["yu"]), (0, 0))
 
+    def test_歴史的仮名遣ひの読みの表は元の表と文が揃ふ(self):
+        data = HERE.parents[1] / "core" / "tests" / "data"
+        def rows(name):
+            return [l.split("\t") for l in (data / name).read_text(encoding="utf-8").splitlines()
+                    if l and not l.startswith("#")]
+        moto, reki = rows("heldout_gendai.tsv"), rows("heldout_gendai_rekishi.tsv")
+        self.assertEqual(len(moto), len(reki))
+        for m, r in zip(moto, reki):
+            # 表記・作品 ID・元の読みは元の表のまま、印は 機・目・未 のどれか
+            self.assertEqual((m[1], m[2], m[0]), (r[1], r[2], r[3]))
+            self.assertIn(r[4], ("機", "目", "未"))
+            # 小書きは並字（ー は残す）、読みは仮名と記号だけ
+            self.assertFalse(set(r[0]) & set("ぁぃぅぇぉっゃゅょゎ"), r[0])
+        # 入力の方針の要（字音の合口・-m・ハ行四段）が入つてゐる
+        got = {r[1]: r[0] for r in reki}
+        self.assertEqual(got["それは彗星ではない"], "それはすゐせいではない")
+        self.assertEqual(got["もう、黄疸はいいのですか"], "もう、わうだんはいいのですか")
+        self.assertIn("といふ", got["ぼくは、春木清というのです"])
+
+    def test_歴史的仮名遣ひの読みの表は起こし直しても同じ(self):
+        try:
+            import fugashi  # noqa: F401
+        except ImportError:
+            self.skipTest("fugashi・unidic-lite が無い（表を作る道具だけが要る）")
+        out = HERE.parents[1] / "core" / "tests" / "data" / "heldout_gendai_rekishi.tsv"
+        before = out.read_text(encoding="utf-8")
+        subprocess.run([sys.executable, str(HERE / "rekishi_yomi.py")], check=True, capture_output=True)
+        self.assertEqual(before, out.read_text(encoding="utf-8"))
+
     def test_辺が通つたかは助動詞の仮名と前の漢字で見る(self):
         ok = {"q": "ちりけれ", "want": "散りけれ", "got": "散りけれ"}
         kana = {"q": "ちりけれ", "want": "散りけれ", "got": "ちりけれ"}
