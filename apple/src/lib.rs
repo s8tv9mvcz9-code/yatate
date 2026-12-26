@@ -1366,26 +1366,26 @@ mod tests {
     fn 選び直しを覚えて仕舞ひ戻せる() {
         unsafe {
             let h = yatate_henkan_new();
-            yatate_henkan_insert_kana(h, c("こむがう").as_ptr());
+            yatate_henkan_insert_kana(h, c("きしや").as_ptr());
             yatate_henkan_convert(h);
             let cands = take(yatate_henkan_candidates(h));
             let i = cands
                 .lines()
-                .position(|l| l.starts_with("混合\t"))
-                .expect("混合");
+                .position(|l| l.starts_with("記者\t"))
+                .expect("記者");
             yatate_henkan_choose(h, i);
             assert_eq!(yatate_henkan_commit(h), ACT_COMMIT);
             take(yatate_henkan_take_commit(h));
             assert_eq!(yatate_henkan_take_oboe_dirty(h), 1);
             assert_eq!(yatate_henkan_oboe_count(h), 1);
             let tsv = take(yatate_henkan_oboe_tsv(h));
-            assert!(tsv.contains("こむがう\t混合"), "{tsv}");
+            assert!(tsv.contains("きしや\t記者"), "{tsv}");
 
             let g = yatate_henkan_new();
             yatate_henkan_load_oboe(g, c(&tsv).as_ptr());
-            yatate_henkan_insert_kana(g, c("こむがう").as_ptr());
+            yatate_henkan_insert_kana(g, c("きしや").as_ptr());
             yatate_henkan_convert(g);
-            assert_eq!(take(yatate_henkan_preedit(g)), "混合");
+            assert_eq!(take(yatate_henkan_preedit(g)), "記者");
             assert_eq!(yatate_henkan_chosen_is_learned(g), 1);
             assert_eq!(yatate_henkan_candidate_is_learned(g, 0), 1);
             assert_eq!(yatate_henkan_candidate_is_learned(g, 1), 0);
@@ -1393,11 +1393,11 @@ mod tests {
             assert_eq!(yatate_henkan_oboe_count(g), 0);
 
             yatate_henkan_set_learning(h, 0);
-            yatate_henkan_insert_kana(h, c("こむがう").as_ptr());
+            yatate_henkan_insert_kana(h, c("きしや").as_ptr());
             yatate_henkan_convert(h);
             assert_eq!(
                 take(yatate_henkan_preedit(h)),
-                "金剛",
+                "汽車",
                 "覚えない欄では使はない"
             );
             yatate_henkan_clear_oboe(h);

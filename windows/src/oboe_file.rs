@@ -120,7 +120,7 @@ mod tests {
         let mut a = Henkan::new();
         let mut fa = OboeFile::at(&path);
         fa.refresh(&mut a);
-        pick(&mut a, "こむがう", "混合");
+        pick(&mut a, "きしや", "記者");
         assert!(fa.save_if_dirty(&mut a));
         assert!(!fa.save_if_dirty(&mut a), "変はらなければ書かない");
 
@@ -128,9 +128,9 @@ mod tests {
         let mut fb = OboeFile::at(&path);
         assert!(fb.refresh(&mut b));
         assert!(!fb.refresh(&mut b), "替はつてゐなければ読まない");
-        b.insert_kana("こむがう");
+        b.insert_kana("きしや");
         b.convert();
-        assert_eq!(b.preedit(), "混合");
+        assert_eq!(b.preedit(), "記者");
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -140,7 +140,7 @@ mod tests {
         let path = d.join("oboe.tsv");
         let mut a = Henkan::new();
         let mut fa = OboeFile::at(&path);
-        pick(&mut a, "こむがう", "混合");
+        pick(&mut a, "きしや", "記者");
         fa.save_if_dirty(&mut a);
         std::fs::remove_file(&path).unwrap();
         assert!(fa.refresh(&mut a));
@@ -171,7 +171,7 @@ mod tests {
             seen: None,
         };
         let mut h = Henkan::new();
-        pick(&mut h, "こむがう", "混合");
+        pick(&mut h, "きしや", "記者");
         assert!(!f.save_if_dirty(&mut h));
         assert!(!f.refresh(&mut h));
     }

@@ -465,8 +465,8 @@ mod tests {
     #[test]
     fn 覚えてゐる語なら窓が忘れ方を知らせる() {
         let mut h = Henkan::new();
-        h.load_oboe("# yatate oboe v1\nこむがう\t混合\t1\t1\n");
-        h.insert_kana("こむがう");
+        h.load_oboe("# yatate oboe v1\nきしや\t記者\t1\t1\n");
+        h.insert_kana("きしや");
         h.convert();
         let mut m = YuraiMado::new();
         assert_eq!(m.key(KEY, &h), PanelAct::Opened);

@@ -671,24 +671,24 @@ mod tests {
     fn 覚えは橋を通つて仕舞ひ戻せる() {
         let mut b = Bridge::new();
         let h = b.henkan_mut();
-        h.insert_kana("こむがう");
+        h.insert_kana("きしや");
         h.convert();
         let i = h
             .candidates()
             .iter()
-            .position(|c| c.surface == "混合")
-            .expect("混合");
+            .position(|c| c.surface == "記者")
+            .expect("記者");
         h.choose(i);
         let a = h.commit();
         b.absorb(a);
-        assert_eq!(b.committed(), "混合");
+        assert_eq!(b.committed(), "記者");
         assert!(b.henkan_mut().take_oboe_dirty());
         let tsv = b.henkan_mut().oboe_tsv();
         let mut c = Bridge::new();
         c.henkan_mut().load_oboe(&tsv);
-        c.henkan_mut().insert_kana("こむがう");
+        c.henkan_mut().insert_kana("きしや");
         c.henkan_mut().convert();
-        assert_eq!(c.preedit(), "混合");
+        assert_eq!(c.preedit(), "記者");
         assert!(c.henkan_mut().candidate_is_learned(0));
         let a = c.henkan_mut().forget_candidate(0);
         assert_eq!(c.absorb(a), ACT_UPDATE);

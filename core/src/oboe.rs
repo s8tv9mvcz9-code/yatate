@@ -105,8 +105,8 @@ impl Oboe {
     /// 文節の候補のうち、**覚えてゐる表記を新しく使つた順に頭へ寄せ**、その先頭を選ぶ。
     ///
     /// 当たるのは、文節の読みそのものを覚えてゐるときと、文節の読みの**頭の語**を覚えてゐて
-    /// 後ろの仮名（助詞・送り）がそのまま付いた候補があるとき（こむがう→混合 を覚えてゐれば
-    /// こむがうの の 混合の が上がる）。候補に無い表記は足さない（いまの規則で出る語だけが上がる）。
+    /// 後ろの仮名（助詞・送り）がそのまま付いた候補があるとき（きしや→記者 を覚えてゐれば
+    /// きしやの の 記者の が上がる）。候補に無い表記は足さない（いまの規則で出る語だけが上がる）。
     /// 覚えが当たらなければ何も触らず `false`。
     pub fn lift(&self, seg: &mut Bunsetsu) -> bool {
         if self.rows.is_empty() {
@@ -238,16 +238,16 @@ mod tests {
 
     #[test]
     fn 覚えた語が候補の頭に来て選ばれる() {
-        let mut s = seg("こむがう");
-        assert_eq!(s.surface(), "金剛");
+        let mut s = seg("きしや");
+        assert_eq!(s.surface(), "汽車");
         let mut o = Oboe::new();
-        o.learn("こむがう", "混合");
+        o.learn("きしや", "記者");
         assert!(o.lift(&mut s));
-        assert_eq!(s.surface(), "混合");
-        assert_eq!(s.candidates[0].surface, "混合");
+        assert_eq!(s.surface(), "記者");
+        assert_eq!(s.candidates[0].surface, "記者");
         assert_eq!(
             s.candidates.len(),
-            seg("こむがう").candidates.len(),
+            seg("きしや").candidates.len(),
             "数は変はらない"
         );
     }
@@ -255,19 +255,19 @@ mod tests {
     #[test]
     fn 新しく使つた方が先に立つ() {
         let mut o = Oboe::new();
-        o.learn("こむがう", "混合");
-        o.learn("こむがう", "金剛");
-        let mut s = seg("こむがう");
+        o.learn("きしや", "記者");
+        o.learn("きしや", "汽車");
+        let mut s = seg("きしや");
         o.lift(&mut s);
-        assert_eq!(s.candidates[0].surface, "金剛");
-        assert_eq!(s.candidates[1].surface, "混合");
+        assert_eq!(s.candidates[0].surface, "汽車");
+        assert_eq!(s.candidates[1].surface, "記者");
     }
 
     #[test]
     fn 候補に無い表記は上げない() {
         let mut o = Oboe::new();
-        o.learn("こむがう", "勝手な字");
-        let mut s = seg("こむがう");
+        o.learn("きしや", "勝手な字");
+        let mut s = seg("きしや");
         let before = s.clone();
         assert!(!o.lift(&mut s), "候補に無いものは足さない");
         assert_eq!(s, before);
@@ -286,22 +286,22 @@ mod tests {
     #[test]
     fn 頭の語を覚えてゐれば助詞の付いた文節でも上がる() {
         let mut o = Oboe::new();
-        o.learn("こむがう", "混合");
-        let mut s = seg("こむがうの");
-        assert_eq!(s.surface(), "金剛の");
+        o.learn("きしや", "記者");
+        let mut s = seg("きしやの");
+        assert_eq!(s.surface(), "汽車の");
         assert!(o.lift(&mut s));
-        assert_eq!(s.surface(), "混合の");
+        assert_eq!(s.surface(), "記者の");
     }
 
     #[test]
     fn 忘れられる() {
         let mut o = Oboe::new();
-        o.learn("こむがう", "混合");
+        o.learn("きしや", "記者");
         o.learn("かう", "買ふ");
         assert_eq!(o.len(), 2);
-        assert!(o.forget("こむがう", "混合"));
-        assert!(!o.forget("こむがう", "混合"));
-        assert!(!o.knows("こむがう", "混合"));
+        assert!(o.forget("きしや", "記者"));
+        assert!(!o.forget("きしや", "記者"));
+        assert!(!o.knows("きしや", "記者"));
         assert_eq!(o.len(), 1);
         o.clear();
         assert!(o.is_empty());
@@ -310,8 +310,8 @@ mod tests {
     #[test]
     fn 仕舞つて戻せる_壊れた行は捨てる() {
         let mut o = Oboe::new();
-        o.learn("こむがう", "混合");
-        o.learn("こむがう", "金剛");
+        o.learn("きしや", "記者");
+        o.learn("きしや", "汽車");
         o.learn("かう", "買ふ");
         let tsv = o.to_tsv();
         assert!(tsv.starts_with(HEADER));
@@ -325,9 +325,9 @@ mod tests {
     #[test]
     fn 仕舞ふ形を壊す字は覚えない() {
         let mut o = Oboe::new();
-        o.learn("こ\tむ", "金剛");
-        o.learn("こむがう", "金\n剛");
-        o.learn("", "金剛");
+        o.learn("こ\tむ", "汽車");
+        o.learn("きしや", "金\n剛");
+        o.learn("", "汽車");
         assert!(o.is_empty());
     }
 

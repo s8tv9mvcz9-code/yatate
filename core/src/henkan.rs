@@ -878,24 +878,24 @@ mod tests {
     #[test]
     fn 選び直した語を覚えて次から上に出す() {
         let mut h = Henkan::new();
-        h.insert_kana("こむがう");
+        h.insert_kana("きしや");
         h.convert();
-        assert_eq!(h.preedit(), "金剛", "覚えの無い既定");
+        assert_eq!(h.preedit(), "汽車", "覚えの無い既定");
         h.cancel();
         h.cancel();
-        assert_eq!(pick(&mut h, "こむがう", "混合"), "混合");
+        assert_eq!(pick(&mut h, "きしや", "記者"), "記者");
         assert!(h.take_oboe_dirty(), "殻に仕舞はせる合図が立つ");
         assert!(!h.take_oboe_dirty(), "読めば降りる");
-        h.insert_kana("こむがう");
+        h.insert_kana("きしや");
         h.convert();
-        assert_eq!(h.preedit(), "混合", "次からは覚えた方が既定");
-        assert_eq!(h.candidates()[0].surface, "混合", "候補の頭に来る");
+        assert_eq!(h.preedit(), "記者", "次からは覚えた方が既定");
+        assert_eq!(h.candidates()[0].surface, "記者", "候補の頭に来る");
         assert!(h.chosen_is_learned());
     }
 
     #[test]
     fn 既定のまま確定しても覚えない() {
-        let mut h = kana("こむがう");
+        let mut h = kana("きしや");
         h.convert();
         h.commit();
         assert_eq!(h.oboe_count(), 0);
@@ -906,24 +906,24 @@ mod tests {
     fn 覚えは読みと字だけで文を持たない() {
         let mut h = Henkan::new();
         h.set_context("秘密の前の文");
-        pick(&mut h, "こむがう", "混合");
+        pick(&mut h, "きしや", "記者");
         let tsv = h.oboe_tsv();
-        assert!(tsv.contains("こむがう\t混合"), "{tsv}");
+        assert!(tsv.contains("きしや\t記者"), "{tsv}");
         assert!(!tsv.contains("秘密"), "前の文は仕舞はない: {tsv}");
     }
 
     #[test]
     fn 覚えない欄では覚えず使ひもしない() {
         let mut h = Henkan::new();
-        pick(&mut h, "こむがう", "混合");
+        pick(&mut h, "きしや", "記者");
         h.set_learning(false);
-        h.insert_kana("こむがう");
+        h.insert_kana("きしや");
         h.convert();
-        assert_eq!(h.preedit(), "金剛", "秘密の欄では覚えを使はない");
+        assert_eq!(h.preedit(), "汽車", "秘密の欄では覚えを使はない");
         h.cancel();
         h.cancel();
         let n = h.oboe_count();
-        pick(&mut h, "こむがう", "金剛");
+        pick(&mut h, "きしや", "汽車");
         pick(&mut h, "かう", "香");
         assert_eq!(h.oboe_count(), n, "覚えない");
     }
@@ -931,29 +931,29 @@ mod tests {
     #[test]
     fn 覚えを仕舞つて別の核へ渡せる() {
         let mut a = Henkan::new();
-        pick(&mut a, "こむがう", "混合");
+        pick(&mut a, "きしや", "記者");
         let mut b = Henkan::new();
         b.load_oboe(&a.oboe_tsv());
-        b.insert_kana("こむがう");
+        b.insert_kana("きしや");
         b.convert();
-        assert_eq!(b.preedit(), "混合");
+        assert_eq!(b.preedit(), "記者");
     }
 
     #[test]
     fn 忘れる手段がある() {
         let mut h = Henkan::new();
-        pick(&mut h, "こむがう", "混合");
+        pick(&mut h, "きしや", "記者");
         h.take_oboe_dirty();
-        h.insert_kana("こむがう");
+        h.insert_kana("きしや");
         h.convert();
         assert_eq!(h.forget_chosen(), Act::Update);
         assert!(h.take_oboe_dirty());
         assert!(!h.chosen_is_learned());
         h.commit();
         assert_eq!(h.oboe_count(), 0, "忘れた直後の確定で覚え直さない");
-        h.insert_kana("こむがう");
+        h.insert_kana("きしや");
         h.convert();
-        assert_eq!(h.preedit(), "金剛", "元の既定へ戻る");
+        assert_eq!(h.preedit(), "汽車", "元の既定へ戻る");
         assert_eq!(
             h.forget_chosen(),
             Act::Swallow,
@@ -961,41 +961,56 @@ mod tests {
         );
         h.cancel();
         h.cancel();
-        pick(&mut h, "こむがう", "混合");
+        pick(&mut h, "きしや", "記者");
         h.clear_oboe();
         assert_eq!(h.oboe_count(), 0);
     }
 
     #[test]
     fn 覚えても現代仮名遣ひの読みから漢字へ届く道は開かない() {
-        // 覚えは候補を並べ替へるだけ。候補に無い字は帳面に在つても上がらない
+        // 覚えは候補を並べ替へるだけ。現代仮名遣ひの読みの帳面を作つても、候補に無い字は上がらない
         let mut h = Henkan::new();
-        h.load_oboe("# yatate oboe v1\nこんごう\t勝手な字\t9\t1\n");
-        h.insert_kana("こんごう");
+        h.load_oboe(
+            "# yatate oboe v1\nこんごう\t金剛\t9\t1\nがっこう\t学校\t9\t2\nこんごう\t勝手な字\t9\t3\n",
+        );
+        // 歴史的仮名遣ひの読みで本当に選び直して覚えても、現代仮名遣ひの読みには効かない
+        h.insert_kana("こむがう");
         h.convert();
-        assert!(!h.candidates().iter().any(|c| c.surface == "勝手な字"));
+        h.commit();
+        let is_kanji = |s: &str| s.chars().any(|c| ('\u{4E00}'..='\u{9FFF}').contains(&c));
+        for yomi in ["こんごう", "がっこう"] {
+            h.insert_kana(yomi);
+            h.convert();
+            let cs: Vec<String> = h.candidates().iter().map(|c| c.surface.clone()).collect();
+            assert!(
+                !cs.iter().any(|c| is_kanji(c)),
+                "{yomi} は覚えがあつても漢字に届かない: {cs:?}"
+            );
+            h.cancel();
+            h.cancel();
+        }
     }
 
     #[test]
     fn 区切りを動かした文節にも覚えが効く() {
         let mut h = Henkan::new();
-        pick(&mut h, "こむがう", "混合");
-        h.insert_kana("こむがうのちから");
+        pick(&mut h, "きしや", "記者");
+        h.insert_kana("きしやのちから");
         h.convert();
         assert_eq!(
             h.segments()[0].surface(),
-            "混合の",
+            "記者の",
             "頭の語の覚えが助詞の付いた文節に効く"
         );
         h.cancel();
         h.cancel();
-        h.insert_kana("こむがうの");
+        h.insert_kana("きしやの");
         h.convert();
         h.shrink_focus();
-        assert_eq!(h.segments()[0].yomi, "こむがう");
+        assert_eq!(h.segments()[0].yomi, "きしや");
         assert_eq!(
             h.segments()[0].surface(),
-            "混合",
+            "記者",
             "縮めた文節の読みで当たる"
         );
     }

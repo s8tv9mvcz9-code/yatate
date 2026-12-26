@@ -253,17 +253,17 @@ final class KeyboardStateTests: XCTestCase {
         f.attach(s)
         s.oboeStore = store
         s.loadOboe()
-        for ch in "こむがう" { s.tap(String(ch), from: .gyo("か")) }
+        for ch in "きしや" { s.tap(String(ch), from: .gyo("か")) }
         let first = s.suggestions.first
         s.space()
-        let other = try XCTUnwrap(s.candidates.firstIndex { $0 != first && $0 != "こむがう" })
+        let other = try XCTUnwrap(s.candidates.firstIndex { $0 != first && $0 != "きしや" })
         let word = s.candidates[other]
         s.pickCandidate(other)
         XCTAssertEqual(f.inserts.last.map { $0.isEmpty }, false)
-        XCTAssertTrue(store.saved.contains("こむがう\t\(word)"), "読みと選んだ字だけを仕舞ふ: \(store.saved)")
+        XCTAssertTrue(store.saved.contains("きしや\t\(word)"), "読みと選んだ字だけを仕舞ふ: \(store.saved)")
         XCTAssertEqual(s.oboeCount, 1)
 
-        for ch in "こむがう" { s.tap(String(ch), from: .gyo("か")) }
+        for ch in "きしや" { s.tap(String(ch), from: .gyo("か")) }
         XCTAssertEqual(s.suggestions.first, word, "打つてゐる間の候補の頭にも覚えが効く")
         s.space()
         XCTAssertEqual(s.candidates.first, word, "変換の候補の頭に来る")
@@ -272,7 +272,7 @@ final class KeyboardStateTests: XCTestCase {
         let t = KeyboardState()
         t.oboeStore = store
         t.loadOboe()
-        for ch in "こむがう" { t.tap(String(ch), from: .gyo("か")) }
+        for ch in "きしや" { t.tap(String(ch), from: .gyo("か")) }
         XCTAssertEqual(t.suggestions.first, word)
     }
 
@@ -283,18 +283,18 @@ final class KeyboardStateTests: XCTestCase {
         f.attach(s)
         s.oboeStore = store
         s.loadOboe()
-        for ch in "こむがう" { s.tap(String(ch), from: .gyo("か")) }
+        for ch in "きしや" { s.tap(String(ch), from: .gyo("か")) }
         let first = s.suggestions.first
         s.space()
-        let other = try XCTUnwrap(s.candidates.firstIndex { $0 != first && $0 != "こむがう" })
+        let other = try XCTUnwrap(s.candidates.firstIndex { $0 != first && $0 != "きしや" })
         s.pickCandidate(other)
-        for ch in "こむがう" { s.tap(String(ch), from: .gyo("か")) }
+        for ch in "きしや" { s.tap(String(ch), from: .gyo("か")) }
         s.space()
         s.showYurai(candidate: 0)
         XCTAssertTrue(s.yuraiLearned, "覚えてゐる語には「忘れる」が出る")
         s.forgetYuraiCandidate()
         XCTAssertEqual(s.oboeCount, 0)
-        XCTAssertFalse(store.saved.contains("こむがう\t"), "仕舞つた物からも消える")
+        XCTAssertFalse(store.saved.contains("きしや\t"), "仕舞つた物からも消える")
 
         s.commit()
         for ch in "かう" { s.tap(String(ch), from: .gyo("か")) }
@@ -321,10 +321,10 @@ final class KeyboardStateTests: XCTestCase {
         s.oboeStore = store
         s.loadOboe()
         s.setLearning(false)
-        for ch in "こむがう" { s.tap(String(ch), from: .gyo("か")) }
+        for ch in "きしや" { s.tap(String(ch), from: .gyo("か")) }
         let first = s.suggestions.first
         s.space()
-        let other = try XCTUnwrap(s.candidates.firstIndex { $0 != first && $0 != "こむがう" })
+        let other = try XCTUnwrap(s.candidates.firstIndex { $0 != first && $0 != "きしや" })
         s.pickCandidate(other)
         XCTAssertEqual(s.oboeCount, 0, "秘密の欄では覚えない")
         XCTAssertEqual(store.saves, 0, "何も仕舞はない")
