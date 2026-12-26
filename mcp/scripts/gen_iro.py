@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""bungo-rag の共感覺（app/synesthesia.py）の表を、yatate-mcp の src/iro_table.rs へ寫す。
+"""bungo-rag の共感覺（app/synesthesia.py）の表を、矢立の核の core/src/generated/iro_table.rs へ寫す。
 
-    python3 mcp/scripts/gen_iro.py ~/bungo-rag/app/synesthesia.py > mcp/src/iro_table.rs && (cd mcp && cargo fmt)
+    python3 mcp/scripts/gen_iro.py ~/bungo-rag/app/synesthesia.py > core/src/generated/iro_table.rs && (cd core && cargo fmt)
 
-計算（照合・Oklab の混合・最近傍の命名）は src/iro.rs に同じ手順で書いてある。表だけを生成する。
+計算（照合・Oklab の混合・最近傍の命名）は core/src/iro.rs に同じ手順で書いてある。表だけを生成する。
 """
 import importlib.util, sys
 spec = importlib.util.spec_from_file_location("syn", sys.argv[1])

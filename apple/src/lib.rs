@@ -1202,9 +1202,39 @@ pub unsafe extern "C" fn yatate_yurai(yomi: *const c_char, surface: *const c_cha
     )))
 }
 
+// ── 情緒の色 ────────────────────────────────────────────
+
+/// 情緒の色。形は `yatate_core::iro::tsv`（`iro`・`jouchou`・`some` の行）。
+///
+/// `kakareta` は**矢立が自分で書いた**今の段落、`uchikake` は打ちかけ、`henkan_chu` は変換中か（0 / 1）。
+/// 欄の文を読んで渡さないこと（docs/privacy.md）。
+///
+/// # Safety
+/// `kakareta`・`uchikake` は NUL 終端の UTF-8 か `NULL`。返り値は [`yatate_string_free`] へ。
+#[no_mangle]
+pub unsafe extern "C" fn yatate_iro(
+    kakareta: *const c_char,
+    uchikake: *const c_char,
+    henkan_chu: i32,
+) -> *mut c_char {
+    let kakareta = unsafe { as_str(kakareta) }.unwrap_or("");
+    let uchikake = unsafe { as_str(uchikake) }.unwrap_or("");
+    out(yatate_core::iro::tsv(kakareta, uchikake, henkan_chu != 0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn 情緒の色が核と同じ形で出る() {
+        let t = unsafe { take(yatate_iro(c("悲しき").as_ptr(), c("なみだ").as_ptr(), 0)) };
+        assert_eq!(t, yatate_core::iro::tsv("悲しき", "なみだ", false));
+        assert!(t.starts_with("iro\t#6C848D\t藍鼠\t"), "{t}");
+        assert!(t.contains("\nsome\thiru\t") && t.contains("\nsome\tyoru\t"));
+        let muji = unsafe { take(yatate_iro(std::ptr::null(), std::ptr::null(), 0)) };
+        assert!(!muji.contains("some"), "{muji}");
+    }
 
     #[test]
     fn 文脈を渡すと同じ語を選ぶ() {

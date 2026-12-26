@@ -12,6 +12,7 @@
 use serde_json::{json, Value};
 use yatate_core::bunsetsu::{self, Bunsetsu};
 use yatate_core::hokan::{self, Kanazukai};
+use yatate_core::iro;
 use yatate_core::jisho;
 use yatate_core::kehai::{self, KeyId};
 use yatate_core::kyuji::{is_ambiguous, to_kyuji};
@@ -19,7 +20,7 @@ use yatate_core::sakubun::{kaku, kenten, Buntai, Hyouki};
 use yatate_core::seiji;
 use yatate_core::yurai::{self, Yurai};
 
-use crate::{iro, jigata};
+use crate::jigata;
 
 /// 画面の資源。全ての道具が同じ一枚（文机）を指す——場面は `structuredContent.kind` で切り替へる。
 pub const UI_URI: &str = "ui://yatate/fudezukue.html";

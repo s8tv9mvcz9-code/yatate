@@ -165,6 +165,10 @@ char *yatate_yosoku(const char *context, const char *yomi, size_t limit);
  * 返り値は yatate_string_free へ。 */
 char *yatate_yurai(const char *yomi, const char *surface);
 
+/* 情緒の色。`iro\t色\t名\t強さ\t柄\t柄の名`、続いて `jouchou\t…`・`some\thiru|yoru\t地\t面\t縁\t墨\t差し色\t字\t墨の濃さ`。
+ * 弱い信号では some の行が無い（無地のまま）。kakareta は矢立が自分で書いた文だけを渡す。返り値は yatate_string_free へ。 */
+char *yatate_iro(const char *kakareta, const char *uchikake, int32_t henkan_chu);
+
 /* ── 位置から原器の文字を引く ────────────────────────────── */
 
 uint32_t yatate_genki_of_mac(uint16_t mac);

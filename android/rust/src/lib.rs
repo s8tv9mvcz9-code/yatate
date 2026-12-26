@@ -548,6 +548,29 @@ mod jni_bridge {
         out(&mut env, &yurai_tsv(&yomi, &surface))
     }
 
+    /// 情緒の色（`yatate_core::iro::tsv`）。`kakareta` は矢立が自分で書いた文だけ。状態を持たない。
+    #[no_mangle]
+    pub extern "system" fn Java_jp_yatate_ime_Core_nativeIro(
+        mut env: JNIEnv,
+        _class: JClass,
+        kakareta: jni::objects::JString,
+        uchikake: jni::objects::JString,
+        henkan_chu: jni::sys::jboolean,
+    ) -> jstring {
+        let kakareta: String = match env.get_string(&kakareta) {
+            Ok(s) => s.into(),
+            Err(_) => String::new(),
+        };
+        let uchikake: String = match env.get_string(&uchikake) {
+            Ok(s) => s.into(),
+            Err(_) => String::new(),
+        };
+        out(
+            &mut env,
+            &yatate_core::iro::tsv(&kakareta, &uchikake, henkan_chu != 0),
+        )
+    }
+
     /// 注目文節の `index` 番の候補の由来（長押しで見せる）。選びはしない。
     ///
     /// # Safety

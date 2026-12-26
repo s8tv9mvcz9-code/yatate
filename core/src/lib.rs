@@ -28,6 +28,7 @@ pub mod gojuon;
 pub mod henkan;
 pub mod hokan;
 pub mod hyouki;
+pub mod iro;
 pub mod jisho;
 pub mod kagi;
 pub mod kehai;

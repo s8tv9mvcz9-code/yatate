@@ -34,6 +34,7 @@ use std::str;
 use yatate_core::bunsetsu;
 use yatate_core::genki::{FIRST_PLANE, SECOND_PLANE, SHIFT};
 use yatate_core::gojuon::{self, Deflect};
+use yatate_core::iro;
 use yatate_core::jisho;
 use yatate_core::kagi;
 use yatate_core::kehai::KeyId;
@@ -428,6 +429,31 @@ pub unsafe extern "C" fn yatate_kehai(h: *mut Shell) -> usize {
         out.push('\n');
     }
     shell.put(out)
+}
+
+/// 情緒の色。形は `yatate_core::iro::tsv`（`iro`・`jouchou`・`some` の行）——iPhone・Android と同じ。
+///
+/// `kaki` はこの頁で矢立が書いた文、`uchi` は打ちかけ、`henkan_chu` は変換した形か（0 なら仮名で、
+/// 核が変換した形にして量る）。
+///
+/// # Safety
+/// `h` は生きてゐる手綱、二組の `ptr`/`len` は UTF-8 の並びであること。
+#[no_mangle]
+pub unsafe extern "C" fn yatate_iro(
+    h: *mut Shell,
+    kaki_ptr: *const u8,
+    kaki_len: usize,
+    uchi_ptr: *const u8,
+    uchi_len: usize,
+    henkan_chu: i32,
+) -> usize {
+    let Some(shell) = (unsafe { h.as_mut() }) else {
+        return 0;
+    };
+    let kaki = unsafe { as_str(kaki_ptr, kaki_len) }.unwrap_or("");
+    let uchi = unsafe { as_str(uchi_ptr, uchi_len) }.unwrap_or("");
+    let t = iro::tsv(kaki, uchi, henkan_chu != 0);
+    shell.put(t)
 }
 
 /// 鍵へ墨を置く（同じ鍵が二度来たら濃い方を採る）。

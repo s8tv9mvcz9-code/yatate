@@ -25,7 +25,7 @@ EXPECTED = [
     "yatate_press", "yatate_backspace", "yatate_cancel",
     "yatate_preedit", "yatate_is_shifted", "yatate_commit",
     "yatate_kyuji", "yatate_suggest", "yatate_convert",
-    "yatate_layout", "yatate_kehai",
+    "yatate_layout", "yatate_kehai", "yatate_iro",
     "memory",
 ]
 
