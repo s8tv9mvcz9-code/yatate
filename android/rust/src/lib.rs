@@ -4,15 +4,7 @@
 //! この crate が引き受けるのは JNI の作法だけ——Kotlin と Rust の間で
 //! 文字列と整数をやり取りする、それだけ。
 //!
-//! ## なぜ Android だけ核を手で写さないのか
-//!
-//! iOS / macOS の殻は Swift なので、核の一部（`Kagi`・`Genki`・`Session`）を
-//! 写して黄金ベクトルで縛つてゐる。表が小さく、機械で完全に縛れるからである。
-//!
-//! Android は `InputMethodService` が Kotlin だが、**共有ライブラリを読める**。
-//! ゆゑに核をそのまま呼べる。すると `henkan`・`bunsetsu`・`jisho`（約 900 行、
-//! 格子探索と費用計算を含む）が初日から丸ごと載る——これらは表と違ひ、
-//! 手で写せば必ずずれる性質のものである（`docs/ime/cross-platform.md` §5 案 A）。
+//! Android は JNI、Apple 版は C ABI を通して同じ核を呼ぶ。
 //!
 //! ## 受け渡しの形
 //!

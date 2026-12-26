@@ -74,6 +74,7 @@ class YatateInputMethodService : InputMethodService() {
         // 改行は入力欄の動作（検索・送信）があればそれになる（InputMethodService.sendKeyChar）
         v.onEnter = { sendKeyChar('\n') }
         board = v
+        redraw()
         return v
     }
 
@@ -203,6 +204,7 @@ class YatateInputMethodService : InputMethodService() {
         saveOboe()
         board?.let {
             it.preedit = s.preedit
+            it.focusRange = s.focusRange
             it.candidates = s.candidates
             it.chosenCandidate = s.chosen
             // 打てば由来の欄は閉ぢる（見てゐた候補はもう無いかもしれない）
