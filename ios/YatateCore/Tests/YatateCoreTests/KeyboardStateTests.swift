@@ -244,6 +244,92 @@ final class KeyboardStateTests: XCTestCase {
         XCTAssertEqual(f.text, "色〳〵")
     }
 
+    // ── 覚え（選び直した変換） ─────────────────────────────
+
+    func testRechosenWordComesFirstNextTimeAndIsSaved() throws {
+        let store = MemoryOboeStore()
+        let s = KeyboardState()
+        let f = Field()
+        f.attach(s)
+        s.oboeStore = store
+        s.loadOboe()
+        for ch in "きしや" { s.tap(String(ch), from: .gyo("か")) }
+        let first = s.suggestions.first
+        s.space()
+        let other = try XCTUnwrap(s.candidates.firstIndex { $0 != first && $0 != "きしや" })
+        let word = s.candidates[other]
+        s.pickCandidate(other)
+        XCTAssertEqual(f.inserts.last.map { $0.isEmpty }, false)
+        XCTAssertTrue(store.saved.contains("きしや\t\(word)"), "読みと選んだ字だけを仕舞ふ: \(store.saved)")
+        XCTAssertEqual(s.oboeCount, 1)
+
+        for ch in "きしや" { s.tap(String(ch), from: .gyo("か")) }
+        XCTAssertEqual(s.suggestions.first, word, "打つてゐる間の候補の頭にも覚えが効く")
+        s.space()
+        XCTAssertEqual(s.candidates.first, word, "変換の候補の頭に来る")
+
+        // 別の拡張の起動（仕舞つた物から読み直す）
+        let t = KeyboardState()
+        t.oboeStore = store
+        t.loadOboe()
+        for ch in "きしや" { t.tap(String(ch), from: .gyo("か")) }
+        XCTAssertEqual(t.suggestions.first, word)
+    }
+
+    func testLearnedWordCanBeForgottenAndAllCleared() throws {
+        let store = MemoryOboeStore()
+        let s = KeyboardState()
+        let f = Field()
+        f.attach(s)
+        s.oboeStore = store
+        s.loadOboe()
+        for ch in "きしや" { s.tap(String(ch), from: .gyo("か")) }
+        let first = s.suggestions.first
+        s.space()
+        let other = try XCTUnwrap(s.candidates.firstIndex { $0 != first && $0 != "きしや" })
+        s.pickCandidate(other)
+        for ch in "きしや" { s.tap(String(ch), from: .gyo("か")) }
+        s.space()
+        s.showYurai(candidate: 0)
+        XCTAssertTrue(s.yuraiLearned, "覚えてゐる語には「忘れる」が出る")
+        s.forgetYuraiCandidate()
+        XCTAssertEqual(s.oboeCount, 0)
+        XCTAssertFalse(store.saved.contains("きしや\t"), "仕舞つた物からも消える")
+
+        s.commit()
+        for ch in "かう" { s.tap(String(ch), from: .gyo("か")) }
+        s.space()
+        let kauDefault = s.candidates[s.chosen]
+        let kau = try XCTUnwrap(s.candidates.firstIndex { $0 != kauDefault && $0 != "かう" })
+        s.pickCandidate(kau)
+        XCTAssertGreaterThan(s.oboeCount, 0)
+        for ch in "かう" { s.tap(String(ch), from: .gyo("か")) }
+        s.space()
+        s.showYurai(candidate: 0)
+        s.clearOboe()
+        XCTAssertGreaterThan(s.oboeCount, 0, "一度目は構へるだけ")
+        s.clearOboe()
+        XCTAssertEqual(s.oboeCount, 0, "二度目で全部消す")
+        XCTAssertFalse(store.saved.contains("かう\t"))
+    }
+
+    func testSecretFieldNeitherLearnsNorShowsLearnedOrder() throws {
+        let store = MemoryOboeStore()
+        let s = KeyboardState()
+        let f = Field()
+        f.attach(s)
+        s.oboeStore = store
+        s.loadOboe()
+        s.setLearning(false)
+        for ch in "きしや" { s.tap(String(ch), from: .gyo("か")) }
+        let first = s.suggestions.first
+        s.space()
+        let other = try XCTUnwrap(s.candidates.firstIndex { $0 != first && $0 != "きしや" })
+        s.pickCandidate(other)
+        XCTAssertEqual(s.oboeCount, 0, "秘密の欄では覚えない")
+        XCTAssertEqual(store.saves, 0, "何も仕舞はない")
+    }
+
     func testOdorijiWithoutReadingIsTypedAsIs() {
         let s = KeyboardState()
         let f = Field()

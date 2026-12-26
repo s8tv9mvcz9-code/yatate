@@ -30,6 +30,9 @@ object Op {
     const val PREV_CAND = 8
     const val NEXT_CAND = 9
     const val UNCONVERT = 10
+    // 11・12 は綴りの代案（別の PR）のために空けておく
+    /** 注目文節で選んでゐる表記を覚えから忘れる（外付け鍵盤の Shift+Delete）。 */
+    const val FORGET_CHOSEN = 13
 }
 
 /// 一つの行（ぎゃう）— 核の五十音表から来る。**殻は配列表を持たない。**
@@ -85,6 +88,14 @@ object Core {
     private external fun nativeYurai(yomi: String, surface: String): String
     private external fun nativeCandidateYurai(ptr: Long, index: Int): String
     private external fun nativeKigou(): String
+    private external fun nativeForget(ptr: Long, index: Int): Int
+    private external fun nativeIsLearned(ptr: Long, index: Int): Boolean
+    private external fun nativeOboeTsv(ptr: Long): String
+    private external fun nativeLoadOboe(ptr: Long, tsv: String)
+    private external fun nativeOboeDirty(ptr: Long): Boolean
+    private external fun nativeOboeCount(ptr: Long): Int
+    private external fun nativeSetLearning(ptr: Long, on: Boolean)
+    private external fun nativeClearOboe(ptr: Long)
 
     /// 五十音の地図を核から組む。
     fun layout(): Layout = parseLayout(nativeGojuon(), nativeLines())
@@ -112,6 +123,21 @@ object Core {
 
         fun op(op: Int): Int = nativeOp(alive(), op)
         fun choose(index: Int): Int = nativeChoose(alive(), index)
+
+        // ── 覚え（選び直した変換・読みと字だけ。core/src/oboe.rs）──
+        /// 注目文節の `index` 番の候補を覚えから忘れる。
+        fun forget(index: Int): Int = nativeForget(alive(), index)
+        /// 注目文節の `index` 番の候補を覚えてゐるか。
+        fun isLearned(index: Int): Boolean = nativeIsLearned(alive(), index)
+        /// 覚えを仕舞ふ形で（殻は自分のファイルにだけ書く。外へは送らない）。
+        val oboeTsv: String get() = nativeOboeTsv(alive())
+        fun loadOboe(tsv: String) = nativeLoadOboe(alive(), tsv)
+        /// 覚えが変はつたか（読むと降りる）。
+        fun takeOboeDirty(): Boolean = nativeOboeDirty(alive())
+        val oboeCount: Int get() = nativeOboeCount(alive())
+        /// この欄で覚えるか（パスワード欄・覚えるなと言はれた欄では false）。
+        fun setLearning(on: Boolean) = nativeSetLearning(alive(), on)
+        fun clearOboe() = nativeClearOboe(alive())
         fun reset() = nativeReset(alive())
 
         val preedit: String get() = nativePreedit(alive())
@@ -144,6 +170,29 @@ object Core {
             }
         }
     }
+}
+
+// ── 覚えてよい欄か ──────────────────────────────────────────
+
+/// この欄で覚えてよいか。パスワード欄と、アプリが「個人の学習をしないで」と
+/// 頼んだ欄（`IME_FLAG_NO_PERSONALIZED_LEARNING`・シークレットタブなど）では覚えない。
+/// `EditorInfo` の数だけを見るので JVM の試験から叩ける。
+internal fun mayLearn(inputType: Int, imeOptions: Int): Boolean {
+    val cls = inputType and android.text.InputType.TYPE_MASK_CLASS
+    val variation = inputType and android.text.InputType.TYPE_MASK_VARIATION
+    val secret = when (cls) {
+        android.text.InputType.TYPE_CLASS_TEXT -> variation in setOf(
+            android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+        )
+        android.text.InputType.TYPE_CLASS_NUMBER ->
+            variation == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        else -> false
+    }
+    val noLearning =
+        imeOptions and android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
+    return !secret && !noLearning
 }
 
 // ── TSV の読み取り（**Kotlin 側で唯一の論理**なので試験で縛る）──────

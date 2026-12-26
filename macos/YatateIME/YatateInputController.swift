@@ -47,6 +47,8 @@ final class YatateInputController: IMKInputController {
     /// 変換まで含む状態機械（**OS 非依存**）。矢立の頭脳はここに居る。
     private let henkan = Henkan()
     private let candidates = CandidateWindow()
+    /// 棚から最後に読んだ覚えの版（入力欄ごとに controller が立つので、棚で揃へる）。
+    private var oboeVersion = -1
 
     // MARK: - macOS の仮想キーコード（機能キー）
     //
@@ -64,6 +66,7 @@ final class YatateInputController: IMKInputController {
         static let right: UInt16 = 0x7C  // kVK_RightArrow
         static let down: UInt16 = 0x7D  // kVK_DownArrow
         static let up: UInt16 = 0x7E  // kVK_UpArrow
+        static let forwardDelete: UInt16 = 0x75  // kVK_ForwardDelete（Shift 併用で覚えを忘れる）
     }
 
     // MARK: - IMKit の入口
@@ -86,7 +89,11 @@ final class YatateInputController: IMKInputController {
         if henkan.isComposing {
             switch event.keyCode {
             case FnKey.space:
+                if henkan.phase == .kana { syncOboe() }  // 他の欄で覚えたことも効かせる
                 return apply(henkan.convert(), client)
+            case FnKey.forwardDelete:
+                // Shift+⌦ は選んでゐる語を覚えから忘れる。素の ⌦ は未確定を壊さぬやう食ふだけ
+                return apply(shift ? henkan.forgetChosen() : .swallow, client)
             case FnKey.returnKey, FnKey.keypadEnter:
                 return apply(henkan.commit(), client)
             case FnKey.escape:
@@ -146,6 +153,7 @@ final class YatateInputController: IMKInputController {
     /// 核が返した指示のとほりに描く。**判断はここでしない。**
     @discardableResult
     private func apply(_ act: Act, _ client: IMKTextInput) -> Bool {
+        saveOboeIfNeeded()
         switch act {
         case .update:
             showMarked(client)
@@ -165,6 +173,41 @@ final class YatateInputController: IMKInputController {
             showMarked(client)
         }
         return true
+    }
+
+    // MARK: - 覚え（選び直した変換・読みと字だけ）
+
+    /// 棚の覚えが自分の読んだ版より新しければ読み直す。
+    private func syncOboe() {
+        guard oboeVersion != OboeShelf.version else { return }
+        henkan.loadOboe(OboeShelf.tsv)
+        oboeVersion = OboeShelf.version
+    }
+
+    /// 覚えが変はつてゐれば棚とファイルへ仕舞ふ（外へは送らない）。
+    private func saveOboeIfNeeded() {
+        guard henkan.takeOboeDirty() else { return }
+        OboeShelf.put(henkan.oboeTSV)
+        oboeVersion = OboeShelf.version
+    }
+
+    /// 入力メニューの「覚えを全部消す」。
+    override func menu() -> NSMenu! {
+        let menu = NSMenu()
+        let item = NSMenuItem(
+            title: "覚えを全部消す（\(henkan.oboeCount) 件）", action: #selector(clearOboe(_:)),
+            keyEquivalent: "")
+        item.target = self
+        menu.addItem(item)
+        return menu
+    }
+
+    @objc private func clearOboe(_ sender: Any?) {
+        syncOboe()
+        henkan.clearOboe()
+        if !henkan.takeOboeDirty() { return }
+        OboeShelf.put(henkan.oboeTSV)
+        oboeVersion = OboeShelf.version
     }
 
     /// 未確定文字列を marked text として置き、注目文節に濃い下線を引く。
@@ -243,4 +286,18 @@ final class YatateInputController: IMKInputController {
         client.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
     }
 
+}
+
+/// 覚えの棚 — 入力欄ごとの controller が一つの覚えを分け合ふ。ファイルは
+/// `~/Library/Application Support/Yatate/oboe.tsv`（IME の自前の領域）。外へは送らない。
+private enum OboeShelf {
+    static let store = FileOboeStore()
+    static private(set) var tsv: String = store.load()
+    static private(set) var version = 0
+
+    static func put(_ text: String) {
+        tsv = text
+        version += 1
+        store.save(text)
+    }
 }

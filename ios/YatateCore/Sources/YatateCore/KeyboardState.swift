@@ -61,6 +61,12 @@ public final class KeyboardState: ObservableObject {
     @Published public var canUndo = false
     /// 打つてゐる間の候補（変換を押す前から並ぶ。押せばその形で確定する）。
     @Published public var suggestions: [String] = []
+    /// 長押しした候補を**覚えてゐるか**（由来の欄に「この語を忘れる」を出す）。
+    @Published public var yuraiLearned = false
+    /// 覚えてゐる対の数（由来の欄の「覚えを全部消す」に添へる）。
+    @Published public var oboeCount = 0
+    /// 「覚えを全部消す」を一度押した（もう一度押すと消す）。
+    @Published public var clearArmed = false
     /// 長押しした候補の由来（ふりがなと出典）。`nil` なら見せてゐない。
     @Published public var yurai: Yurai? = nil
 
@@ -100,7 +106,12 @@ public final class KeyboardState: ObservableObject {
     /// 記録の上限（字）。文語化は文の尻を見るので、古い頭は落としてよい。
     static let writtenLimit = 400
     /// 打つてゐる間の候補を作るための、もう一つの核。本物の状態には触れない。
+    /// 覚えは本物と同じものを渡しておく（打つてゐる間の候補にも覚えが効くやうに）。
     private let scout = Henkan()
+    /// 覚えの置き場（拡張の自前の入れ物）。`nil` なら仕舞はない。
+    public var oboeStore: (any OboeStore)? = nil
+    /// 由来の欄で見てゐる候補の番号（変換中の候補を長押ししたときだけ）。
+    private var yuraiCandidate: Int? = nil
     /// `suggestions` の一つを押した時の手。
     private enum Pick: Equatable {
         /// 変換して、先頭文節でこの番号の候補を選んで確定する（nil は仮名のまま確定）。
@@ -315,6 +326,9 @@ public final class KeyboardState: ObservableObject {
         let segs = henkan.segments
         guard cands.indices.contains(index), segs.indices.contains(henkan.focus) else { return }
         yurai = Yurai.shiraberu(yomi: segs[henkan.focus].yomi, surface: cands[index].surface)
+        yuraiCandidate = index
+        yuraiLearned = henkan.isLearned(candidate: index)
+        clearArmed = false
     }
 
     /// 打つてゐる間・確定した直後の候補を長押しした時 — その候補の由来を見せる。
@@ -331,7 +345,56 @@ public final class KeyboardState: ObservableObject {
     }
 
     /// 由来の欄を閉ぢる。
-    public func closeYurai() { yurai = nil }
+    public func closeYurai() {
+        yurai = nil
+        yuraiCandidate = nil
+        yuraiLearned = false
+        clearArmed = false
+    }
+
+    // MARK: - 覚え（打ち手が選び直した変換）
+
+    /// 仕舞つておいた覚えを読む（拡張が起きたときに一度）。
+    public func loadOboe() {
+        let tsv = oboeStore?.load() ?? ""
+        henkan.loadOboe(tsv)
+        scout.loadOboe(tsv)
+        oboeCount = henkan.oboeCount
+    }
+
+    /// この欄で覚えるか。パスワード欄・ワンタイムコード欄などでは `false` にする
+    /// （覚えず、覚えた並びを見せもしない）。
+    public func setLearning(_ on: Bool) {
+        henkan.setLearning(on)
+        scout.setLearning(on)
+    }
+
+    /// 由来の欄で見てゐる候補を覚えから忘れる。
+    public func forgetYuraiCandidate() {
+        guard let i = yuraiCandidate else { return }
+        run { $0.forget(candidate: i) }
+    }
+
+    /// 覚えを全部消す。一度目は構へるだけ、二度目で消す（指が触れただけで消えないやうに）。
+    public func clearOboe() {
+        guard clearArmed else {
+            clearArmed = true
+            return
+        }
+        henkan.clearOboe()
+        saveOboeIfNeeded()
+        clearArmed = false
+        closeYurai()
+    }
+
+    /// 覚えが変はつてゐれば仕舞ひ直し、打つてゐる間の核にも渡す。
+    private func saveOboeIfNeeded() {
+        guard henkan.takeOboeDirty() else { return }
+        let tsv = henkan.oboeTSV
+        scout.loadOboe(tsv)
+        oboeStore?.save(tsv)
+        oboeCount = henkan.oboeCount
+    }
 
     /// 仮名の段の読みから、打つてゐる間の候補を作る。
     ///
@@ -511,7 +574,8 @@ public final class KeyboardState: ObservableObject {
     }
 
     private func redraw() {
-        yurai = nil  // 打てば由来の欄は閉ぢる（見てゐた候補はもう無いかもしれない）
+        saveOboeIfNeeded()
+        closeYurai()  // 打てば由来の欄は閉ぢる（見てゐた候補はもう無いかもしれない）
         preedit = henkan.preedit
         converting = henkan.phase == .henkan
         candidates = henkan.candidates.map(\.surface)

@@ -33,6 +33,7 @@ pub mod kagi;
 pub mod kehai;
 pub mod kouin;
 pub mod kyuji;
+pub mod oboe;
 pub mod odoriji;
 pub mod okuri;
 pub mod rensetsu;

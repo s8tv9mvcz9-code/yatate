@@ -55,6 +55,10 @@ final class KeyboardViewController: UIInputViewController {
         // （RequestsOpenAccess も false のまま。YatateCore/Kouai.swift）。
         state.hasFullAccess = { [weak self] in self?.hasFullAccess ?? false }
 
+        // 覚え（選び直した変換・読みと字だけ）は拡張の自前の入れ物に仕舞ふ。外へは送らない
+        state.oboeStore = FileOboeStore()
+        state.loadOboe()
+
         // 文の補完の索引を裏で組んでおく（最初の一回だけ数十ミリ秒かかる）
         Hokan.warm()
 
@@ -83,6 +87,7 @@ final class KeyboardViewController: UIInputViewController {
         // 地球儀キーは必要なときだけ出す（審査 4.4.1「次のキーボードへ進む手段」）
         state.needsGlobe = needsInputModeSwitchKey
         state.returnName = Self.returnName(textDocumentProxy.returnKeyType)
+        state.setLearning(Self.mayLearn(textDocumentProxy))
         documentID = textDocumentProxy.documentIdentifier
     }
 
@@ -96,6 +101,7 @@ final class KeyboardViewController: UIInputViewController {
         super.textDidChange(textInput)
         // 入力欄が替はれば改行キーの名も替はる（検索欄なら「検索」）
         state.returnName = Self.returnName(textDocumentProxy.returnKeyType)
+        state.setLearning(Self.mayLearn(textDocumentProxy))
         // 別の欄へ移つた — 前の欄の未確定を新しい欄へ持ち込まない
         let id = textDocumentProxy.documentIdentifier
         if id != documentID {
@@ -110,6 +116,18 @@ final class KeyboardViewController: UIInputViewController {
     private func leaveDocument() {
         marking = false
         state.documentChanged()
+    }
+
+    /// この欄で覚えてよいか。秘密の欄（パスワード・ワンタイムコード・カード番号など）では覚えない。
+    /// 伏せ字の欄では OS が標準の鍵盤に替へるが、念のためこちらでも見る。
+    static func mayLearn(_ traits: any UITextInputTraits) -> Bool {
+        if traits.isSecureTextEntry == true { return false }
+        let secret: Set<UITextContentType> = [
+            .password, .newPassword, .oneTimeCode, .creditCardNumber,
+        ]
+        // 任意の要件なので二重の Optional で来ることがある。flatMap で一つに畳む
+        if let type = traits.textContentType.flatMap({ $0 }), secret.contains(type) { return false }
+        return true
     }
 
     /// 入力欄の求める改行キーの名。

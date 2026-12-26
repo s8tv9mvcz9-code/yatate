@@ -117,6 +117,44 @@ public final class Henkan {
         }
     }
 
+    // MARK: - 覚え（打ち手が選び直した変換・core/src/oboe.rs）
+
+    /// 覚えを仕舞ふ形で。殻は**自分の入れ物にだけ**書く（外へは送らない）。
+    public var oboeTSV: String { coreText(yatate_henkan_oboe_tsv(handle)) }
+
+    /// 覚えてゐる対の数。
+    public var oboeCount: Int { Int(yatate_henkan_oboe_count(handle)) }
+
+    /// 仕舞つておいた覚えを渡す。
+    public func loadOboe(_ tsv: String) {
+        tsv.withCore { yatate_henkan_load_oboe(handle, $0) }
+    }
+
+    /// 覚えが変はつたか（読むと降りる）。立つてゐたら仕舞ひ直す。
+    public func takeOboeDirty() -> Bool { yatate_henkan_take_oboe_dirty(handle) != 0 }
+
+    /// この欄で覚えるか（パスワード欄などでは `false`——覚えず、覚えを使ひもしない）。
+    public func setLearning(_ on: Bool) { yatate_henkan_set_learning(handle, on ? 1 : 0) }
+
+    /// 注目文節の `index` 番の候補を覚えてゐるか。
+    public func isLearned(candidate index: Int) -> Bool {
+        index >= 0 && yatate_henkan_candidate_is_learned(handle, index) != 0
+    }
+
+    /// 注目文節の `index` 番の候補を覚えから忘れる。
+    @discardableResult
+    public func forget(candidate index: Int) -> Act {
+        guard index >= 0 else { return .swallow }
+        return act(yatate_henkan_forget_candidate(handle, index))
+    }
+
+    /// 注目文節で選んでゐる表記を覚えから忘れる（物理鍵盤の Shift+Delete）。
+    @discardableResult
+    public func forgetChosen() -> Act { act(yatate_henkan_forget_chosen(handle)) }
+
+    /// 覚えを全部忘れる。
+    public func clearOboe() { yatate_henkan_clear_oboe(handle) }
+
     /// 変換中の文節（Kana 段では空）。
     public var segments: [Segment] {
         coreRows(coreText(yatate_henkan_segments(handle))).compactMap { row in

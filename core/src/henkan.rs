@@ -31,6 +31,7 @@
 
 use crate::bunsetsu::{self, Bunsetsu, Cand};
 use crate::kehai::ActionField;
+use crate::oboe::Oboe;
 use crate::session::{KeyAction, Session};
 
 /// いまどの段に居るか。
@@ -74,6 +75,15 @@ pub struct Henkan {
     phase: Phase,
     /// 前に書いた文（同音の語の選び分けに使ふ・[`crate::bunmyaku`]）。殻が入力欄から渡す。
     context: String,
+    /// 打ち手が選び直した変換の覚え（[`crate::oboe`]）。殻が仕舞ひ、起きたときに渡す。
+    oboe: Oboe,
+    /// 覚えない欄か（パスワード欄など。殻が欄の性質を見て立てる）。
+    no_learning: bool,
+    /// 覚えが変はつたか（殻が仕舞ふ合図。[`Self::take_oboe_dirty`] で降りる）。
+    oboe_dirty: bool,
+    /// 文節ごとに、核が既定として出した表記（覚えを当てた後）。確定のとき、
+    /// 打ち手がこれと違ふものを選んでゐたら覚える。`segs` と同じ長さ。
+    defaults: Vec<String>,
 }
 
 impl Henkan {
@@ -223,6 +233,8 @@ impl Henkan {
                 self.segs = segs;
                 self.focus = 0;
                 self.phase = Phase::Henkan;
+                self.defaults.clear();
+                self.relift(0, self.segs.len());
                 Act::Update
             }
             Phase::Henkan => self.next_candidate(),
@@ -309,6 +321,7 @@ impl Henkan {
             return Act::Swallow;
         }
         bunsetsu::split(&mut self.segs, self.focus, want);
+        self.relift_from_focus();
         Act::Update
     }
 
@@ -332,6 +345,7 @@ impl Henkan {
             // 溢れた一字を、もともと次に在つた文節へ返す
             bunsetsu::merge(&mut self.segs, self.focus + 1);
         }
+        self.relift_from_focus();
         Act::Update
     }
 
@@ -381,6 +395,117 @@ impl Henkan {
         }
     }
 
+    // ── 覚え（打ち手が選び直した変換） ─────────────────────────
+
+    /// 仕舞つておいた覚えを渡す（殻が起きたとき）。形は [`Oboe::to_tsv`]。
+    pub fn load_oboe(&mut self, tsv: &str) {
+        self.oboe = Oboe::from_tsv(tsv);
+        self.oboe_dirty = false;
+    }
+
+    /// 覚えを仕舞ふ形で（殻はこれを自分の入れ物にだけ書く。外へは送らない）。
+    pub fn oboe_tsv(&self) -> String {
+        self.oboe.to_tsv()
+    }
+
+    /// 覚えてゐる対の数。
+    pub fn oboe_count(&self) -> usize {
+        self.oboe.len()
+    }
+
+    /// 覚えが変はつたか（読むと降りる）。殻は立つてゐたら仕舞ひ直す。
+    pub fn take_oboe_dirty(&mut self) -> bool {
+        std::mem::take(&mut self.oboe_dirty)
+    }
+
+    /// この欄では覚えない（パスワード欄・覚えるなと言はれた欄）。
+    /// 覚えたことを使ふのも止める——秘密の欄で候補の並びから前の入力が透けないやうに。
+    pub fn set_learning(&mut self, on: bool) {
+        self.no_learning = !on;
+    }
+
+    /// 注目文節で選んでゐる表記を覚えから**忘れる**（覚えてゐなければ何もしない）。
+    /// 並びはそのまま（次の変換から効く）。物理鍵盤の殻の Shift+Delete。
+    pub fn forget_chosen(&mut self) -> Act {
+        self.forget_candidate(self.chosen())
+    }
+
+    /// 注目文節の `index` 番の候補を覚えから忘れる（候補窓で長押しした語を外す殻が使ふ）。
+    pub fn forget_candidate(&mut self, index: usize) -> Act {
+        let Some(seg) = self.segs.get(self.focus) else {
+            return Act::Swallow;
+        };
+        let Some(c) = seg.candidates.get(index) else {
+            return Act::Swallow;
+        };
+        let (yomi, surface) = (seg.yomi.clone(), c.surface.clone());
+        if !self.oboe.forget(&yomi, &surface) {
+            return Act::Swallow;
+        }
+        self.oboe_dirty = true;
+        // 確定のときにまた覚え直さないやう、選んでゐる表記を既定と見なす
+        let now = seg.surface().to_string();
+        if let Some(d) = self.defaults.get_mut(self.focus) {
+            *d = now;
+        }
+        Act::Update
+    }
+
+    /// 注目文節で選んでゐる表記を覚えてゐるか（殻が「忘れる」鍵を出すかの手掛かり）。
+    pub fn chosen_is_learned(&self) -> bool {
+        self.candidate_is_learned(self.chosen())
+    }
+
+    /// 注目文節の `index` 番の候補を覚えてゐるか。
+    pub fn candidate_is_learned(&self, index: usize) -> bool {
+        self.segs.get(self.focus).is_some_and(|s| {
+            s.candidates
+                .get(index)
+                .is_some_and(|c| self.oboe.knows(&s.yomi, &c.surface))
+        })
+    }
+
+    /// 覚えを全部忘れる。
+    pub fn clear_oboe(&mut self) {
+        if !self.oboe.is_empty() {
+            self.oboe.clear();
+            self.oboe_dirty = true;
+        }
+    }
+
+    /// `segs[from..to]` へ覚えを当て、既定の表記を控へ直す。
+    fn relift(&mut self, from: usize, to: usize) {
+        self.defaults.resize(self.segs.len(), String::new());
+        for i in from..to.min(self.segs.len()) {
+            if !self.no_learning {
+                self.oboe.lift(&mut self.segs[i]);
+            }
+            self.defaults[i] = self.segs[i].surface().to_string();
+        }
+    }
+
+    /// 区切りを動かした後 — 注目文節とその後ろを当て直す（前の文節は動いてゐない）。
+    fn relift_from_focus(&mut self) {
+        self.defaults.truncate(self.focus);
+        self.relift(self.focus, self.segs.len());
+    }
+
+    /// 確定の直前 — 打ち手が既定と違ふ表記を選んだ文節を覚える。
+    /// 覚えてゐた表記をそのまま使つたときは、新しさだけ更新する。
+    fn remember(&mut self) {
+        if self.no_learning {
+            return;
+        }
+        for (i, seg) in self.segs.iter().enumerate() {
+            let surface = seg.surface();
+            let picked = self.defaults.get(i).is_some_and(|d| d != surface);
+            if picked || self.oboe.knows(&seg.yomi, surface) {
+                self.oboe.learn(&seg.yomi, surface);
+                self.oboe_dirty = true;
+            }
+        }
+    }
+
     /// 入力欄が替はつた等で全部捨てる。
     pub fn reset(&mut self) {
         self.segs.clear();
@@ -391,8 +516,10 @@ impl Henkan {
 
     /// 変換中の文節を確定文へ畳み、Kana 段へ戻す。
     fn take_commit(&mut self) -> String {
+        self.remember();
         let text = bunsetsu::commit(&self.segs);
         self.segs.clear();
+        self.defaults.clear();
         self.focus = 0;
         self.phase = Phase::Kana;
         self.session.cancel();
@@ -724,5 +851,167 @@ mod tests {
         let last = h.candidates().len() - 1;
         h.choose(last);
         assert_eq!(h.commit(), Act::Commit("京は良き天氣なり".into()));
+    }
+
+    fn kana(yomi: &str) -> Henkan {
+        let mut h = Henkan::new();
+        h.insert_kana(yomi);
+        h
+    }
+
+    /// 読みを変換し、注目文節で `surface` を選んで確定する（打ち手の選び直し）。
+    fn pick(h: &mut Henkan, yomi: &str, surface: &str) -> String {
+        h.insert_kana(yomi);
+        h.convert();
+        let i = h
+            .candidates()
+            .iter()
+            .position(|c| c.surface == surface)
+            .unwrap_or_else(|| panic!("{surface} が候補に無い"));
+        h.choose(i);
+        match h.commit() {
+            Act::Commit(t) => t,
+            a => panic!("{a:?}"),
+        }
+    }
+
+    #[test]
+    fn 選び直した語を覚えて次から上に出す() {
+        let mut h = Henkan::new();
+        h.insert_kana("きしや");
+        h.convert();
+        assert_eq!(h.preedit(), "汽車", "覚えの無い既定");
+        h.cancel();
+        h.cancel();
+        assert_eq!(pick(&mut h, "きしや", "記者"), "記者");
+        assert!(h.take_oboe_dirty(), "殻に仕舞はせる合図が立つ");
+        assert!(!h.take_oboe_dirty(), "読めば降りる");
+        h.insert_kana("きしや");
+        h.convert();
+        assert_eq!(h.preedit(), "記者", "次からは覚えた方が既定");
+        assert_eq!(h.candidates()[0].surface, "記者", "候補の頭に来る");
+        assert!(h.chosen_is_learned());
+    }
+
+    #[test]
+    fn 既定のまま確定しても覚えない() {
+        let mut h = kana("きしや");
+        h.convert();
+        h.commit();
+        assert_eq!(h.oboe_count(), 0);
+        assert!(!h.take_oboe_dirty());
+    }
+
+    #[test]
+    fn 覚えは読みと字だけで文を持たない() {
+        let mut h = Henkan::new();
+        h.set_context("秘密の前の文");
+        pick(&mut h, "きしや", "記者");
+        let tsv = h.oboe_tsv();
+        assert!(tsv.contains("きしや\t記者"), "{tsv}");
+        assert!(!tsv.contains("秘密"), "前の文は仕舞はない: {tsv}");
+    }
+
+    #[test]
+    fn 覚えない欄では覚えず使ひもしない() {
+        let mut h = Henkan::new();
+        pick(&mut h, "きしや", "記者");
+        h.set_learning(false);
+        h.insert_kana("きしや");
+        h.convert();
+        assert_eq!(h.preedit(), "汽車", "秘密の欄では覚えを使はない");
+        h.cancel();
+        h.cancel();
+        let n = h.oboe_count();
+        pick(&mut h, "きしや", "汽車");
+        pick(&mut h, "かう", "香");
+        assert_eq!(h.oboe_count(), n, "覚えない");
+    }
+
+    #[test]
+    fn 覚えを仕舞つて別の核へ渡せる() {
+        let mut a = Henkan::new();
+        pick(&mut a, "きしや", "記者");
+        let mut b = Henkan::new();
+        b.load_oboe(&a.oboe_tsv());
+        b.insert_kana("きしや");
+        b.convert();
+        assert_eq!(b.preedit(), "記者");
+    }
+
+    #[test]
+    fn 忘れる手段がある() {
+        let mut h = Henkan::new();
+        pick(&mut h, "きしや", "記者");
+        h.take_oboe_dirty();
+        h.insert_kana("きしや");
+        h.convert();
+        assert_eq!(h.forget_chosen(), Act::Update);
+        assert!(h.take_oboe_dirty());
+        assert!(!h.chosen_is_learned());
+        h.commit();
+        assert_eq!(h.oboe_count(), 0, "忘れた直後の確定で覚え直さない");
+        h.insert_kana("きしや");
+        h.convert();
+        assert_eq!(h.preedit(), "汽車", "元の既定へ戻る");
+        assert_eq!(
+            h.forget_chosen(),
+            Act::Swallow,
+            "覚えてゐなければ何もしない"
+        );
+        h.cancel();
+        h.cancel();
+        pick(&mut h, "きしや", "記者");
+        h.clear_oboe();
+        assert_eq!(h.oboe_count(), 0);
+    }
+
+    #[test]
+    fn 覚えても現代仮名遣ひの読みから漢字へ届く道は開かない() {
+        // 覚えは候補を並べ替へるだけ。現代仮名遣ひの読みの帳面を作つても、候補に無い字は上がらない
+        let mut h = Henkan::new();
+        h.load_oboe(
+            "# yatate oboe v1\nこんごう\t金剛\t9\t1\nがっこう\t学校\t9\t2\nこんごう\t勝手な字\t9\t3\n",
+        );
+        // 歴史的仮名遣ひの読みで本当に選び直して覚えても、現代仮名遣ひの読みには効かない
+        h.insert_kana("こむがう");
+        h.convert();
+        h.commit();
+        let is_kanji = |s: &str| s.chars().any(|c| ('\u{4E00}'..='\u{9FFF}').contains(&c));
+        for yomi in ["こんごう", "がっこう"] {
+            h.insert_kana(yomi);
+            h.convert();
+            let cs: Vec<String> = h.candidates().iter().map(|c| c.surface.clone()).collect();
+            assert!(
+                !cs.iter().any(|c| is_kanji(c)),
+                "{yomi} は覚えがあつても漢字に届かない: {cs:?}"
+            );
+            h.cancel();
+            h.cancel();
+        }
+    }
+
+    #[test]
+    fn 区切りを動かした文節にも覚えが効く() {
+        let mut h = Henkan::new();
+        pick(&mut h, "きしや", "記者");
+        h.insert_kana("きしやのちから");
+        h.convert();
+        assert_eq!(
+            h.segments()[0].surface(),
+            "記者の",
+            "頭の語の覚えが助詞の付いた文節に効く"
+        );
+        h.cancel();
+        h.cancel();
+        h.insert_kana("きしやの");
+        h.convert();
+        h.shrink_focus();
+        assert_eq!(h.segments()[0].yomi, "きしや");
+        assert_eq!(
+            h.segments()[0].surface(),
+            "記者",
+            "縮めた文節の読みで当たる"
+        );
     }
 }

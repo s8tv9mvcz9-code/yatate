@@ -208,6 +208,15 @@ struct FutakudariView: View {
                     }
                 }
                 Spacer()
+                // 覚え — 長押しした語を覚えから外す／覚えを全部消す（二度押しで）
+                if state.yuraiLearned {
+                    yuraiButton("この語を忘れる", action: state.forgetYuraiCandidate)
+                }
+                if state.oboeCount > 0 {
+                    yuraiButton(
+                        state.clearArmed ? "もう一度で全部消す" : "覚えを消す（\(state.oboeCount)）",
+                        action: state.clearOboe)
+                }
                 Button(action: state.closeYurai) {
                     Text("閉ぢる")
                         .font(.system(size: 15, weight: .semibold))
@@ -236,6 +245,16 @@ struct FutakudariView: View {
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Sumi.slip(scheme), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func yuraiButton(_ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(.system(size: 13))
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(Sumi.key(scheme))
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+        }
     }
 
     private func segmentKey(_ label: String, action: @escaping () -> Void) -> some View {

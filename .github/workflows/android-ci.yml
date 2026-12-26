@@ -88,7 +88,9 @@ jobs:
           for f in nativeNew nativeFree nativeKey nativeKana nativeOp nativeChoose \
                    nativeReset nativePreedit nativeCommitted nativeCandidates \
                    nativeFocusRange nativeIsComposing nativeChosen nativeGojuon nativeLines \
-                   nativeYurai nativeCandidateYurai nativeKigou; do
+                   nativeYurai nativeCandidateYurai nativeKigou \
+                   nativeForget nativeIsLearned nativeOboeTsv nativeLoadOboe nativeOboeDirty \
+                   nativeOboeCount nativeSetLearning nativeClearOboe; do
             sym="Java_jp_yatate_ime_Core_$f"
             if nm -D --defined-only "$so" | grep -q " $sym\$"; then
               echo "  [OK] $sym"

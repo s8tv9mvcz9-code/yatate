@@ -34,6 +34,7 @@
 | [roadmap.md](./roadmap.md) | 工程 — M0〜M4（iOS）のマイルストーン、リスク、ライセンス、コスト見積り |
 | [cross-platform.md](./cross-platform.md) | 多platform展開 — macOS(IMKit)・Windows(TSF)・Android(IMS)。**殻は OS ごとに native、核は Rust 一本**。黄金ベクトル・CI 課金・配布署名・M5〜M9 |
 | [web.md](./web.md) | web 殻 — 変換器を作らず鍵盤だけ web に出し、手修正を覚える。wasm（wasm-bindgen 無し）・`KeyboardEvent.code` で引く物理位置・読みを持つた塊・localStorage への学習・無通信の約束の書き分け |
+| [oboe.md](./oboe.md) | 覚え — 選び直した変換を四つの鍵盤で覚え、次から上に出す。読みと字だけ・端末の外へ出さない・候補に在る語だけ・秘密の欄では覚えない・消し方 |
 | [artifacts.md](./artifacts.md) | 焼き付け成果物 — 収穫（通信あり・非決定的）と焼き付け（通信なし・決定的）を分け、後者だけを $0 の ubuntu CI に載せる。辞書・埋め込みの形式、目録によるハッシュゲート、模型を差し替へたときの差分の見せ方 |
 
 ## なぜ IME か
