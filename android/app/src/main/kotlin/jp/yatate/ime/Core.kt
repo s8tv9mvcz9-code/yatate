@@ -5,9 +5,7 @@ package jp.yatate.ime
 // 打鍵の意味・変換・旧字確定はすべて `yatate_core` が決める。Kotlin 側は
 // 描くことと Android の作法だけを引き受ける（docs/ime/cross-platform.md §4）。
 //
-// Android は iOS / macOS と違ひ、核を手で写さない。共有ライブラリを読めるので、
-// henkan・bunsetsu・jisho が丸ごと載る——**初日から漢字変換が使へる**のは
-// この一点による。
+// Android は JNI、iOS / macOS は C ABI を通して同じ核を呼ぶ。
 
 /// 核が返す指示。**番号は `android/rust/src/lib.rs` の `ACT_*` と一致する。**
 object Act {

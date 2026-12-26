@@ -2,21 +2,16 @@
 
 設計は [`docs/ime/cross-platform.md`](../docs/ime/cross-platform.md) §4・M8。
 
-## Android だけ核を手で写さない
+## 一つの核を各 OS から呼ぶ
 
 | 殻 | 核との繋がり | 変換（かな → 漢字） |
 |---|---|---|
 | Windows | Rust をそのままリンク | **在る** |
 | web | Rust を wasm で | **在る** |
 | **Android** | **Rust を JNI で** | **在る** |
-| iOS / macOS | Swift の写し（黄金ベクトルで拘束） | 無い（要 FFI） |
+| iOS / macOS | [Rust を C ABI で](../apple/README.md) | **在る** |
 
-iOS / macOS の殻は Swift なので、核の一部（`Kagi`・`Genki`・`Session`）を写して
-黄金ベクトルで縛つてゐる。表が小さく、機械で完全に縛れるからである。
-
-Android は `InputMethodService` が Kotlin だが、**共有ライブラリを読める**。
-ゆゑに核をそのまま呼べる。すると `henkan`・`bunsetsu`・`jisho`（約 900 行、
-格子探索と費用計算を含む）が丸ごと載る——**初日から漢字変換が使へる**のはこの一点による。
+候補の順も文節の切れ目も核が決める。Android は JNI でその結果を受け取る。
 
 ```
   android/rust/   JNI の橋（ここに頭脳は無い）→ libyatate_android.so
@@ -131,7 +126,7 @@ CI が同じ関門を回し、加へて
 
 配布物は GitHub Releases の **`android-latest`** に置いてある（`yatate-android.apk`）。
 `main` へ入るたびに同じ URL で差し替はるので、拾ふ側は URL を覚えるだけでよい
-（Windows 殻の `windows-latest` と同じ流儀）。**未署名の debug ビルド**である。
+（Windows 殻の `windows-latest` と同じ流儀）。**手元検証用の debug ビルド**である。
 
 ```bash
 gh release download android-latest --repo s8tv9mvcz9-code/yatate --pattern 'yatate-android.apk'
@@ -150,7 +145,7 @@ adb install -r yatate-android.apk
 
 | 項目 | 現況 |
 |---|---|
-| 署名・Play 配布 | 未署名の debug のみ。upload key は未設定 |
+| 署名・Play 配布 | debug のみ。upload key は未設定 |
 | **物理配列の取り違への検出** | 外付け鍵盤は `KeyEvent.unicodeChar`（＝出る字）で引いてゐる。**US 配列の機で「し」が「さ」になり得る**。核は `kagi` に位置の地図を持つてゐるので、`getKeyCharacterMap` から走査符号を取つて位置で引く形へ直すべき（M8-b） |
 | 墨の氣配（次の一打の濃淡） | 核は `field()` を持つてゐるが、まだ橋に出してゐない |
 | 設定画面 | 無い。IME の有効化は OS の設定から |
