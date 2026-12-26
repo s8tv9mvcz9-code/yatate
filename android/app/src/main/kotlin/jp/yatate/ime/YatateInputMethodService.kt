@@ -4,6 +4,7 @@ import android.inputmethodservice.InputMethodService
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import java.io.File
 
 // 矢立 — Android の殻（`InputMethodService`）。
 //
@@ -25,9 +26,19 @@ class YatateInputMethodService : InputMethodService() {
     private var session: Core.Session? = null
     private var board: FutakudariView? = null
 
+    /// 由来の欄で見てゐる候補の番号（変換中の候補を長押ししたとき）。
+    private var yuraiIndex = -1
+
+    /// 覚え（選び直した変換・読みと字だけ）を仕舞ふファイル。アプリの内部の領域だけに置き、
+    /// 外へは送らない。自動バックアップに載らない `noBackupFilesDir` に置く（アプリも
+    /// AndroidManifest で `allowBackup="false"`）。機種を替へると覚えは引き継がれない。
+    private val oboeFile: File get() = File(noBackupFilesDir, "oboe.tsv")
+
     override fun onCreate() {
         super.onCreate()
-        session = Core.Session()
+        session = Core.Session().also { s ->
+            runCatching { oboeFile.readText() }.getOrNull()?.let { s.loadOboe(it) }
+        }
     }
 
     override fun onDestroy() {
@@ -45,7 +56,19 @@ class YatateInputMethodService : InputMethodService() {
         v.onNextCandidate = { op(Op.NEXT_CAND) }
         v.onChooseCandidate = { i -> session?.let { apply(it.choose(i)) } }
         // 候補の長押し — その候補の由来（ふりがなと出典）を鍵の場所に出す。選びはしない
-        v.onCandidateDetail = { i -> v.yurai = session?.candidateYurai(i) }
+        v.onCandidateDetail = { i ->
+            v.yurai = session?.candidateYurai(i)
+            yuraiIndex = i
+            v.yuraiLearned = session?.isLearned(i) == true
+        }
+        // 覚え — 長押しした語を忘れる／全部消す（二度押しは鍵盤の側で見る）
+        v.onForgetYurai = { session?.let { s -> if (yuraiIndex >= 0) apply(s.forget(yuraiIndex)) } }
+        v.onClearOboe = {
+            session?.clearOboe()
+            saveOboe()
+            v.yurai = null
+            redraw()
+        }
         v.onSymbol = { text -> symbol(text) }
         v.onSpace = { hankaku -> direct(if (hankaku) " " else "　") }
         // 改行は入力欄の動作（検索・送信）があればそれになる（InputMethodService.sendKeyChar）
@@ -58,6 +81,8 @@ class YatateInputMethodService : InputMethodService() {
     override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
         super.onStartInput(info, restarting)
         session?.reset()
+        // パスワード欄・「個人の学習をしないで」と頼まれた欄では覚えない（使ひもしない）
+        session?.setLearning(info == null || mayLearn(info.inputType, info.imeOptions))
         currentInputConnection?.finishComposingText()
         redraw()
     }
@@ -83,6 +108,9 @@ class YatateInputMethodService : InputMethodService() {
                 KeyEvent.KEYCODE_ENTER -> { op(Op.COMMIT); return true }
                 KeyEvent.KEYCODE_ESCAPE -> { op(Op.CANCEL); return true }
                 KeyEvent.KEYCODE_DEL -> { op(Op.BACKSPACE); return true }
+                // Shift+Delete（前方削除）は選んでゐる語を覚えから忘れる
+                KeyEvent.KEYCODE_FORWARD_DEL ->
+                    if (event.isShiftPressed) { op(Op.FORGET_CHOSEN); return true }
                 KeyEvent.KEYCODE_DPAD_LEFT ->
                     { op(if (event.isShiftPressed) Op.SHRINK else Op.FOCUS_PREV); return true }
                 KeyEvent.KEYCODE_DPAD_RIGHT ->
@@ -163,14 +191,25 @@ class YatateInputMethodService : InputMethodService() {
         redraw()
     }
 
+    /// 覚えが変はつてゐれば仕舞ひ直す（書けなければ諦める。打鍵は止めない）。
+    private fun saveOboe() {
+        val s = session ?: return
+        if (!s.takeOboeDirty()) return
+        runCatching { oboeFile.writeText(s.oboeTsv) }
+    }
+
     private fun redraw() {
         val s = session ?: return
+        saveOboe()
         board?.let {
             it.preedit = s.preedit
             it.candidates = s.candidates
             it.chosenCandidate = s.chosen
             // 打てば由来の欄は閉ぢる（見てゐた候補はもう無いかもしれない）
             it.yurai = null
+            it.yuraiLearned = false
+            it.oboeCount = s.oboeCount
+            yuraiIndex = -1
         }
     }
 

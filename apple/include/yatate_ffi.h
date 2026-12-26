@@ -71,6 +71,12 @@ int32_t yatate_henkan_convert(YatateHenkanHandle *h);
 int32_t yatate_henkan_next_candidate(YatateHenkanHandle *h);
 int32_t yatate_henkan_prev_candidate(YatateHenkanHandle *h);
 int32_t yatate_henkan_choose(YatateHenkanHandle *h, size_t index);
+int32_t yatate_henkan_forget_chosen(YatateHenkanHandle *h);
+int32_t yatate_henkan_forget_candidate(YatateHenkanHandle *h, size_t index);
+int32_t yatate_henkan_candidate_is_learned(YatateHenkanHandle *h, size_t index);
+void yatate_henkan_load_oboe(YatateHenkanHandle *h, const char *tsv);
+void yatate_henkan_set_learning(YatateHenkanHandle *h, int32_t on);
+void yatate_henkan_clear_oboe(YatateHenkanHandle *h);
 int32_t yatate_henkan_focus_next(YatateHenkanHandle *h);
 int32_t yatate_henkan_focus_prev(YatateHenkanHandle *h);
 int32_t yatate_henkan_grow_focus(YatateHenkanHandle *h);
@@ -87,6 +93,7 @@ char *yatate_henkan_take_commit(YatateHenkanHandle *h);
 char *yatate_henkan_preedit(YatateHenkanHandle *h);
 char *yatate_henkan_yomi(YatateHenkanHandle *h);
 char *yatate_henkan_candidates(YatateHenkanHandle *h);
+char *yatate_henkan_oboe_tsv(YatateHenkanHandle *h);
 char *yatate_henkan_segments(YatateHenkanHandle *h);
 char *yatate_henkan_kehai(YatateHenkanHandle *h);
 
@@ -96,6 +103,9 @@ int32_t yatate_henkan_is_shifted(YatateHenkanHandle *h);
 int32_t yatate_henkan_wants_key(YatateHenkanHandle *h, uint32_t genki);
 size_t yatate_henkan_focus(YatateHenkanHandle *h);
 size_t yatate_henkan_chosen(YatateHenkanHandle *h);
+int32_t yatate_henkan_take_oboe_dirty(YatateHenkanHandle *h);
+size_t yatate_henkan_oboe_count(YatateHenkanHandle *h);
+int32_t yatate_henkan_chosen_is_learned(YatateHenkanHandle *h);
 void yatate_henkan_focus_range(YatateHenkanHandle *h, size_t *start, size_t *len);
 
 /* ── 素の打鍵（変換を持たない道） ────────────────────────── */

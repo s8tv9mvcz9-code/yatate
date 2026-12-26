@@ -82,6 +82,8 @@ pub const VK_UP: Vk = 0x26;
 pub const VK_RIGHT: Vk = 0x27;
 /// 次の候補へ。
 pub const VK_DOWN: Vk = 0x28;
+/// Shift 併用で、選んでゐる語を覚えから忘れる（変換中だけ）。
+pub const VK_DELETE: Vk = 0x2E;
 
 // ── 候補の由来（ふりがなと出典）を開け閉めする鍵（[`crate::yurai_mado`]）──
 //

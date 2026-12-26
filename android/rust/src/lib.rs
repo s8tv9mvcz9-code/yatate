@@ -302,6 +302,8 @@ mod jni_bridge {
                 8 => h.prev_candidate(),
                 9 => h.next_candidate(),
                 10 => h.unconvert(),
+                // 11・12 は綴りの代案（別の PR）のために空けておく
+                13 => h.forget_chosen(),
                 _ => Act::Swallow,
             }
         };
@@ -322,6 +324,126 @@ mod jni_bridge {
         let b = bridge(ptr);
         let act = b.henkan_mut().choose(index.max(0) as usize);
         b.absorb(act)
+    }
+
+    /// 注目文節の `index` 番の候補を覚えから忘れる（長押しした語を外す）。
+    ///
+    /// # Safety
+    /// `ptr` が生きてゐること。
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_jp_yatate_ime_Core_nativeForget(
+        _env: JNIEnv,
+        _class: JClass,
+        ptr: jlong,
+        index: jint,
+    ) -> jint {
+        let b = bridge(ptr);
+        let act = b.henkan_mut().forget_candidate(index.max(0) as usize);
+        b.absorb(act)
+    }
+
+    /// 注目文節の `index` 番の候補を覚えてゐるか。
+    ///
+    /// # Safety
+    /// `ptr` が生きてゐること。
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_jp_yatate_ime_Core_nativeIsLearned(
+        _env: JNIEnv,
+        _class: JClass,
+        ptr: jlong,
+        index: jint,
+    ) -> jboolean {
+        u8::from(
+            index >= 0
+                && bridge(ptr)
+                    .henkan_mut()
+                    .candidate_is_learned(index as usize),
+        )
+    }
+
+    /// 覚えを仕舞ふ形で（殻は自分のファイルにだけ書く）。
+    ///
+    /// # Safety
+    /// `ptr` が生きてゐること。
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_jp_yatate_ime_Core_nativeOboeTsv(
+        mut env: JNIEnv,
+        _class: JClass,
+        ptr: jlong,
+    ) -> jstring {
+        let s = bridge(ptr).henkan_mut().oboe_tsv();
+        out(&mut env, &s)
+    }
+
+    /// 仕舞つておいた覚えを渡す。
+    ///
+    /// # Safety
+    /// `ptr` が生きてゐること。
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_jp_yatate_ime_Core_nativeLoadOboe(
+        mut env: JNIEnv,
+        _class: JClass,
+        ptr: jlong,
+        tsv: jni::objects::JString,
+    ) {
+        let Ok(s) = env.get_string(&tsv) else {
+            return;
+        };
+        let s: String = s.into();
+        bridge(ptr).henkan_mut().load_oboe(&s);
+    }
+
+    /// 覚えが変はつたか（読むと降りる）。
+    ///
+    /// # Safety
+    /// `ptr` が生きてゐること。
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_jp_yatate_ime_Core_nativeOboeDirty(
+        _env: JNIEnv,
+        _class: JClass,
+        ptr: jlong,
+    ) -> jboolean {
+        u8::from(bridge(ptr).henkan_mut().take_oboe_dirty())
+    }
+
+    /// 覚えてゐる対の数。
+    ///
+    /// # Safety
+    /// `ptr` が生きてゐること。
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_jp_yatate_ime_Core_nativeOboeCount(
+        _env: JNIEnv,
+        _class: JClass,
+        ptr: jlong,
+    ) -> jint {
+        bridge(ptr).henkan_mut().oboe_count() as jint
+    }
+
+    /// この欄で覚えるか（パスワード欄・覚えるなと言はれた欄では偽）。
+    ///
+    /// # Safety
+    /// `ptr` が生きてゐること。
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_jp_yatate_ime_Core_nativeSetLearning(
+        _env: JNIEnv,
+        _class: JClass,
+        ptr: jlong,
+        on: jboolean,
+    ) {
+        bridge(ptr).henkan_mut().set_learning(on != 0);
+    }
+
+    /// 覚えを全部忘れる。
+    ///
+    /// # Safety
+    /// `ptr` が生きてゐること。
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_jp_yatate_ime_Core_nativeClearOboe(
+        _env: JNIEnv,
+        _class: JClass,
+        ptr: jlong,
+    ) {
+        bridge(ptr).henkan_mut().clear_oboe();
     }
 
     /// 入力欄が替はつた等で全部捨てる。
@@ -543,6 +665,34 @@ mod tests {
             cands.contains(&"けふは"),
             "全部仮名の控へが残つてゐる: {cands:?}"
         );
+    }
+
+    #[test]
+    fn 覚えは橋を通つて仕舞ひ戻せる() {
+        let mut b = Bridge::new();
+        let h = b.henkan_mut();
+        h.insert_kana("きしや");
+        h.convert();
+        let i = h
+            .candidates()
+            .iter()
+            .position(|c| c.surface == "記者")
+            .expect("記者");
+        h.choose(i);
+        let a = h.commit();
+        b.absorb(a);
+        assert_eq!(b.committed(), "記者");
+        assert!(b.henkan_mut().take_oboe_dirty());
+        let tsv = b.henkan_mut().oboe_tsv();
+        let mut c = Bridge::new();
+        c.henkan_mut().load_oboe(&tsv);
+        c.henkan_mut().insert_kana("きしや");
+        c.henkan_mut().convert();
+        assert_eq!(c.preedit(), "記者");
+        assert!(c.henkan_mut().candidate_is_learned(0));
+        let a = c.henkan_mut().forget_candidate(0);
+        assert_eq!(c.absorb(a), ACT_UPDATE);
+        assert_eq!(c.henkan_mut().oboe_count(), 0);
     }
 
     #[test]
