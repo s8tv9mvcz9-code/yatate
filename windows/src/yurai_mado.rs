@@ -230,8 +230,7 @@ impl YuraiMado {
         }
         match selected_yurai(henkan) {
             Some(y) => {
-                self.shown = Some(Panel::from_yurai(&y).with_oboe(henkan));
-                self.shown = Some(Panel::from_yurai(&y).with_tsuzuri(henkan));
+                self.shown = Some(Panel::from_yurai(&y).with_oboe(henkan).with_tsuzuri(henkan));
                 PanelAct::Opened
             }
             // 変換中なら候補は必ず在るが、無くても鍵は食ふ（`wants` と食ひ違はせない）
