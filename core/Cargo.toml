@@ -55,3 +55,8 @@ required-features = ["kenkyu"]
 [[example]]
 name = "tsuzuri_naoshi"
 required-features = ["kenkyu"]
+
+# 選び手（kenkyu/jitsuyou/erabi.py）へ渡す候補の書き出し
+[[example]]
+name = "erabi_dump"
+required-features = ["kenkyu"]

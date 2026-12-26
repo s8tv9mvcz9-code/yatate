@@ -1,0 +1,136 @@
+diff --git a/core/examples/heldout_dump.rs b/core/examples/heldout_dump.rs
+index bc977d4..0048a38 100644
+--- a/core/examples/heldout_dump.rs
++++ b/core/examples/heldout_dump.rs
+@@ -18,7 +18,7 @@ fn main() {
+                 let cs: Vec<String> = s
+                     .candidates
+                     .iter()
+-                    .take(30)
++                    .take(60)
+                     .map(|c| to_kyuji(&c.surface))
+                     .collect();
+                 format!("{}:{}:{}", s.yomi, s.chosen, cs.join("|"))
+diff --git a/core/examples/zz_dump.rs b/core/examples/zz_dump.rs
+new file mode 100644
+index 0000000..b7dddcf
+--- /dev/null
++++ b/core/examples/zz_dump.rs
+@@ -0,0 +1,6 @@
++// 標準入力の読み → 文節ごとの候補と費用（\t で文節、\x01 で候補、\x02 で費用）
++use yatate_core::{bunsetsu, kyuji::to_kyuji};
++use std::io::BufRead;
++fn main(){ for l in std::io::stdin().lock().lines(){ let q=l.unwrap();
++ let p:Vec<String>=bunsetsu::segment(&q).iter().map(|s| format!("{}\x03{}\x03{}",s.yomi,0,std::iter::once(&s.candidates[s.chosen]).chain(s.candidates.iter().enumerate().filter(|(i,_)|*i!=s.chosen).map(|(_,c)|c).take(11)).map(|c|format!("{}\x02{}",to_kyuji(&c.surface),c.cost)).collect::<Vec<_>>().join("\x01"))).collect();
++ println!("{}",p.join("\t")); } }
+diff --git a/core/examples/zz_naosu.rs b/core/examples/zz_naosu.rs
+new file mode 100644
+index 0000000..022fdc7
+--- /dev/null
++++ b/core/examples/zz_naosu.rs
+@@ -0,0 +1,2 @@
++use yatate_core::shinkana::naosu; use std::io::BufRead;
++fn main(){ for l in std::io::stdin().lock().lines(){ println!("{}", naosu(&l.unwrap())); } }
+diff --git a/core/examples/zz_out.rs b/core/examples/zz_out.rs
+new file mode 100644
+index 0000000..def3f89
+--- /dev/null
++++ b/core/examples/zz_out.rs
+@@ -0,0 +1,4 @@
++// 標準入力の読みを変換し、新字のまゝ一行づつ
++use yatate_core::bunsetsu;
++use std::io::BufRead;
++fn main(){ for l in std::io::stdin().lock().lines(){ let q=l.unwrap(); println!("{}", bunsetsu::compose(&bunsetsu::segment(&q))); } }
+diff --git a/core/examples/zz_seikana.rs b/core/examples/zz_seikana.rs
+new file mode 100644
+index 0000000..254e56a
+--- /dev/null
++++ b/core/examples/zz_seikana.rs
+@@ -0,0 +1,2 @@
++use yatate_core::sakubun::seiji_seikana; use std::io::BufRead;
++fn main(){ for l in std::io::stdin().lock().lines(){ println!("{}", seiji_seikana(&l.unwrap(), true).text); } }
+diff --git a/core/src/bunsetsu.rs b/core/src/bunsetsu.rs
+index 4abfcec..6f2586f 100644
+--- a/core/src/bunsetsu.rs
++++ b/core/src/bunsetsu.rs
+@@ -166,7 +166,7 @@ fn link(prev: &State, cid: u16, kind: Kind, fixed: bool, bungo: bool) -> i32 {
+     if prev.kind != BOS {
+         if let Some(c) = gendai::connection(prev.cid, cid) {
+             if bungo {
+-                return c.min(head(prev, kind, fixed) - SEED_FALLBACK);
++                return c.min(head(prev, kind, fixed) - crate::jisho::knob(4, "SEED_FALLBACK", 500));
+             }
+             return c;
+         }
+@@ -202,7 +202,7 @@ fn pair(prev: &State, w: &Word, id: u32) -> (i32, u32) {
+         Pos::Fuzoku => (0, prev.ctx),
+         Pos::Jiritsu if id == rensetsu::KANA_ONLY => (0, prev.ctx),
+         Pos::Jiritsu => {
+-            let s = rensetsu::strength(prev.ctx, id) * RENSETSU_PERMILLE / 1000;
++            let s = rensetsu::strength(prev.ctx, id) * crate::jisho::knob(3, "RENSETSU_PERMILLE", 1000) / 1000;
+             (-s.min(RENSETSU_CAP), id)
+         }
+     }
+@@ -212,7 +212,7 @@ fn pair(prev: &State, w: &Word, id: u32) -> (i32, u32) {
+ fn meaning(prev: &State, w: &Word) -> (i32, u16) {
+     if w.pos == Pos::Jiritsu && gendai::is_meaningful(w.mid) {
+         (
+-            gendai::meaning(prev.mid, w.mid) * MEANING_PERMILLE / 1000,
++            gendai::meaning(prev.mid, w.mid) * crate::jisho::knob(2, "MEANING_PERMILLE", 500) / 1000,
+             w.mid,
+         )
+     } else {
+@@ -259,12 +259,12 @@ pub(crate) mod kakari {
+                 std::env::var("YATATE_KAKARI")
+                     .ok()
+                     .and_then(|v| v.parse().ok())
+-                    .unwrap_or(KAKARI_PENALTY)
++                    .unwrap_or(crate::jisho::knob(5, "KAKARI_PENALTY", 2000))
+             })
+         }
+         #[cfg(not(feature = "kenkyu"))]
+         {
+-            KAKARI_PENALTY
++            crate::jisho::knob(5, "KAKARI_PENALTY", 2000)
+         }
+     }
+ 
+diff --git a/core/src/jisho.rs b/core/src/jisho.rs
+index 95be3a0..e9b078e 100644
+--- a/core/src/jisho.rs
++++ b/core/src/jisho.rs
+@@ -87,6 +87,25 @@ impl Word {
+     }
+ }
+ 
++pub fn knob(i: usize, name: &str, d: i32) -> i32 {
++    static K: [std::sync::OnceLock<i32>; 16] = [const { std::sync::OnceLock::new() }; 16];
++    *K[i].get_or_init(|| std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(d))
++}
++fn seed_cost(freq: u32, pos: Pos, yomi: &str, surface: &str) -> i32 {
++    let c = word_cost(freq);
++    if pos != Pos::Jiritsu { return c; }
++    let mut c = c + knob(0, "Y_SHIFT", 0);
++    if knob(1, "Y_ATE", 0) != 0 {
++        // 普段の言葉の辞書が、この読みを知つてゐるのに、この表記では知らない（当て字の疑ひ）
++        let mut known = false; let mut same = false;
++        let mut chk = |y: &str| for w in gendai::lookup(y) { known = true; if crate::kyuji::to_kyuji(w.surface) == crate::kyuji::to_kyuji(surface) { same = true; } };
++        chk(yomi);
++        kana_variants(yomi, true, &mut |_, m| chk(m));
++        if known && !same { c += knob(1, "Y_ATE", 0); }
++    }
++    c
++}
++
+ /// 文語の収穫辞書（`core/data/jisho.tsv`）だけを読みちやうどで引く。
+ pub fn lookup_bungo(yomi: &str) -> Vec<Word> {
+     let Some((key, items)) = bungo_row(yomi) else {
+@@ -97,7 +116,7 @@ pub fn lookup_bungo(yomi: &str) -> Vec<Word> {
+         let word = |(cid, mid): (u16, u16)| Word {
+             yomi: key,
+             surface,
+-            cost: word_cost(*freq),
++            cost: seed_cost(*freq, *pos, key, surface),
+             pos: *pos,
+             lcid: cid,
+             rcid: cid,
