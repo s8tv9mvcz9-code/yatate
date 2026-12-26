@@ -32,9 +32,12 @@ object Op {
     const val PREV_CAND = 8
     const val NEXT_CAND = 9
     const val UNCONVERT = 10
-    // 11・12 は綴りの代案（別の PR）のために空けておく
     /** 注目文節で選んでゐる表記を覚えから忘れる（外付け鍵盤の Shift+Delete）。 */
     const val FORGET_CHOSEN = 13
+    /** 直前の綴りの差し替へを取り消し、元の読みへ戻す（変換中のまま）。 */
+    const val REVERT_YOMI = 11
+    /** 綴りの代案を順に送る（外付け鍵盤の Shift+↓）。尽きたら元の読みへ戻る。 */
+    const val CYCLE_TSUZURI = 12
 }
 
 /// 一つの行（ぎゃう）— 核の五十音表から来る。**殻は配列表を持たない。**
@@ -98,6 +101,9 @@ object Core {
     private external fun nativeOboeCount(ptr: Long): Int
     private external fun nativeSetLearning(ptr: Long, on: Boolean)
     private external fun nativeClearOboe(ptr: Long)
+    private external fun nativeSwapYomi(ptr: Long, spelling: String): Int
+    private external fun nativeDaian(ptr: Long): String
+    private external fun nativeSwappedFrom(ptr: Long): String
 
     /// 五十音の地図を核から組む。
     fun layout(): Layout = parseLayout(nativeGojuon(), nativeLines())
@@ -140,6 +146,16 @@ object Core {
         /// この欄で覚えるか（パスワード欄・覚えるなと言はれた欄では false）。
         fun setLearning(on: Boolean) = nativeSetLearning(alive(), on)
         fun clearOboe() = nativeClearOboe(alive())
+
+        /// 注目文節の読みを綴りの代案 `spelling` へ差し替へて変換し直す（**確定はしない**）。
+        fun swapYomi(spelling: String): Int = nativeSwapYomi(alive(), spelling)
+
+        /// 注目文節の**綴りの代案**（歴史的仮名遣ひの綴り・漢字は含まない）。普通の候補とは別に見せる。
+        val daian: List<String>
+            get() = nativeDaian(alive()).let { if (it.isEmpty()) emptyList() else it.split('\n') }
+
+        /// 直前の差し替へで替へられた元の綴り（戻る鍵の名）。戻せないなら空。
+        val swappedFrom: String get() = nativeSwappedFrom(alive())
         fun reset() = nativeReset(alive())
 
         val preedit: String get() = nativePreedit(alive())
@@ -195,6 +211,35 @@ internal fun mayLearn(inputType: Int, imeOptions: Int): Boolean {
     val noLearning =
         imeOptions and android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
     return !secret && !noLearning
+}
+
+// ── 作業帯の並び（綴りの鍵と候補）──────────────────────────────
+
+/// 作業帯に並ぶ一つ。`index` は種類ごとの番号（候補なら候補の番号、代案なら代案の番号）。
+data class BarItem(val label: String, val kind: Kind, val index: Int) {
+    enum class Kind {
+        /** 元の綴りへ戻す鍵（↶ こんごう）。 */
+        REVERT,
+        /** 綴りの代案（押すと確定せずに読みを差し替へ、変換し直す）。 */
+        DAIAN,
+        /** 普通の変換候補。 */
+        CANDIDATE,
+    }
+}
+
+/// 作業帯に並べる順 — **綴りの鍵を頭に、普通の候補と分けて**置く（iOS の殻と同じ）。
+/// 候補は先頭の `maxCandidates` 個まで。
+internal fun barItems(
+    candidates: List<String>,
+    daian: List<String>,
+    swappedFrom: String,
+    maxCandidates: Int = 4,
+): List<BarItem> = buildList {
+    if (swappedFrom.isNotEmpty()) add(BarItem("↶ $swappedFrom", BarItem.Kind.REVERT, 0))
+    daian.forEachIndexed { i, d -> add(BarItem("綴 $d", BarItem.Kind.DAIAN, i)) }
+    candidates.take(maxCandidates).forEachIndexed { i, c ->
+        add(BarItem(c, BarItem.Kind.CANDIDATE, i))
+    }
 }
 
 // ── TSV の読み取り（**Kotlin 側で唯一の論理**なので試験で縛る）──────

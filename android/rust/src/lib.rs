@@ -106,6 +106,16 @@ impl Bridge {
         format!("{start}\t{len}")
     }
 
+    /// 注目文節の**綴りの代案**を改行区切りで（普通の候補とは別に見せる。漢字は含まない）。
+    pub fn daian(&self) -> String {
+        self.henkan.daian().join("\n")
+    }
+
+    /// 直前の綴りの差し替へで替へられた元の綴り（戻る鍵の名）。戻せないなら空。
+    pub fn swapped_from(&self) -> String {
+        self.henkan.swapped_from().unwrap_or("").to_string()
+    }
+
     pub fn henkan_mut(&mut self) -> &mut Henkan {
         &mut self.henkan
     }
@@ -302,8 +312,9 @@ mod jni_bridge {
                 8 => h.prev_candidate(),
                 9 => h.next_candidate(),
                 10 => h.unconvert(),
-                // 11・12 は綴りの代案（別の PR）のために空けておく
                 13 => h.forget_chosen(),
+                11 => h.revert_yomi(),
+                12 => h.cycle_tsuzuri(),
                 _ => Act::Swallow,
             }
         };
@@ -444,6 +455,50 @@ mod jni_bridge {
         ptr: jlong,
     ) {
         bridge(ptr).henkan_mut().clear_oboe();
+    }
+
+    /// 注目文節の読みを綴りの代案へ差し替へて変換し直す（確定はしない）。
+    ///
+    /// # Safety
+    /// `ptr` が生きてゐること。
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_jp_yatate_ime_Core_nativeSwapYomi(
+        mut env: JNIEnv,
+        _class: JClass,
+        ptr: jlong,
+        spelling: jni::objects::JString,
+    ) -> jint {
+        let b = bridge(ptr);
+        let Ok(s) = env.get_string(&spelling) else {
+            return ACT_SWALLOW;
+        };
+        let s: String = s.into();
+        let act = b.henkan_mut().swap_yomi(&s);
+        b.absorb(act)
+    }
+
+    /// # Safety
+    /// `ptr` が生きてゐること。
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_jp_yatate_ime_Core_nativeDaian(
+        mut env: JNIEnv,
+        _class: JClass,
+        ptr: jlong,
+    ) -> jstring {
+        let s = bridge(ptr).daian();
+        out(&mut env, &s)
+    }
+
+    /// # Safety
+    /// `ptr` が生きてゐること。
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_jp_yatate_ime_Core_nativeSwappedFrom(
+        mut env: JNIEnv,
+        _class: JClass,
+        ptr: jlong,
+    ) -> jstring {
+        let s = bridge(ptr).swapped_from();
+        out(&mut env, &s)
     }
 
     /// 入力欄が替はつた等で全部捨てる。
@@ -693,6 +748,27 @@ mod tests {
         let a = c.henkan_mut().forget_candidate(0);
         assert_eq!(c.absorb(a), ACT_UPDATE);
         assert_eq!(c.henkan_mut().oboe_count(), 0);
+    }
+
+    #[test]
+    fn 綴りの代案は橋を通つて差し替へられ戻せる() {
+        let mut b = Bridge::new();
+        let a = b.henkan_mut().insert_kana("こんごう");
+        b.absorb(a);
+        assert_eq!(b.daian(), "", "仮名の段では立たない");
+        let a = b.henkan_mut().convert();
+        b.absorb(a);
+        assert!(b.daian().lines().any(|l| l == "こむがう"), "{}", b.daian());
+        assert_eq!(b.swapped_from(), "");
+        let a = b.henkan_mut().swap_yomi("こむがう");
+        assert_eq!(b.absorb(a), ACT_UPDATE, "確定しない");
+        assert_eq!(b.preedit(), "金剛");
+        assert_eq!(b.committed(), "", "確定文字列は立たない");
+        assert_eq!(b.swapped_from(), "こんごう");
+        let a = b.henkan_mut().revert_yomi();
+        assert_eq!(b.absorb(a), ACT_UPDATE);
+        assert_eq!(b.henkan_mut().yomi(), "こんごう");
+        assert_eq!(b.swapped_from(), "");
     }
 
     #[test]

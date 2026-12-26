@@ -155,6 +155,21 @@ public final class Henkan {
     /// 覚えを全部忘れる。
     public func clearOboe() { yatate_henkan_clear_oboe(handle) }
 
+    /// 注目文節の**綴りの代案**（歴史的仮名遣ひの綴り。漢字は含まない・core/src/tsuzuri.rs）。
+    /// 普通の候補とは別に見せる。選んだら `swapYomi` へ渡す（確定はしない）。
+    public var daian: [String] {
+        coreText(yatate_henkan_daian(handle)).split(separator: "\n").map(String.init)
+    }
+
+    /// 綴りの代案で差し替へた読みを戻せるか。
+    public var canRevert: Bool { yatate_henkan_can_revert(handle) != 0 }
+
+    /// 直前の差し替へで替へられた元の綴り（戻る鍵の名に使ふ）。戻せないなら `nil`。
+    public var swappedFrom: String? {
+        let s = coreText(yatate_henkan_swapped_from(handle))
+        return s.isEmpty ? nil : s
+    }
+
     /// 変換中の文節（Kana 段では空）。
     public var segments: [Segment] {
         coreRows(coreText(yatate_henkan_segments(handle))).compactMap { row in
@@ -232,6 +247,21 @@ public final class Henkan {
     public func choose(_ index: Int) -> Act {
         act(yatate_henkan_choose(handle, index))
     }
+
+    /// 注目文節の読みを綴りの代案へ**差し替へて変換し直す**。確定はしない。
+    /// `daian` に無い綴りは受けない（`.swallow`）。
+    @discardableResult
+    public func swapYomi(_ spelling: String) -> Act {
+        act(spelling.withCore { yatate_henkan_swap_yomi(handle, $0) })
+    }
+
+    /// 直前の綴りの差し替へを取り消し、元の読みと文節へ戻す（変換中のまま）。
+    @discardableResult
+    public func revertYomi() -> Act { act(yatate_henkan_revert_yomi(handle)) }
+
+    /// 綴りの代案を順に送る（候補窓に触れない物理鍵盤の Shift+↓）。尽きたら元の読みへ戻る。
+    @discardableResult
+    public func cycleTsuzuri() -> Act { act(yatate_henkan_cycle_tsuzuri(handle)) }
 
     @discardableResult
     public func focusNext() -> Act { act(yatate_henkan_focus_next(handle)) }

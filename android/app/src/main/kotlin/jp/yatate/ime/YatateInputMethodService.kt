@@ -55,6 +55,9 @@ class YatateInputMethodService : InputMethodService() {
         v.onDelete = { deleteOrBackspace() }
         v.onNextCandidate = { op(Op.NEXT_CAND) }
         v.onChooseCandidate = { i -> session?.let { apply(it.choose(i)) } }
+        // 綴りの代案 — 確定せずに注目文節の読みを差し替へ、変換し直す。戻す鍵で元の読みへ
+        v.onDaian = { i -> session?.let { s -> s.daian.getOrNull(i)?.let { apply(s.swapYomi(it)) } } }
+        v.onRevertDaian = { op(Op.REVERT_YOMI) }
         // 候補の長押し — その候補の由来（ふりがなと出典）を鍵の場所に出す。選びはしない
         v.onCandidateDetail = { i ->
             v.yurai = session?.candidateYurai(i)
@@ -115,8 +118,11 @@ class YatateInputMethodService : InputMethodService() {
                     { op(if (event.isShiftPressed) Op.SHRINK else Op.FOCUS_PREV); return true }
                 KeyEvent.KEYCODE_DPAD_RIGHT ->
                     { op(if (event.isShiftPressed) Op.GROW else Op.FOCUS_NEXT); return true }
-                KeyEvent.KEYCODE_DPAD_DOWN -> { op(Op.NEXT_CAND); return true }
-                KeyEvent.KEYCODE_DPAD_UP -> { op(Op.PREV_CAND); return true }
+                // Shift+↓ は綴りの代案を送る（確定せずに読みを差し替へる）、Shift+↑ は元の綴りへ
+                KeyEvent.KEYCODE_DPAD_DOWN ->
+                    { op(if (event.isShiftPressed) Op.CYCLE_TSUZURI else Op.NEXT_CAND); return true }
+                KeyEvent.KEYCODE_DPAD_UP ->
+                    { op(if (event.isShiftPressed) Op.REVERT_YOMI else Op.PREV_CAND); return true }
             }
         }
 
@@ -205,6 +211,8 @@ class YatateInputMethodService : InputMethodService() {
             it.preedit = s.preedit
             it.candidates = s.candidates
             it.chosenCandidate = s.chosen
+            it.daian = s.daian
+            it.swappedFrom = s.swappedFrom
             // 打てば由来の欄は閉ぢる（見てゐた候補はもう無いかもしれない）
             it.yurai = null
             it.yuraiLearned = false

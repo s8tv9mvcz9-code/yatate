@@ -375,6 +375,36 @@ pub unsafe extern "C" fn yatate_henkan_clear_oboe(h: *mut HenkanHandle) {
     unsafe { with(h, (), |x| x.inner.clear_oboe()) }
 }
 
+/// 注目文節の読みを綴りの代案 `spelling` へ差し替へて変換し直す（確定はしない）。
+/// [`yatate_henkan_daian`] に無い綴りは受けない。
+///
+/// # Safety
+/// `h` は生きてゐる手綱か `NULL`。`spelling` は NUL 終端の UTF-8 か `NULL`。
+#[no_mangle]
+pub unsafe extern "C" fn yatate_henkan_swap_yomi(
+    h: *mut HenkanHandle,
+    spelling: *const c_char,
+) -> i32 {
+    let Some(spelling) = (unsafe { as_str(spelling) }) else {
+        return ACT_SWALLOW;
+    };
+    unsafe {
+        with(h, ACT_SWALLOW, |x| {
+            let a = x.inner.swap_yomi(spelling);
+            x.act(a)
+        })
+    }
+}
+
+act_fn!(
+    /// 直前の綴りの差し替へを取り消し、元の読みと文節へ戻す（変換中のまま）。
+    yatate_henkan_revert_yomi => revert_yomi
+);
+act_fn!(
+    /// 綴りの代案を順に送る（候補窓の無い物理鍵盤の Shift+↓）。尽きたら元の読みへ戻る。
+    yatate_henkan_cycle_tsuzuri => cycle_tsuzuri
+);
+
 /// 入力欄が替はつた等で全部捨てる。
 ///
 /// # Safety
@@ -449,6 +479,21 @@ text_fn!(
     yatate_henkan_oboe_tsv => |x| x.inner.oboe_tsv()
 );
 text_fn!(
+    /// 注目文節の綴りの代案（歴史的仮名遣ひの綴り。漢字は含まない）。一行一つ。
+    /// 普通の候補とは別に見せ、選んだら [`yatate_henkan_swap_yomi`] へ渡す。
+    yatate_henkan_daian => |x| {
+        let mut s = String::new();
+        for d in x.inner.daian() {
+            let _ = writeln!(s, "{d}");
+        }
+        s
+    }
+);
+text_fn!(
+    /// 直前の差し替へで替へられた元の綴り（戻る鍵の名）。戻せないなら空。
+    yatate_henkan_swapped_from => |x| x.inner.swapped_from().unwrap_or("").to_string()
+);
+text_fn!(
     /// 変換中の文節。一行一文節の TSV: `読み\t選んでゐる番号\t表記`。
     yatate_henkan_segments => |x| {
         let mut s = String::new();
@@ -503,6 +548,10 @@ int_fn!(
 int_fn!(
     /// 注目文節で選んでゐる表記を覚えてゐるか（「忘れる」鍵を出す手掛かり）。
     yatate_henkan_chosen_is_learned -> i32, 0 => |x| i32::from(x.inner.chosen_is_learned())
+);
+int_fn!(
+    /// 綴りの代案で差し替へた読みを戻せるか。
+    yatate_henkan_can_revert -> i32, 0 => |x| i32::from(x.inner.can_revert())
 );
 int_fn!(
     /// 注目してゐる文節の番号。
@@ -1405,6 +1454,46 @@ mod tests {
             yatate_henkan_load_oboe(h, std::ptr::null());
             yatate_henkan_free(h);
             yatate_henkan_free(g);
+        }
+    }
+
+    #[test]
+    fn 綴りの代案で読みを差し替へて戻せる() {
+        unsafe {
+            let h = yatate_henkan_new();
+            yatate_henkan_insert_kana(h, c("こんごう").as_ptr());
+            assert_eq!(take(yatate_henkan_daian(h)), "", "仮名の段では立たない");
+            yatate_henkan_convert(h);
+            assert!(take(yatate_henkan_daian(h))
+                .lines()
+                .any(|l| l == "こむがう"));
+            assert_eq!(yatate_henkan_can_revert(h), 0);
+            assert_eq!(
+                yatate_henkan_swap_yomi(h, c("ちから").as_ptr()),
+                ACT_SWALLOW,
+                "代案に無い綴りは受けない"
+            );
+            assert_eq!(yatate_henkan_swap_yomi(h, std::ptr::null()), ACT_SWALLOW);
+            assert_eq!(
+                yatate_henkan_swap_yomi(h, c("こむがう").as_ptr()),
+                ACT_UPDATE
+            );
+            assert_eq!(yatate_henkan_phase(h), PHASE_HENKAN, "確定しない");
+            assert_eq!(take(yatate_henkan_yomi(h)), "こむがう");
+            assert_eq!(take(yatate_henkan_preedit(h)), "金剛");
+            assert_eq!(yatate_henkan_can_revert(h), 1);
+            assert_eq!(take(yatate_henkan_swapped_from(h)), "こんごう");
+            assert_eq!(yatate_henkan_revert_yomi(h), ACT_UPDATE);
+            assert_eq!(take(yatate_henkan_yomi(h)), "こんごう");
+            let first = take(yatate_henkan_daian(h))
+                .lines()
+                .next()
+                .unwrap()
+                .to_string();
+            assert_eq!(yatate_henkan_cycle_tsuzuri(h), ACT_UPDATE);
+            assert_eq!(take(yatate_henkan_yomi(h)), first, "送れば一つ目の代案");
+            assert_eq!(yatate_henkan_can_revert(h), 1);
+            yatate_henkan_free(h);
         }
     }
 
