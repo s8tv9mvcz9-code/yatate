@@ -40,7 +40,7 @@ fn 伸ばした語の読みは打ち手の綴りで始まる() {
 
 #[test]
 fn 打ちかけの前は変換と同じ格子で書く() {
-    let got = surfaces("", "きょうはいいて");
+    let got = surfaces("", "けふはいいて");
     assert!(got.contains(&to_kyuji("今日はいい天気")), "{got:?}");
 }
 
@@ -68,10 +68,11 @@ fn 句点の後と仮名だけの文脈では続きを出さない() {
 
 #[test]
 fn 仮名遣ひを書き換へない() {
-    // 現代仮名遣ひの文では現代の送り仮名、歴史的仮名遣ひの文では歴史的な送り仮名
+    // 読みは歴史的仮名遣ひで打つので（矢立の方針・2026-12-23）、伸ばした語の送り仮名も歴史的仮名遣ひ。
+    // 現代の送り仮名の文の後でも、普段の言葉の辞書の 考える を かんがへる の読みで 考へる と伸ばす
     let shin = surfaces("私はそう思う。", "かんが");
-    assert!(shin.iter().any(|s| s == "考える"), "{shin:?}");
-    assert!(!shin.iter().any(|s| s == "考へる"), "{shin:?}");
+    assert!(shin.iter().any(|s| s == "考へる"), "{shin:?}");
+    assert!(!shin.iter().any(|s| s == "考える"), "{shin:?}");
     let kyu = surfaces("我は思ふ。", "おも");
     assert!(!kyu.iter().any(|s| s.ends_with('う')), "{kyu:?}");
     // 分からないうちは、どちらで書いても同じ送り仮名の語しか伸ばさない
@@ -95,7 +96,8 @@ fn measure(path: &str) -> hyouka::Tally {
 #[test]
 fn 打鍵の節約率の下限() {
     // 測つた値（普段 7.5%・文語 4.1%）から数打ぶん下げた下限
-    let gendai = measure("tests/data/gendai_cases.tsv");
+    // 読みは歴史的仮名遣ひで打つ（矢立の方針・2026-12-23）ので、綴り直した表で測る
+    let gendai = measure("tests/data/gendai_cases_rekishi.tsv");
     assert!(gendai.saving() >= 0.065, "普段の文: {gendai:?}");
     let bungo = measure("tests/data/bungo_cases.tsv");
     assert!(bungo.saving() >= 0.035, "文語: {bungo:?}");

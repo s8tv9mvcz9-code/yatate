@@ -263,11 +263,30 @@ fn nobasu(yomi: &str, cx: &Context, mode: Kanazukai, limit: usize) -> Vec<Yosoku
             });
             for w in best {
                 let rest = &w.yomi[m.len()..];
-                let hist = format!("{tail}{rest}");
+                let mut hist = format!("{tail}{rest}");
+                // 現代仮名遣ひの読みで打ちかけた（こんご → 金剛）なら伸ばさない。歴史的仮名遣ひの読みの頭とも
+                // 合ふ打ちかけ（かんが → 考へる）は、その読みで伸ばす（矢立の方針・2026-12-23）
                 let w = if m == tail {
-                    w
+                    let Some(h) = jisho::rekishi_yomi(&w) else {
+                        continue;
+                    };
+                    if h == w.yomi {
+                        w
+                    } else if h.starts_with(tail) {
+                        match jisho::respell(w, &h, w.yomi, false) {
+                            Some(r) => {
+                                hist = h;
+                                r
+                            }
+                            None => continue,
+                        }
+                    } else {
+                        continue;
+                    }
                 } else {
                     match jisho::respell(w, &hist, w.yomi, false) {
+                        // 打ち手の綴りが字音と食ひ違ふ漢語（てふて → 朝廷 てうてい）は伸ばさない
+                        Some(_) if jisho::jion_kuichigai(w.surface, &hist) => continue,
                         Some(mut r) => {
                             r.cost += KANAZUKAI_PENALTY;
                             r
@@ -501,12 +520,12 @@ fn tsuzuki(cx: &Context, tail: &Tail, mode: Kanazukai, limit: usize) -> Vec<Yoso
 
     let mut scored: Vec<(i32, String, String)> = Vec::new();
     for (_, w) in rough {
+        // 読みは歴史的仮名遣ひで持つ（確定を取り消して読みへ戻すとき、現代の綴りに戻さない）
+        let Some(yomi) = jisho::rekishi_yomi(&w) else {
+            continue;
+        };
         if tail.bridged {
-            scored.push((
-                w.cost + cx.step(&w),
-                w.yomi.to_string(),
-                w.surface.to_string(),
-            ));
+            scored.push((w.cost + cx.step(&w), yomi, w.surface.to_string()));
             continue;
         }
         // 末尾が自立語のまま — 最も安く繋がる助詞を一つ添へる
@@ -520,7 +539,7 @@ fn tsuzuki(cx: &Context, tail: &Tail, mode: Kanazukai, limit: usize) -> Vec<Yoso
         if let Some((c, p)) = best {
             scored.push((
                 c + w.cost,
-                format!("{}{}", p.yomi, w.yomi),
+                format!("{}{yomi}", p.yomi),
                 format!("{}{}", p.surface, w.surface),
             ));
         }

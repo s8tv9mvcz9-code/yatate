@@ -3,7 +3,13 @@
 //!
 //! 出すもの: 表・作品ID・正否・編集距離・期待の字数・**受け手の無い係りの数**（`dangling`）。
 //! 集計と、作品で分けた練習・封の区別は `kenkyu/shizen/shizen.py` がする。
+//! 見てゐない文の二つの表には、厳しい一致の横に許した一致（`yurushi`）と候補まで許した一致（`kouho`）も出す
+//! （規則は `examples/yurushi/mod.rs`）。`dist` は前のまま厳しい編集距離。
 use yatate_core::{bunsetsu, kyuji::to_kyuji};
+
+#[path = "yurushi/mod.rs"]
+mod yurushi;
+use yurushi::Hantei;
 
 fn distance(a: &[char], b: &[char]) -> usize {
     let mut prev: Vec<usize> = (0..=b.len()).collect();
@@ -47,7 +53,8 @@ fn main() {
             let q = cols[0];
             let wants: Vec<&str> = cols.get(1).unwrap_or(&"").split('|').collect();
             let id = cols.get(2).map(|s| s.to_string()).unwrap_or(format!("{i}"));
-            let got = to_kyuji(&bunsetsu::compose(&bunsetsu::segment(q)));
+            let segs = bunsetsu::segment(q);
+            let got = to_kyuji(&bunsetsu::compose(&segs));
             let g: Vec<char> = got.chars().collect();
             let (d, len) = wants
                 .iter()
@@ -57,8 +64,24 @@ fn main() {
                 })
                 .min()
                 .unwrap_or((0, 0));
+            // 許した一致は見てゐない文の表だけ（関門の表は前のまま厳しく見る）
+            let extra = if name.starts_with("heldout") {
+                let sg = yurushi::segs_of(&segs);
+                let h = wants
+                    .iter()
+                    .map(|w| yurushi::hantei(&got, &to_kyuji(w), &sg))
+                    .min()
+                    .unwrap_or(Hantei::Hazure);
+                format!(
+                    ",\"yurushi\":{},\"kouho\":{}",
+                    h <= Hantei::Yurushi,
+                    h <= Hantei::Kouho
+                )
+            } else {
+                String::new()
+            };
             println!(
-                "{{\"set\":\"{name}\",\"id\":\"{}\",\"q\":\"{}\",\"got\":\"{}\",\"want\":\"{}\",\"dist\":{d},\"len\":{len},\"dangling\":{}}}",
+                "{{\"set\":\"{name}\",\"id\":\"{}\",\"q\":\"{}\",\"got\":\"{}\",\"want\":\"{}\",\"dist\":{d},\"len\":{len},\"dangling\":{}{extra}}}",
                 esc(&id),
                 esc(q),
                 esc(&got),

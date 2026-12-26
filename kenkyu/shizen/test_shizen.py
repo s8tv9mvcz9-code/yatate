@@ -26,6 +26,48 @@ class Shizen(unittest.TestCase):
         fuu = sum(shizen.split_of(w) == "fuu" for w in works)
         self.assertTrue(0.3 < fuu / len(works) < 0.7)
 
+    def test_許した一致は厳しい一致を包み見てゐない表だけに出す(self):
+        rows = [
+            {"set": "heldout_bungo", "split": "renshu", "dist": 0, "len": 3, "dangling": 0, "yurushi": True, "kouho": True},
+            {"set": "heldout_bungo", "split": "renshu", "dist": 1, "len": 3, "dangling": 0, "yurushi": True, "kouho": True},
+            {"set": "heldout_bungo", "split": "renshu", "dist": 2, "len": 3, "dangling": 0, "yurushi": False, "kouho": True},
+            {"set": "heldout_bungo", "split": "renshu", "dist": 2, "len": 3, "dangling": 0, "yurushi": False, "kouho": False},
+            {"set": "gendai70", "split": "kanmon", "dist": 1, "len": 3, "dangling": 0},
+        ]
+        m = shizen.summarize(rows, ("renshu",))
+        self.assertEqual((m["heldout_bungo/renshu"]["ok"], m["heldout_bungo/renshu"]["yu"],
+                          m["heldout_bungo/renshu"]["ko"]), (1, 2, 3))
+        self.assertEqual((m["gendai70/kanmon"]["ok"], m["gendai70/kanmon"]["yu"]), (0, 0))
+
+    def test_歴史的仮名遣ひの読みの表は元の表と文が揃ふ(self):
+        data = HERE.parents[1] / "core" / "tests" / "data"
+        def rows(name):
+            return [l.split("\t") for l in (data / name).read_text(encoding="utf-8").splitlines()
+                    if l and not l.startswith("#")]
+        moto, reki = rows("heldout_gendai.tsv"), rows("heldout_gendai_rekishi.tsv")
+        self.assertEqual(len(moto), len(reki))
+        for m, r in zip(moto, reki):
+            # 表記・作品 ID・元の読みは元の表のまま、印は 機・目・未 のどれか
+            self.assertEqual((m[1], m[2], m[0]), (r[1], r[2], r[3]))
+            self.assertIn(r[4], ("機", "目", "未"))
+            # 小書きは並字（ー は残す）、読みは仮名と記号だけ
+            self.assertFalse(set(r[0]) & set("ぁぃぅぇぉっゃゅょゎ"), r[0])
+        # 入力の方針の要（字音の合口・-m・ハ行四段）が入つてゐる
+        got = {r[1]: r[0] for r in reki}
+        self.assertEqual(got["それは彗星ではない"], "それはすゐせいではない")
+        self.assertEqual(got["もう、黄疸はいいのですか"], "もう、わうだんはいいのですか")
+        self.assertIn("といふ", got["ぼくは、春木清というのです"])
+
+    def test_歴史的仮名遣ひの読みの表は起こし直しても同じ(self):
+        try:
+            import fugashi  # noqa: F401
+        except ImportError:
+            self.skipTest("fugashi・unidic-lite が無い（表を作る道具だけが要る）")
+        out = HERE.parents[1] / "core" / "tests" / "data" / "heldout_gendai_rekishi.tsv"
+        before = out.read_text(encoding="utf-8")
+        subprocess.run([sys.executable, str(HERE / "rekishi_yomi.py")], check=True, capture_output=True)
+        self.assertEqual(before, out.read_text(encoding="utf-8"))
+
     def test_辺が通つたかは助動詞の仮名と前の漢字で見る(self):
         ok = {"q": "ちりけれ", "want": "散りけれ", "got": "散りけれ"}
         kana = {"q": "ちりけれ", "want": "散りけれ", "got": "ちりけれ"}
@@ -57,6 +99,26 @@ class Shizen(unittest.TestCase):
         import yourei
         self.assertTrue(yourei.SHIN_MARK.search("と云うことはやっぱり"))
         self.assertTrue(yourei.KYU_MARK.search("と云ふことはやはり"))
+
+    def test_入力の方針の探り文は起こし直しても同じ(self):
+        before = (HERE / "nyuryoku.tsv").read_text(encoding="utf-8")
+        subprocess.run([sys.executable, str(HERE / "nyuryoku.py")], check=True, capture_output=True)
+        self.assertEqual(before, (HERE / "nyuryoku.tsv").read_text(encoding="utf-8"))
+
+    def test_入力の方針の探り文は組ごとに揃ふ(self):
+        rows = [l.split("\t") for l in (HERE / "nyuryoku.tsv").read_text(encoding="utf-8").splitlines()
+                if l and not l.startswith("#")]
+        groups = {r[3] for r in rows}
+        for g in ("届く・字音", "塞ぐ・字音", "重なる・字音", "同じ・字音", "届く・和語", "塞ぐ・和語", "重なる・和語", "同じ・和語"):
+            self.assertIn(g, groups)
+        # 重なる組は、別の語（期待）と元の語（禁）の両方を持ち、両者は重ならない
+        for r in rows:
+            if r[3].startswith("重なる"):
+                self.assertTrue(r[1] and r[2])
+                self.assertFalse(set(r[1].split("|")) & set(r[2].split("|")))
+        # こう は 工・功・口 の正しい綴り（高 は かう）。塞ぎ過ぎを見る対が入つてゐる
+        kou = [r for r in rows if r[0] == "こう" and r[3] == "重なる・一字"]
+        self.assertTrue(kou and "工" in kou[0][1].split("|") and "高" in kou[0][2].split("|"))
 
     def test_字音を現代仮名遣ひへ畳む(self):
         import jion

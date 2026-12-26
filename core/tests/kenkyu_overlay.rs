@@ -31,14 +31,15 @@ fn 差し替へで度数が変はり語が足される() {
     bad.pos = Pos::Fuzoku;
     assert!(overlay::install(&[bad]).is_err());
 
-    let n =
-        overlay::install(&[line("ところ", "所", 5000), line("けけけけ", "怪々", 7)]).expect("入る");
+    // 足す語の読みは歴史的仮名遣ひで書く（現代仮名遣ひの読みは漢字に届かせない方針・2026-12-23）
+    let n = overlay::install(&[line("ところ", "所", 5000), line("くわいくわい", "怪々", 7)])
+        .expect("入る");
     assert_eq!(n, 2);
     let after = surfaces("ところ");
     assert_eq!(after.first(), Some(&"所"), "度数の大きい方が先");
     assert_eq!(after.len(), before.len(), "置き換へは行を増やさない");
-    assert!(jisho::contains("けけけけ"));
-    assert!(jisho::prefix_matches("けけけけの")
+    assert!(jisho::contains("くわいくわい"));
+    assert!(jisho::prefix_matches("くわいくわいの")
         .iter()
         .any(|(_, w)| w.surface == "怪々"));
     assert!(

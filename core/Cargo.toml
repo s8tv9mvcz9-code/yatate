@@ -50,3 +50,8 @@ required-features = ["kenkyu"]
 [[example]]
 name = "shizen_eval"
 required-features = ["kenkyu"]
+
+# 研究用の物差し — 現代仮名遣ひの物差しを歴史的仮名遣ひへ綴り直し、ふさぐ前後を比べる
+[[example]]
+name = "tsuzuri_naoshi"
+required-features = ["kenkyu"]

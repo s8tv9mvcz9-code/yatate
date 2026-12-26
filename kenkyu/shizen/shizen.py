@@ -10,6 +10,8 @@
 
 見てゐない作品の二つの表は**作品 ID のハッシュで半分に分ける**（練習＝費用を選ぶ側／封＝最後に一度だけ見る側）。
 普段 70・文語 30 は後退の関門で、元の矢立が当ててゐた文を一つでも落とせば失格とする。
+見てゐない文の表は、厳しい一致（文）の横に「許した一致」（踊り字・送り仮名の揺れ）と「候補まで許した一致」
+（仮名のまま出した文節の漢字が候補に在る）を並べる。規則は core/examples/yurushi/mod.rs。関門は厳しい一致だけで見る。
 """
 from __future__ import annotations
 
@@ -61,6 +63,10 @@ def summarize(rows: list[dict], sides: tuple[str, ...]) -> dict:
             out[f"{s}/{side}"] = {
                 "ok": ok, "n": n, "char": round(100 * (1 - errs / max(chars, 1)), 2),
                 "kake": round(100 * dang / n, 1),
+                # 許した一致（踊り字・送り仮名）と候補まで許した一致（仮名のまま・漢字は候補に在る）。
+                # 見てゐない文の表だけが持つ。厳しい一致 ok はそのまま残す。
+                "yu": sum(r.get("yurushi", r["dist"] == 0) for r in rs),
+                "ko": sum(r.get("kouho", r["dist"] == 0) for r in rs),
             }
     return out
 
@@ -137,7 +143,8 @@ def compare(before: str, after: str) -> None:
     sb, sa = summarize(b, sides), summarize(a, sides)
     for k in sb:
         x, y = sb[k], sa.get(k, sb[k])
-        print(f'  {k:24s} 文 {x["ok"]:3d}→{y["ok"]:3d}/{x["n"]:3d}  字 {x["char"]:6.2f}→{y["char"]:6.2f}%  欠け {x["kake"]:4.1f}→{y["kake"]:4.1f}%')
+        print(f'  {k:24s} 文 {x["ok"]:3d}→{y["ok"]:3d}/{x["n"]:3d}  字 {x["char"]:6.2f}→{y["char"]:6.2f}%  欠け {x["kake"]:4.1f}→{y["kake"]:4.1f}%'
+              + (f'  許 {x["yu"]:3d}→{y["yu"]:3d}  候 {x["ko"]:3d}→{y["ko"]:3d}' if k.startswith("heldout") else ""))
     for name, rows in (("前", b), ("後", a)):
         j = [r for r in rows if r["set"] == "jion"]
         by = {}
@@ -171,7 +178,8 @@ def main() -> None:
         rows = base if v == 0 else run(v)
         print(f"\n== 費用 {v} ==")
         for k, m in summarize(rows, sides).items():
-            print(f'  {k:24s} 文 {m["ok"]:3d}/{m["n"]:3d}  字 {m["char"]:6.2f}%  欠け {m["kake"]:5.1f}%')
+            print(f'  {k:24s} 文 {m["ok"]:3d}/{m["n"]:3d}  字 {m["char"]:6.2f}%  欠け {m["kake"]:5.1f}%'
+                  + (f'  許した一致 {m["yu"]:3d}  候補まで {m["ko"]:3d}' if k.startswith("heldout") else ""))
         bad = regressions(base, rows)
         print(f"  関門の後退: {len(bad)}")
         for x in bad:
