@@ -28,7 +28,10 @@ fail() {
 [ project.yml -nt "$PBX" ] && fail "生成後に project.yml が変更されてゐます"
 
 # project.yml が拾ふフォルダの .swift（YatateCore は SPM パッケージなので対象外）
-on_disk=$(find Sources YatateKeyboard ../macos -name '*.swift' -exec basename {} \; | sort -u)
+# 撮影用のプロジェクト（satsuei.yml）だけは Satsuei/ も拾ふ
+DIRS=(Sources YatateKeyboard ../macos)
+[ "$(basename "$PROJ")" = "YatateSatsuei.xcodeproj" ] && DIRS+=(Satsuei)
+on_disk=$(find "${DIRS[@]}" -name '*.swift' -exec basename {} \; | sort -u)
 # ファイル参照の path = 〜.swift; だけを拾ふ（lastKnownFileType = sourcecode.swift 等を拾はない）
 in_proj=$(grep -oE 'path = "?[^";]+\.swift"?;' "$PBX" \
   | sed -E 's/^path = "?//; s/"?;$//' | xargs -I{} basename {} | sort -u)

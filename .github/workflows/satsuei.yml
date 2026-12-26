@@ -1,0 +1,83 @@
+name: 撮影
+# 墨の氣配の画面（App Store の 6.9 インチ・1320 × 2868）を、本物のアプリと鍵盤で撮り直す。
+#
+# macOS の実行機は少ないので、普段は走らせない。撮り直したい枝を選んで手で回す。
+# 撮れた絵は、その枝の store/screenshots/ へ積む（main には直に積まない）。
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/sumi-no-kehai-*"]
+    paths:
+      - "ios/Satsuei/**"
+      - "ios/satsuei.yml"
+      - "ios/scripts/satsuei.sh"
+      - ".github/workflows/satsuei.yml"
+concurrency:
+  group: satsuei-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: write # 撮れた絵を同じ枝へ積むため
+jobs:
+  satsuei:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select latest available Xcode
+        run: |
+          LATEST=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1)
+          sudo xcode-select -s "$LATEST/Contents/Developer"
+      - run: brew install xcodegen
+      # ios-ci.yml と同じ流儀（rustup の終了コードには頼らず、cargo が動くかで見る）
+      - name: Rust ツールチェーン
+        run: |
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+              | sh -s -- -y --profile minimal --default-toolchain stable
+          fi
+          export PATH="$HOME/.cargo/bin:$PATH"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          if command -v brew >/dev/null 2>&1 && [ -d "$(brew --prefix)/opt/rustup/bin" ]; then
+            echo "$(brew --prefix)/opt/rustup/bin" >> "$GITHUB_PATH"
+            export PATH="$(brew --prefix)/opt/rustup/bin:$PATH"
+          fi
+          rustup toolchain install stable --profile minimal || true
+          rustup default stable || true
+          cargo --version
+      - name: 核を Apple の静的ライブラリへ組む
+        run: ./scripts/build-apple-ffi.sh --release
+      - name: 候補の書體（一點明體）を取る
+        run: ios/scripts/fetch-font.sh
+      - name: 撮る
+        env:
+          SATSUEI_WORK: ${{ runner.temp }}/satsuei
+        run: mkdir -p "$SATSUEI_WORK" && ios/scripts/satsuei.sh
+      - name: 控へ（生の絵と記録）
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: satsuei
+          path: |
+            ${{ runner.temp }}/satsuei/raw
+            ${{ runner.temp }}/satsuei/*.log
+          if-no-files-found: warn
+      - name: 読み上げの木（うまく行かない時の手がかり）
+        if: always()
+        run: |
+          for f in "$RUNNER_TEMP"/satsuei/raw/*.txt; do
+            [ -f "$f" ] && { echo "== $f"; head -c 60000 "$f"; } || true
+          done
+      - name: 撮れた絵を枝へ積む
+        if: always() && github.ref_name != 'main'
+        run: |
+          mkdir -p store/screenshots/debug
+          for f in "$RUNNER_TEMP"/satsuei/raw/debug-*.png; do
+            [ -f "$f" ] && sips -Z 1000 -s format jpeg -s formatOptions 50 "$f" \
+              --out "store/screenshots/debug/$(basename "${f%.png}").jpg" || true
+          done
+          git add store/screenshots
+          git diff --cached --quiet && { echo "新しい絵は無い"; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "撮影: ${GITHUB_SHA::7} の画面"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

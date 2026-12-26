@@ -1,0 +1,29 @@
+# 撮影用のプロジェクト — 本体（project.yml）に、画面を撮る UI テストを一つ足したもの。
+#
+#   cd ios && xcodegen generate --spec satsuei.yml   → YatateSatsuei.xcodeproj
+#
+# 本体の Yatate.xcodeproj には混ぜない（リリースと普段の組み立てに撮影の都合を持ち込まない）。
+# 使ひ方は scripts/satsuei.sh を見よ。
+name: YatateSatsuei
+include:
+  - project.yml
+targets:
+  Satsuei:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Satsuei]
+    dependencies:
+      - target: Yatate
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bungo.BungoRag.Satsuei
+        TEST_TARGET_NAME: Yatate
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Satsuei:
+    build:
+      targets:
+        Yatate: all
+        Satsuei: [test]
+    test:
+      targets: [Satsuei]
