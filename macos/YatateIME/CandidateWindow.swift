@@ -37,9 +37,12 @@ final class CandidateWindow {
     }
 
     /// 候補を出す。`cursor` は入力欄のカーソルの画面上の矩形。
-    func show(candidates: [String], chosen: Int, at cursor: NSRect) {
-        guard !candidates.isEmpty else { return hide() }
-        list.update(candidates: candidates, chosen: chosen)
+    ///
+    /// `tsuzuri` は**綴りの鍵**の行（「綴 こむがう　⇧↓」「↶ こんごう　⇧↑」）。
+    /// 普通の候補とは分けて、上に薄い墨で置く（選ぶのは Shift+↓／Shift+↑）。
+    func show(candidates: [String], chosen: Int, tsuzuri: [String] = [], at cursor: NSRect) {
+        guard !candidates.isEmpty || !tsuzuri.isEmpty else { return hide() }
+        list.update(candidates: candidates, chosen: chosen, tsuzuri: tsuzuri)
 
         let size = list.fittingSize
         // カーソルの下に置く。画面の下端に近ければ上へ返す（切れて読めなくならぬやう）。
@@ -66,6 +69,7 @@ final class CandidateWindow {
 private final class CandidateListView: NSView {
     private var candidates: [String] = []
     private var chosen = 0
+    private var tsuzuri: [String] = []
 
     private let font = NSFont.systemFont(ofSize: 15)
     private let padding: CGFloat = 8
@@ -73,21 +77,27 @@ private final class CandidateListView: NSView {
 
     override var isFlipped: Bool { true }
 
-    func update(candidates: [String], chosen: Int) {
+    func update(candidates: [String], chosen: Int, tsuzuri: [String]) {
         self.candidates = candidates
         self.chosen = chosen
+        self.tsuzuri = tsuzuri
         invalidateIntrinsicContentSize()
         needsDisplay = true
     }
 
+    /// 綴りの鍵の行の高さの合計（候補との間の仕切りを含む）。
+    private var tsuzuriHeight: CGFloat {
+        tsuzuri.isEmpty ? 0 : CGFloat(tsuzuri.count) * rowHeight + 6
+    }
+
     override var fittingSize: NSSize {
         let width =
-            candidates
+            (candidates + tsuzuri)
             .map { ($0 as NSString).size(withAttributes: [.font: font]).width }
             .max() ?? 0
         return NSSize(
             width: max(80, width + padding * 2),
-            height: CGFloat(candidates.count) * rowHeight + padding * 2)
+            height: tsuzuriHeight + CGFloat(candidates.count) * rowHeight + padding * 2)
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -98,9 +108,25 @@ private final class CandidateListView: NSView {
         NSColor.separatorColor.setStroke()
         paper.stroke()
 
-        for (i, text) in candidates.enumerated() {
+        // 綴りの鍵 — 普通の候補と見分けるため、薄い墨で上に置き、仕切りで分ける
+        for (i, text) in tsuzuri.enumerated() {
             let row = NSRect(
                 x: padding, y: padding + CGFloat(i) * rowHeight,
+                width: bounds.width - padding * 2, height: rowHeight)
+            (text as NSString).draw(
+                in: row.offsetBy(dx: 0, dy: 2),
+                withAttributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor])
+        }
+        if !tsuzuri.isEmpty {
+            NSColor.separatorColor.setFill()
+            NSRect(
+                x: padding, y: padding + tsuzuriHeight - 4,
+                width: bounds.width - padding * 2, height: 1
+            ).fill()
+        }
+        for (i, text) in candidates.enumerated() {
+            let row = NSRect(
+                x: padding, y: padding + tsuzuriHeight + CGFloat(i) * rowHeight,
                 width: bounds.width - padding * 2, height: rowHeight)
             if i == chosen {
                 NSColor.selectedContentBackgroundColor.setFill()

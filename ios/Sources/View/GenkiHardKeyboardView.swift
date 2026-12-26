@@ -111,9 +111,10 @@ final class GenkiKeyboardModel: ObservableObject {
             case .keyboardRightArrow:
                 return apply(shift ? henkan.growFocus() : henkan.focusNext())
             case .keyboardDownArrow:
-                return apply(henkan.nextCandidate())
+                // Shift+↓ は綴りの代案を送る（確定せずに読みを差し替へる）、Shift+↑ は元の綴りへ
+                return apply(shift ? henkan.cycleTsuzuri() : henkan.nextCandidate())
             case .keyboardUpArrow:
-                return apply(henkan.prevCandidate())
+                return apply(shift ? henkan.revertYomi() : henkan.prevCandidate())
             default:
                 break
             }
