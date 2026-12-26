@@ -34,6 +34,9 @@ use crate::kehai::ActionField;
 use crate::oboe::Oboe;
 use crate::session::{KeyAction, Session};
 
+pub mod naoshi;
+pub mod teian;
+
 /// いまどの段に居るか。
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Phase {
