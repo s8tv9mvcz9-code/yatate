@@ -430,8 +430,8 @@ pub const SETSUZOKU_PENALTY: i32 = 3000;
 /// 山田孝雄『日本文法学概論』）。仮名の表記（「らむ」「り」）だけを見るので、漢字の「理」「里」や
 /// 現代語の「る」「れ」には触らない。
 pub(crate) mod setsuzoku {
-    use super::{State, SETSUZOKU_PENALTY};
-    use crate::jisho::Word;
+    use super::{bos, node_kind, State, SETSUZOKU_PENALTY};
+    use crate::jisho::{self, Pos, Word};
 
     const SHUSHI: [&str; 8] = [
         "らむ",
@@ -460,7 +460,41 @@ pub(crate) mod setsuzoku {
         kanji_only
             && ido
             && p.yomi.chars().last().is_some_and(|c| GOBI.contains(c))
-            && (p.lcid == crate::jisho::gendai::NO_CID || (1283..=1314).contains(&p.lcid))
+            && (p.lcid == jisho::gendai::NO_CID || (1283..=1314).contains(&p.lcid))
+    }
+
+    /// 連用形・未然形に付く文語の助動詞の形（現代語の助動詞・助詞と紛れない形だけ）。
+    const RENYOU: [&str; 13] = [
+        "けり",
+        "ける",
+        "けれ",
+        "けむ",
+        "けん",
+        "けめ",
+        "つる",
+        "つれ",
+        "ぬる",
+        "ぬれ",
+        "ざり",
+        "ざれ",
+        "ましか",
+    ];
+    /// 終止形に付く文語の助動詞の形（現代語の文に出ない形だけ）。
+    const SHUSHI_BUNGO: [&str; 7] = ["らむ", "らん", "らめ", "らし", "べけれ", "まじ", "まじき"];
+
+    fn jodoushi(w: &Word) -> bool {
+        w.pos == Pos::Fuzoku && (RENYOU.contains(&w.surface) || SHUSHI_BUNGO.contains(&w.surface))
+    }
+
+    /// 語が漢字か片仮名で終はり、その読みが字数より長い（書き手・作 さく・地理・チリ）か。用言の活用形なら
+    /// 活用語尾を仮名で送るので（「送り仮名の付け方」通則1）、この語は体言である。見・來・居 のやうに
+    /// 読みが一字の語は、送り仮名の要らない連用形でもあるので体言とは決めない。
+    fn taigen(p: &Word) -> bool {
+        p.yomi.chars().count() > 1
+            && p.surface
+                .chars()
+                .last()
+                .is_some_and(|c| matches!(c, '\u{4E00}'..='\u{9FFF}' | '々' | 'ァ'..='ー'))
     }
 
     /// 語 `w` を前の状態 `prev` の後に置くときの費用。
@@ -469,6 +503,10 @@ pub(crate) mod setsuzoku {
             return 0;
         };
         let last = p.yomi.chars().last().unwrap_or(' ');
+        // 用言に付く助動詞が体言に付いてゐる（書き手けり・作べけれ・地理けり）
+        if jodoushi(w) && taigen(&p) {
+            return SETSUZOKU_PENALTY;
+        }
         let bad = if SHUSHI.contains(&w.surface) {
             !U_DAN.contains(last)
         } else if w.surface == "り" {
@@ -476,7 +514,7 @@ pub(crate) mod setsuzoku {
                 || (617..=625).contains(&p.rcid)
                 || (636..=674).contains(&p.rcid)
                 || !E_DAN.contains(last)
-        } else if matches!(w.surface, "て" | "ず") && w.pos == crate::jisho::Pos::Fuzoku {
+        } else if matches!(w.surface, "て" | "ず") && w.pos == Pos::Fuzoku {
             okuri_kake(&p)
         } else {
             false
@@ -486,6 +524,31 @@ pub(crate) mod setsuzoku {
         } else {
             0
         }
+    }
+
+    /// 文語の助動詞が用言に正しく付いたとき、その用言から引き戻す費用。
+    ///
+    /// 収穫辞書の語の重し（[`jisho::SEED_JIRITSU_COST`]）と文頭の繋がり（[`bos`]）は、現代語の文に当て字や
+    /// 稀な語が割り込むのを防ぐためのもの。「けり」「らむ」が付けば文語の文なので、文語の語と同じ数へ方にする
+    /// （書くらん が 撹亂 に、咲くべけれ が 避くべけれ に負けない）。
+    pub(super) fn bungo_modoshi(prev: &State, w: &Word, tango: bool) -> i32 {
+        let Some((at, _, Some(p))) = prev.back else {
+            return 0;
+        };
+        let last = p.yomi.chars().last().unwrap_or(' ');
+        if p.pos != Pos::Jiritsu
+            || !jodoushi(w)
+            || taigen(&p)
+            || (SHUSHI_BUNGO.contains(&w.surface) && !U_DAN.contains(last))
+        {
+            return 0;
+        }
+        let omoshi = jisho::seed_omoshi(&p);
+        if at > 0 {
+            return omoshi;
+        }
+        let kind = node_kind(&Some(p));
+        omoshi + bos(p.lcid, kind, false, p.bungo, tango) - bos(p.lcid, kind, false, true, tango)
     }
 }
 
@@ -850,7 +913,12 @@ fn forward(yomi: &str, fixed: bool, seed: State) -> Vec<Slot> {
                     + go_cost(w, pos == 0 && *len == n)
                     + mm
                     + pp
-                    + setsuzoku::cost(&prev, w);
+                    + setsuzoku::cost(&prev, w)
+                    - if fixed {
+                        0
+                    } else {
+                        setsuzoku::bungo_modoshi(&prev, w, tango)
+                    };
                 relax(
                     &mut slots[pos + len],
                     State {
