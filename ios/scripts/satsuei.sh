@@ -33,7 +33,7 @@ xcodebuild build-for-testing \
   > "$WORK/build.log" 2>&1 || { grep -E "error:|warning: unre" "$WORK/build.log" | head -40; tail -30 "$WORK/build.log"; exit 1; }
 APP=$(ls -d "$WORK"/dd/Build/Products/*-iphonesimulator/Yatate.app)
 
-# 端末の支度 — 日本語・矢立の鍵盤だけ・画面の鍵盤を出す
+# 端末の支度 — 日本語・画面の鍵盤を出す（矢立の鍵盤は、テストが設定アプリで利用者と同じ道から足す）
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false || true
 xcrun simctl boot "$UDID" 2>/dev/null || true
 xcrun simctl bootstatus "$UDID" -b
@@ -41,7 +41,6 @@ xcrun simctl install "$UDID" "$APP"
 set_global() { xcrun simctl spawn "$UDID" defaults write .GlobalPreferences "$@"; }
 set_global AppleLanguages -array ja-JP
 set_global AppleLocale -string ja_JP
-set_global AppleKeyboards -array com.bungo.BungoRag.YatateKeyboard
 xcrun simctl shutdown "$UDID"
 xcrun simctl boot "$UDID"
 xcrun simctl bootstatus "$UDID" -b

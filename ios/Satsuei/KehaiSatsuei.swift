@@ -29,6 +29,11 @@ final class KehaiSatsuei: XCTestCase {
 
     // MARK: - 場面
 
+    /// 支度 — 設定で矢立の鍵盤を足す。
+    func test0_Shitaku() throws {
+        addKeyboardInSettings()
+    }
+
     /// 鍵盤（明るい画面）— 打ちかけの「かむがへ」に滲む氣配と筆脈、押へた「た」の梯子。
     func test1_Kenban() throws {
         XCUIDevice.shared.appearance = .light
@@ -77,15 +82,14 @@ final class KehaiSatsuei: XCTestCase {
 
     /// 作文の欄を開き、矢立の鍵盤を出して、見本の文を消す。
     private func openKenban() throws {
-        for attempt in 0..<2 {
-            app.launch()
-            tab("作文")
-            focusEditor()
-            if summonYatate() { break }
-            dump("kenban-\(attempt)")
-            shoot("debug-kenban-\(attempt)")
-            if attempt == 0 { addKeyboardInSettings() }
+        app.launch()
+        tab("作文")
+        focusEditor()
+        if !summonYatate() {
+            dump("kenban-mienai")
+            shoot("debug-kenban-mienai")
         }
+        XCTAssertTrue(isYatate, "矢立の鍵盤が出ない")
         locateKeys()
         dump("kenban")
         // 見本の文を ⌫ を押し続けて消す（一打 0.08 秒で繰り返す）
@@ -101,15 +105,23 @@ final class KehaiSatsuei: XCTestCase {
         Thread.sleep(forTimeInterval: 2)
     }
 
-    private var isYatate: Bool { app.staticTexts["矢立 ─ 楷"].waitForExistence(timeout: 3) }
+    /// 矢立が出てゐるか。拡張の中身が読み上げの木に出ない版でも、標準の鍵が無いことで見分ける。
+    private var isYatate: Bool {
+        if app.staticTexts["矢立 ─ 楷"].waitForExistence(timeout: 1.5) { return true }
+        return globe.exists && !app.keyboards.keys.firstMatch.exists
+    }
+
+    private var globe: XCUIElement {
+        app.buttons.matching(
+            NSPredicate(format: "label IN %@", ["次のキーボード", "Next keyboard", "Next Keyboard"])
+        ).firstMatch
+    }
 
     /// 矢立が出るまで地球儀を押す。
     private func summonYatate() -> Bool {
         for i in 0..<6 {
+            shoot("debug-chikyuugi-\(i)")
             if isYatate { return true }
-            let globe = app.buttons.matching(
-                NSPredicate(format: "label IN %@", ["次のキーボード", "Next keyboard", "Next Keyboard"])
-            ).firstMatch
             guard globe.exists else {
                 log("地球儀が見つからない（\(i) 度目）")
                 return false
@@ -143,10 +155,9 @@ final class KehaiSatsuei: XCTestCase {
     private func tapRow(in root: XCUIApplication, _ names: [String]) -> Bool {
         let format = names.map { _ in "label BEGINSWITH %@" }.joined(separator: " OR ")
         for _ in 0..<6 {
-            let hits = root.collectionViews.firstMatch.descendants(matching: .any).matching(
-                NSPredicate(format: format, argumentArray: names))
-            let row = hits.firstMatch
-            if row.waitForExistence(timeout: 2), row.isHittable {
+            let hits = root.cells.matching(NSPredicate(format: format, argumentArray: names))
+            _ = hits.firstMatch.waitForExistence(timeout: 2)
+            if let row = hits.allElementsBoundByIndex.last(where: { $0.isHittable }) {
                 row.tap()
                 return true
             }
