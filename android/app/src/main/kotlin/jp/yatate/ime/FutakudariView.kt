@@ -99,10 +99,17 @@ class FutakudariView(context: Context) : View(context) {
     private var lastKey: String? = null
 
     /// 殻が入れ替へる表示（核から来たものをそのまま持つ）。
+    var focusRange: Pair<Int, Int> = 0 to 0
+        set(v) { field = v; invalidate() }
     var preedit: String = ""
         set(v) { field = v; invalidate() }
     var candidates: List<String> = emptyList()
-        set(v) { field = v; invalidate() }
+        set(v) {
+            removeCallbacks(longPress)
+            candPress = -1
+            field = v
+            invalidate()
+        }
     var chosenCandidate: Int = 0
         set(v) { field = v; invalidate() }
     /// 注目文節の綴りの代案（普通の候補とは別に、作業帯の頭へ点線の枠で出す）。
@@ -162,7 +169,7 @@ class FutakudariView(context: Context) : View(context) {
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val longPress = Runnable {
         // 長押しの由来は普通の候補だけ（綴りの鍵は仮名なので見せる由来が無い）
-        val item = bar().getOrNull(candPress)
+        val item = bar().getOrNull(candPress)?.item
         if (item != null && item.kind == BarItem.Kind.CANDIDATE) {
             candLongFired = true
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -170,8 +177,11 @@ class FutakudariView(context: Context) : View(context) {
         }
     }
 
-    /// 作業帯の並び（綴りの鍵が頭、続いて候補）。描くのも触れるのもこの並びで引く。
-    private fun bar(): List<BarItem> = barItems(candidates, daian, swappedFrom)
+    /// 作業帯の並びと場所（綴りの鍵が頭、続いて候補）。描くのも触れるのもこれで引く。
+    private fun bar(): List<BarSlot> =
+        barSlots(candidates, chosenCandidate, daian, swappedFrom, width - 32f, 28f) {
+            candPaint.measureText(it)
+        }
 
     // ── 由来の欄の状態 ────────────────────────────────────
     private var yuraiScroll = 0f
@@ -223,7 +233,7 @@ class FutakudariView(context: Context) : View(context) {
     private val kouki: Typeface = Kouki.typeface(context)
 
     /// 作業帯の候補。量る（[candidateAt]）のも描く（[drawBar]）のもこの筆で。
-    private val candPaint = Paint().apply {
+    private val candPaint = TextPaint().apply {
         isAntiAlias = true
         typeface = kouki
         textAlign = Paint.Align.LEFT
@@ -329,24 +339,34 @@ class FutakudariView(context: Context) : View(context) {
         textPaint.textAlign = Paint.Align.LEFT
         val ts = barH * 0.42f
         textPaint.textSize = ts
-        canvas.drawText(preedit.ifEmpty { "　" }, 16f, barH * 0.44f, textPaint)
+        val focus = ConversionBar.focus(preedit, focusRange.first, focusRange.second)
+        val left = focus?.let { textPaint.measureText(preedit, 0, it[0]) } ?: 0f
+        val right = focus?.let { textPaint.measureText(preedit, 0, it[1]) }
+            ?: textPaint.measureText(preedit)
+        val shift = (right + 32f - width).coerceAtLeast(0f)
+        val origin = 16f - if (focus == null) shift else minOf(left, shift)
+        canvas.drawText(preedit, origin, barH * 0.44f, textPaint)
+        if (focus != null) {
+            keyPaint.color = accent
+            canvas.drawRect(origin + left, barH * 0.48f, origin + right, barH * 0.52f, keyPaint)
+        }
 
-        // 綴りの鍵（点線の枠）と候補（先頭のいくつか）。触れると選べる、候補は長押しで由来。
-        val items = bar()
-        if (items.isNotEmpty()) {
-            var x = 16f
-            items.forEachIndexed { n, item ->
-                val w = candPaint.measureText(item.label)
-                val on = n == candPress ||
-                    (item.kind == BarItem.Kind.CANDIDATE && item.index == chosenCandidate)
-                candPaint.color = if (on) accent else usuzumi
-                if (item.kind != BarItem.Kind.CANDIDATE) {
-                    val r = RectF(x - 6f, barH * 0.58f, x + w + 6f, barH * 0.96f)
-                    canvas.drawRoundRect(r, 6f, 6f, tsuzuriFrame)
-                }
-                canvas.drawText(item.label, x, barH * 0.85f, candPaint)
-                x += w + 28f
+        // 綴りの鍵（点線の枠）と候補（四件づつの組）。触れると選べる、候補は長押しで由来。
+        bar().forEachIndexed { n, slot ->
+            val item = slot.item
+            val candidate = item.kind == BarItem.Kind.CANDIDATE
+            val on = n == candPress || (candidate && item.index == chosenCandidate)
+            candPaint.color = if (on) accent else usuzumi
+            val x = 16f + slot.left
+            if (!candidate) {
+                val r = RectF(x - 6f, barH * 0.58f, 16f + slot.right + 6f, barH * 0.96f)
+                canvas.drawRoundRect(r, 6f, 6f, tsuzuriFrame)
             }
+            val label = android.text.TextUtils.ellipsize(
+                item.label, candPaint, slot.right - slot.left + 0.01f,
+                android.text.TextUtils.TruncateAt.END
+            )
+            canvas.drawText(label.toString(), x, barH * 0.85f, candPaint)
         }
         textPaint.textAlign = Paint.Align.CENTER
         textPaint.textSize = keyH * 0.46f
@@ -882,7 +902,7 @@ class FutakudariView(context: Context) : View(context) {
             MotionEvent.ACTION_UP -> {
                 if (candPress >= 0) {
                     removeCallbacks(longPress)
-                    val item = bar().getOrNull(candPress)
+                    val item = bar().getOrNull(candPress)?.item
                     candPress = -1
                     invalidate()
                     // 長押しで由来を出した後は選ばない。短く触れたなら今までどほり選ぶ
@@ -959,15 +979,10 @@ class FutakudariView(context: Context) : View(context) {
 
     /// 作業帯の (x, y) にある並び（[bar]）の番号。無ければ -1。並べ方は [drawBar] と同じ。
     private fun candidateAt(x: Float, y: Float): Int {
-        val items = bar()
-        if (items.isEmpty() || y < barH * 0.55f) return -1
-        var cur = 16f
-        items.forEachIndexed { n, item ->
-            val w = candPaint.measureText(item.label)
-            if (x >= cur && x <= cur + w) return n
-            cur += w + 28f
-        }
-        return -1
+        if (y < barH * 0.55f || y >= barH) return -1
+        return ConversionBar.hit(
+            bar().mapIndexed { n, s -> ConversionBar.Slot(n, s.left, s.right) }, x - 16f
+        )
     }
 
     private companion object {

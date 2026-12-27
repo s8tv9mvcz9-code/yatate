@@ -4,6 +4,13 @@
 配列・旧字確定・氣配・入力の状態機械がここに住み、iOS も macOS も Windows も Android も
 「これを呼んで、返つてきたものを描く」だけになる（設計は [`docs/ime/cross-platform.md`](../docs/ime/cross-platform.md)）。
 
+## 読みの契約（PR #84）
+
+辞書の内部で検索用に読みを畳む処理と、利用者に返す候補の条件は別に扱ふ。
+「きょう」では「今日」を出さず、`jisho::tsuzuri_daian` が「けふ」を返す。
+「けふ」を改めて変換すれば「今日」に届く。[回帰試験](tests/gendai.rs)には
+「かんがえる → かんがへる → 考へる」もある。以下の日付つきの採点は当時の記録である。
+
 ## 何が入つてゐるか
 
 | module | 中身 | SSOT |
@@ -298,8 +305,9 @@ CI（`core-ci.yml`）は再生成して `git diff --exit-code` する。
 | OS | 殻 | 核への繋ぎ方 |
 |---|---|---|
 | Windows | `windows/`（TSF） | 同じ Rust なのでそのまま呼ぶ |
-| iOS / macOS | `ios/`（Swift） | いまは Swift の手書き実装がベクトルで縛られてゐる。uniffi 束縛への載せ替へは M5-b2 |
-| Android | 未着手 | uniffi（Kotlin） |
+| iOS / macOS | `ios/`（Swift） | [apple/](../apple/README.md) の C ABI |
+| Android | [android/](../android/README.md)（Kotlin IMS） | android/rust の JNI |
+| web | [web/](../web/README.md) | wasm |
 
 `crate-type = ["lib", "staticlib", "cdylib"]` — 静的リンク（iOS）にも動的読み込み（Android・Linux）にも応じられる。
 `opt-level = "z"` / `lto` / `strip` はキーボード拡張と in-proc DLL のメモリ予算のため。
