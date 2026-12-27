@@ -3482,9 +3482,15 @@ pub fn log2_fp(x: u32) -> i32 {
 ///
 /// `BASE_WORD_COST - log2(度数)`（1/256 単位）。対数にするのは、度数が
 /// 一桁違ふことと二倍違ふことを同じ重みで扱ひたくないからである。
+///
+/// 度数 0 は、青空文庫のルビから足した語（core/data/jisho_rubi.tsv）の印。当て字（黒人 くろうと・紙片 かみきれ）も
+/// 混じるので、選べば届くだけに留め、在る語より前に立たないやう [`RUBI_COST`] を足す。
 pub fn word_cost(freq: u32) -> i32 {
-    BASE_WORD_COST - log2_fp(freq.max(1))
+    BASE_WORD_COST - log2_fp(freq.max(1)) + if freq == 0 { RUBI_COST } else { 0 }
 }
+
+/// 青空文庫のルビから足した語に足す費用。
+const RUBI_COST: i32 = 1500;
 
 /// 「いつ」の後ろが か・さ・た・ぱ行（いつかげつ・いつさつ・いつぽん）か。この「いつ」は「一」の促音（いっ）で、
 /// 「五」の和語の読みではない——いつ（五）が付くのは和語の助数詞（五つ・五日・五年 いつとせ）だけで、それらは
@@ -3741,10 +3747,12 @@ mod tests {
         assert!(word_cost(9000) < word_cost(300));
         assert!(word_cost(1) <= BASE_WORD_COST);
         // 辞書の語は必ず未知字より安い（さうでないと辞書が負ける）
-        for (_, items) in JISHO.iter() {
+        // 度数 0（ルビから足した語）は読みが二字以上なので、その字数ぶんの未知字と比べる
+        for (yomi, items) in JISHO.iter() {
             for (surface, freq, _, _) in items.iter() {
+                let n = if *freq == 0 { yomi.chars().count() } else { 1 };
                 assert!(
-                    word_cost(*freq) < UNKNOWN_CHAR_COST,
+                    word_cost(*freq) < UNKNOWN_CHAR_COST * n as i32,
                     "{surface}（度数 {freq}）が未知字より高い"
                 );
             }
