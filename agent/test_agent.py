@@ -210,15 +210,15 @@ class TestKakite(Base):
         k = self.kakite()
         self.ff.script = [
             tool_use("henkan", {"yomi": "かむがへる"}),
-            text("我は考へている。国の事を。"),  # R2（ている）が残る → 直させる
-            text("我は考へてゐる。国の事を。"),
+            text("我は考へている。国の事です。"),  # ている・国 は機械が直す。文語に口語の文末（です）が残る → 直させる
+            text("我は考へている。国の事なり。"),
         ]
-        r = k.ask("かむがへる を使つて一文")
-        # 最後に旧字の 1:1 置き換へ（国→國）を機械で掛けてある
-        self.assertEqual(r["answer"], "我は考へてゐる。國の事を。")
+        r = k.ask("かむがへる を使つて一文", buntai="bungo")
+        # 仮名遣ひと旧字（国→國）は機械で直してある
+        self.assertEqual(r["answer"], "我は考へてゐる。國の事なり。")
         self.assertEqual(r["remaining_kizu"], [])
         names = [t["tool"] for t in r["tools"]]
-        self.assertEqual(names, ["henkan", "kenten", "kenten", "sakubun", "kyuji"])
+        self.assertEqual(names, ["henkan", "sakubun", "kenten", "kyuji", "sakubun", "kenten", "kyuji"])
         # 模型には道具が渡り、道具の結果（核の変換）が返つてゐる
         first = self.ff.seen[0]
         self.assertEqual(first["model"], "claude-haiku-4-5")
@@ -229,7 +229,8 @@ class TestKakite(Base):
         self.assertIn("考へる", tr["content"])
         # 直させる要求に具体的な咎めが載る・assistant が続けて二つ並ばない
         fix = self.ff.seen[2]["messages"]
-        self.assertIn("ている", fix[-1]["content"])
+        self.assertIn("國の事です", fix[-1]["content"])
+        self.assertNotIn("ている", fix[-1]["content"])  # 機械で直せる物は返さない
         roles = [m["role"] for m in fix]
         self.assertTrue(all(a != b for a, b in zip(roles, roles[1:])), roles)
         # 費用: 入力 3000・出力 250 → 0.003 + 0.00125
@@ -256,7 +257,7 @@ class TestKakite(Base):
         self.assertEqual(r["remaining_kizu"], [])
         self.assertEqual(len(self.ff.seen), 1)  # 口語の文末で直させない
         self.assertIn("**口語**", self.ff.seen[0]["system"])
-        self.assertEqual([t["tool"] for t in r["tools"]], ["kenten", "sakubun", "kyuji"])
+        self.assertEqual([t["tool"] for t in r["tools"]], ["sakubun", "kenten", "kyuji"])
         # 文語では同じ文末を直させ、系の指図も文語
         self.ff.script = [text("私は思います。"), text("我は思ふ。")]
         r = k.ask("一言", buntai="bungo")
@@ -335,8 +336,68 @@ class TestKakite(Base):
         r = k.ask("何か")
         self.assertEqual(r["answer"], "答へ。")
         last = self.ff.seen[-1]
-        self.assertNotIn("tools", last)  # 上限の後は道具なしで閉ぢる
+        # 上限の後は道具を使はせずに閉ぢる（道具の表は残す。道具の呼び出しが在るのに表が無い要求は断られる）
+        self.assertEqual(last["tool_choice"], {"type": "none"})
+        self.assertTrue(last["tools"])
+        self.assertIn("**口語**", last["system"])  # 選んだ文体も忘れない
+        roles = [m["role"] for m in last["messages"]]
+        self.assertTrue(all(a != b for a, b in zip(roles, roles[1:])), roles)
         self.assertTrue(any(b.get("is_error") for b in self.ff.seen[1]["messages"][-1]["content"]))
+
+    def test_cited_forms_are_kept(self):
+        # 字と仮名遣ひの話で挙げた形は直さない — ⟦ ⟧ の囲みでも、囲みを忘れた引用・矢印でも
+        k = self.kakite()
+        for draft, want in [
+            ("⟦学⟧の正字は學です。", "学の正字は學です。"),
+            ("「学」の正字は「學」です。学校で習います。", "「学」の正字は「學」です。學校で習ひます。"),
+            ("現代仮名遣いの「思う」は「思ふ」と書く。", "現代假名遣ひの「思う」は「思ふ」と書く。"),
+            ("新字の学→學、国→國。", "新字の学→學、国→國。"),
+            ("`print(\"学\")` を https://example.com/学 で見る。", "`print(\"学\")` を https://example.com/学 で見る。"),
+            # ふつうの台詞は、引用の中でも正字正かなへ直す
+            ("彼は「学校へ行こうと思います」と言った。", "彼は「學校へ行かうと思ひます」と言つた。"),
+            ("「『国へ帰ろう』と言った」と書いた。", "「『國へ歸らう』と言つた」と書いた。"),
+        ]:
+            self.ff.script = [text(draft)]
+            r = k.ask("一言")
+            self.assertEqual(r["answer"], want)
+            self.assertEqual(r["remaining_kizu"], [], draft)
+        # 新字新かなで渡すときも、挙げた正字はそのまま
+        self.ff.script = [text("「学」の正字は「學」です。國の話をします。")]
+        self.assertEqual(k.ask("一言", hyouki="shinji")["answer"], "「学」の正字は「學」です。国の話をします。")
+        # 文語の答へでも、台詞の口語は咎めない
+        self.ff.script = [text("童「行きます」と言ふ。")]
+        self.assertEqual(k.ask("一言", buntai="bungo")["answer"], "童「行きます」と言ふ。")
+        self.assertEqual(self.ff.script, [])
+
+    def test_long_answer_is_not_cut(self):
+        # 道具の上限（四千字）を越える答への末尾を落とさない
+        k = self.kakite()
+        long = "国の事を思う。" * 900 + "終わり。"
+        self.ff.script = [text(long)]
+        r = k.ask("長く")
+        self.assertEqual(r["answer"], "國の事を思ふ。" * 900 + "終はり。")
+        self.assertFalse(r["truncated"])
+        self.assertEqual("".join(ya.kiru(long)), long)
+
+    def test_cut_answer_is_continued(self):
+        cut = {"content": [{"type": "text", "text": "春は曙。夏は"}], "stop_reason": "max_tokens", "usage": {"input_tokens": 10, "output_tokens": 1500}}
+        k = self.kakite()
+        self.ff.script = [cut, text("夜。")]
+        r = k.ask("枕")
+        self.assertEqual((r["answer"], r["truncated"]), ("春は曙。夏は夜。", False))
+        self.assertEqual(self.ff.seen[1]["messages"][-2], {"role": "assistant", "content": "春は曙。夏は"})
+        # 道具の呼び出しの途中で切れた物は、結果の無い呼び出しとして残さない
+        half = {"content": [{"type": "tool_use", "id": "x", "name": "henkan", "input": {}}], "stop_reason": "max_tokens", "usage": {}}
+        self.ff.script = [half, text("答へ。")]
+        self.assertEqual(k.ask("問ひ")["answer"], "答へ。")
+        self.assertNotIn("tool_use", json.dumps(self.ff.seen[-1]["messages"]))
+        # 続けても切れるなら、切れたことを告げる
+        self.ff.script = [cut] * (ya.MAX_TSUGI + 1)
+        self.assertTrue(k.ask("枕")["truncated"])
+        # 空の答へは誤りにする
+        self.ff.script = [text("")]
+        with self.assertRaises(ya.FoundryError):
+            k.ask("問ひ")
 
     def test_foundry_error_hides_key(self):
         k = self.kakite()
@@ -344,6 +405,19 @@ class TestKakite(Base):
         with self.assertRaises(ya.FoundryError) as cm:
             k.ask("やあ")
         self.assertNotIn("secret", str(cm.exception))
+
+
+class TestSaiten(unittest.TestCase):
+    def test_saiten_does_not_fall(self):
+        # 採点表の点が下がらない（上がつたら此処の数を上げる）
+        if not Path(BIN).exists():
+            raise unittest.SkipTest("yatate-mcp が無い")
+        r = subprocess.run([sys.executable, str(HERE / "saiten.py")], capture_output=True, text=True, timeout=120,
+                           env={**os.environ, "YATATE_MCP_BIN": str(Path(BIN).resolve())})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        ten, zen = r.stdout.strip().splitlines()[-1].split("\t")[1].split("/")
+        self.assertGreaterEqual(int(ten), 21, r.stdout)
+        self.assertGreaterEqual(int(zen), 28)
 
 
 class TestServe(Base):
