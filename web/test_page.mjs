@@ -109,7 +109,13 @@ const clear = () => js("const p = document.querySelector('#paper'); p.replaceChi
 let failed = 0;
 async function test(name, fn) {
   try { await fn(); console.log(`ok   ${name}`); }
-  catch (e) { failed++; console.log(`FAIL ${name}\n     ${e.message.split('\n').slice(0, 8).join('\n     ')}`); await shot(`fail-${failed}`); }
+  catch (e) {
+    failed++;
+    console.log(`FAIL ${name}\n     ${e.message.split('\n').slice(0, 8).join('\n     ')}`);
+    // 手元に無い瀏覽器でも様子が分かるやうに
+    console.log('     ' + await js("const a = document.activeElement; return `焦点 ${a.id || a.nodeName}・一言 ${document.querySelector('#status')?.textContent}・中 ${a.innerHTML.slice(0, 300)}・台 ${all('#uchikake')[0]?.textContent}・候補 ${all('#cands .surface').map(e => e.textContent).slice(0, 5)}`").catch(String));
+    await shot(`fail-${failed}`);
+  }
 }
 
 // けふはよきてんきなり（`=` は米國配列の前置シフト `^`）

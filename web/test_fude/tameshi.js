@@ -1,6 +1,9 @@
 import { Fude } from '../fude.js';
 
 const $ = (id) => document.getElementById(id);
+for (const e of ['error', 'unhandledrejection']) {
+  addEventListener(e, (ev) => { $('status').textContent += ` ${ev.message || ev.reason}`; });
+}
 const fude = await Fude.load({ onDraw: ({ kaita }) => { document.body.dataset.kaita = kaita; } });
 $('ta').addEventListener('input', () => { $('kiita').textContent = $('ta').value; });
 $('f').addEventListener('submit', (ev) => { ev.preventDefault(); $('okutta').textContent = $('in').value; });
