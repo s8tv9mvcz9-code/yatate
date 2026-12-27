@@ -397,8 +397,8 @@ struct FutakudariView: View {
                 state.space()
             }
             Button(action: state.returnKey) {
-                Text(state.isEmpty ? state.returnName : "確定")
-                    .font(.system(size: 16, weight: .semibold))
+                FudaText(label: state.isEmpty ? state.returnName : "確定")
+                    .fontWeight(.semibold)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(
                         zome?.sashi ?? Color.accentColor.opacity(0.22),
@@ -464,8 +464,7 @@ private struct RepeatKey: View {
     @State private var pressed = false
 
     var body: some View {
-        Text(label)
-            .font(.system(size: 16))
+        FudaText(label: label)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(
                 pressed ? (zome?.sashi ?? .accentColor).opacity(0.3) : Sumi.fringe(scheme, zome),
@@ -561,11 +560,29 @@ struct KanaKeyView: View {
     }
 }
 
-// 鍵の札 — 「ー」「、」「。」と括弧は、縱の字形で見せる（打つ字は元のまま）。
+// 鍵の札 — 縱書きの向きで見せる（打つ字は元のまま）。「ー」「、」「。」と括弧は縱の字形、
+// 二字より長い名は上から下へ積み、消す鍵の矢は前の字の在る上を向く。
 private struct FudaText: View {
     let label: String
 
     var body: some View {
+        if label == "⌫" {
+            Text(label).font(.system(size: 16)).rotationEffect(.degrees(90))
+        } else if label.count > 1 && label.allSatisfy({ $0 > "\u{3000}" }) {
+            VStack(spacing: 0) {
+                ForEach(Array(label.enumerated()), id: \.offset) { _, c in
+                    Text(String(c)).font(.system(size: label.count > 2 ? 12 : 15)).fixedSize()
+                        .frame(height: label.count > 2 ? 12.5 : 16)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+        } else {
+            hitoji
+        }
+    }
+
+    @ViewBuilder private var hitoji: some View {
         if label == "゛" {
             // 濁點は字の右肩の形なので、札では眞中へ寄せる
             Text(label).font(.system(size: 26)).offset(x: 7, y: 6)

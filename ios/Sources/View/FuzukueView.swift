@@ -217,10 +217,13 @@ struct FuzukueView: View {
                     ctx.stroke(Path(roundedRect: r, cornerRadius: 6),
                                with: .color(zome?.sashi ?? .accentColor), lineWidth: 2)
                 }
-                ctx.draw(Text(k == "　" ? "空" : k)
-                    .font(.system(size: min(22, cellRect(cell, in: size).width * 0.5)))
-                    .foregroundColor(.primary),
-                    at: CGPoint(x: r.midX, y: r.midY))
+                // 句讀點は縱の字形で、消す鍵の矢は前の字の在る上を向く
+                var fuda = ctx
+                fuda.translateBy(x: r.midX, y: r.midY)
+                if k == "⌫" { fuda.rotate(by: .degrees(90)) }
+                fuda.draw(Text(k == "　" ? "空" : Tategaki.fuda(k)?.text ?? k)
+                    .font(.system(size: min(22, r.width * 0.5)))
+                    .foregroundColor(.primary), at: .zero)
             }
         }
         // 筆脈 — 最後に書いたマスから最有力の次のマスへ（持ち上げ後も気脈は残る）
