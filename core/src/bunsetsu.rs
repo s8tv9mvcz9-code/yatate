@@ -3029,6 +3029,23 @@ mod tests {
         assert_ne!(compose(&segment("かんりをいふ")), "監理を言ふ");
         // 動詞の「む」は撥音にしない
         assert_eq!(compose(&segment("よむに")), "読むに");
+        // 未然形に付いた助動詞の「む」を字音の -m（炎・塩 えむ、氣焔 きえむ）に取らせない
+        for (y, want) in [
+            ("たえむ", "絶えむ"),
+            ("みえむ", "見えむ"),
+            ("きえむ", "消えむ"),
+            ("うけむ", "受けむ"),
+            ("たえむと", "絶えむと"),
+        ] {
+            assert_eq!(compose(&segment(y)), want, "{y}");
+        }
+        for y in ["こむ", "あらむ", "せむ"] {
+            let got = compose(&segment(y));
+            assert!(
+                !got.chars().any(|c| "今金炎塩念閃".contains(c)),
+                "{y} → {got}"
+            );
+        }
         assert!(compose(&segment("このふるさとをのがれいでむと")).ends_with("出むと"));
     }
 

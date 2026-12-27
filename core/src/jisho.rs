@@ -171,7 +171,7 @@ pub fn lookup(yomi: &str) -> Vec<Word> {
                 }
             })
             .collect();
-        if folded != yomi {
+        if folded != yomi && !jodoushi_mu(yomi) {
             for mut w in lookup_merged(&folded, false) {
                 // 助数詞の前の か は漢字の 箇（三か所 → 三箇所）として字音を見る
                 let k = crate::seiji::ka_kanji(&odori_hiraku(w.surface));
@@ -246,6 +246,29 @@ fn lookup_exact(yomi: &str) -> Vec<Word> {
 /// [`lookup_exact`] の、現代仮名遣ひの読みをふさぐ前の形（綴りの代案を探すのに使ふ）。
 pub fn lookup_exact_raw(yomi: &str) -> Vec<Word> {
     lookup_merged(yomi, true)
+}
+
+/// 打ち手の綴り `hist` の尻の「む」が、用言の未然形に付いた助動詞の「む」と読めるか（絶えむ・見む・寝む・来む・
+/// せむ・あらむ）。さうなら、尻の「む」を字音の -m（炎 えむ・念 ねむ・氣焔 きえむ）に取らせない。
+/// 未然形は、一段・二段の未然と連用（品詞 ID 622・625）、カ変の こ（577）、サ変の せ（604）、四段・五段の
+/// 漢字を持ちア段で終はる形（有ら・行か）。
+fn jodoushi_mu(hist: &str) -> bool {
+    let Some(stem) = hist.strip_suffix('む') else {
+        return false;
+    };
+    if stem.is_empty() {
+        return false;
+    }
+    const A_DAN: &str = "あかがさざただなはばぱまやらわ";
+    lookup_merged(stem, true).iter().any(|w| {
+        w.pos == Pos::Jiritsu
+            && (matches!(w.lcid, 577 | 604 | 622 | 625)
+                || ((561..=1280).contains(&w.lcid)
+                    && w.surface
+                        .chars()
+                        .any(|c| ('\u{4E00}'..='\u{9FFF}').contains(&c))
+                    && w.surface.chars().last().is_some_and(|c| A_DAN.contains(c))))
+    })
 }
 
 /// 文語の辞書と普段の言葉の辞書を読みちやうどで引いて合はせる。`ichihon` が真なら、字音を一本化した漢語の
@@ -1358,6 +1381,10 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
         if hist.chars().count() > MAX_PREFIX_CHARS || !hist.chars().skip(1).any(|c| c == 'む') {
             continue;
         }
+        // 尻の「む」が助動詞（絶えむ・見む）なら字音に取らせない
+        if jodoushi_mu(hist) {
+            continue;
+        }
         let alt: String = hist
             .chars()
             .enumerate()
@@ -2233,7 +2260,8 @@ fn kanazukai_penalty(w: &Word, hist: &str, modern: &str) -> i32 {
     // 二字以上の漢語（下の字音の見立て）と同じく、書き分けの在る綴りとして軽くする（ほかの字は打ち手の綴りのまま）
     if surface.chars().count() - tail == 1
         && hc.len() == mc.len()
-        // 係りの「なむ」のやうな文語の付属語の綴りは一字の漢語（男）に読まない
+        // 係りの「なむ」のやうな文語の付属語の綴り、助動詞の「む」（絶えむ・寝む）は一字の漢語（男・念）に読まない
+        && !jodoushi_mu(hist)
         && !lookup_bungo(hist)
             .iter()
             .any(|w| w.pos == Pos::Fuzoku && w.surface == hist)
