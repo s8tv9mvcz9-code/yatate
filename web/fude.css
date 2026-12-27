@@ -56,7 +56,8 @@ button:hover { border-color: var(--usu); }
 #dock.garasu { border-top: 1px solid var(--line); }
 #tools { display: flex; align-items: center; gap: .4rem; min-height: 2rem; }
 #hint { flex: 1; min-width: 0; line-height: 1.4; font-size: .74rem; color: var(--usu); }
-@media (pointer: coarse) { #hint { visibility: hidden; } }
+/* 触れる端末では見せない。高さも取らせない（狹い幅で細く折れ、台を押し広げてゐた） */
+@media (pointer: coarse) { #hint { visibility: hidden; height: 0; overflow: hidden; } }
 #tools button:disabled { opacity: .4; cursor: default; }
 #kenban-key[aria-pressed="true"] { background: var(--keshi); }
 

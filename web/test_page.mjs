@@ -137,7 +137,7 @@ try {
     await shot('1-teian');
     await keys('Space');
     assert.equal(await text('.preedit .focus'), '今日は');
-    await keys('Right');
+    await keys('Down');
     assert.equal(await text('.preedit .focus'), '良き');
     await shot('2-henkan');
     await keys('Enter');
@@ -205,10 +205,10 @@ try {
     await shot('4-daian');
     await cand('↶ こんごう');
     assert.equal(await paper(), 'こんごう', '元の綴りへ一手で戻る');
-    await keys('Shift+Down', 'Shift+Down', 'Shift+Down');   // こんがふ・こんごふ・こむがう
-    assert.equal(await paper(), '金剛', 'Shift+↓ で代案を送る');
-    await keys('Shift+Up');
-    assert.equal(await paper(), 'こんごう', 'Shift+↑ で戻す');
+    await keys('Shift+Left', 'Shift+Left', 'Shift+Left');   // こんがふ・こんごふ・こむがう
+    assert.equal(await paper(), '金剛', 'Shift+← で代案を送る');
+    await keys('Shift+Right');
+    assert.equal(await paper(), 'こんごう', 'Shift+→ で戻す');
     await cand('こむがう');
     await key('確定');
     assert.equal(await paper(), '金剛');
@@ -294,6 +294,22 @@ try {
     await key('あ');
     await key('確定');
     assert.equal(await paper(), '心A\nあ');
+  });
+
+  await test('紙は縦書きで、長く書いても書いてゐる所が見える', async () => {
+    await clear();
+    assert.equal(await js("return getComputedStyle(document.querySelector('#paper')).writingMode"), 'vertical-rl');
+    await js("document.execCommand('insertText', false, arguments[0])", '春の夜の夢のごとし。'.repeat(80));
+    await keys('udg', 'Space');
+    await new Promise((r) => setTimeout(r, 300));
+    const [w, f, dai, afure] = await js(`const p = document.querySelector('#paper');
+      const b = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom]; };
+      return [b(p), b(p.querySelector('.preedit')), document.querySelector('#dai').getBoundingClientRect().top, p.scrollWidth > p.clientWidth]`);
+    assert.ok(afure, '紙が溢れるほど書いて試すこと');
+    assert.ok(f[0] >= w[0] && f[1] <= w[1], `打ちかけが紙の外 ${f} / ${w}`);
+    assert.ok(w[3] <= dai + 1, `紙の下が台に隠れる ${w[3]} > ${dai}`);
+    await shot('7-tate');
+    await keys('Escape', 'Escape');
   });
 
   await test('細い画面でも横へはみ出さない', async () => {
