@@ -99,7 +99,7 @@ async function nokosu() {
     O.hikae.sute(kore || "atarashii");
   } catch (e) {
     const oketa = O.hikae.oku(kore || "atarashii", { rev, toki: Date.now(), genkou: sugata });
-    if (e instanceof O.Yurusarenai) { jotai = "Mac に殘せてゐない（此の端末は未だ許されてゐない）"; hiku("yurusu"); }
+    if (e instanceof O.Yurusarenai) { jotai = "Mac に殘せてゐない（書記の頁で合言葉を入れる）"; }
     else if (e instanceof O.Kuichigai) {
       // 別の端末の直しを消さない — 今の姿は別の原稿として殘す
       id = null; rev = 0; g = { ...g, dai: (g.dai || "無題") + "（別の端末と食ひ違つた控へ）" };
@@ -159,7 +159,7 @@ async function hajime() {
     if (i) await hiraku(i); else noseru(K.atarashii(), null, 0);
   } catch (e) {
     noseru(h && h.genkou ? h.genkou : K.atarashii(), null, 0, !!h);
-    if (e instanceof O.Yurusarenai) hiku("yurusu"); else { jotai = "Mac の棚に屆かない"; miseruShirase(); }
+    jotai = e instanceof O.Yurusarenai ? "書記の頁で合言葉を入れる" : "Mac の棚に屆かない"; miseruShirase();
   }
 }
 
@@ -206,12 +206,6 @@ async function tana() {
   box.replaceChildren(...t.genkou.map((x) => gyou(x, false)));
   if (t.sute.length) box.append(el("span", "mei", "消した原稿"), ...t.sute.map((x) => gyou(x, true)));
   $("tana-note").textContent = "原稿は此の書記の走る Mac の中だけに在る。消しても Mac の「消した原稿」に移るだけで、何時でも戻せる。";
-  if (t.konoMac) {
-    const f = el("button", "", "別の端末を許す");
-    f.type = "button";
-    f.onclick = async () => { const j = await O.fuchou(); f.replaceWith(el("p", "note", "別の端末で原稿の頁を開き、此の數字を打つ： " + j.fuchou + "（十分の間、一度だけ）")); };
-    box.append(f);
-  }
 }
 
 // ── 讀み・訓點 ──
@@ -492,10 +486,6 @@ $("atarashii").onclick = async () => { await nokosu(); noseru({ ...K.atarashii()
 $("modosu").onclick = () => modosu(-1);
 $("yarinaosu").onclick = () => modosu(1);
 $("kakite").onclick = async () => { await nokosu(); location.href = "/"; };
-$("yurusu").onclick = async () => {
-  try { await O.yurusu($("h-fuchou").textContent.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/\D/g, "")); hiku("yurusu"); jotai = ""; if (yogore !== nokoshita) nokosu(); else hajime(); }
-  catch (e) { $("yurusu-note").textContent = e.message; }
-};
 // 帶と引出しの釦を押しても、紙の選擇を失はない
 for (const b of document.querySelectorAll("button")) b.addEventListener("mousedown", (e) => e.preventDefault());
 addEventListener("keydown", (e) => {
