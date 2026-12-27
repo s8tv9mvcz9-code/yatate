@@ -16,7 +16,11 @@ struct FuzukueView: View {
     @State private var pending: Cell? = nil      // 滞留を計つてゐる最中のマス
     @State private var pendingSince: Date? = nil // そのマスに入つた時刻
     @State private var strokeBegan = false       // 一筆が始まつてゐるか
+    /// 書いた文の情緒の色（仮名は核が変換した形にして量る）。
+    @State private var iro: Iro = .muji
     @Environment(\.colorScheme) private var scheme
+
+    private var zome: Someiro? { iro.zome(scheme) }
 
     /// 滞留の閾値。**回数でなく時間**で測る。
     /// 当初はサンプル回数（同じマスを 2 回見たら確定）で代用してゐたが、これは指を
@@ -42,7 +46,16 @@ struct FuzukueView: View {
             }
         }
         .padding(10)
-        .background(Sumi.paper(scheme))
+        .background(Sumi.paper(scheme, zome))
+        // 色は書く手を待たせずに裏で量る（書き足せば前の量りは捨てられる）
+        .task(id: composed) {
+            let kaki = String(composed.suffix(40))
+            let now = await Task.detached(priority: .userInitiated) {
+                Iro.hakaru(kakareta: "", uchikake: kaki)
+            }.value
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.4)) { iro = now }
+        }
     }
 
     private var header: some View {
@@ -50,6 +63,7 @@ struct FuzukueView: View {
             Text("文机 ─ 連綿の草稿")
                 .font(.headline).foregroundStyle(.secondary)
             Spacer()
+            IroFuda(iro)
             Button("清める") {
                 composed = ""
                 stroke = []
@@ -192,16 +206,16 @@ struct FuzukueView: View {
                     continue
                 }
                 let r = cellRect(cell, in: size)
-                let base = cell.col == 10 ? Sumi.fringe(scheme) : Sumi.key(scheme)
+                let base = cell.col == 10 ? Sumi.fringe(scheme, zome) : Sumi.key(scheme, zome)
                 ctx.fill(Path(roundedRect: r, cornerRadius: 6), with: .color(base))
                 let inkLevel = ink(of: cell)
                 if inkLevel > 0.02 {                   // 墨の気配（マス単位）
                     ctx.fill(Path(roundedRect: r, cornerRadius: 6),
-                             with: .color(Sumi.ink(scheme, inkLevel)))
+                             with: .color(Sumi.ink(scheme, inkLevel, zome)))
                 }
                 if cell == currentCell {
                     ctx.stroke(Path(roundedRect: r, cornerRadius: 6),
-                               with: .color(.accentColor), lineWidth: 2)
+                               with: .color(zome?.sashi ?? .accentColor), lineWidth: 2)
                 }
                 ctx.draw(Text(k == "　" ? "空" : k)
                     .font(.system(size: min(22, cellRect(cell, in: size).width * 0.5)))
@@ -217,15 +231,15 @@ struct FuzukueView: View {
             let c = CGPoint(x: (a.midX + b.midX) / 2 + (a.midY - b.midY) * 0.1,
                             y: (a.midY + b.midY) / 2 + (b.midX - a.midX) * 0.1)
             p.addQuadCurve(to: CGPoint(x: b.midX, y: b.midY), control: c)
-            ctx.stroke(p, with: .color(Sumi.hitsumyaku(scheme)),
-                       style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            ctx.stroke(p, with: .color(Sumi.hitsumyaku(scheme, zome)),
+                       style: StrokeStyle(lineWidth: zome == nil ? 2 : 3, lineCap: .round))
         }
         // 連綿の軌跡（薄墨）
         if stroke.count > 1 {
             var p = Path()
             p.move(to: stroke[0])
             for pt in stroke.dropFirst() { p.addLine(to: pt) }
-            ctx.stroke(p, with: .color(Sumi.trace(scheme)),
+            ctx.stroke(p, with: .color(Sumi.trace(scheme, zome)),
                        style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
         }
     }
@@ -242,7 +256,7 @@ struct FuzukueView: View {
         }
         .frame(width: 36)
         .padding(.vertical, 4)
-        .background(Sumi.slip(scheme), in: RoundedRectangle(cornerRadius: 6))
+        .background(Sumi.slip(scheme, zome), in: RoundedRectangle(cornerRadius: 6))
         .allowsHitTesting(false)
     }
 

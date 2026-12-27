@@ -67,6 +67,11 @@ public final class KeyboardState: ObservableObject {
     @Published public var oboeCount = 0
     /// 「覚えを全部消す」を一度押した（もう一度押すと消す）。
     @Published public var clearArmed = false
+    /// 書いてゐる文の情緒の色（core/src/iro.rs）。画面はこれで染まる。
+    ///
+    /// 量るのは**矢立が自分で書いた**今の段落（`written`）と打ちかけだけ。入力欄の文は読まない
+    /// ——`contextBefore` を色のために呼ぶこともしない（docs/privacy.md）。
+    @Published public private(set) var iro: Iro = .muji
     /// 長押しした候補の由来（ふりがなと出典）。`nil` なら見せてゐない。
     @Published public var yurai: Yurai? = nil
 
@@ -573,6 +578,18 @@ public final class KeyboardState: ObservableObject {
         redraw()
     }
 
+    /// 今の文の色。仮名を打つてゐる間は、候補の頭に見えてゐる変換した形で量る
+    /// （核の `iro::hakaru_bun` と同じ決め。もう変換してあるので二度は変換しない）。
+    private func measureIro() -> Iro {
+        var uchikake = ""
+        if converting {
+            uchikake = preedit
+        } else if preedit.count >= 2, let first = suggestions.first {
+            uchikake = first
+        }
+        return Iro.hakaru(kakareta: written, uchikake: uchikake, henkanChu: true)
+    }
+
     private func redraw() {
         saveOboeIfNeeded()
         closeYurai()  // 打てば由来の欄は閉ぢる（見てゐた候補はもう無いかもしれない）
@@ -586,6 +603,8 @@ public final class KeyboardState: ObservableObject {
         focusLength = range.length
         multiSegment = henkan.segments.count > 1
         (suggestions, suggestionPicks) = makeSuggestions()
+        let now = measureIro()
+        if now != iro { iro = now }
         if preedit != shownMarked {
             onMarked(preedit)
             shownMarked = preedit
