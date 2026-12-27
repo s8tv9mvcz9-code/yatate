@@ -54,7 +54,7 @@ PRICES = [
 ]
 UNKNOWN_PRICE = (5.0, 25.0)
 
-DEFAULT_BUDGET = 18.0  # 通算の上限（USD）。ヒロさんの希望は Foundry 全体で 20 USD 程度
+DEFAULT_BUDGET = 18.0  # 通算の上限（USD）。Foundry 全体で 20 USD 程度に収めるため
 DEFAULT_DAILY = 3.0  # 一日の上限（USD）
 MAX_TOKENS = 1500
 MAX_ROUNDS = 8  # 道具を呼ぶ往復の上限
