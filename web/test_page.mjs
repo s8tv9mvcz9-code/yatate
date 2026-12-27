@@ -164,7 +164,15 @@ try {
     assert.equal(await paper(), '金剛');
     assert.ok((await cands()).includes('↶ こんごう'));
     await shot('4-daian');
+    await cand('↶ こんごう');
+    assert.equal(await paper(), 'こんごう', '元の綴りへ一手で戻る');
+    await keys('Shift+Down', 'Shift+Down', 'Shift+Down');   // こんがふ・こんごふ・こむがう
+    assert.equal(await paper(), '金剛', 'Shift+↓ で代案を送る');
+    await keys('Shift+Up');
+    assert.equal(await paper(), 'こんごう', 'Shift+↑ で戻す');
+    await cand('こむがう');
     await key('確定');
+    assert.equal(await paper(), '金剛');
   });
 
   await test('候補の由来が長押しと Tab で出る', async () => {

@@ -872,6 +872,19 @@ mod tests {
     }
 
     #[test]
+    fn 語の途中で割れる綴りも代案から届く() {
+        let p = Peji::new();
+        p.send(yatate_kana, "がっこう");
+        let i = p
+            .col0(yatate_daian)
+            .iter()
+            .position(|d| d == "がくかう")
+            .unwrap();
+        assert_eq!(unsafe { yatate_take_daian(p.0, i) }, ACT_UPDATE);
+        assert_eq!(p.get(yatate_preedit), "學校");
+    }
+
+    #[test]
     fn 覚えを仕舞つて渡し忘れられる() {
         let p = Peji::new();
         assert_eq!(p.send(yatate_naosu, "きしや\t記者"), 1);
