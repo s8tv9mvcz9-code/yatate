@@ -85,6 +85,13 @@ fn 現代仮名遣ひの読みでは漢字に届かず綴りの代案が出る()
     // 歴史的仮名遣ひのままの読みには代案が無い（山・恩）
     assert!(jisho::tsuzuri_daian("やま").is_empty());
     assert_eq!(compose(&segment("やま")), "山");
+    // 月・玄 は合口なので ぐゑつ・ぐゑん だけ。助数詞の 箇月 も同じ
+    assert_ne!(compose(&segment("さんかげつ")), "三箇月");
+    assert_eq!(compose(&segment("さんかぐゑつ")), "三箇月");
+    assert!(jisho::tsuzuri_daian("かげつ").contains(&"かぐゑつ".to_string()));
+    // 一部だけが現代の綴りでも代案を出す。もう歴史的に書いた所（くわ）は残す
+    assert_eq!(jisho::tsuzuri_daian("げんくわん"), ["ぐゑんくわん"]);
+    assert!(jisho::tsuzuri_daian("ぐゑんくわん").is_empty());
 }
 
 #[test]
