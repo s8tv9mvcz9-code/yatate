@@ -204,7 +204,7 @@ LOUDS 化で数 MB、遅延ロードなので常駐は一部）。**辞書の質
   信頼して `deleteBackward` を確定字数分発行する。`documentContextBeforeInput` は
   近傍 ~300 字・ホスト依存なので、**中身を読んで使はない・送らない・頼らない**（§6）。
   見るのは「自前の記録した文がカーソルの直前にそのまま在るか」の確かめだけで
-  （反故と「文語」。在らなければ何もしない）、書き換へるのも自前の記録だけ。
+  （反故・「文語」・変換・補完。在らなければ使はない）、書き換へるのも自前の記録だけ。
 - 地球儀キー: `needsInputModeSwitchKey` が真なら表示し `handleInputModeList` を接続
   （審査 4.4.1 の「次のキーボードへ進む手段」義務）。
 - 候補列の縦書きは Core Text（`kCTVerticalFormsAttributeName` ＋
