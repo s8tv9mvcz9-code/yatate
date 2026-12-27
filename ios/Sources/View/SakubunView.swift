@@ -51,9 +51,11 @@ struct SakubunView: View {
     }
 
     @ViewBuilder private func output(_ r: Bungoka) -> some View {
+        let iro = Iro.hakaru(kakareta: r.text)
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("文語").font(.headline)
+                IroFuda(iro)
                 Spacer()
                 Button(copied ? "写した" : "写す") {
                     UIPasteboard.general.string = r.text
@@ -66,7 +68,13 @@ struct SakubunView: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
-                .background(Sumi.slip(scheme), in: RoundedRectangle(cornerRadius: 10))
+                // 書き直した文の情緒の色で紙を染める（色が立たなければ無地）
+                .background(
+                    iro.zome(scheme)?.ji ?? Sumi.slip(scheme),
+                    in: RoundedRectangle(cornerRadius: 10))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .strokeBorder(iro.zome(scheme)?.sashi ?? .clear, lineWidth: 1.5))
         }
 
         VStack(alignment: .leading, spacing: 8) {

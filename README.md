@@ -18,6 +18,8 @@
 - **ゐ・ゑ が第一級** — わ行の 1 段目・3 段目として一動作で書ける。
 - **旧字体は機械が確定する** — 新字体→旧字体は 1:1 の写像なので、
   モデルの気分に任せず 288 字の表で決める（國・學・氣・體）。
+- **情緒の色** — 書いてゐる文の情調（春光・哀愁・夕燒の情炎…）を伝統色に写し、鍵盤や紙面をその色に染める。
+  端末の中だけで決まり、iPhone・Android・web で同じ文なら同じ色になる。
 - **墨の氣配** — 鍵の濃淡が「次に来やすい文字」を示す。青空文庫の旧字旧仮名から
   数へた文語の連なりで、端末内で求める。最有力の一手へは**筆脈**（淡い一画）が走る。
 - **作文（文語化）** — 現代の文を書くと、文末（です→なり・ました→けり・ません→ず）・
@@ -162,6 +164,7 @@ main に入るたび、GitHub Releases の同じ場所が新しくなる（ど�
 | web | [web-latest](https://github.com/s8tv9mvcz9-code/yatate/releases/tag/web-latest) | 要らない（静的なファイル一式） |
 | Windows | [windows-latest](https://github.com/s8tv9mvcz9-code/yatate/releases/tag/windows-latest) | 未署名 |
 | macOS | [macos-latest](https://github.com/s8tv9mvcz9-code/yatate/releases/tag/macos-latest) | 開発者署名・公証なし（ad-hoc） |
+| 書記（Mac で起こし、LAN の端末のブラウザで開く） | 同じ [macos-latest](https://github.com/s8tv9mvcz9-code/yatate/releases/tag/macos-latest) の `yatate-shoki-macos.zip` | 同上。Foundry の鍵は自分で用意する |
 
 変はつた所に関はる版だけが組まれるので、版ごとに元のコミットが違ふことがある（各リリースの説明に書いてある）。
 揃へるには、main で Android CI・Web Release・Windows CI・Apple CI を手で起こす。

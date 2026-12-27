@@ -619,6 +619,34 @@ final class KeyboardStateTests: XCTestCase {
         s.bungokaBeforeCursor()
         XCTAssertEqual(f.text, before, "記録した文がカーソルの直前に無ければ何もしない")
     }
+
+    // MARK: - 情緒の色
+
+    /// 打つてゐる間から色が差し、確定しても残り、欄が替はれば消える。
+    func testIroFollowsWhatYatateWrote() {
+        let s = KeyboardState()
+        let f = Field()
+        f.attach(s)
+        XCTAssertNil(s.iro.zome(.light), "何も書いてゐなければ無地")
+        for ch in "かなしきなみだ" { s.tap(String(ch), from: .gyo("か")) }
+        XCTAssertEqual(s.iro.mei, "藍鼠", "仮名のうちから色が差す")
+        XCTAssertNotNil(s.iro.zome(.light))
+        XCTAssertNotNil(s.iro.zome(.dark))
+        s.convert()
+        s.commit()
+        XCTAssertEqual(s.iro.mei, "藍鼠")
+        XCTAssertEqual(s.iro, Iro.hakaru(kakareta: f.text), "核に直に量らせた色と同じ")
+        s.documentChanged()
+        XCTAssertNil(s.iro.zome(.light), "欄が替はれば無地へ戻る")
+    }
+
+    /// 元から欄に在つた文では染まらず、色のために欄の文を読みもしない（docs/privacy.md）。
+    func testIroNeverReadsTheField() {
+        let s = KeyboardState()
+        s.contextBefore = { "悲しき涙の秋雨" }
+        s.contextChanged()
+        XCTAssertNil(s.iro.zome(.light))
+    }
 }
 
 extension Henkan {

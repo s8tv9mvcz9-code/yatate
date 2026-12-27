@@ -102,6 +102,7 @@ targets:
       - path: ../macos
         excludes:
           - "YatateIME/**"
+          - "*.sh"   # 手元の導入の道具。除かないと文机の束に資源として混ざる
       - path: Sources/View/FuzukueView.swift   # iOS 版と同じ実体を共有
     dependencies:
       - package: YatateCore
