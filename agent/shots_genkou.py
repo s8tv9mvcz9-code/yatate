@@ -80,7 +80,7 @@ HAKARU = r"""
   const W = innerWidth, H = innerHeight;
   for (const e of document.querySelectorAll("#obi, #obi > *")) {
     const b = e.getBoundingClientRect();
-    if (b.width && (b.left < -1 || b.top < -1 || b.right > W + 1 || b.bottom > H + 1)) bad.push("帶の「" + (e.textContent || e.id).slice(0, 8) + "」が畫面の外へ");
+    if (b.width && (b.left < -1 || b.top < -1 || b.right > W + 1 || b.bottom > H + 1)) bad.push("帶の「" + (e.textContent || e.id).slice(0, 8) + "」が畫面の外へ " + [b.left, b.top, b.right, b.bottom].map(Math.round) + " / " + [W, H]);
   }
   const t = document.getElementById("tsukue");
   if (t.clientWidth < 120) bad.push("紙の幅が狹い " + t.clientWidth);
@@ -295,6 +295,21 @@ def tamesu(page, base, kind, tag, out, bad):
         page.keyboard.insert_text("x")
         g = page.evaluate(GENKOU)
         must([d["m"] for d in g["dan"]] == ["ほしx"], f"筆を通らない字 {g['dan']}")
+        # 推敲 — 理由を添へて擧げ、殘す・採る・一手で戻す
+        page.evaluate("""() => { const G = window.genkou; G.kaeru(["私は学校《がくかう》へ行っていた。「今日はいい天気だと思います」と言った。", "国は変わらない。"].map((x) => G.yomuDan(x)), { p: 0, o: 0 }); }""")
+        page.locator('[data-hiku="suikou"]').click()
+        page.wait_for_timeout(150)
+        toru(page, out / f"{tag}-g0-suikou.png")
+        n = page.locator("#suikou-retsu .nao").count()
+        page.locator("#suikou-retsu .nao").first.locator("button").nth(2).click()       # 学 は殘す
+        must(page.locator("#suikou-retsu .nao").count() == n - 1, "推敲の「殘す」")
+        page.locator("#toru-subete").click()
+        g = page.evaluate(GENKOU)
+        must([d["m"] for d in g["dan"]] == ["私は学校へ行つてゐた。「今日はいい天氣だと思ひます」と言つた。", "國は變はらない。"], f"推敲を採る {g['dan']}")
+        must(g["dan"][0]["s"] == [{"t": "rubi", "s": 2, "e": 4, "y": "がくかう"}], f"推敲でふりがなが殘る {g['dan'][0]['s']}")
+        page.locator("#modosu").click()
+        must(page.evaluate(GENKOU)["dan"][1]["m"] == "国は変わらない。", "推敲は一手で戻る")
+        page.locator('#hikidashi section:not([hidden]) .tojiru').click()
     elif os.environ.get("YATATE_SHOTS_FUDE"):
         bad.append("web/dist が無い（./web/build.sh を先に）")
 

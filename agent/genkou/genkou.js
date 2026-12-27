@@ -6,6 +6,7 @@ import * as O from "./oku.js";
 import { Shimen } from "./shimen.js";
 import { YOSHI, kumu } from "./kumi.js";
 import { FudeKami } from "./fudegami.js";
+import { miru, kagi } from "./suikou.js";
 
 const $ = (s) => document.getElementById(s);
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.map(String)); return e; };
@@ -82,6 +83,7 @@ function kawatta() {
   clearTimeout(machi);
   machi = setTimeout(nokosu, 900);
   sagasuTori();
+  if (dete === "suikou") { clearTimeout(suiMachi); suiMachi = setTimeout(suikou, 250); }
   miseruShirase();
 }
 const kara = () => !g.dai && !g.saku && g.dan.every((d) => !d.m);
@@ -170,6 +172,7 @@ function hiku(na) {
   if (dete === "tana") tana();
   if (dete !== "suru" && shitamiChu()) shitami(false);
   if (dete === "sagasu") $("h-nani").focus();
+  if (dete === "suikou") suikou(); else kesuHikari("suikou");
   if (!dete) kesuHikari("sagasu");
   miseruErabi();
 }
@@ -354,6 +357,7 @@ async function fudeYobu() {
   } catch { return; }      // 組んでゐない。端末の日本語入力で書ける
   new ResizeObserver(awaseru).observe(fude.dai);
   $("fude").hidden = false;
+  document.querySelector('[data-hiku="suikou"]').hidden = false;
   let oboe = null;
   try { oboe = localStorage.getItem(HIKAE_FUDE); } catch { /* 殘せない端末では毎囘付ける */ }
   fudeTsukeru(oboe !== "0");
@@ -363,6 +367,53 @@ $("fude").onclick = () => {
   try { localStorage.setItem(HIKAE_FUDE, fuderu ? "1" : "0"); } catch { /* 上に同じ */ }
 };
 for (const i of ["obi", "hikidashi"]) $(i).addEventListener("click", kimeru, true);
+
+// ── 推敲 ── 直し方は核、選ぶのは書き手（suikou.js）
+let suiMachi = 0, mite = "seikana", nao = [];
+const SUI_NARABI = 120;               // 一度に並べる數（殘りは採る・殘すたびに繰り上がる）
+const mita = { seikana: new WeakMap(), bungo: new WeakMap() };   // 段は書き換へずに作り直すので、同じ段は二度見ない
+const KAKU = {
+  seikana: (t) => ({ text: fude.core.seikana(t), get kaki() { return fude.core.seikanaKaki(t); } }),
+  bungo: (t) => ({ text: fude.core.bungoka(t), get kaki() { return fude.core.bungokaKaki(t); } }),
+};
+function suikou() {
+  if (!fude || dete !== "suikou") return;
+  const mama = new Set(g.mama), oboe = mita[mite];
+  let nokoshi = 0;
+  nao = [];
+  g.dan.forEach((d, p) => {
+    if (!oboe.has(d)) oboe.set(d, miru(d.m, KAKU[mite], mite === "bungo"));
+    for (const h of oboe.get(d)) if (mama.has(kagi(h))) nokoshi++; else nao.push({ ...h, p });
+  });
+  hikari("suikou", nao.slice(0, 1000).filter((h) => h.e > h.s).map((h) => kami.han({ p: h.p, o: h.s }, { p: h.p, o: h.e })));
+  for (const b of document.querySelectorAll("[data-mite]")) b.setAttribute("aria-pressed", String(b.dataset.mite === mite));
+  $("suikou-note").textContent = nao.length ? kansuu(nao.length) + "箇所" + (nao.length > SUI_NARABI ? "（初めの" + kansuu(SUI_NARABI) + "箇所を並べる）" : "") + (mite === "bungo" ? "　文ごとに書き直す" : "　文體は變へず、字と仮名遣ひだけ")
+    : mite === "bungo" ? "文語に直す所は無い" : "字も仮名遣ひも整つてゐる";
+  $("toru-subete").disabled = !nao.length;
+  $("mama-wasureru").hidden = !nokoshi;
+  $("suikou-retsu").replaceChildren(...nao.slice(0, SUI_NARABI).map((h) => {
+    const r = el("div", "gyou nao"), b = el("button", "gen"), t = el("button", "omo", "採る"), z = el("button", "", "殘す");
+    b.type = t.type = z.type = "button";
+    b.append(h.mae, el("del", "", h.kara), el("ins", "", h.ins), h.ato, el("small", "", h.wake));
+    b.onclick = () => kami.erabu({ p: h.p, o: h.s }, { p: h.p, o: h.e });
+    t.onclick = () => toru([h]);
+    z.onclick = () => { g = { ...g, mama: [...g.mama, kagi(h)] }; kawatta(); suikou(); };
+    for (const x of [b, t, z]) x.addEventListener("mousedown", (e) => e.preventDefault());
+    r.append(b, t, z);
+    return r;
+  }));
+}
+/** 直しを採る。後ろから當てるので、前の位置はずれない。幾つ採つても一手 */
+function toru(hs) {
+  const dans = g.dan.slice();
+  for (const h of hs.toReversed()) if (dans[h.p] && dans[h.p].m.slice(h.s, h.e) === h.kara) dans[h.p] = K.naosu(dans[h.p], h.s, h.e, h.ins);
+  const h = hs[0], o = h.s + (hs.length === 1 ? h.ins.length : 0);
+  kaeru(dans, { p: h.p, o });
+  suikou();
+}
+for (const b of document.querySelectorAll("[data-mite]")) b.onclick = () => { mite = b.dataset.mite; suikou(); };
+$("toru-subete").onclick = () => { const n = nao.length; if (n) { toru(nao); shiraseru(kansuu(n) + "箇所を直した（「戻す」一つで元に）"); } };
+$("mama-wasureru").onclick = () => { g = { ...g, mama: [] }; kawatta(); suikou(); };
 
 // ── 探す・置き換へる ──
 let ataru = [], doko = -1;
