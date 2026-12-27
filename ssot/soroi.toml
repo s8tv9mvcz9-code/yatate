@@ -150,12 +150,9 @@ web.ari = "web/kenban.js: hitsumyaku"
 [[kinou]]
 na = "情緒の色"
 kuchi = ["yatate_iro", "nativeIro"]
-iphone.mada = "作つてゐる最中"
-iphone.shirushi = ["yatate_iro("]
-android.mada = "作つてゐる最中"
-android.shirushi = ["nativeIro"]
-web.mada = "作つてゐる最中"
-web.shirushi = ["x.yatate_iro"]
+iphone.ari = "ios/YatateKeyboard/FutakudariView.swift: state.iro.zome"
+android.ari = "android/app/src/main/kotlin/jp/yatate/ime/YatateInputMethodService.kt: Core.iro("
+web.ari = "web/yatate.js: core.iro("
 
 [[kinou]]
 na = "原器（物理鍵盤）"

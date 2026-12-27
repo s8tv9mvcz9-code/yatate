@@ -27,8 +27,12 @@ on:
       - "core/**" # 黄金ベクトルと核の実体
       - "ssot/**"
       - "scripts/build-apple-ffi.sh"
+      - "mcp/**" # 書記と yatate-mcp の配布物（yatate-shoki-macos.zip）
+      - "agent/**"
       - "scripts/macos-*"
       - "scripts/macos-haifu/**"
+      - "scripts/shoki-*"
+      - "scripts/shoki-haifu/**"
       - ".github/workflows/ios-ci.yml"
   pull_request:
     paths:
@@ -38,8 +42,12 @@ on:
       - "core/**"
       - "ssot/**"
       - "scripts/build-apple-ffi.sh"
+      - "mcp/**" # 書記と yatate-mcp の配布物（yatate-shoki-macos.zip）
+      - "agent/**"
       - "scripts/macos-*"
       - "scripts/macos-haifu/**"
+      - "scripts/shoki-*"
+      - "scripts/shoki-haifu/**"
       - ".github/workflows/ios-ci.yml"
   workflow_dispatch:
 concurrency:
@@ -209,10 +217,25 @@ jobs:
           bash "$D/install.sh" --remove
           test ! -e "$IME"
 
+      # 書記（Mac で起こし、LAN の端末からブラウザで開くチャット）と yatate-mcp
+      - name: 書記と yatate-mcp を配る形に組む
+        run: ./scripts/shoki-haifu.sh "$GITHUB_WORKSPACE/yatate-shoki-macos.zip" "$GITHUB_SHA"
+
+      # Foundry の設定は偽物を渡し、Foundry を呼ばない口（頁と道具）だけを叩く。費用は掛からない。
+      - name: 書記の zip を解いて起こしてみる
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP/shoki-open"; mkdir -p "$T"
+          ditto -x -k yatate-shoki-macos.zip "$T"
+          xattr -r -w com.apple.quarantine "0081;00000000;CI;" "$T/yatate-shoki"
+          ./scripts/shoki-tamesu.sh "$T/yatate-shoki"
+
       - uses: actions/upload-artifact@v4
         with:
           name: yatate-macos
-          path: yatate-macos.zip
+          path: |
+            yatate-macos.zip
+            yatate-shoki-macos.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -238,9 +261,10 @@ jobs:
             gh release create macos-latest --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
               --prerelease --title "macOS（ローリング・未公証）" --notes "main の最新。" || \
             gh release view macos-latest --repo "$GITHUB_REPOSITORY" >/dev/null
-          gh release upload macos-latest yatate-macos.zip --clobber --repo "$GITHUB_REPOSITORY"
-          notes=$(printf '%s\n\n%s\n\n%s\n' \
-            "main の最新（commit: ${GITHUB_SHA}）。macOS 13 以降、Apple Silicon ／ Intel の両方。入力方式と文机（アプリ）を含む。" \
-            "**Apple の開発者署名も公証も無い**ので、そのまま開くと macOS が「開発元を確かめられない」と止める。出どころを信じられるときだけ、同梱の README.txt の手順（\`bash install.sh\`）で入れること。" \
-            "入れたあとはログアウトして入り直し、システム設定 → キーボード → 入力ソースで「矢立（文語 IME）」を足す。")
+          gh release upload macos-latest yatate-macos.zip yatate-shoki-macos.zip --clobber --repo "$GITHUB_REPOSITORY"
+          notes=$(printf '%s\n\n%s\n\n%s\n\n%s\n' \
+            "main の最新（commit: ${GITHUB_SHA}）。macOS 13 以降、Apple Silicon ／ Intel の両方。\`yatate-macos.zip\` は入力方式と文机（アプリ）。" \
+            "\`yatate-shoki-macos.zip\` は書記——Mac で起こし、その Mac や同じ LAN の iPhone のブラウザで開く縦書きのチャット（と、その道具の yatate-mcp）。自分の Azure AI Foundry の鍵が要り、使つた分はそこに請求される。鍵は入つてゐない。起こし方は同梱の README.txt。" \
+            "**Apple の開発者署名も公証も無い**ので、そのまま開くと macOS が「開発元を確かめられない」と止める。出どころを信じられるときだけ、それぞれに同梱の README.txt の手順で入れること。" \
+            "入力方式は、入れたあとログアウトして入り直し、システム設定 → キーボード → 入力ソースで「矢立（文語 IME）」を足す。")
           gh release edit macos-latest --repo "$GITHUB_REPOSITORY" --notes "$notes"

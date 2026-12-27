@@ -133,6 +133,21 @@ export class Core {
     return table(this._ask(this.x.yatate_kenten, text)).map((r) => ({ rule: r[0], found: r[4], note: r[5] }));
   }
   seiji(text) { return this._ask(this.x.yatate_seiji, text); }
+  /**
+   * 情緒の色 {hex, mei, jouchou: [名], some: {hiru, yoru}|null}。色の一揃ひは核が決める
+   * （core/src/iro.rs）。kaki は書いた段落、uchi は打ちかけ、henkan は変換した形か。
+   */
+  iro(kaki, uchi, henkan) {
+    const out = { hex: '', mei: '', jouchou: [], some: null };
+    const some = {};
+    for (const [kind, a, b, ...c] of table(this._ask(this.x.yatate_iro, `${henkan ? 1 : 0}\t${uchi}\t${kaki}`))) {
+      if (kind === 'iro') Object.assign(out, { hex: a, mei: b });
+      else if (kind === 'jouchou') out.jouchou.push(b);
+      else some[a] = { ji: b, men: c[0], fuchi: c[1], sumi: c[2], sashi: c[3], moji: c[4] };
+    }
+    if (some.hiru && some.yoru) out.some = some;
+    return out;
+  }
 
   // ── 鍵盤の図（頁は配列表を持たない）──
   /** code → {first, second}（原器） */

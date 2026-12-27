@@ -108,6 +108,11 @@ public final class KeyboardState: ObservableObject {
     }
     /// 「文語」で書き直せる文が在るか（矢立が書いた段落が空でないか）。
     @Published public private(set) var canBungoka = false
+    /// 書いてゐる文の情緒の色（core/src/iro.rs）。画面はこれで染まる。
+    ///
+    /// 量るのは**矢立が自分で書いた**今の段落（`written`）と打ちかけだけ。入力欄の文は読まない
+    /// ——`contextBefore` を色のために呼ぶこともしない（docs/privacy.md）。
+    @Published public private(set) var iro: Iro = .muji
     /// 記録の上限（字）。文語化は文の尻を見るので、古い頭は落としてよい。
     static let writtenLimit = 400
     /// 打つてゐる間の候補を作るための、もう一つの核。本物の状態には触れない。
@@ -618,6 +623,18 @@ public final class KeyboardState: ObservableObject {
         redraw()
     }
 
+    /// 今の文の色。仮名を打つてゐる間は、候補の頭に見えてゐる変換した形で量る
+    /// （核の `iro::hakaru_bun` と同じ決め。もう変換してあるので二度は変換しない）。
+    private func measureIro() -> Iro {
+        var uchikake = ""
+        if converting {
+            uchikake = preedit
+        } else if preedit.count >= 2, let first = suggestions.first {
+            uchikake = first
+        }
+        return Iro.hakaru(kakareta: written, uchikake: uchikake, henkanChu: true)
+    }
+
     private func redraw() {
         saveOboeIfNeeded()
         closeYurai()  // 打てば由来の欄は閉ぢる（見てゐた候補はもう無いかもしれない）
@@ -643,5 +660,7 @@ public final class KeyboardState: ObservableObject {
             onMarked(preedit)
             shownMarked = preedit
         }
+        let now = measureIro()
+        if now != iro { iro = now }
     }
 }
