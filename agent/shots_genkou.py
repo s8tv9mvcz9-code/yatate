@@ -161,6 +161,58 @@ NOSERU = "(gs) => { const G = window.genkou; G.kaeru(gs.map((x) => (x.startsWith
 GENKOU = "() => JSON.parse(JSON.stringify(window.genkou.g))"
 
 
+# 筆 — 矢立の變換を紙で打つ。打ちかけは形にも控へにも入らず、確定は一手になり、讀みが漢字に添ふ
+FUDE = r"""
+async () => {
+  const { Op } = await import("/ime/core.js");
+  const G = window.genkou, F = G.fude, K = G.kami, bad = [], kami = document.getElementById("kami");
+  if (!F) return ["筆が載らない"];
+  const c = F.core, kata = () => JSON.stringify(G.g.dan), kana = (t) => F.run(() => c.kana(t));
+  const must = (ok, what) => { if (!ok) bad.push(what + " " + kata()); };
+  const okeba = (bun, o) => { G.kaeru(bun.map((x) => G.yomuDan(x)), { p: 0, o }); F.use(kami); };
+  okeba([""], 0);
+  kana("けふはよいてんきだ");
+  must(kami.textContent === "けふはよいてんきだ" && G.g.dan[0].m === "", "打ちかけが紙に出ない・形に入つた");
+  F.convert();
+  must(kami.querySelectorAll(".uchikake").length === c.segments.length && kami.querySelector(".uchikake.focus"), "文節の線");
+  F.commit();
+  must(G.g.dan[0].m === "今日はよい天氣だ" && G.g.dan[0].s.map((x) => x.t + x.y).join() === "yomiけふ,yomiてんき", "確定と讀み");
+  K.modosu();
+  must(G.g.dan[0].m === "", "確定は一手で戻る");
+  K.yarinaosu();
+  must(G.g.dan[0].m === "今日はよい天氣だ", "やり直す");
+  // ふりがなの字の間で打ちかけて、やめれば元のまま
+  okeba(["金剛《こむがう》と雪《ゆき》。私は走つた。"], 1);
+  const mae = kata();
+  kana("やま"); F.op(Op.CANCEL);
+  if (c.composing) F.op(Op.CANCEL);
+  must(kata() === mae && JSON.stringify(K.dan) === mae, "やめたら元のまま");
+  // 選んだ所は打ちかけに替はる
+  K.erabu({ p: 0, o: 3 }, { p: 0, o: 4 });
+  kana("はな"); F.convert(); F.commit();
+  must(G.g.dan[0].m === "金剛と花。私は走つた。", "選んだ所を打ち替へる");
+  F.undo();
+  F.op(Op.CANCEL); if (c.composing) F.op(Op.CANCEL);
+  must(G.g.dan[0].m === "金剛と。私は走つた。", "取消");
+  // 文語へ — 變はらない文のふりがなは殘り、取消で戻る
+  const n = G.g.dan[0].m.length, b = G.g.dan[0];
+  K.erabu({ p: 0, o: n }, { p: 0, o: n });
+  F.bungo();
+  must(G.g.dan[0].m !== b.m && G.g.dan[0].s.some((x) => x.t === "rubi" && x.y === "こむがう"), "文語へ直してもふりがなは殘る");
+  F.undo();
+  must(G.g.dan[0].m === b.m, "文語の取消");
+  F.erase();
+  must(G.g.dan[0].m === b.m.slice(0, -1), "一字消す");
+  F.enter(); must(G.g.dan.length === 2, "改行");
+  F.erase(); must(G.g.dan.length === 1, "段を繋ぐ");
+  // 頁の釦を押せば、打ちかけは決まつてから働く
+  kana("ほし"); document.querySelector('[data-hiku="sagasu"]').click();
+  must(!c.composing && G.g.dan[0].m.endsWith("ほし"), "釦の前に決まる");
+  document.querySelector('#hikidashi section:not([hidden]) .tojiru').click();
+  return bad;
+}
+"""
+
 # 長い見本 — 頁を跨ぐ段・終りに來る見出し・改丁
 NAGAI = [WABUN[0], WABUN[1] * 9, *(WABUN[1:3] * 4), "夏［＃「夏」は中見出し］", WABUN[2] * 12, "［＃改丁］" + KANBUN[0], *KANBUN[1:], "".join(KANBUN) * 5, WABUN[4]]
 
@@ -214,6 +266,37 @@ def tamesu(page, base, kind, tag, out, bad):
         page.wait_for_timeout(100)
         g = page.evaluate(GENKOU)
         must(g["dan"][0] == {"m": "今日は", "s": [{"t": "yomi", "s": 0, "e": 2, "y": "けふ"}]}, f"變換の讀み {g['dan'][0]}")
+
+    # 筆（web 版の部品）。實の鍵でも打つ — 鍵は場所（code）で引くので、何の字が出る鍵盤でもよい
+    if (ya.IME_DIR / "fude.js").is_file():
+        page.wait_for_function("() => window.genkou.fude", timeout=20000)
+        bad += [f"{tag} 筆: {b}" for b in page.evaluate(FUDE)]
+        page.evaluate("() => { const G = window.genkou; G.kaeru([G.yomuDan('')], { p: 0, o: 0 }); G.kami.view.focus(); }")
+        for k in ("KeyD", "KeyG"):
+            page.keyboard.press(k)
+        uchi = page.evaluate("() => window.genkou.fude.core.yomi")
+        page.keyboard.press("Space")
+        page.wait_for_timeout(100)
+        toru(page, out / f"{tag}-g0-fude.png")
+        page.keyboard.press("Enter")
+        # 硝子の鍵盤（觸れる端末では初めから出てゐる）と紙が重ならず、紙が三行は見える
+        page.evaluate("() => { window.genkou.fude.garasu = true; }")
+        page.wait_for_timeout(200)
+        toru(page, out / f"{tag}-g0-garasu.png")
+        k = page.evaluate("""() => { const a = document.getElementById("tsukue").getBoundingClientRect(), b = window.genkou.fude.dai.getBoundingClientRect();
+          return { w: a.width, h: a.height, kasanaru: Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2 }; }""")
+        must(not k["kasanaru"] and k["w"] > 150 and k["h"] > 200, f"鍵盤の出てゐる時の紙 {k}")
+        page.evaluate("() => { window.genkou.fude.garasu = false; }")
+        page.wait_for_timeout(200)
+        g = page.evaluate(GENKOU)
+        must(uchi and len(g["dan"]) == 1 and g["dan"][0]["m"], f"實の鍵で打つ {uchi!r} {g['dan']}")
+        # 配列に無い字が筆を通らずに入る時は、先に打ちかけが決まる（打ちかけごと形に混ざらない）
+        page.evaluate("() => { const G = window.genkou; G.kaeru([G.yomuDan('')], { p: 0, o: 0 }); G.fude.run(() => G.fude.core.kana('ほし')); G.kami.view.focus(); }")
+        page.keyboard.insert_text("x")
+        g = page.evaluate(GENKOU)
+        must([d["m"] for d in g["dan"]] == ["ほしx"], f"筆を通らない字 {g['dan']}")
+    elif os.environ.get("YATATE_SHOTS_FUDE"):
+        bad.append("web/dist が無い（./web/build.sh を先に）")
 
     # 和文 — 界線・ふりがな・禁則
     page.evaluate(NOSERU, WABUN)

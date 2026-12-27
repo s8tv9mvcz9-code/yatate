@@ -625,7 +625,7 @@ class TestServe(Base):
         code, h, body = self.get("/genkou")
         self.assertEqual(code, 200)
         self.assertIn("矢立の原稿", body)
-        self.assertIn("script-src 'self';", h["Content-Security-Policy"])
+        self.assertIn("script-src 'self' 'wasm-unsafe-eval';", h["Content-Security-Policy"])
         for n in ya.GENKOU_FILES:
             code, h, body = self.get("/genkou/" + n)
             self.assertEqual((code, h["Content-Type"]), (200, ya.GENKOU_FILES[n]))
