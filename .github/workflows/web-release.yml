@@ -1,0 +1,105 @@
+name: Web Release
+# web の殻（web/）を zip にまとめ、main の最新を web-latest へ載せる。
+#
+# 中身の正しさ（cargo test・clippy・出口表）は core-ci.yml の web-shell が見る。ここが見るのは
+# **配る形になつてゐるか**——解いた zip を配つて、ブラウザで核が起きるところまで。
+# すべて ubuntu（課金 1 倍）で回る。
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "core/**"
+      - "LICENSE"
+      - "NOTICE.md"
+      - ".github/workflows/web-release.yml"
+  pull_request:
+    paths:
+      - "web/**"
+      - ".github/workflows/web-release.yml"
+  workflow_dispatch: # 一式を同じコミットで揃へるときに手で回す
+
+concurrency:
+  group: web-release-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: 配布物（web）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust の支度
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add wasm32-unknown-unknown
+
+      - name: 組んで検める
+        run: ./web/build.sh
+
+      - name: zip にまとめる
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/stage/yatate-web"
+          mkdir -p "$D"
+          cp -R web/dist/. "$D/"
+          cp web/haifu-README.txt "$D/README.txt"
+          cp LICENSE NOTICE.md "$D/"
+          printf 'commit: %s\n' "$GITHUB_SHA" > "$D/VERSION.txt"
+          (cd "$RUNNER_TEMP/stage" && zip -qr "$GITHUB_WORKSPACE/yatate-web.zip" yatate-web)
+          ls -l yatate-web.zip
+
+      # 頁は核が読めなくても「読み込めませんでした」と書いて静かに止まるので、
+      # 実際にブラウザで開き、起動を終へて配列の鍵の数が出るところまで見る。
+      - name: 解いた物をブラウザで開いて核が起きるか
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/open" && unzip -q yatate-web.zip -d "$RUNNER_TEMP/open"
+          python3 -m http.server 8765 --directory "$RUNNER_TEMP/open/yatate-web" >/dev/null 2>&1 &
+          SERVER=$!
+          trap 'kill $SERVER' EXIT
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null http://localhost:8765/
+          google-chrome --headless=new --no-sandbox --disable-gpu --virtual-time-budget=20000 \
+            --dump-dom http://localhost:8765/ > dom.html
+          grep -o 'id="status"[^<]*' dom.html || true
+          grep -Eq '原器 [1-9][0-9]* 鍵' dom.html || { echo "::error::頁が起動を終へてゐない"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yatate-web
+          path: yatate-web.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  # ── main の最新を、同じ URL で拾へるローリングリリースへ添付する ──
+  publish:
+    name: ローリングリリース（web-latest）
+    needs: package
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: yatate-web
+      - name: 添付
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # view が一時障害で失敗しても create の 422 で落ちないやう三段構へ
+          gh release view web-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create web-latest --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --prerelease --title "web（ローリング）" --notes "main の最新。" || \
+            gh release view web-latest --repo "$GITHUB_REPOSITORY" >/dev/null
+          gh release upload web-latest yatate-web.zip --clobber --repo "$GITHUB_REPOSITORY"
+          notes=$(printf '%s\n\n%s\n' \
+            "main の最新（commit: ${GITHUB_SHA}）。静的なファイル一式。" \
+            "解いて、その階で \`python3 -m http.server 8000\` を走らせ、http://localhost:8000/ を開く（index.html を直に開いても動かない）。自分のサイトへそのまま置いても動く。詳しくは同梱の README.txt を参照。")
+          gh release edit web-latest --repo "$GITHUB_REPOSITORY" --notes "$notes"
