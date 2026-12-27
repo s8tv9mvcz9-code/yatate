@@ -42,7 +42,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from tana import Kuichigai, Nai, Tana, Tanmatsu  # noqa: E402
+from tana import Kuichigai, Nai, Tana  # noqa: E402
 
 VERSION = "0.2.0"
 MCP_VERSION = "2026-07-28"
@@ -1052,7 +1052,6 @@ def make_handler(
     hosts = hosts or []
     genkou = genkou or Path(os.environ.get("YATATE_GENKOU") or CONFIG_DIR / "genkou").expanduser()
     tana = Tana(genkou)
-    tanmatsu = Tanmatsu(genkou / ".tanmatsu.json")
 
     class H(BaseHTTPRequestHandler):
         server_version = "yatate-agent/" + VERSION
@@ -1113,21 +1112,11 @@ def make_handler(
             given = a[7:].strip() if a[:7].lower() == "bearer " else ""
             return bool(given) and hmac.compare_digest(given.encode(), token.encode())
 
-        def _kono_mac(self) -> bool:
-            """書記の走る機械の上の瀏覽器からか。"""
-            try:
-                ip = ipaddress.ip_address(self.client_address[0])
-            except ValueError:
-                return False
-            if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
-                ip = ip.ipv4_mapped
-            return ip.is_loopback
-
         def _genkou_yoi(self) -> bool:
-            """原稿の讀み書き — LAN の内でも、此の Mac 自身か、一度許した端末だけ。"""
-            if self._authed() and (self._kono_mac() or tanmatsu.yoi(self.headers.get("X-Yatate-Tanmatsu"))):
+            """原稿の讀み書き — 書記の他の頁と同じく LAN の内なら通す（番地と名の見張りは _guard、よその頁は _post_ok）。"""
+            if self._authed():
                 return True
-            self._json(401, {"error": "此の端末は未だ許されてゐない"})
+            self._json(401, {"error": "合言葉が要る"})
             return False
 
         def _genkou_get(self, path: str) -> None:
@@ -1137,7 +1126,7 @@ def make_handler(
                 self._send(200, (GENKOU_DIR / path).read_bytes(), GENKOU_FILES[path], cache="no-cache", csp=GENKOU_CSP)
             elif path == "tana":
                 if self._genkou_yoi():
-                    self._json(200, {**tana.tana(), "konoMac": self._kono_mac()})
+                    self._json(200, tana.tana())
             elif path.startswith("yomu/"):
                 if self._genkou_yoi():
                     try:
@@ -1152,19 +1141,6 @@ def make_handler(
         def _genkou_post(self, path: str) -> None:
             req = self._post_ok(MAX_GENKOU)
             if req is None:
-                return
-            if path == "yurusu":
-                kagi = tanmatsu.yurusu(req.get("fuchou"))
-                if kagi:
-                    self._json(200, {"kagi": kagi})
-                else:
-                    self._json(403, {"error": "數字が違ふか、時が過ぎた。Mac の棚で新しい數字を出す"})
-                return
-            if path == "fuchou":
-                if not self._kono_mac():
-                    self._json(403, {"error": "數字は書記の走る Mac の上の頁でだけ出せる"})
-                    return
-                self._json(200, {"fuchou": tanmatsu.fuchou()})
                 return
             if path not in ("nokosu", "suteru", "hirou"):
                 self._json(404, {"error": "無い"})

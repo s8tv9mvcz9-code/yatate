@@ -351,6 +351,8 @@ try {
   await test('長音符と句讀點の鍵は、縱の字形で見せる', async () => {
     const wm = await js("return all('#kenban .key').filter(e => ['ー', '、', '。'].includes(e.textContent)).map(e => getComputedStyle(e.firstChild).writingMode)");
     assert.deepEqual(wm, ['vertical-rl', 'vertical-rl', 'vertical-rl']);
+    // 消す鍵の矢は、前の字の在る上を向く（九十度右へ回す）
+    assert.equal(await js("return getComputedStyle(all('#kenban .kesu')[0]).transform.replace(/e-\\d+/g, '').split(',')[1].trim()"), '1');
   });
 
   await test('紙は縦書きで、長く書いても書いてゐる所が見える', async () => {

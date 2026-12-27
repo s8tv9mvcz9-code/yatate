@@ -148,6 +148,8 @@ button:hover { border-color: var(--usu); }
 /* 横に寝てはならない札（ー・、・。・括弧）は、縱の字形で見せる。鍵そのものを縱に組むと、
    Safari では格子の升に伸びずに縮むので、中の字だけを組む */
 .tateji { display: inline-block; writing-mode: vertical-rl; text-orientation: mixed; vertical-align: middle; }
+/* 縱書きでは前の字は上に在るので、消す鍵の矢は上を向く */
+.tate .kesu { display: inline-block; transform: rotate(90deg); }
 /* 濁點は字の右肩の形なので、札では眞中へ寄せる */
 .dakuten { display: inline-block; font-size: 1.7rem; transform: translate(.28em, .22em); }
 /* 星 — 觸れた時だけ出る。色は制帽（濃紺の地・緋の輪・金の星）で、情緒の色や明暗には染まらない */

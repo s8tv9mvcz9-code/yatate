@@ -9,7 +9,7 @@ const HOSHI_R = 52;                       // 星の半徑（中心から角ま�
 const KADO = [-54, 90, 162, 234, 18];     // あ・い・う・え・お の角（右が 0 度、上が 90 度）
 const SEN = [0, 1, 3, 4, 2];              // 一筆書きの順（右下 → 上 → 左下 → 右 → 左）
 /* 縱の字形で見せる札。打つ字は元のまま。英字と半角は横のままで正しいので入れない */
-const TATE = /^[ー〜―…‥、。，「」『』（）〔〕【】〈〉《》［］｛｝]$/;
+const TATE = /^[ー〜―…‥、。，「」『』（）〔〕【】〈〉《》［］｛｝]$|^[〳〴]〵$/;
 const REPEAT_AFTER = 400, REPEAT_EVERY = 80;
 
 // 英数の面（QWERTY）。文語の地図ではないので核は持たず、iPhone・Android の殻と同じ並びを書く。
@@ -71,7 +71,8 @@ export class Kenban {
     return b;
   }
   _eraseKey() {
-    const b = el('button', 'key', '⌫');
+    const b = el('button', 'key');
+    b.append(el('span', 'kesu', '⌫'));
     b.type = 'button';
     b.setAttribute('aria-label', '一字消す');
     let timer = 0;

@@ -813,10 +813,20 @@ class FutakudariView(context: Context) : View(context) {
         return keys
     }
 
-    /// 鍵の札を描く。「ー」と括弧は縱に立て、句讀點は右上へ寄せる（縱書きの字形。打つ字は元のまま）。
-    private fun drawFuda(canvas: Canvas, label: String, x: Float, y: Float, paint: Paint) {
+    /// 鍵の札を縱書きの向きで描く（打つ字は元のまま）。「ー」と括弧は立て、句讀點は右上へ寄せ、
+    /// 二字より長い名は上から下へ積む。`takasa` は札を收める高さ（積む時に縮める）。
+    private fun drawFuda(canvas: Canvas, label: String, x: Float, y: Float, paint: Paint, takasa: Float) {
         val em = paint.textSize
         when {
+            label.length > 1 && label.all { it > '\u3000' } -> {
+                val okuri = minOf(em * 1.05f, takasa * 0.94f / label.length)
+                paint.textSize = okuri / 1.05f
+                label.forEachIndexed { i, c ->
+                    val cy = y + (i - (label.length - 1) / 2f) * okuri
+                    canvas.drawText(c.toString(), x, cy + paint.textSize * 0.35f, paint)
+                }
+                paint.textSize = em
+            }
             label.length == 1 && label[0] in MAWASU -> {
                 canvas.save()
                 canvas.rotate(90f, x, y)
@@ -842,7 +852,7 @@ class FutakudariView(context: Context) : View(context) {
             })
             if (k.gyo == null) drawInk(canvas, k.rect, kehai.ink[k.label])
             textPaint.color = sumi
-            drawFuda(canvas, k.label, k.rect.centerX(), k.rect.centerY(), textPaint)
+            drawFuda(canvas, k.label, k.rect.centerX(), k.rect.centerY(), textPaint, k.rect.height())
         }
     }
 
@@ -909,7 +919,7 @@ class FutakudariView(context: Context) : View(context) {
             })
             gridPaint.textSize = minOf(k.rect.height() * 0.46f, k.rect.width() * 0.62f)
             if (k.label.length > 1) gridPaint.textSize *= 0.8f
-            drawFuda(canvas, k.label, k.rect.centerX(), k.rect.centerY(), gridPaint)
+            drawFuda(canvas, k.label, k.rect.centerX(), k.rect.centerY(), gridPaint, k.rect.height())
         }
     }
 
@@ -942,15 +952,8 @@ class FutakudariView(context: Context) : View(context) {
             })
             fringePaint.color = if (kakutei) some!!.sashiMoji else sumi
             fringePaint.textAlign = Paint.Align.CENTER
-            // 幅の狭い画面では、隣の鍵へはみ出さないやう縮める
-            val moto = barH * 0.30f
-            fringePaint.textSize = moto
-            val haba = fringePaint.measureText(k.label)
-            if (haba > k.rect.width() * 0.92f) fringePaint.textSize = moto * k.rect.width() * 0.92f / haba
-            canvas.drawText(
-                k.label, k.rect.centerX(),
-                k.rect.centerY() + fringePaint.textSize * 0.35f, fringePaint
-            )
+            fringePaint.textSize = barH * 0.30f
+            drawFuda(canvas, k.label, k.rect.centerX(), k.rect.centerY(), fringePaint, k.rect.height())
         }
         fringePaint.textSize = barH * 0.30f
     }
