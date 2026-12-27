@@ -131,6 +131,10 @@ pub fn lookup(yomi: &str) -> Vec<Word> {
             .filter_map(|w0| respell(w0, yomi, modern, false).map(|w| (w0, w)))
             .filter(|(_, w)| gobi_fu_ok(w, yomi, modern))
         {
+            // ワ行の一段・二段の送り仮名（用ゐる・植ゑる）をハ行で綴つた読み（もちひる・うへる）からは立てない
+            if wa_okuri_chigai(&w) {
+                continue;
+            }
             if loose_mu(yomi, modern, None) && !jion::fit(w.surface, yomi) {
                 continue;
             }
@@ -161,6 +165,22 @@ pub fn lookup(yomi: &str) -> Vec<Word> {
     }
     sort_words(&mut out);
     out
+}
+
+/// ワ行上一段（用ゐる・率ゐる）・ワ行下二段（植ゑる・据ゑる）の語幹の漢字の直後の送り仮名が、ゐ・ゑ でない
+/// （用ひる・用いる・植へる・植える）。契沖の綴りに一本化し、ほかの綴りからは漢字に届かせない（2026-12-27）。
+fn wa_okuri_chigai(w: &Word) -> bool {
+    use crate::generated::kokugo_table as hyou;
+    let is_kanji = |c: char| matches!(c, '\u{4E00}'..='\u{9FFF}' | '々' | '\u{3400}'..='\u{4DBF}');
+    let cs: Vec<char> = w.surface.chars().collect();
+    let n = cs.iter().take_while(|&&c| is_kanji(c)).count();
+    let (Some(&k), Some(&o)) = (n.checked_sub(1).and_then(|i| cs.get(i)), cs.get(n)) else {
+        return false;
+    };
+    let k = crate::kyuji::to_kyuji(&k.to_string());
+    let has = |t: &[&str]| t.iter().any(|g| crate::kyuji::to_kyuji(g) == k);
+    (has(hyou::WA_KAMI1_GOKAN) && matches!(o, 'い' | 'ひ'))
+        || (has(hyou::WA_SHIMO2_GOKAN) && matches!(o, 'え' | 'へ'))
 }
 
 /// 読みちやうどで引く（書き換へをしない）。現代仮名遣ひの読みでは漢字の語を立てない（[`rekishi_ok`]）。
@@ -377,11 +397,13 @@ pub fn rekishi_ok(w: &Word, yomi: &str) -> bool {
     {
         use crate::generated::kokugo_table as hyou;
         let rest: String = w.surface.chars().skip(head.chars().count()).collect();
+        // ワ行上一段（用ゐる・率ゐる）の「ゐ」は「い」にしない（契沖。表の「イ連用漢字」は作文がイ音便と取り違へない
+        // ための表で、用・率 も載るが、読みの綴りとしては ゐ に一本化する）
+        let last = head.chars().last();
+        let in_table = |t: &[&str]| last.is_some_and(|k| t.iter().any(|g| g.chars().eq([k])));
         if rest.starts_with('い')
-            && head
-                .chars()
-                .last()
-                .is_some_and(|k| hyou::I_RENYOU_KANJI.iter().any(|g| g.chars().eq([k])))
+            && in_table(hyou::I_RENYOU_KANJI)
+            && !in_table(hyou::WA_KAMI1_GOKAN)
             && !rest.starts_with("いう")
         {
             return true;
@@ -553,6 +575,12 @@ fn okuri_kyu(w: &Word, yomi: &str) -> Option<String> {
                 'お' => Some('は'),
                 _ => None,
             }
+        } else if matches!(c, 'い' | 'ひ') && ends(&body, hyou::WA_KAMI1_GOKAN) {
+            // ワ行上一段（用ゐる・率ゐる）。現代の「い」も、青空文庫にも混じるハ行の「ひ」（用ひる）も ゐ に一本化
+            Some('ゐ')
+        } else if matches!(c, 'え' | 'へ') && ends(&body, hyou::WA_SHIMO2_GOKAN) {
+            // ワ行下二段（植ゑる・据ゑる）。現代の「え」もハ行の「へ」（植へる）も ゑ に一本化
+            Some('ゑ')
         } else if c == 'え'
             && ends(&body, hyou::HA_SHIMO2_GOKAN)
             && !ends(&body, hyou::YA_SHIMO2_GOKAN)
@@ -806,6 +834,39 @@ pub fn tsuzuri_daian(yomi: &str) -> Vec<String> {
             }
         }
     }
+    // ワ行の送り仮名をハ行で綴つた読み（もちひる・うへる）は、契沖の綴り（もちゐる・うゑる）を代案に出す
+    // （[`wa_okuri_chigai`] で漢字に届かせない語）
+    kana_variants(yomi, true, &mut |_, modern| {
+        for w in gendai::lookup(modern)
+            .into_iter()
+            .filter_map(|w0| respell(w0, yomi, modern, false))
+            .filter(wa_okuri_chigai)
+        {
+            let is_kanji =
+                |c: char| matches!(c, '\u{4E00}'..='\u{9FFF}' | '々' | '\u{3400}'..='\u{4DBF}');
+            let tail: String = w.surface.chars().skip_while(|&c| is_kanji(c)).collect();
+            let Some(stem) = yomi.strip_suffix(tail.as_str()) else {
+                continue;
+            };
+            let mut t = tail.chars();
+            let to = match t.next() {
+                Some('い' | 'ひ') => 'ゐ',
+                Some('え' | 'へ') => 'ゑ',
+                _ => continue,
+            };
+            let h = format!("{stem}{to}{}", t.as_str());
+            if h == yomi || found.iter().any(|(.., x)| *x == h) {
+                continue;
+            }
+            let head: String = w.surface.chars().take_while(|&c| is_kanji(c)).collect();
+            if lookup(&h)
+                .iter()
+                .any(|x| x.surface.starts_with(head.as_str()) && !wa_okuri_chigai(x))
+            {
+                found.push((w.cost, 0, h));
+            }
+        }
+    });
     found.sort();
     found.into_iter().map(|(.., h)| h).collect()
 }
@@ -1134,6 +1195,9 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
                 continue;
             }
             if jion_kuichigai(w.surface, hist) {
+                continue;
+            }
+            if wa_okuri_chigai(&w) {
                 continue;
             }
             // 推量・意志の「う」の前の未然形（行か｜う・食は｜う・歸ら｜う）は、ア段で書くのが歴史的仮名遣ひの
