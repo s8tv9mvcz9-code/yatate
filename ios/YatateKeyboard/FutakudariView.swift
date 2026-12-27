@@ -4,6 +4,9 @@
 // 鍵には「墨の気配」（次の一打の分布）が滲み、最有力の一手へ「筆脈」が走る
 // （docs/ime/vla.md — コーパス bigram の決定的射影。訓練なし・端末内）。
 //
+// 書いてゐる文の情緒の色（`state.iro`）で、地・鍵・墨・筆脈・差し色を染める。色が立たない文では
+// これまでどほりの紙と墨のまま。墨の濃淡（確率）は、色が付いても濃さの順を変へない。
+//
 // ## 変換は核が持つ
 //
 // 硝子の鍵盤は原器の写像を経ないので、仮名を**直に**核へ積む（`insertKana`）。
@@ -54,6 +57,11 @@ struct FutakudariView: View {
     @State private var frames: [KeyID: CGRect] = [:]
     @Environment(\.colorScheme) private var scheme
 
+    /// 書いてゐる文の情緒の色で染める一揃ひ。色が立たなければ `nil`（紙と墨のまま）。
+    private var zome: Someiro? { state.iro.zome(scheme) }
+    /// 差し色 — 選んでゐる候補・確定の鍵。色が無ければこれまでどほりの青。
+    private var sashi: Color { zome?.sashi ?? .accentColor }
+
     var body: some View {
         VStack(spacing: 4) {
             workingStrip
@@ -86,7 +94,9 @@ struct FutakudariView: View {
             bottomRow
         }
         .padding(6)
-        .background(Sumi.paper(scheme).opacity(0.6))
+        .background(zome?.ji ?? Sumi.paper(scheme).opacity(0.6))
+        // 染まつた鍵の上では、鍵の字を系統の青でなく墨にする（青のままでは色に沈んで読みにくい）
+        .tint(zome == nil ? nil : Color.primary)
     }
 
     // 作業帯 — 確定前の文。変換中は**新字体の表記**が出て、確定で旧字体になる。
@@ -104,12 +114,16 @@ struct FutakudariView: View {
                 .font(.system(size: 16))
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            // 情緒の色の札 — 打ちかけが長ければ譲る（未確定を見る幅を先に取る）
+            if state.preedit.count <= 12 {
+                IroFuda(state.iro, mijikaku: true)
+            }
             // 変換・確定は下の段の空白・改行が受け持つ（標準の鍵盤と同じ）。ここに同じ鍵を
             // 重ねると、未確定を見る幅が削られるだけになる。
         }
         .padding(.horizontal, 8)
         .frame(height: 30)
-        .background(Sumi.slip(scheme), in: RoundedRectangle(cornerRadius: 8))
+        .background(Sumi.slip(scheme, zome), in: RoundedRectangle(cornerRadius: 8))
     }
 
     private var preeditText: Text {
@@ -123,7 +137,7 @@ struct FutakudariView: View {
             return Text(state.preedit)
         }
         var mark = AttributedString(String(chars[start..<end]))
-        mark.backgroundColor = Color.accentColor.opacity(0.28)
+        mark.backgroundColor = sashi.opacity(0.28)
         mark.underlineStyle = .single
         return Text(String(chars[..<start])) + Text(mark) + Text(String(chars[end...]))
     }
@@ -135,7 +149,7 @@ struct FutakudariView: View {
             Text(label)
                 .font(.system(size: 15, weight: .semibold))
                 .padding(.horizontal, 12).padding(.vertical, 4)
-                .background(Color.accentColor.opacity(enabled ? 0.15 : 0.05))
+                .background(sashi.opacity(enabled ? 0.15 : 0.05))
                 .clipShape(RoundedRectangle(cornerRadius: 7))
         }
         .disabled(!enabled)
@@ -182,9 +196,10 @@ struct FutakudariView: View {
                         .frame(minWidth: 40, minHeight: 34)
                         .background(
                             i == chosen
-                                ? Color.accentColor.opacity(0.28) : Sumi.key(scheme),
+                                ? (zome?.sashi ?? Color.accentColor.opacity(0.28))
+                                : Sumi.key(scheme, zome),
                             in: RoundedRectangle(cornerRadius: 6))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(i == chosen ? (zome?.sashiMoji ?? .primary) : .primary)
                         .contentShape(Rectangle())
                         .onTapGesture { pick(i) }
                         .onLongPressGesture(minimumDuration: 0.45) { detail(i) }
@@ -261,7 +276,7 @@ struct FutakudariView: View {
                     Text("閉ぢる")
                         .font(.system(size: 15, weight: .semibold))
                         .padding(.horizontal, 12).padding(.vertical, 4)
-                        .background(Color.accentColor.opacity(0.15))
+                        .background(sashi.opacity(0.15))
                         .clipShape(RoundedRectangle(cornerRadius: 7))
                 }
             }
@@ -284,7 +299,7 @@ struct FutakudariView: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Sumi.slip(scheme), in: RoundedRectangle(cornerRadius: 8))
+        .background(Sumi.slip(scheme, zome), in: RoundedRectangle(cornerRadius: 8))
     }
 
     private func yuraiButton(_ label: String, action: @escaping () -> Void) -> some View {
@@ -292,7 +307,7 @@ struct FutakudariView: View {
             Text(label)
                 .font(.system(size: 13))
                 .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(Sumi.key(scheme))
+                .background(Sumi.key(scheme, zome))
                 .clipShape(RoundedRectangle(cornerRadius: 7))
         }
     }
@@ -302,7 +317,7 @@ struct FutakudariView: View {
             Text(label)
                 .font(.system(size: 15))
                 .frame(width: 32, height: 32)
-                .background(Sumi.fringe(scheme), in: RoundedRectangle(cornerRadius: 6))
+                .background(Sumi.fringe(scheme, zome), in: RoundedRectangle(cornerRadius: 6))
                 .foregroundStyle(.primary)
         }
     }
@@ -314,7 +329,8 @@ struct FutakudariView: View {
                     gyo: gyo,
                     ink: state.field.ink[.gyo(gyo.name)] ?? 0,
                     danInk: state.field.dan[gyo.name] ?? [0, 0, 0, 0, 0],
-                    scheme: scheme
+                    scheme: scheme,
+                    zome: zome
                 ) { state.tap($0, from: .gyo(gyo.name)) }
                 .trackFrame(.gyo(gyo.name))
             }
@@ -323,7 +339,7 @@ struct FutakudariView: View {
 
     private var functionColumn: some View {
         VStack(spacing: 5) {
-            RepeatKey(label: "⌫", scheme: scheme) { state.delete() }
+            RepeatKey(label: "⌫", scheme: scheme, zome: zome) { state.delete() }
             functionKey("ん", id: .moji("ん")) { state.tap("ん", from: .moji("ん")) }
             functionKey("ー", id: .moji("ー")) { state.tap("ー", from: .moji("ー")) }
             functionKey("、", id: .moji("、")) { state.tap("、", from: .moji("、")) }
@@ -350,7 +366,7 @@ struct FutakudariView: View {
                         }
                     }
                     if r == rows.count - 1 {
-                        RepeatKey(label: "⌫", scheme: scheme) { state.delete() }
+                        RepeatKey(label: "⌫", scheme: scheme, zome: zome) { state.delete() }
                     }
                 }
             }
@@ -375,9 +391,10 @@ struct FutakudariView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(
-                        Color.accentColor.opacity(0.22), in: RoundedRectangle(cornerRadius: 8)
+                        zome?.sashi ?? Color.accentColor.opacity(0.22),
+                        in: RoundedRectangle(cornerRadius: 8)
                     )
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(zome?.sashiMoji ?? .primary)
             }
             .frame(width: 96)
         }
@@ -393,10 +410,10 @@ struct FutakudariView: View {
             Text(label)
                 .font(.system(size: 16))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Sumi.fringe(scheme), in: RoundedRectangle(cornerRadius: 8))
+                .background(Sumi.fringe(scheme, zome), in: RoundedRectangle(cornerRadius: 8))
                 .overlay(
                     RoundedRectangle(cornerRadius: 8)
-                        .fill(Sumi.ink(scheme, ink))
+                        .fill(Sumi.ink(scheme, ink, zome))
                 )  // 墨の気配（暗所は白抜き）
                 .foregroundStyle(.primary)
         }
@@ -419,8 +436,8 @@ struct FutakudariView: View {
                 p.addQuadCurve(to: b, control: c)
             }
             .stroke(
-                Sumi.hitsumyaku(scheme),
-                style: StrokeStyle(lineWidth: 2, lineCap: .round)
+                Sumi.hitsumyaku(scheme, zome),
+                style: StrokeStyle(lineWidth: zome == nil ? 2 : 3, lineCap: .round)
             )
             .allowsHitTesting(false)
         }
@@ -431,6 +448,7 @@ struct FutakudariView: View {
 private struct RepeatKey: View {
     let label: String
     let scheme: ColorScheme
+    let zome: Someiro?
     let action: () -> Void
 
     @State private var timer: Timer? = nil
@@ -441,7 +459,7 @@ private struct RepeatKey: View {
             .font(.system(size: 16))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(
-                pressed ? Color.accentColor.opacity(0.22) : Sumi.fringe(scheme),
+                pressed ? (zome?.sashi ?? .accentColor).opacity(0.3) : Sumi.fringe(scheme, zome),
                 in: RoundedRectangle(cornerRadius: 8)
             )
             .foregroundStyle(.primary)
@@ -486,6 +504,7 @@ struct KanaKeyView: View {
     let ink: Double
     let danInk: [Double]
     let scheme: ColorScheme
+    let zome: Someiro?
     let onCommit: (String) -> Void
 
     @State private var translation: CGSize? = nil
@@ -509,10 +528,10 @@ struct KanaKeyView: View {
         Text(gyo.name)
             .font(.system(size: 22))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Sumi.key(scheme), in: RoundedRectangle(cornerRadius: 8))
+            .background(Sumi.key(scheme, zome), in: RoundedRectangle(cornerRadius: 8))
             .overlay(
                 RoundedRectangle(cornerRadius: 8)
-                    .fill(Sumi.ink(scheme, ink))
+                    .fill(Sumi.ink(scheme, ink, zome))
             )  // 墨の気配（暗所は白抜き）
             .overlay(alignment: .topLeading) { ladder }
             .contentShape(Rectangle())
@@ -539,9 +558,11 @@ struct KanaKeyView: View {
                         .frame(width: 36, height: 30)
                         .background(
                             dan == currentDan
-                                ? Color.accentColor.opacity(0.30)
-                                : Sumi.ladderStep(scheme, ink: danInk[dan]),
+                                ? (zome?.sashi ?? .accentColor).opacity(0.35)
+                                : Sumi.ladderStep(scheme, ink: danInk[dan], zome),
                             in: RoundedRectangle(cornerRadius: 5))
+                        .background(
+                            zome?.men ?? .clear, in: RoundedRectangle(cornerRadius: 5))
                 }
             }
             .padding(3)
