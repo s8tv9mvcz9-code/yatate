@@ -10,6 +10,7 @@
 //! python3 scripts/gen_kokugo_tables.py    # ssot/kokugo.tsv          → kokugo_table.rs
 //! python3 scripts/gen_onbin_tables.py     # core/data/azookey/jisho.tsv → onbin_table.rs
 //! python3 scripts/gen_hyouki_tables.py    # core/data/hyouki.tsv      → hyouki_table.rs
+//! python3 mcp/scripts/gen_iro.py <bungo-rag/app/synesthesia.py>      → iro_table.rs（別リポの表。CI では回さない）
 //! ```
 //!
 //! いづれも**通信しない**。通信する側（青空文庫からの収穫）は
@@ -23,6 +24,7 @@
 //! 「SSOT を変へたのに写しが古い」を機械的に落とす。
 
 pub mod hyouki_table;
+pub mod iro_table;
 pub mod jisho_table;
 pub mod kokugo_table;
 pub mod kyuji_table;

@@ -139,6 +139,15 @@ class FutakudariView(context: Context) : View(context) {
             invalidate()
         }
 
+    /// 書いてゐる文の情緒の色。地・鍵・縁・差し色を染める。立たなければ紙と墨のまま。
+    var iro: Iro = Iro.MUJI
+        set(v) {
+            if (field == v) return
+            field = v
+            someru(v.hiru)
+            invalidate()
+        }
+
     private val layoutTable: Layout = Core.layout()
 
     /// 記号の面の頁（核の表 core/src/yakumono.rs。iOS と同じ）。
@@ -219,7 +228,7 @@ class FutakudariView(context: Context) : View(context) {
         style = Paint.Style.STROKE
         strokeWidth = 2f * context.resources.displayMetrics.density
         strokeCap = Paint.Cap.ROUND
-        color = Color.argb((255 * 0.20f).roundToInt(), 0, 0, 0)
+        color = USUI_HITSU
     }
 
     /// 英数・記号の鍵の字。
@@ -239,11 +248,14 @@ class FutakudariView(context: Context) : View(context) {
         textAlign = Paint.Align.LEFT
     }
 
-    private val paper = Color.rgb(0xF7, 0xF4, 0xEC)
-    private val sumi = Color.rgb(0x25, 0x22, 0x1E)
-    private val keyFace = Color.rgb(0xFF, 0xFD, 0xF8)
-    private val keyEdge = Color.rgb(0xD8, 0xD1, 0xC2)
-    private val accent = Color.rgb(0x8A, 0x6B, 0x3D)
+    // 紙と墨の色。情緒の色が立てば [iro] の setter が核の一揃ひへ差し替へる
+    private var paper = Color.rgb(0xF7, 0xF4, 0xEC)
+    private var sumi = Color.rgb(0x25, 0x22, 0x1E)
+    private var keyFace = Color.rgb(0xFF, 0xFD, 0xF8)
+    private var keyEdge = Color.rgb(0xD8, 0xD1, 0xC2)
+    private var accent = Color.rgb(0x8A, 0x6B, 0x3D)
+    private var usuzumi = Color.rgb(0x6A, 0x63, 0x58)
+    private var slipFace = Color.rgb(0xEC, 0xE3, 0xD0)
     /// 綴りの鍵の枠（点線）。普通の候補と見分けるため。
     private val tsuzuriFrame = Paint().apply {
         isAntiAlias = true
@@ -252,8 +264,6 @@ class FutakudariView(context: Context) : View(context) {
         color = Color.rgb(0x6A, 0x63, 0x58)
         pathEffect = android.graphics.DashPathEffect(floatArrayOf(6f, 4f), 0f)
     }
-    private val usuzumi = Color.rgb(0x6A, 0x63, 0x58)
-    private val slipFace = Color.rgb(0xEC, 0xE3, 0xD0)
 
     // 由来の欄は**明朝**（一點明體）で描く（ふりがなと出典は書物の文字である）。
     // StaticLayout は描く時に筆を参照するので、折り返しに使ふ筆は他で書き換へない。
@@ -284,6 +294,49 @@ class FutakudariView(context: Context) : View(context) {
         color = sumi
     }
 
+    /// 色を差し替へる。この鍵盤は明るい画面の一枚だけなので、核の一揃ひも明るい方を使ふ。
+    private fun someru(s: Someiro?) {
+        paper = s?.ji ?: Color.rgb(0xF7, 0xF4, 0xEC)
+        keyFace = s?.men ?: Color.rgb(0xFF, 0xFD, 0xF8)
+        keyEdge = s?.fuchi ?: Color.rgb(0xD8, 0xD1, 0xC2)
+        slipFace = s?.fuchi ?: Color.rgb(0xEC, 0xE3, 0xD0)
+        accent = s?.sashi ?: Color.rgb(0x8A, 0x6B, 0x3D)
+        usuzumi = s?.sumi ?: Color.rgb(0x6A, 0x63, 0x58)
+        sumi = if (s == null) Color.rgb(0x25, 0x22, 0x1E) else Color.rgb(0x14, 0x12, 0x10)
+        gridPaint.color = sumi
+        meiPaint.color = accent
+        naiyouPaint.color = sumi
+        notePaint.color = usuzumi
+        tsuzuriFrame.color = usuzumi
+    }
+
+    /// 色の札 — 伝統色の丸と名。作業帯の右肩、打ちかけに掛からない時だけ出す。
+    private fun drawIroFuda(canvas: Canvas) {
+        val s = iro.hiru ?: return
+        val h = barH * 0.40f
+        fringePaint.textSize = barH * 0.26f
+        val w = fringePaint.measureText(iro.mei) + h * 1.7f
+        val r = RectF(width - w - 10f, barH * 0.08f, width - 10f, barH * 0.08f + h)
+        textPaint.textSize = barH * 0.42f
+        if (16f + textPaint.measureText(preedit) < r.left - 12f) {
+            keyPaint.color = s.fuchi
+            canvas.drawRoundRect(r, h / 2, h / 2, keyPaint)
+            val cx = r.left + h * 0.62f
+            keyPaint.color = s.sashi
+            canvas.drawCircle(cx, r.centerY(), h * 0.34f, keyPaint)
+            keyPaint.color = iro.hex
+            canvas.drawCircle(cx, r.centerY(), h * 0.27f, keyPaint)
+            fringePaint.color = sumi
+            fringePaint.textAlign = Paint.Align.LEFT
+            canvas.drawText(
+                iro.mei, cx + h * 0.55f, r.centerY() + fringePaint.textSize * 0.36f, fringePaint
+            )
+        }
+        fringePaint.textAlign = Paint.Align.CENTER
+        fringePaint.textSize = barH * 0.30f
+        textPaint.textSize = keyH * 0.46f
+    }
+
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         super.onSizeChanged(w, h, ow, oh)
         barH = h * 0.16f
@@ -311,6 +364,7 @@ class FutakudariView(context: Context) : View(context) {
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paperPaint)
 
         drawBar(canvas)
+        drawIroFuda(canvas)
 
         val y = yurai
         if (y != null) {
@@ -392,7 +446,7 @@ class FutakudariView(context: Context) : View(context) {
 
     private fun drawGyo(canvas: Canvas, gyo: Gyo, col: Int, row: Int) {
         val r = gyoRect(col, row)
-        keyPaint.color = if (pressed?.name == gyo.name) Color.rgb(0xEC, 0xE3, 0xD0) else keyFace
+        keyPaint.color = if (pressed?.name == gyo.name) slipFace else keyFace
         canvas.drawRoundRect(r, 10f, 10f, keyPaint)
         keyPaint.color = keyEdge
         canvas.drawRoundRect(r, 10f, 10f, Paint(keyPaint).apply {
@@ -407,7 +461,10 @@ class FutakudariView(context: Context) : View(context) {
     /// 鍵の墨 — 次に来やすい鍵ほど濃く沈む（iOS の `Sumi.ink` と同じ濃さ）。字の下に敷く。
     private fun drawInk(canvas: Canvas, r: RectF, ink: Float?) {
         if (ink == null || ink <= 0f) return
-        inkPaint.color = Color.argb((255 * 0.26f * ink.coerceIn(0f, 1f)).roundToInt(), 0, 0, 0)
+        // 情緒の色が立てば墨の色だけ替へる（濃さは iPhone・web と同じ 0.42）
+        val some = iro.hiru
+        val a = (255 * (if (some == null) 0.26f else 0.42f) * ink.coerceIn(0f, 1f)).roundToInt()
+        inkPaint.color = ((some?.sumi ?: Color.BLACK) and 0xFFFFFF) or (a shl 24)
         canvas.drawRoundRect(r, 10f, 10f, inkPaint)
     }
 
@@ -429,6 +486,7 @@ class FutakudariView(context: Context) : View(context) {
         val b = kanaKeyRect(to) ?: return
         val (ax, ay) = a.centerX() to a.centerY()
         val (bx, by) = b.centerX() to b.centerY()
+        hitsuPaint.color = iro.hiru?.let { (it.sashi and 0xFFFFFF) or (0xD9 shl 24) } ?: USUI_HITSU
         hitsuPath.reset()
         hitsuPath.moveTo(ax, ay)
         hitsuPath.quadTo(
@@ -447,7 +505,7 @@ class FutakudariView(context: Context) : View(context) {
 
         for (dan in 0 until 5) {
             val box = RectF(left, top + dan * stepH, left + w, top + (dan + 1) * stepH)
-            keyPaint.color = if (dan == curDan) accent else Color.rgb(0xFA, 0xF7, 0xEF)
+            keyPaint.color = if (dan == curDan) accent else keyFace
             canvas.drawRoundRect(box, 8f, 8f, keyPaint)
             // 段の下地にも氣配が差す（か行を押へた瞬間、け の段が既に濃い）
             if (dan != curDan) drawInk(canvas, box, kehai.dan[gyo.name]?.getOrNull(dan))
@@ -732,7 +790,7 @@ class FutakudariView(context: Context) : View(context) {
         for (k in gridKeys()) {
             keyPaint.color = when {
                 gridPress?.rect == k.rect -> slipFace
-                k.kind != KIND_CHAR -> Color.rgb(0xF0, 0xEA, 0xDC)
+                k.kind != KIND_CHAR -> iro.hiru?.fuchi ?: Color.rgb(0xF0, 0xEA, 0xDC)
                 else -> keyFace
             }
             canvas.drawRoundRect(k.rect, 8f, 8f, keyPaint)
@@ -766,15 +824,18 @@ class FutakudariView(context: Context) : View(context) {
     }
 
     private fun drawFunctionRow(canvas: Canvas) {
-        for (k in functionKeys()) {
-            keyPaint.color = keyFace
+        for ((i, k) in functionKeys().withIndex()) {
+            // 情緒の色が立つてゐる間は、確定（右端）だけを差し色で塗る
+            val some = iro.hiru
+            val kakutei = some != null && i == 4
+            keyPaint.color = if (kakutei) accent else if (some != null) slipFace else keyFace
             canvas.drawRoundRect(k.rect, 10f, 10f, keyPaint)
             keyPaint.color = keyEdge
             canvas.drawRoundRect(k.rect, 10f, 10f, Paint(keyPaint).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = 1.5f
             })
-            fringePaint.color = sumi
+            fringePaint.color = if (kakutei) some!!.sashiMoji else sumi
             fringePaint.textAlign = Paint.Align.CENTER
             canvas.drawText(
                 k.label, k.rect.centerX(),
@@ -989,6 +1050,8 @@ class FutakudariView(context: Context) : View(context) {
         /// 長押しと見なすまでの時間。iOS の殻（`onLongPressGesture(minimumDuration: 0.45)`）に揃へる。
         const val LONG_PRESS_MS = 450L
 
+        /// 無地の時の筆脈（黒の二割）
+        const val USUI_HITSU = 0x33000000
         const val KIND_CHAR = 0
         const val KIND_SHIFT = 1
         const val KIND_PAGE = 2

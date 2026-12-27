@@ -26,6 +26,9 @@ class YatateInputMethodService : InputMethodService() {
     private var session: Core.Session? = null
     private var board: FutakudariView? = null
 
+    /// 矢立が自分で書いた今の段落（情緒の色を量るためだけ。欄の文は読まない）。
+    private val kakitome = Kakitome()
+
     /// 由来の欄で見てゐる候補の番号（変換中の候補を長押ししたとき）。
     private var yuraiIndex = -1
 
@@ -75,7 +78,11 @@ class YatateInputMethodService : InputMethodService() {
         v.onSymbol = { text -> symbol(text) }
         v.onSpace = { hankaku -> direct(if (hankaku) " " else "　") }
         // 改行は入力欄の動作（検索・送信）があればそれになる（InputMethodService.sendKeyChar）
-        v.onEnter = { sendKeyChar('\n') }
+        v.onEnter = {
+            sendKeyChar('\n')
+            kakitome.kaku("\n")
+            redraw()
+        }
         board = v
         redraw()
         return v
@@ -86,7 +93,9 @@ class YatateInputMethodService : InputMethodService() {
         super.onStartInput(info, restarting)
         session?.reset()
         // パスワード欄・「個人の学習をしないで」と頼まれた欄では覚えない（使ひもしない）
-        session?.setLearning(info == null || mayLearn(info.inputType, info.imeOptions))
+        val oboeru = info == null || mayLearn(info.inputType, info.imeOptions)
+        session?.setLearning(oboeru)
+        kakitome.aratameru(ireru = oboeru)
         currentInputConnection?.finishComposingText()
         redraw()
     }
@@ -161,6 +170,8 @@ class YatateInputMethodService : InputMethodService() {
         val s = session ?: return
         if (s.isComposing) op(Op.COMMIT)
         currentInputConnection?.commitText(text, 1)
+        kakitome.kaku(text)
+        redraw()
     }
 
     /// 未確定が無いときの削除は、アプリの一字消しへ返す。
@@ -170,6 +181,8 @@ class YatateInputMethodService : InputMethodService() {
             op(Op.BACKSPACE)
         } else {
             currentInputConnection?.deleteSurroundingText(1, 0)
+            kakitome.kesu()
+            redraw()
         }
     }
 
@@ -181,13 +194,17 @@ class YatateInputMethodService : InputMethodService() {
             Act.SWALLOW -> Unit
             Act.PASSTHROUGH -> Unit
             Act.COMMIT -> {
-                ic.setComposingText(s.committed, 1)
+                val kaita = s.committed
+                ic.setComposingText(kaita, 1)
                 ic.finishComposingText()
+                kakitome.kaku(kaita)
             }
             // 確定した上で、続けて新しい未確定が立つてゐる
             Act.COMMIT_THEN_UPDATE -> {
-                ic.setComposingText(s.committed, 1)
+                val kaita = s.committed
+                ic.setComposingText(kaita, 1)
                 ic.finishComposingText()
+                kakitome.kaku(kaita)
                 ic.setComposingText(s.preedit, 1)
             }
             Act.CANCEL -> {
@@ -218,6 +235,7 @@ class YatateInputMethodService : InputMethodService() {
             it.swappedFrom = s.swappedFrom
             // 打てば由来の欄は閉ぢる（見てゐた候補はもう無いかもしれない）
             it.yurai = null
+            it.iro = Core.iro(kakitome.text, s.preedit, henkanChu = s.candidates.isNotEmpty())
             it.yuraiLearned = false
             it.oboeCount = s.oboeCount
             yuraiIndex = -1

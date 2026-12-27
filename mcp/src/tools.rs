@@ -12,6 +12,7 @@
 use serde_json::{json, Value};
 use yatate_core::bunsetsu::{self, Bunsetsu};
 use yatate_core::hokan::{self, Kanazukai};
+use yatate_core::iro;
 use yatate_core::jisho;
 use yatate_core::kehai::{self, KeyId};
 use yatate_core::kyuji::{is_ambiguous, to_kyuji};
@@ -19,7 +20,7 @@ use yatate_core::sakubun::{kaku, kenten, Buntai, Hyouki};
 use yatate_core::seiji;
 use yatate_core::yurai::{self, Yurai};
 
-use crate::{iro, jigata};
+use crate::jigata;
 
 /// 画面の資源。全ての道具が同じ一枚（文机）を指す——場面は `structuredContent.kind` で切り替へる。
 pub const UI_URI: &str = "ui://yatate/fudezukue.html";
@@ -195,7 +196,7 @@ pub fn list() -> Vec<Value> {
             "jouchou",
             "情調の色（共感覺）",
             "文の情調を 13 の情調（春光・月影・哀愁…）の分布として量り、日本の傳統色に寫す（Oklab で混ぜ、最も近い色の名を與へる）。\
-             最も強い情調の和柄も返す。情景の語が無ければ白磁・無地。bungo-rag の共感覺と同じ表と手順。",
+             最も強い情調の和柄と、畫面を染める一揃ひ（some）も返す。情景の語が無ければ白磁・無地。bungo-rag の共感覺と同じ表と手順。",
             json!({
                 "type": "object",
                 "properties": {
@@ -860,10 +861,25 @@ fn jouchou_tool(args: &Value) -> Out {
     };
     result(
         t,
-        json!({ "kind": "jouchou", "text": text, "hex": j.hex, "name": j.name,
+        json!({ "kind": "jouchou", "text": text, "hex": j.fuda(), "name": j.name,
                 "strength": (j.strength * 1000.0).round() / 1000.0, "moods": moods,
-                "pattern": { "kind": j.pattern.0, "name": j.pattern.1 } }),
+                "pattern": { "kind": j.pattern.0, "name": j.pattern.1 },
+                "some": someiro(&j) }),
     )
+}
+
+/// 畫面を染める一揃ひ（明るい畫面・暗い畫面）。弱い信號では `null`（無地のまま）。鍵盤と同じ色が出る。
+fn someiro(j: &iro::Jouchou) -> Value {
+    let one = |yoru: bool| {
+        iro::some(j, yoru).map(|s| {
+            json!({ "ji": s.ji, "men": s.men, "fuchi": s.fuchi, "sumi": s.sumi,
+                    "sashi": s.sashi, "sashi_moji": s.sashi_moji })
+        })
+    };
+    match (one(false), one(true)) {
+        (Some(hiru), Some(yoru)) => json!({ "hiru": hiru, "yoru": yoru }),
+        _ => Value::Null,
+    }
 }
 
 /// 字形の畫像（SVG の道）。
@@ -1220,7 +1236,12 @@ mod tests {
     fn jouchou_colours_and_falls_back() {
         let r = call("jouchou", &json!({ "text": "悲しき涙の秋雨" })).unwrap();
         assert_eq!(sc(&r)["moods"][0]["id"], "aishu");
+        assert!(r["structuredContent"]["some"]["hiru"]["ji"]
+            .as_str()
+            .unwrap()
+            .starts_with('#'));
         let r = call("jouchou", &json!({ "text": "會議の資料" })).unwrap();
+        assert!(r["structuredContent"]["some"].is_null());
         assert_eq!(sc(&r)["name"], "白磁");
         assert_eq!(sc(&r)["pattern"]["kind"], "plain");
     }

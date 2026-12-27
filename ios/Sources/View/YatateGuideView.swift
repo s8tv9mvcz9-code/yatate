@@ -27,6 +27,7 @@ struct YatateGuideView: View {
                         ("文", "作業帯の「文語」で、矢立で書いた今の段落を文語体へ書き直す（天気です→天氣なり）。直後なら「取消」で戻る。"),
                     ])
                     kehaiNote
+                    iroNote
                     Spacer(minLength: 8)
                 }
                 .padding(20)
@@ -91,6 +92,33 @@ struct YatateGuideView: View {
             Text("「文机」では、画面全体を五十音の紙面として一筆で書けます。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Sumi.slip(scheme), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    /// 情緒の色 — 見本の文を実際に量つて、その色で染めて見せる（色を書き写さない）。
+    private var iroNote: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("情緒の色").font(.headline)
+            Text("矢立で書いた文に情緒の語があると、鍵盤と文机がその色に染まります。"
+                 + "色は日本の伝統色で、端末の中だけで決めます。情緒の語が無い文では無地のままです。")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(["春風に櫻の花びら散る", "悲しき涙の秋雨", "夕燒に燃ゆる空"], id: \.self) { bun in
+                let iro = Iro.hakaru(kakareta: bun)
+                HStack {
+                    Text(bun).font(.callout)
+                    Spacer()
+                    IroFuda(iro)
+                }
+                .padding(.horizontal, 10).padding(.vertical, 7)
+                .background(
+                    iro.zome(scheme)?.ji ?? Sumi.key(scheme),
+                    in: RoundedRectangle(cornerRadius: 8))
+            }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)

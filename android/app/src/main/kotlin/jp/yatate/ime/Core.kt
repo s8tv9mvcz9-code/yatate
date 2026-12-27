@@ -92,6 +92,7 @@ object Core {
     private external fun nativeYurai(yomi: String, surface: String): String
     private external fun nativeCandidateYurai(ptr: Long, index: Int): String
     private external fun nativeKigou(): String
+    private external fun nativeIro(kakareta: String, uchikake: String, henkanChu: Boolean): String
     private external fun nativeForget(ptr: Long, index: Int): Int
     private external fun nativeIsLearned(ptr: Long, index: Int): Boolean
     private external fun nativeOboeTsv(ptr: Long): String
@@ -109,6 +110,11 @@ object Core {
 
     /// 記号の面（約物・記号・数・半角）を核から組む（core/src/yakumono.rs。iOS と同じ表）。
     fun kigou(): List<KigouMen> = parseKigou(nativeKigou())
+
+    /// 情緒の色。`kakareta` は**矢立が自分で書いた**今の段落だけを渡す。`uchikake` が仮名のまま
+    /// （`henkanChu` が偽）なら、核が変換した形にして量る。
+    fun iro(kakareta: String, uchikake: String, henkanChu: Boolean): Iro =
+        parseIro(nativeIro(kakareta, uchikake, henkanChu))
 
     /// 読み `yomi` で表記 `surface` の候補の由来（ふりがなと出典）。表記が空なら null。
     fun yurai(yomi: String, surface: String): Yurai? = parseYurai(nativeYurai(yomi, surface))
