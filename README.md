@@ -1,6 +1,6 @@
 # 矢立（Yatate）— 文語 IME
 
-**歴史的仮名遣ひをそのまま打ち、旧字体で書くための iOS キーボード。**
+**歴史的仮名遣ひをそのまま打ち、旧字体で書くための 文語入力システム。**
 青空文庫の著作権満了作品から作つた統計と辞書を同梱し、**すべて端末の中だけで動く**。
 通信するコードを持たない（[プライバシーポリシー](docs/privacy.md)）。
 
@@ -26,8 +26,15 @@
   アプリの「作文」の頁と、鍵盤の作業帯の「文語」（矢立で書いた今の段落を書き直す）から使へる。
 - **文机（ふづくえ）** — 画面全体を五十音の紙面とし、一筆で連ねて書く稽古場。
 - **普段の言葉も変換できる** — 文語の収穫辞書に加へ、azooKey の既定辞書（Apache-2.0）から
-  起こした現代語の辞書（約 24 万語）と品詞の繋がりの表を同梱する。「わたし」「きょうはいいてんきです」
-  も端末の中だけで変換でき、確定で旧字体になる（今日はいい天氣です）。
+  起こした現代語の辞書（約 24 万語）と品詞の繋がりの表を同梱する。漢字を引く鍵は歴史的仮名遣ひである。
+  「きょう」から「今日」へは直に飛ばない。核は綴りの代案「けふ」を返し、
+  「けふ」で引けば「今日」に届く（[核の試験](core/tests/gendai.rs)）。
+
+## 各版の入口
+
+- iOS・macOS は [Apple 共通の橋](apple/README.md) と [macOS 入力方式](macos/YatateIME/README.md)。iOS の手順は下記。
+- [Android](android/README.md) は二行配列と外付け鍵盤に対応。APK の導入手順もここにある。
+- [Windows](windows/README.md) は TSF、[web](web/README.md) は wasm を使ふ。
 
 ## 設計
 
@@ -111,6 +118,7 @@ core/               共有核（Rust・依存ゼロ）→ core/README.md
                     data/    仮名 bigram と辞書の元データ（核の表の出所）
                     vectors/ 黄金ベクトル（表は Python が、ロジックは核が書く）
 apple/              核を Apple へ出す束縛（素の C ABI）→ apple/README.md
+android/            Android の殻（Kotlin IMS）と JNI の橋 → android/README.md
 windows/            Windows の殻（TSF）→ windows/README.md
 web/                web の殻（wasm）→ web/README.md
 macos/
@@ -120,7 +128,7 @@ ios/
   Sources/          ホストアプリ（有効化の案内・文机・原器の稽古場）。通信コードは無い
   YatateCore/       核への入口（Swift）。**表もロジックも持たない**。アプリ・拡張・macOS が共有
   YatateKeyboard/   キーボード拡張（com.apple.keyboard-service）
-ssot/               新字体→旧字体 288 字の対応表（Swift・Rust 双方の生成元）
+ssot/               新字体→旧字体 288 字の対応表（Rust の表と黄金ベクトルの生成元）
 scripts/            テーブル生成・黄金ベクトル生成・アイコン生成・リリース仕込み
 docs/ime/           設計一式
 ```
@@ -130,7 +138,7 @@ docs/ime/           設計一式
 [MIT](LICENSE)。コーパスは青空文庫の著作権保護期間満了作品——
 帰属と第三者ソフトウェアの扱ひは [NOTICE](NOTICE.md)、免責は [DISCLAIMER](DISCLAIMER.md)。
 
-## リリース
+## iOS のリリース
 
 タグを打つだけで App Store Connect まで無人で上がる:
 
@@ -139,6 +147,21 @@ git tag v1.0.1 && git push origin v1.0.1
 ```
 
 `.github/workflows/ios-release.yml` が署名・検証・アップロードまで行ふ。
-審査への提出だけは App Store Connect の画面で押す（TestFlight は使はない）。
+上がつた版は TestFlight で試せる。審査への提出だけは App Store Connect の画面で押す。
+タグを打たずに、Actions の「iOS Release」を手で起こしても同じものが上がる。
 初回の仕込みは `scripts/setup-asc-secrets.sh`（App Store Connect API キーを
 一度だけ用意すれば、以後の人手は不要）。
+
+## ほかの版の配布
+
+main に入るたび、GitHub Releases の同じ場所が新しくなる（どれも手元で確かめるための版）:
+
+| 版 | 場所 | 署名 |
+|---|---|---|
+| Android | [android-latest](https://github.com/s8tv9mvcz9-code/yatate/releases/tag/android-latest) | debug 署名の APK |
+| web | [web-latest](https://github.com/s8tv9mvcz9-code/yatate/releases/tag/web-latest) | 要らない（静的なファイル一式） |
+| Windows | [windows-latest](https://github.com/s8tv9mvcz9-code/yatate/releases/tag/windows-latest) | 未署名 |
+| macOS | [macos-latest](https://github.com/s8tv9mvcz9-code/yatate/releases/tag/macos-latest) | 開発者署名・公証なし（ad-hoc） |
+
+変はつた所に関はる版だけが組まれるので、版ごとに元のコミットが違ふことがある（各リリースの説明に書いてある）。
+揃へるには、main で Android CI・Web Release・Windows CI・Apple CI を手で起こす。

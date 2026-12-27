@@ -27,6 +27,8 @@ on:
       - "core/**" # 黄金ベクトルと核の実体
       - "ssot/**"
       - "scripts/build-apple-ffi.sh"
+      - "scripts/macos-*"
+      - "scripts/macos-haifu/**"
       - ".github/workflows/ios-ci.yml"
   pull_request:
     paths:
@@ -36,6 +38,8 @@ on:
       - "core/**"
       - "ssot/**"
       - "scripts/build-apple-ffi.sh"
+      - "scripts/macos-*"
+      - "scripts/macos-haifu/**"
       - ".github/workflows/ios-ci.yml"
   workflow_dispatch:
 concurrency:
@@ -168,24 +172,75 @@ jobs:
             fi
           done
 
-      # macOS — 文机（アプリ）
+      # macOS — 入力方式（IMKit）と文机（アプリ）。**配る形のまま組んで zip にする。**
       #
-      # ⚠ この一行が無かつたために、YatateMac は**一度も組まれないまま壊れてゐた**
+      # ⚠ 文机を組む一行が無かつたために、YatateMac は**一度も組まれないまま壊れてゐた**
       # （../macos の再帰 glob が入力方式の main.swift を巻き込み、@main と衝突する）。
-      # 組まないターゲットは、在るだけで壊れる。
-      - name: macOS（文机）
-        working-directory: ios
-        run: >
-          xcodebuild build
-          -project Yatate.xcodeproj -scheme YatateMac
-          -destination 'platform=macOS'
-          CODE_SIGNING_ALLOWED=NO
+      # 組まないターゲットは、在るだけで壊れる。だから配布物も別の流れに分けず、ここで毎回作る
+      # （macOS の実行機をもう一台ふさがない、といふ利もある）。
+      - name: macOS（入力方式と文机）を配る形に組む
+        run: ./scripts/macos-haifu.sh "$GITHUB_WORKSPACE/yatate-macos.zip" "$GITHUB_SHA"
 
-      # macOS — 入力方式（IMKit）
-      - name: macOS（IMKit の入力方式）
-        working-directory: ios
-        run: >
-          xcodebuild build
-          -project Yatate.xcodeproj -scheme YatateIME
-          -destination 'platform=macOS'
-          CODE_SIGNING_ALLOWED=NO
+      # 落とした人と同じ手順を踏む: web から落とした印を付け、解き、入れ、立ち上がるかを見る。
+      - name: macOS の zip を解いて入れてみる
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP/mac-open"; mkdir -p "$T"
+          ditto -x -k yatate-macos.zip "$T"
+          D="$T/yatate-macos"
+          xattr -r -w com.apple.quarantine "0081;00000000;CI;" "$D"
+          bash "$D/install.sh"
+          IME="$HOME/Library/Input Methods/YatateIME.app"
+          codesign --verify --deep --strict "$IME"
+          if xattr -r "$IME" | grep -q com.apple.quarantine; then
+            echo "::error::入れた後も quarantine が残つてゐる"; exit 1
+          fi
+          cat "$D/VERSION.txt"
+          pkill -x YatateIME 2>/dev/null || true
+          # 欠けた部品があると起動の途端に落ちる。五秒生きてゐるかを見る
+          xattr -dr com.apple.quarantine "$D/YatateMac.app"
+          for BIN in "$IME/Contents/MacOS/YatateIME" "$D/YatateMac.app/Contents/MacOS/YatateMac"; do
+            "$BIN" & PID=$!
+            sleep 5
+            kill -0 "$PID" 2>/dev/null || { echo "::error::起動してすぐ落ちた: $BIN"; exit 1; }
+            kill "$PID"; wait "$PID" 2>/dev/null || true
+            echo "  ✓ 立ち上がる: ${BIN##*/}"
+          done
+          bash "$D/install.sh" --remove
+          test ! -e "$IME"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yatate-macos
+          path: yatate-macos.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  # ── main の最新を、同じ URL で拾へるローリングリリースへ添付する ──
+  publish-macos:
+    name: ローリングリリース（macos-latest）
+    needs: [core, build]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: yatate-macos
+      - name: 添付
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # view が一時障害で失敗しても create の 422 で落ちないやう三段構へ
+          gh release view macos-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create macos-latest --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --prerelease --title "macOS（ローリング・未公証）" --notes "main の最新。" || \
+            gh release view macos-latest --repo "$GITHUB_REPOSITORY" >/dev/null
+          gh release upload macos-latest yatate-macos.zip --clobber --repo "$GITHUB_REPOSITORY"
+          notes=$(printf '%s\n\n%s\n\n%s\n' \
+            "main の最新（commit: ${GITHUB_SHA}）。macOS 13 以降、Apple Silicon ／ Intel の両方。入力方式と文机（アプリ）を含む。" \
+            "**Apple の開発者署名も公証も無い**ので、そのまま開くと macOS が「開発元を確かめられない」と止める。出どころを信じられるときだけ、同梱の README.txt の手順（\`bash install.sh\`）で入れること。" \
+            "入れたあとはログアウトして入り直し、システム設定 → キーボード → 入力ソースで「矢立（文語 IME）」を足す。")
+          gh release edit macos-latest --repo "$GITHUB_REPOSITORY" --notes "$notes"

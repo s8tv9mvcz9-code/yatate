@@ -79,7 +79,11 @@ node test_page.mjs http://localhost:4455    # 本物の瀏覽器で打つ（npm 
 ## 配る
 
 `dist/` は静的な file だけ（頁・JS・CSS・wasm）で、どの静的な置き場にも置ける。
-wasm は約 18MB（置き場が圧縮して配れば約 5MB）。**まだどこにも上げてゐない。**
+wasm は約 18MB（置き場が圧縮して配れば約 5MB）。開いて打てる頁としてはまだ上げてゐない。
+
+main の最新は、GitHub Releases の
+[web-latest](https://github.com/s8tv9mvcz9-code/yatate/releases/tag/web-latest) に zip で載る
+（`.github/workflows/web-release.yml`。解いた物をブラウザで開いて核が起きるところまで確かめる）。
 
 > `file://` では開けない。`--serve` か任意の静的サーバを使ふこと。
 > 二度目からの通信無しでの起動（`sw.js`）は、https か localhost でだけ働く。
