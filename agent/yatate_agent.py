@@ -564,7 +564,7 @@ class Kakite:
             sc = self.mcp.call("jouchou", {"text": text[:4000]}).get("structuredContent") or {}
         except (McpError, OSError, ValueError):
             return None
-        keys = ("hex", "name", "strength", "moods", "pattern")
+        keys = ("hex", "name", "strength", "moods", "pattern", "some")
         return {k: sc[k] for k in keys if k in sc} or None
 
     def kehai(self, text: str) -> Dict[str, Any]:
