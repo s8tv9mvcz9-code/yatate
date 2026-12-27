@@ -104,6 +104,8 @@ async function open(page = '') {
   }
   throw new Error(`頁が立たない: ${await text('#status')}`);
 }
+/** 紙へ文を置き、末尾へ筆を置く */
+const kaku = (t) => js(`const p = document.querySelector('#paper'); p.textContent = ${JSON.stringify(t)}; getSelection().selectAllChildren(p); getSelection().collapseToEnd()`);
 const clear = () => js("const p = document.querySelector('#paper'); p.replaceChildren(); p.focus(); document.activeElement.blur(); p.focus()");
 
 let failed = 0;
@@ -169,6 +171,27 @@ try {
     await key('変換');
     await key('確定');
     assert.equal(await paper(), '金剛');
+  });
+
+  await test('書いた文の情緒の色に染まり、色の無い文では紙に戻る', async () => {
+    const iro = () => js("const r = document.documentElement; return [r.classList.contains('iro'), all('#iro')[0].textContent, getComputedStyle(document.body).backgroundColor]");
+    await clear();
+    await keys('u', 'Escape', 'Escape');
+    const [, , kami] = await iro();
+    for (const [bun, fuda, f] of [['春風に櫻の花びら散る', '桜色（春光）', 'haru'], ['悲しき涙の秋雨', '藍鼠（哀愁）', 'aki']]) {
+      await kaku(bun);
+      await keys('udg');
+      const [on, mei] = await iro();
+      assert.deepEqual([on, mei], [true, fuda], bun);
+      await new Promise((r) => setTimeout(r, 500));
+      assert.notEqual((await iro())[2], kami, '地の色');
+      await shot(`iro-${f}`);
+      await keys('Escape', 'Escape');
+    }
+    await kaku('明日の会議の資料');
+    await keys('udg');
+    assert.deepEqual((await iro()).slice(0, 2), [false, '']);
+    await keys('Escape', 'Escape');
   });
 
   await test('現代の綴りは代案を通つて漢字へ届く', async () => {
@@ -274,6 +297,9 @@ try {
   });
 
   await test('細い画面でも横へはみ出さない', async () => {
+    await kaku('春風に櫻の花びら散る');                 // 色の札も出した姿で見る
+    await keys('u');
+    assert.equal(await js("return all('#iro')[0].hidden"), false);
     const wide = await js(`const d = document.documentElement;
       document.querySelector('main').style.width = '375px';
       const m = document.querySelector('main').getBoundingClientRect().right;

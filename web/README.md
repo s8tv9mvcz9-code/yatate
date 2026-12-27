@@ -37,7 +37,7 @@ fude.attach(document.querySelector('#genko'));        // textarea・input・cont
 fude.attach(document.querySelector('#toi'), { enter: okuru });   // 打ちかけの無い時の改行の鍵
 ```
 
-候補・綴りの代案・由来・取消・文語・記号・硝子の鍵盤・墨の氣配・覚えが、そのまま付いて来る。
+候補・綴りの代案・由来・取消・文語・記号・硝子の鍵盤・墨の氣配・情緒の色・覚えが、そのまま付いて来る。
 鍵盤は「台」一枚に載り、頁に一つだけ在つて、今書いてゐる欄に付く。
 
 | したいこと | 仕方 |
@@ -46,11 +46,12 @@ fude.attach(document.querySelector('#toi'), { enter: okuru });   // 打ちかけ
 | 色を合はせる | CSS で `--fude-paper`・`-sumi`・`-usu`・`-keshi`・`-shu`・`-ai`・`-line`・`-kagi`、書體は `--fude-font` |
 | 送る前に打ちかけを決める | `fude.commit()` を呼んでから欄の文を読む |
 | 文が変はつたのを知る | ふつうの `input` が飛ぶ（打ちかけの間は `isComposing`） |
-| 描き直すたびに何かする | `onDraw({ core, kaita, uchikake, converting })`。`kaita` は打ちかけを除いた文、`core.kehai()` は墨の氣配 |
+| 描き直すたびに何かする | `onDraw({ core, kaita, uchikake, converting, iro })`。`kaita` は打ちかけを除いた文、`core.kehai()` は墨の氣配 |
 | 文語へ直した所を見せる | `onBungo({ kaki, nokori })`（取り消した時は `null`） |
 | 一言を自分の所に出す | `say(文)`。無ければ台の中に出る |
 | 鍵盤を出す・仕舞ふ | `fude.garasu = true / false`（出してゐる間は端末の鍵盤を呼ばない） |
-| 要らない鍵を隠す | `yatate-fude::part(bungo) { display: none }`（`undo`・`bungo`・`kenban-key`・`tools`） |
+| 頁も情緒の色に染める | 色が立つと `<html>` に `iro` の級と `--iro-ji`・`-men`・`-fuchi`・`-sumi`・`-sashi`・`-moji`（明暗つき）が付く。`:root.iro` で塗る。台は自分で染まる |
+| 要らない鍵を隠す | `yatate-fude::part(bungo) { display: none }`（`undo`・`bungo`・`iro`・`kenban-key`・`tools`） |
 | 外す | `attach` の返した手を呼ぶ |
 
 - 欄が縦書き（`writing-mode: vertical-rl`）なら、矢印の役が回る。↑↓ が文節、←→ が候補。

@@ -4,6 +4,7 @@
 :host {
   all: initial;                     /* 頁の縦書き・字間・字形の指図を継がない（--fude-* だけを受ける） */
   display: block;
+  color-scheme: inherit;            /* 明暗は頁に従ふ */
   font: 1rem/1.9 var(--fude-font, "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif);
   color: var(--sumi);
   --paper: var(--fude-paper, #faf8f3);
@@ -167,3 +168,49 @@ button:hover { border-color: var(--usu); }
 .ladder .on { background: var(--ai); color: var(--paper); }
 #kenban .hitsumyaku { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #kenban .hitsumyaku path { fill: none; stroke: var(--sumi); stroke-opacity: .28; stroke-width: 2; stroke-linecap: round; }
+
+/* ── 情緒の色 — 頁が何も塗らなくても、台は iPhone・Android の鍵盤と同じに染まる ── */
+
+:host(.iro) {
+  --paper: var(--iro-ji);
+  --kagi: var(--iro-men);
+  --fuchi: var(--iro-fuchi);
+  --keshi: var(--iro-fuchi);
+  --shu: var(--iro-sashi);
+  --ai: var(--iro-sashi);
+  --usu: color-mix(in srgb, var(--sumi) 78%, var(--iro-ji));
+  --line: color-mix(in srgb, var(--iro-sashi) 45%, var(--iro-ji));
+}
+#dock { transition: background-color .35s ease; }
+:host(.iro) :is(.cand.on, .key.enter, .ladder .on) { background: var(--iro-sashi); color: var(--iro-moji); }
+:host(.iro) .cand.on .source { color: inherit; }
+/* 墨の濃淡は確率のまま、墨の色だけ替へる */
+:host(.iro) .key:not(.enter) {
+  --iro-nuri: color-mix(in srgb, var(--iro-sumi) calc(var(--ink, 0) * 42%), transparent);
+  background: linear-gradient(var(--iro-nuri) 0 0), var(--iro-fuchi);
+}
+:host(.iro) .key.gyo { background: linear-gradient(var(--iro-nuri) 0 0), var(--iro-men); }
+:host(.iro) .ladder span:not(.on) { background: color-mix(in srgb, var(--iro-sumi) calc(var(--ink, 0) * 42%), var(--iro-men)); }
+:host(.iro) #kenban .hitsumyaku path { stroke: var(--iro-sashi); stroke-opacity: .85; stroke-width: 3; }
+#iro {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: .1em .7em .1em .5em;
+  border-radius: 999px;
+  background: var(--iro-fuchi);
+  font-size: .8rem;
+  line-height: 1.6;
+}
+#iro::before {
+  content: "";
+  display: inline-block;
+  width: .95em; height: .95em;
+  margin-right: .4em;
+  border-radius: 50%;
+  vertical-align: -.1em;
+  background: var(--iro);
+  box-shadow: 0 0 0 1.5px var(--iro-sashi);
+}
+@media (prefers-reduced-motion: reduce) { #dock { transition: none; } }

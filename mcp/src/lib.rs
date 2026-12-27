@@ -10,8 +10,6 @@
 
 pub mod guard;
 pub mod http;
-pub mod iro;
-mod iro_table;
 pub mod jigata;
 pub mod proto;
 pub mod stdio;

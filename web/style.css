@@ -195,3 +195,23 @@ button.danger { color: var(--shu); border-color: color-mix(in srgb, var(--shu) 4
   #board kbd { width: 2.1rem; height: 2.1rem; }
   #board kbd b { font-size: .85rem; }
 }
+
+/* ── 情緒の色 ───────────────────────────────────────────────
+   書いてゐる文に情緒の色が立つと、頁の色を核の一揃ひ（--iro-*、fude.js の paintIro）へ差し替へる。
+   色の役は iPhone・Android の鍵盤と同じ: 地・面・縁・墨・差し色。立たなければ紙と墨のまま。
+   台（候補と鍵盤）の方は fude.css が塗る。 */
+
+:root.iro {
+  --paper: var(--iro-ji);
+  --keshi: var(--iro-fuchi);
+  --shu: var(--iro-sashi);
+  --ai: var(--iro-sashi);
+  --usu: color-mix(in srgb, var(--sumi) 78%, var(--iro-ji));
+  --line: color-mix(in srgb, var(--iro-sashi) 45%, var(--iro-ji));
+}
+body { transition: background-color .35s ease; }
+.iro #paper { background: var(--iro-men); border: 2px solid var(--iro-sashi); }
+.iro #board kbd {
+  background: linear-gradient(color-mix(in srgb, var(--iro-sumi) calc(var(--ink, 0) * 42%), transparent) 0 0), var(--iro-men);
+}
+@media (prefers-reduced-motion: reduce) { body { transition: none; } }

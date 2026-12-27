@@ -37,6 +37,7 @@ const DAI = `
     <button type="button" id="undo" part="undo" disabled>取消</button>
     <button type="button" id="bungo-key" part="bungo" disabled>文語</button>
     <span id="hint"></span>
+    <span id="iro" part="iro" hidden title="書いてゐる文の情緒の色"></span>
     <button type="button" id="kenban-key" part="kenban-key" aria-pressed="false">鍵盤</button>
   </div>
   <p id="uchikake" hidden aria-label="打ちかけ"></p>
@@ -78,7 +79,7 @@ export class Fude {
    * @param {Element} [opt.dock]       台を置く所。無ければ画面の下に浮かせる
    * @param {(n: number) => void} [opt.onBytes]  辞書を読んだ分（字節）
    * @param {(文: string) => void} [opt.say]     打ち手への一言。無ければ台の中に出す
-   * @param {(様子: object) => void} [opt.onDraw] 描き直すたびに呼ぶ（{core, kaita, uchikake, converting}）
+   * @param {(様子: object) => void} [opt.onDraw] 描き直すたびに呼ぶ（{core, kaita, uchikake, converting, iro}）
    * @param {(結果: object) => void} [opt.onBungo] 文語へ直した所（{kaki, nokori}）。取り消した時は null
    * @param {() => void} [opt.onOboe]  覚えが変はつた
    */
@@ -309,8 +310,31 @@ export class Fude {
     this.kenban.paint(core.kehai(), this.lastKey);
     this.$('#undo').disabled = !this.back;
     this.$('#bungo-key').disabled = !this.shown && !core.composing;
+    const iro = this.paintIro(converting);
     this.tell();
-    this.opt.onDraw?.({ core, kaita: kami.kaita(), uchikake: core.composing ? core.preedit : '', converting });
+    this.opt.onDraw?.({ core, kaita: kami.kaita(), uchikake: core.composing ? core.preedit : '', converting, iro });
+  }
+  /**
+   * 情緒の色 — 核の一揃ひを CSS の変数（--iro-*）へ移すだけ。台は fude.css が塗り、頁は :root.iro で
+   * 自分の所を塗ればよい。無地の文ではもとの色に戻る。打つてゐる間は、頭の候補（見えてゐる変換）で
+   * 量る（iPhone と同じ）。
+   */
+  paintIro(converting) {
+    const { core } = this;
+    const uchi = converting ? core.preedit
+      : [...core.preedit].length >= 2 ? this.teian[0]?.surface ?? '' : '';
+    const iro = core.iro(this.shown, uchi, true);
+    const root = document.documentElement;
+    for (const e of [root, this.dai]) e.classList.toggle('iro', !!iro.some);
+    for (const k of ['ji', 'men', 'fuchi', 'sumi', 'sashi', 'moji']) {
+      if (iro.some) root.style.setProperty(`--iro-${k}`, `light-dark(${iro.some.hiru[k]}, ${iro.some.yoru[k]})`);
+      else root.style.removeProperty(`--iro-${k}`);
+    }
+    root.style.setProperty('--iro', iro.hex);
+    const fuda = this.$('#iro');
+    fuda.hidden = !iro.some;
+    fuda.textContent = iro.some ? `${iro.mei}（${iro.jouchou[0]}）` : '';
+    return iro;
   }
   /** 欄の文が変はつたことを、手で打つた時と同じ形（input）で頁へ知らせる */
   tell() {
@@ -358,12 +382,13 @@ export class Fude {
         if (i === chosen) b.setAttribute('aria-current', 'true');
       });
     } else {
+      const teian = this.teian = core.teian();
       const yomi = core.yomi;
       const oshie = this.oshie[yomi] || [];
       for (const s of yomi ? oshie : []) {
         chip('', s, () => this.pickOshie(yomi, s), () => this.showYurai(yomi, s), '教へた語');
       }
-      core.teian().forEach((t, i) => {
+      teian.forEach((t, i) => {
         if (oshie.includes(t.surface)) return;
         chip('', t.surface, () => this.pickTeian(i, t), () => this.showYurai(t.yomi, t.surface),
           { yosoku: '補完', kana: '仮名' }[t.te]);

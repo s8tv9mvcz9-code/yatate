@@ -161,12 +161,9 @@ shoki.chu = "鍵ではなく、次の一字を薄墨で示す"
 [[kinou]]
 na = "情緒の色"
 kuchi = ["yatate_iro", "nativeIro"]
-iphone.mada = "作つてゐる最中"
-iphone.shirushi = ["yatate_iro("]
-android.mada = "作つてゐる最中"
-android.shirushi = ["nativeIro"]
-web.mada = "作つてゐる最中"
-web.shirushi = ["x.yatate_iro"]
+iphone.ari = "ios/YatateKeyboard/FutakudariView.swift: state.iro.zome"
+android.ari = "android/app/src/main/kotlin/jp/yatate/ime/YatateInputMethodService.kt: Core.iro("
+web.ari = "web/fude.js: core.iro("
 shoki.ari = "agent/kakite.html: function tint("
 shoki.chu = "書記の答への吹き出し"
 
