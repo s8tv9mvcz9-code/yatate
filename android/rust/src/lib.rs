@@ -100,6 +100,11 @@ impl Bridge {
             .join("\n")
     }
 
+    /// 墨の氣配 — 次の一打の濃淡（書式は核の `ActionField::to_tsv`。iOS の橋と同じ）。
+    pub fn kehai(&self) -> String {
+        self.henkan.field().to_tsv()
+    }
+
     /// 注目文節の範囲（未確定文字列の何文字目から何文字か）を `start\tlen` で。
     pub fn focus_range(&self) -> String {
         let (start, len) = self.henkan.focus_range();
@@ -562,6 +567,20 @@ mod jni_bridge {
         out(&mut env, &s)
     }
 
+    /// 墨の氣配 — 次の一打の濃淡（TSV）。
+    ///
+    /// # Safety
+    /// `ptr` が生きてゐること。
+    #[no_mangle]
+    pub unsafe extern "system" fn Java_jp_yatate_ime_Core_nativeKehai(
+        mut env: JNIEnv,
+        _class: JClass,
+        ptr: jlong,
+    ) -> jstring {
+        let s = bridge(ptr).kehai();
+        out(&mut env, &s)
+    }
+
     /// # Safety
     /// `ptr` が生きてゐること。
     #[no_mangle]
@@ -781,6 +800,20 @@ mod tests {
         assert_eq!(cols.len(), 2, "start\\tlen の形");
         assert_eq!(cols[0], "0", "注目は先頭から始まる");
         assert!(cols[1].parse::<usize>().unwrap() > 0);
+    }
+
+    #[test]
+    fn 墨の氣配は打つた読みの続きを指す() {
+        let mut b = Bridge::new();
+        assert!(b.kehai().starts_with("peak\t"), "空でも文の頭の氣配が立つ");
+        let act = b.henkan_mut().insert_kana("してゐ");
+        b.absorb(act);
+        let tsv = b.kehai();
+        assert!(tsv.contains("peak\tgyo\tら\n"), "してゐ の次は る: {tsv}");
+        assert!(tsv
+            .lines()
+            .filter(|l| l.starts_with("dan\t"))
+            .all(|l| l.split('\t').count() == 7));
     }
 
     /// **鍵盤の図は核の表を描くだけ**にするための出口。

@@ -181,12 +181,12 @@ pub fn list() -> Vec<Value> {
             "kehai",
             "墨の氣配（次の一字の分布）",
             "打ちかけの文の次に來やすい仮名を、五十音の行ごとの墨の濃淡（0〜1）と、行の中の段の濃淡で返す。\
-             青空文庫の仮名の續きから數へた決定的な分布で、鍵盤の「墨の氣配」と同じもの。\
+             正かなの讀みの並びから數へた決定的な分布で、鍵盤の「墨の氣配」と同じもの。\
              最も濃い行（筆脈の先）も返す。觀測が少なければ何も描かない（無地）。",
             json!({
                 "type": "object",
                 "properties": {
-                    "text": { "type": "string", "description": "カーソルより前の文（最後の一字を見る）。空なら文の書き出し。" }
+                    "text": { "type": "string", "description": "カーソルより前の文（末尾の四字まで見る）。空なら文の書き出し。" }
                 },
                 "additionalProperties": false
             }),
@@ -796,20 +796,12 @@ fn key_name(k: &KeyId) -> String {
     }
 }
 
-/// 墨の氣配。最後の一字（片仮名は平仮名へ寄せる）から、次の一字の分布を行と段の墨で返す。
+/// 墨の氣配。文の末尾四字（片仮名は平仮名へ寄せ、踊り字は開く）から、次の一字の分布を行と段の墨で返す。
 fn kehai_tool(args: &Value) -> Out {
     let text = str_arg(args, "text", false)?;
     check_len(text, MAX_TEXT, "文")?;
-    // 末尾の踊り字は開いて、繰り返した仮名を前の一字とする（こゝ → こ）
-    let tail: String = {
-        let cs: Vec<char> = text.chars().collect();
-        cs[cs.len().saturating_sub(8)..].iter().collect()
-    };
-    let prev = yatate_core::odoriji::hiraku(&tail)
-        .chars()
-        .last()
-        .map(|c| to_hira(&c.to_string()).chars().next().unwrap_or(c));
-    let f = kehai::field(prev);
+    let prev = text.chars().last();
+    let f = kehai::field_after(text);
     let gyo: Vec<Value> = yatate_core::gojuon::all()
         .map(|g| {
             let kana: Vec<&str> = (0..5).filter_map(|d| g.kana(d, yatate_core::Deflect::None)).collect();
@@ -1274,9 +1266,9 @@ mod tests {
             !sc(&r)["candidates"].as_array().unwrap().is_empty(),
             "こゝ → ここ… の候補"
         );
-        // こゝ の次は こ の次と同じ氣配
+        // こゝ の次は ここ の次と同じ氣配
         let a = call("kehai", &json!({ "text": "こゝ" })).unwrap();
-        let b = call("kehai", &json!({ "text": "こ" })).unwrap();
+        let b = call("kehai", &json!({ "text": "ここ" })).unwrap();
         assert_eq!(sc(&a)["gyo"], sc(&b)["gyo"]);
     }
 

@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.StaticLayout
@@ -89,6 +90,13 @@ class FutakudariView(context: Context) : View(context) {
     var onSpace: ((Boolean) -> Unit)? = null
     /// 未確定が無いときの改行（入力欄の動作——検索・送信——があればそれ）。
     var onEnter: (() -> Unit)? = null
+
+    /// 墨の氣配（次の一打の濃淡）。描くだけで、濃さは核が決める。
+    var kehai: Kehai = Kehai()
+        set(v) { field = v; invalidate() }
+
+    /// 最後に触れた鍵の名（筆脈の起点）。
+    private var lastKey: String? = null
 
     /// 殻が入れ替へる表示（核から来たものをそのまま持つ）。
     var preedit: String = ""
@@ -192,6 +200,16 @@ class FutakudariView(context: Context) : View(context) {
     private val fringePaint = Paint().apply {
         isAntiAlias = true
         textAlign = Paint.Align.CENTER
+    }
+
+    private val inkPaint = Paint().apply { isAntiAlias = true }
+    private val hitsuPath = Path()
+    private val hitsuPaint = Paint().apply {
+        isAntiAlias = true
+        style = Paint.Style.STROKE
+        strokeWidth = 2f * context.resources.displayMetrics.density
+        strokeCap = Paint.Cap.ROUND
+        color = Color.argb((255 * 0.20f).roundToInt(), 0, 0, 0)
     }
 
     /// 英数・記号の鍵の字。
@@ -301,6 +319,7 @@ class FutakudariView(context: Context) : View(context) {
             }
         }
 
+        if (yurai == null && men == Men.KANA) drawHitsumyaku(canvas)
         drawFunctionRow(canvas)
         pressed?.let { drawLadder(canvas, it) }
     }
@@ -360,8 +379,42 @@ class FutakudariView(context: Context) : View(context) {
             style = Paint.Style.STROKE
             strokeWidth = 1.5f
         })
+        drawInk(canvas, r, kehai.ink[gyo.name])
         textPaint.color = sumi
         canvas.drawText(gyo.name, r.centerX(), r.centerY() + textPaint.textSize * 0.35f, textPaint)
+    }
+
+    /// 鍵の墨 — 次に来やすい鍵ほど濃く沈む（iOS の `Sumi.ink` と同じ濃さ）。字の下に敷く。
+    private fun drawInk(canvas: Canvas, r: RectF, ink: Float?) {
+        if (ink == null || ink <= 0f) return
+        inkPaint.color = Color.argb((255 * 0.26f * ink.coerceIn(0f, 1f)).roundToInt(), 0, 0, 0)
+        canvas.drawRoundRect(r, 10f, 10f, inkPaint)
+    }
+
+    /// 仮名の面の鍵の場所（行キーと、左の列の ん・、・。）。
+    private fun kanaKeyRect(name: String): RectF? {
+        for (row in 0 until 5) {
+            if (layoutTable.second.getOrNull(row)?.name == name) return gyoRect(0, row)
+            if (layoutTable.first.getOrNull(row)?.name == name) return gyoRect(1, row)
+        }
+        return kanaColumnKeys().firstOrNull { it.gyo == null && it.label == name }?.rect
+    }
+
+    /// 筆脈 — 最後に触れた鍵から、最も濃い鍵へ走る淡い一画（撓みは iOS と同じ）。
+    private fun drawHitsumyaku(canvas: Canvas) {
+        val from = lastKey ?: return
+        val to = kehai.peak ?: return
+        if (from == to) return
+        val a = kanaKeyRect(from) ?: return
+        val b = kanaKeyRect(to) ?: return
+        val (ax, ay) = a.centerX() to a.centerY()
+        val (bx, by) = b.centerX() to b.centerY()
+        hitsuPath.reset()
+        hitsuPath.moveTo(ax, ay)
+        hitsuPath.quadTo(
+            (ax + bx) / 2 + (ay - by) * 0.12f, (ay + by) / 2 + (bx - ax) * 0.12f, bx, by
+        )
+        canvas.drawPath(hitsuPath, hitsuPaint)
     }
 
     /// 押してゐる行の梯子（5 段）を出す。**指が今どの段に居るかを見せる。**
@@ -376,6 +429,8 @@ class FutakudariView(context: Context) : View(context) {
             val box = RectF(left, top + dan * stepH, left + w, top + (dan + 1) * stepH)
             keyPaint.color = if (dan == curDan) accent else Color.rgb(0xFA, 0xF7, 0xEF)
             canvas.drawRoundRect(box, 8f, 8f, keyPaint)
+            // 段の下地にも氣配が差す（か行を押へた瞬間、け の段が既に濃い）
+            if (dan != curDan) drawInk(canvas, box, kehai.dan[gyo.name]?.getOrNull(dan))
             textPaint.color = if (dan == curDan) paper else sumi
             val kana = gyo.kana(dan, curDeflect) ?: "・"
             canvas.drawText(kana, box.centerX(), box.centerY() + textPaint.textSize * 0.35f, textPaint)
@@ -579,7 +634,10 @@ class FutakudariView(context: Context) : View(context) {
         odori?.let { keys.add(FuncKey(it.name, r(0), gyo = it)) }
         for (k in listOf("ん", "ー", "、", "。")) {
             if (keys.size >= 5) break
-            keys.add(FuncKey(k, r(keys.size)) { onKana?.invoke(k) })
+            keys.add(FuncKey(k, r(keys.size)) {
+                lastKey = k
+                onKana?.invoke(k)
+            })
         }
         return keys
     }
@@ -593,6 +651,7 @@ class FutakudariView(context: Context) : View(context) {
                 style = Paint.Style.STROKE
                 strokeWidth = 1.5f
             })
+            if (k.gyo == null) drawInk(canvas, k.rect, kehai.ink[k.label])
             textPaint.color = sumi
             canvas.drawText(
                 k.label, k.rect.centerX(), k.rect.centerY() + textPaint.textSize * 0.35f, textPaint
@@ -876,6 +935,7 @@ class FutakudariView(context: Context) : View(context) {
                 pressedRect = null
                 invalidate()
                 val kana = gyo?.kana(curDan, curDeflect) ?: return true
+                lastKey = gyo.name
                 onKana?.invoke(kana)
                 return true
             }

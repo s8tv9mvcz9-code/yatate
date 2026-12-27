@@ -29,7 +29,7 @@ issue #4 はこの形を辞書と RAG へ広げるだけの話に落ちる。
 
 | 収穫 | 焼き付け | 成果物 |
 |---|---|---|
-| `scripts/gen_yatate_ngram.py` | `scripts/gen_bigram_tables.py` | `core/data/kana_bigram.txt` → Swift・Rust の bigram 表 |
+| `scripts/gen_yatate_ngram.py`・`scripts/harvest_kehai.py`（青空文庫） | `scripts/gen_kehai.py`（手で回す・通信なし・十分ほど） | `core/data/kehai.tsv`（墨の氣配。核がそのまま引く） |
 | `scripts/harvest_jisho.py` | `scripts/gen_jisho_tables.py` | `core/data/jisho.tsv` → `core/src/generated/jisho_table.rs` |
 | `scripts/harvest_rensetsu.py` | `scripts/gen_rensetsu_tables.py` | `core/data/rensetsu.tsv` → `core/src/generated/rensetsu_table.rs` |
 | （別リポ・未着手） | （未着手） | 埋め込み・索引 — §4 |

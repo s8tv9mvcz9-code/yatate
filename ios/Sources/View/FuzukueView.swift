@@ -9,7 +9,7 @@ import YatateCore
 
 struct FuzukueView: View {
     @State private var composed = ""
-    @State private var field: ActionField = Kehai.field(after: nil)
+    @State private var field: ActionField = Kehai.field(after: "")
     @State private var stroke: [CGPoint] = []
     @State private var currentCell: Cell? = nil
     @State private var lastCell: Cell? = nil     // 筆脈の起点（持ち上げ後も残る）
@@ -58,7 +58,7 @@ struct FuzukueView: View {
                 pending = nil
                 pendingSince = nil
                 strokeBegan = false
-                field = Kehai.field(after: nil)
+                field = Kehai.field(after: "")
             }
             .font(.subheadline)
         }
@@ -177,7 +177,7 @@ struct FuzukueView: View {
         } else {
             composed.append(k)
         }
-        field = Kehai.field(after: composed.last)
+        field = Kehai.field(after: composed)
     }
 
     private func draw(in ctx: inout GraphicsContext, size: CGSize) {

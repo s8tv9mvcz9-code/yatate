@@ -18,8 +18,8 @@
 - **ゐ・ゑ が第一級** — わ行の 1 段目・3 段目として一動作で書ける。
 - **旧字体は機械が確定する** — 新字体→旧字体は 1:1 の写像なので、
   モデルの気分に任せず 288 字の表で決める（國・學・氣・體）。
-- **墨の氣配** — 鍵の濃淡が「次に来やすい文字」を示す。青空文庫の旧字旧仮名から
-  数へた文語の連なりで、端末内で求める。最有力の一手へは**筆脈**（淡い一画）が走る。
+- **墨の氣配** — 鍵の濃淡が「次に来やすい文字」を示す。打つた読みの末尾四字までを
+  見て、**正かなの道**（けふ・くわんおむ・かんがへる）だけで次を指す。端末内で求め、iPhone・Android・web で同じ。最有力の一手へは**筆脈**（淡い一画）が走る。
 - **作文（文語化）** — 現代の文を書くと、文末（です→なり・ました→けり・ません→ず）・
   仮名遣ひ（思う→思ふ・ている→てゐる）・語彙（とても→いと）・旧字体を文語へ直す。
   bungo-rag の作文のうち機械で決まる部分を核（`core/src/sakubun.rs`）に焼いたもので、通信しない。
@@ -94,9 +94,8 @@ cd windows && cargo check --target x86_64-pc-windows-gnu   # COM の入口の型
 ```bash
 python3 scripts/gen_rust_tables.py      # ssot/kyuji.py → core/src/generated/kyuji_table.rs
 python3 scripts/gen_parity_vectors.py   # ssot/kyuji.py → core/vectors/kyuji.json（黄金ベクトル）
-python3 scripts/gen_bigram_tables.py    # core/data/kana_bigram.txt → core/src/generated/kana_bigram.rs
 python3 scripts/gen_jisho_tables.py     # core/data/jisho.tsv → core/src/generated/jisho_table.rs
-python3 scripts/gen_yatate_ngram.py     # 青空文庫 → core/data/kana_bigram.txt（要通信）＋上の表
+python3 scripts/gen_kehai.py            # 辞書・字音の規則・青空文庫の度数 → core/data/kehai.tsv（墨の氣配・要 numpy・十分ほど）
 cd core && cargo run --bin gen-vectors  # 核 → core/vectors/{gojuon,kehai,genki,kagi,bunsetsu}.json
 ```
 

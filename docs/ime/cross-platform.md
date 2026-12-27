@@ -10,8 +10,8 @@
 > **実装状況（2026-07-31）**: **M5-a が入つた**。`core/`（Rust）に旧字変換・五十音の地図・
 > 作業帯・**墨の氣配**・**原器（縦組五十音配列）**が揃ひ、黄金ベクトル 4 種
 > （`kyuji` / `gojuon` / `kehai` / `genki`）を
-> `cargo test` が流してゐる。仮名 bigram は Swift と Rust が**同じ一つのデータ**
-> （`core/data/kana_bigram.txt`）から起こされるやうになつた。
+> `cargo test` が流してゐる。墨の氣配の表は一枚だけ
+> （`core/data/kehai.tsv`）で、全 OS の殻が核を通して引く。
 > CI は ubuntu（課金 1 倍）で、生成物の鮮度ゲートつき（§6・§7・§10）。
 > **M5-b2 と M6 も入つた（2026-08-05）** — `apple/` が核を素の C ABI で出し、
 > iOS の `YatateCore` は手写しを捨てて核の呼び出しになり、macOS には
@@ -301,7 +301,7 @@ yatate/docs/ime/*.md       ← 同じ 8 ファイル（現在、内容は同一�
 core/vectors/*.json        ← SSOT が生成する（入力 → 期待出力）
    ├─ kyuji.json    ✅済   旧字変換 288 字＋境界例（【ポイント】素通し・分割位置不変）
    ├─ gojuon.json   ✅済   行×段×逸らしの全格子 150 通り＋逆引き 85 字
-   ├─ kehai.json    ✅済   bigram → 鍵ごとの墨・段の墨・筆脈の峰（12 例）
+   ├─ kehai.json    ✅済   読み → 鍵ごとの墨・段の墨・筆脈の峰（21 例）
    ├─ genki.json    ✅済   原器の両面（30＋20 鍵）と打鍵列の例（14 例）
    ├─ bunsetsu.json ✅済   golden query — 分割・候補・費用・区切り修正（11 問＋4 例）
    └─ canon.json           正規化（畳む字・畳まない長音則）

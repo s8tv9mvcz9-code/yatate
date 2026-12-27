@@ -79,7 +79,7 @@ targets:
 | `kyuji` | 新字体→旧字体（1:1・ストリーム安全・【ポイント】素通し） |
 | `gojuon` | 五十音の幾何（行×段×逸らし・逆引き） |
 | `genki` | **原器**（縦組五十音配列）——macOS / Windows が打つ配列 |
-| `kehai` | 墨の氣配（bigram → 鍵の墨・段の墨・筆脈の峰） |
+| `kehai` | 墨の氣配（読みの末尾四字 → 鍵の墨・段の墨・筆脈の峰） |
 | `composer` / `session` | 作業帯と、打鍵 → 未確定文字列の状態機械 |
 
 **SSOT は二種類ある**（[cross-platform.md](./cross-platform.md) §6）:

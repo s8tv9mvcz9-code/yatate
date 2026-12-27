@@ -46,19 +46,19 @@ final class CoreTests: XCTestCase {
     }
 
     func testKehai() {
-        // 空の作業帯 = 連なりの開始分布（助詞たちの息づかひ）
-        let start = Kehai.field(after: nil)
+        // 空の作業帯 = 文の頭の分布
+        let start = Kehai.field(after: "")
         XCTAssertNotNil(start.peak)
-        XCTAssertFalse(start.ink.isEmpty, "bigram の表が核から届いてゐない")
-        // 「け」の後は れ・り（けれ/けり）— ら行に墨が差す
-        let ke = Kehai.field(after: "け")
-        XCTAssertGreaterThan(ke.ink[.gyo("ら")] ?? 0, 0)
-        XCTAssertEqual(ke.dan["ら"]?.count, 5)
-        // 「す」の後は文の終はる気配 — 。 の鍵が濃い
-        let su = Kehai.field(after: "す")
-        XCTAssertGreaterThan(su.ink[.moji("。")] ?? 0, 0.5)
-        // 表に無い前字（漢字）は開始分布へ退避する
-        XCTAssertNotNil(Kehai.field(after: "漢").peak)
+        XCTAssertFalse(start.ink.isEmpty, "氣配の表が核から届いてゐない")
+        // 正かなの道 — 「くわ」の後は ん（くわんおむ）、「してゐ」の後は ら行（してゐる）
+        XCTAssertGreaterThan(Kehai.field(after: "くわ").ink[.moji("ん")] ?? 0, 0.5)
+        let wi = Kehai.field(after: "してゐ")
+        XCTAssertEqual(wi.peak, .gyo("ら"))
+        XCTAssertEqual(wi.dan["ら"]?.count, 5)
+        // 「です」の後は文の終はる気配 — 。 の鍵が濃い
+        XCTAssertGreaterThan(Kehai.field(after: "本です").ink[.moji("。")] ?? 0, 0.3)
+        // 漢字の後は助詞と送り仮名
+        XCTAssertEqual(Kehai.field(after: "漢").peak, .gyo("な"))
         // 墨は 0...1 に正規化されてゐる
         XCTAssertTrue(start.ink.values.allSatisfy { $0 > 0 && $0 <= 1.0 })
     }

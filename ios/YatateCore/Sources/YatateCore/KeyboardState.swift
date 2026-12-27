@@ -42,7 +42,7 @@ public final class KeyboardState: ObservableObject {
     @Published public var candidates: [String] = []
     @Published public var chosen = 0
     @Published public var needsGlobe = false
-    @Published public var field: ActionField = Kehai.field(after: nil)
+    @Published public var field: ActionField = Kehai.field(after: "")
     @Published public var lastKey: KeyID? = nil
     /// 入力欄が求める改行キーの名（「検索」「送信」など。既定は「改行」）。
     @Published public var returnName = "改行"

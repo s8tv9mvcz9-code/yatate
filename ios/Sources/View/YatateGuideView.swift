@@ -82,8 +82,8 @@ struct YatateGuideView: View {
     private var kehaiNote: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("墨の氣配").font(.headline)
-            Text("鍵の濃淡は「次に来やすい文字」を示します。青空文庫の旧字旧仮名から数へた"
-                 + "文語の連なりで、端末の中だけで求めてゐます。最有力の一手へは"
+            Text("鍵の濃淡は「次に来やすい文字」を示します。正かなの読みの並びから、"
+                 + "端末の中だけで求めてゐます。最有力の一手へは"
                  + "筆脈（淡い一画）が走ります。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)

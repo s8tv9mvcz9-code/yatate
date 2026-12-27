@@ -7,7 +7,7 @@
 
 - **青空文庫（Aozora Bunko）** — https://www.aozora.gr.jp/
   文体手本・候補の実例・IME 辞書は、**著作権保護期間が満了した作品**に由来する。
-  取得時にカタログの著作権フラグで機械的に絞り込んでゐる（`scripts/gen_yatate_ngram.py`）。
+  取得時にカタログの著作権フラグで機械的に絞り込んでゐる（`scripts/gen_yatate_ngram.py`・`scripts/harvest_kehai.py`）。
   本文そのものは同梱せず、**仮名の連なりの統計**（どの字の次にどの字が来やすいか）
   だけを数へて用ゐる。
 

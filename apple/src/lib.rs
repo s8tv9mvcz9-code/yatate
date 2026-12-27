@@ -38,7 +38,7 @@ use yatate_core::genki::{self, Edit, FIRST_PLANE, SECOND_PLANE};
 use yatate_core::gojuon::{self, Deflect};
 use yatate_core::henkan::{Act, Henkan, Phase};
 use yatate_core::kagi;
-use yatate_core::kehai::{self, ActionField, KeyId};
+use yatate_core::kehai::{self, ActionField};
 use yatate_core::kyuji::to_kyuji;
 use yatate_core::sakubun;
 use yatate_core::session::{KeyAction, Session};
@@ -1230,6 +1230,7 @@ pub unsafe extern "C" fn yatate_yurai(yomi: *const c_char, surface: *const c_cha
 #[cfg(test)]
 mod tests {
     use super::*;
+    use yatate_core::kehai::KeyId;
 
     #[test]
     fn 文脈を渡すと同じ語を選ぶ() {

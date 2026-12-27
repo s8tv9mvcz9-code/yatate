@@ -10,7 +10,7 @@ gen_jisho_tables.py — 辞書のテキスト成果物から Rust の表を焼�
 
 **このスクリプトはネットワークを使はない。** だから CI の鮮度ゲートで回せる
 （収穫の側 harvest_jisho.py は青空文庫へ通信するので CI では回さない）。
-gen_bigram_tables.py と同じ役回りで、辞書へ広げたものである。
+gen_rensetsu_tables.py と同じ役回りで、辞書へ広げたものである。
 
 ## 二つの出力
 
@@ -19,7 +19,7 @@ gen_bigram_tables.py と同じ役回りで、辞書へ広げたものである�
    CI が `git diff --exit-code` で拾ふ。差分が読める形（テキスト）を保つのが狙ひである。
 2. `core/src/generated/jisho_table.rs` — 実行時パースをしない静的配列。
    キーボード拡張・TSF の in-proc DLL では起動時の仕事を減らしたい
-   （gen_bigram_tables.py が Rust 側で同じ判断をしてゐる）。
+   （gen_rensetsu_tables.py が Rust 側で同じ判断をしてゐる）。
 """
 import os
 import re
