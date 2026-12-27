@@ -21,10 +21,12 @@ export const JI = new Set(["okuri", "kaeri", "tate"]);                      // �
 export const KAERI = ["レ", "一", "二", "三", "四", "上", "中", "下", "甲", "乙", "丙", "丁", "天", "地", "人", "一レ", "上レ", "甲レ", "天レ"];
 
 /** 版面の既定 — 半丁十行二十字・界線は朱 */
-export const HANMEN = { jizume: 20, gyou: 10, kei: "gyou", keiro: "shu", rubi: "eranda", kyoukaku: "sohen", taisai: "hira", ji: 22 };
+export const HANMEN = { jizume: 20, gyou: 10, kei: "gyou", keiro: "shu", rubi: "eranda", kyoukaku: "sohen", taisai: "hira", ji: 22,
+  yoshi: "a5", hashira: "dai", chou: "aru", tobira: "nashi" };
 const ERABU = {
   kei: ["nashi", "gyou", "masu"], keiro: ["sumi", "shu", "ai"], rubi: ["nashi", "eranda", "sou"],
   kyoukaku: ["nashi", "tanpen", "sohen"], taisai: ["hira", "wasou"],
+  yoshi: ["a4yoko", "a4", "b5", "a5", "b6"], hashira: ["dai", "nashi"], chou: ["aru", "nashi"], tobira: ["nashi", "aru"],
 };
 
 export const KANJI = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff々〆〇]|[\ud840-\ud8bf][\udc00-\udfff]/;

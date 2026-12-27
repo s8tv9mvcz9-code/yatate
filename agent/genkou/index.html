@@ -18,12 +18,14 @@
   <button type="button" data-hiku="hanmen" aria-expanded="false">版面</button>
   <button type="button" data-hiku="sagasu" aria-expanded="false">探す</button>
   <button type="button" data-hiku="dasu" aria-expanded="false">開く・出す</button>
+  <button type="button" data-hiku="suru" aria-expanded="false">刷る</button>
   <button type="button" id="kakite">書記へ</button>
   <span id="shirase" role="status"></span>
 </header>
 <main id="tsukue">
   <div id="kami" contenteditable="true" role="textbox" aria-multiline="true" aria-label="原稿" spellcheck="false" autocapitalize="off" autocorrect="off"></div>
 </main>
+<div id="suri" aria-label="刷り上がりの下見" hidden></div>
 <aside id="hikidashi" hidden>
   <section data-na="tana" hidden>
     <h2>棚</h2>
@@ -64,6 +66,16 @@
     <div class="gyou"><button type="button" data-dasu="aozora">青空文庫の注記で出す</button><button type="button" data-dasu="unicode">返り點を漢文の字で出す</button><button type="button" data-dasu="sunao">本文だけ出す</button></div>
     <div class="gyou"><span class="mei">作者</span><div class="hako" id="h-saku" contenteditable="plaintext-only" role="textbox" aria-label="作者" data-hint="名"></div></div>
     <p class="note">開けるのは文（txt）と青空文庫のテキスト。ふりがな・返り點・送り假名の注記も讀む。出した物は此の端末に置かれ、何處へも送らない。</p>
+  </section>
+  <section data-na="suru" hidden>
+    <h2>刷る</h2>
+    <div class="gyou"><button type="button" class="omo" id="suru">刷る・PDF</button><button type="button" id="shitami" aria-pressed="false">下見</button><button type="button" class="tojiru">閉ぢる</button></div>
+    <div class="gyou" data-han="yoshi"><span class="mei">紙</span></div>
+    <div class="gyou" data-han="hashira"><span class="mei">柱</span></div>
+    <div class="gyou" data-han="chou"><span class="mei">丁付</span></div>
+    <div class="gyou" data-han="tobira"><span class="mei">扉</span></div>
+    <p class="note" id="suru-note"></p>
+    <p class="note">字詰・行數・罫・ふりがなは「版面」のとほりに刷る。PDF にするには、刷る窓で「PDF に保存」を選ぶ。餘白は紙の中に取つてあるので、刷る窓の餘白は「無し」、倍率は百のまま。</p>
   </section>
   <section data-na="yurusu" hidden>
     <h2>此の端末を許す</h2>

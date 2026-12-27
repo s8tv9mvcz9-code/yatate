@@ -4,6 +4,7 @@ import * as K from "./katachi.js";
 import * as A from "./aozora.js";
 import * as O from "./oku.js";
 import { Shimen } from "./shimen.js";
+import { YOSHI, kumu } from "./kumi.js";
 
 const $ = (s) => document.getElementById(s);
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.map(String)); return e; };
@@ -25,8 +26,10 @@ function kansuu(n) {
 const NA = {
   kei: { nashi: "無し", gyou: "界線", masu: "枡目" }, keiro: { sumi: "墨", shu: "朱", ai: "藍" },
   rubi: { nashi: "無し", eranda: "付けた語だけ", sou: "總ルビ" },
+  yoshi: Object.fromEntries(Object.entries(YOSHI).map(([k, y]) => [k, y.na])), hashira: { dai: "題", nashi: "無し" },
+  chou: { aru: "付ける", nashi: "無し" }, tobira: { nashi: "無し", aru: "付ける" },
 };
-const SUU = { jizume: [14, 17, 20, 23, 25, 30, 40], gyou: [7, 8, 9, 10, 11, 12], ji: [16, 18, 20, 22, 26, 32] };
+const SUU = { jizume: [14, 17, 20, 23, 25, 30, 40], gyou: [7, 8, 9, 10, 11, 12, 14, 16, 18, 20], ji: [16, 18, 20, 22, 26, 32] };
 
 let g = K.atarashii();                  // 今の原稿
 let id = null, rev = 0;                 // 棚の番號と版
@@ -162,6 +165,7 @@ function hiku(na) {
   for (const s of document.querySelectorAll("#hikidashi > section")) s.hidden = s.dataset.na !== dete;
   for (const b of document.querySelectorAll("[data-hiku]")) b.setAttribute("aria-expanded", String(b.dataset.hiku === dete));
   if (dete === "tana") tana();
+  if (dete !== "suru" && shitamiChu()) shitami(false);
   if (dete === "sagasu") $("h-nani").focus();
   if (!dete) kesuHikari("sagasu");
   miseruErabi();
@@ -279,7 +283,7 @@ for (const r of document.querySelectorAll("[data-han]")) {
     const b = el("button", "", t);
     b.type = "button";
     b.dataset.na = na; b.dataset.ne = v;
-    b.onclick = () => { g = { ...g, han: { ...g.han, [na]: v } }; hanmen(); kawatta(); };
+    b.onclick = () => { g = { ...g, han: { ...g.han, [na]: v } }; hanmen(); kawatta(); kumiNaosu(); };
     r.append(b);
   }
 }
@@ -287,7 +291,35 @@ $("kunten").onclick = () => {
   const on = document.body.dataset.kunten !== "0";
   document.body.dataset.kunten = on ? "0" : "1";
   $("kunten").setAttribute("aria-pressed", String(!on));
+  kumiNaosu();
 };
+
+// ── 刷る ── 組みは kumi.js。下見の頁と刷る頁は同じ物
+const shitamiChu = () => !$("suri").hidden;
+function kumiageru() {
+  const n = kumu($("suri"), $("kami").children, g, kansuu);
+  $("suru-note").textContent = kansuu(n) + "頁（紙の表と裏に刷れば" + kansuu(Math.ceil(n / 2)) + "枚）";
+  chijimeru();
+  return n;
+}
+/** 下見の頁を畫面の高さに收める。組みは變へず、出來た頁を縮めて見せるだけ */
+function chijimeru() {
+  const s = $("suri"), m = s.querySelector(".men");
+  if (!m || s.hidden) return;
+  s.style.setProperty("--shuku", String(Math.min(1, (s.clientHeight - 36) / m.offsetHeight, (s.clientWidth - 24) / m.offsetWidth)));
+}
+function shitami(on) {
+  $("suri").hidden = !on;
+  $("shitami").setAttribute("aria-pressed", String(on));
+  if (on) { kumiageru(); $("suri").scrollLeft = 0; } else $("suri").replaceChildren();
+}
+const kumiNaosu = () => { if (shitamiChu()) kumiageru(); };
+$("shitami").onclick = () => shitami(!shitamiChu());
+// 瀏覽器の「印刷」から來ても同じ頁が刷れるやうに、組むのは刷る直前の報せで
+addEventListener("beforeprint", () => { document.body.classList.add("suru"); kumiageru(); });
+addEventListener("afterprint", () => { document.body.classList.remove("suru"); if (!shitamiChu()) $("suri").replaceChildren(); else chijimeru(); });
+async function suru() { await document.fonts.ready; window.print(); }
+$("suru").onclick = suru;
 
 // ── 探す・置き換へる ──
 let ataru = [], doko = -1;
@@ -368,15 +400,16 @@ addEventListener("keydown", (e) => {
   else if (k === "y") { e.preventDefault(); modosu(1); }
   else if (k === "f") { e.preventDefault(); if (dete !== "sagasu") hiku("sagasu"); }
   else if (k === "s") { e.preventDefault(); nokosu(); }
+  else if (k === "p") { e.preventDefault(); suru(); }
 });
 // 縱書きの紙を、縱の車輪でも横へ送る
-$("tsukue").addEventListener("wheel", (e) => {
-  if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && !e.ctrlKey) { $("tsukue").scrollLeft -= e.deltaY; e.preventDefault(); }
+for (const t of [$("tsukue"), $("suri")]) t.addEventListener("wheel", (e) => {
+  if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && !e.ctrlKey) { t.scrollLeft -= e.deltaY; e.preventDefault(); }
 }, { passive: false });
 
-addEventListener("resize", awaseru);
+addEventListener("resize", () => { awaseru(); chijimeru(); });
 if (window.visualViewport) window.visualViewport.addEventListener("resize", awaseru);
 
 // 試験（shots.py）が紙と形を見る口
-window.genkou = { get g() { return g; }, get id() { return id; }, get jotai() { return jotai; }, kami, kaeru, noseru, nokosu, kiyomeru: K.kiyomeru, yomuDan: A.yomuDan };
+window.genkou = { get g() { return g; }, get id() { return id; }, get jotai() { return jotai; }, kami, kaeru, noseru, kumiageru, shitami, nokosu, kiyomeru: K.kiyomeru, yomuDan: A.yomuDan };
 hajime();
