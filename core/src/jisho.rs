@@ -279,6 +279,16 @@ pub fn rekishi_ok(w: &Word, yomi: &str) -> bool {
     if !w.surface.chars().any(is_kanji) {
         return true;
     }
+    // 助数詞の前の小書きの ヶ・ヵ（ヶ月・一カ月）は漢字の「箇」として字音を見る（箇月 は かぐゑつ。月 は合口なので
+    // 今月 こんぐゑつ と同じく、げつ では立てない）
+    if let Some(ka) = ka_hiraku(w.surface) {
+        let y = narabi(yomi);
+        return match jion::judge(&ka, &y) {
+            jion::Judge::Fit => true,
+            jion::Judge::Misfit => false,
+            jion::Judge::Unknown => !jion::tsuzuri(&ka, yomi).iter().any(|h| narabi(h) != y),
+        };
+    }
     // ハ行四段の連用形のウ音便（思う｜て）は、現代仮名遣ひの終止形（思う おもう）と綴りが同じなので、ここでは
     // 立てない。「て」「た」が続くときだけ [`prefix_matches`] が通す
     if w.lcid == WA_GODAN_U_ONBIN && w.surface.ends_with('う') {
@@ -462,6 +472,25 @@ pub fn jion_kuichigai(surface: &str, hist: &str) -> bool {
         .chars()
         .all(|c| matches!(c, '\u{4E00}'..='\u{9FFF}' | '々'))
         && jion::judge(&odori_hiraku(surface), &narabi(hist)) == jion::Judge::Misfit
+}
+
+/// 助数詞の「ヶ・ヵ・カ・ケ・か」（ヶ月・三か所）を「箇」に開く。語の頭か数の字の後で、残りが漢字だけのときだけ
+/// （茅ヶ崎 の ヶ は触らない）。
+fn ka_hiraku(surface: &str) -> Option<String> {
+    const SUU: &str = "一二三四五六七八九十百千何數数幾半";
+    let cs: Vec<char> = surface.chars().collect();
+    let at = cs.iter().position(|c| "ヶヵカケか".contains(*c))?;
+    let kanji = |c: &char| ('\u{4E00}'..='\u{9FFF}').contains(c);
+    if at + 1 == cs.len()
+        || !cs[..at].iter().all(|c| SUU.contains(*c))
+        || !cs[at + 1..].iter().all(kanji)
+    {
+        return None;
+    }
+    let mut out: String = cs[..at].iter().collect();
+    out.push('箇');
+    out.extend(&cs[at + 1..]);
+    Some(out)
 }
 
 /// 踊り字「々」を前の字に開く（蝶々 → 蝶蝶）。字音の表は字ごとなので。
@@ -744,6 +773,9 @@ fn rekishi_yomi_soto(w: &Word) -> Option<String> {
     if rekishi_ok(w, yomi) {
         return Some(yomi.to_string());
     }
+    if let Some(ka) = ka_hiraku(w.surface) {
+        return jion::tsuzuri(&ka, yomi).into_iter().next();
+    }
     let is_kanji = |c: char| matches!(c, '\u{4E00}'..='\u{9FFF}' | '々' | '\u{3400}'..='\u{4DBF}');
     // 漢字だけの語は、字音の規則から立つ綴りを先に見る（東京 とうきやう・學校 がくかう）。下の「並の字に直すだけ」を
     // 先にすると、現代の綴りの小書きを大きくしただけの とうきよう・がつこう が通つてしまふ
@@ -938,8 +970,50 @@ pub fn tsuzuri_daian(yomi: &str) -> Vec<String> {
             }
         }
     }
+    // 一部だけが現代仮名遣ひの綴り（げんくわん）は、畳み切つた綴り（げんかん）で漢語を引き、打ち手がもう歴史的に
+    // 書いた所（くわ）を残す綴りだけを出す（ぐゑんくわん。厳寒 げむかん は くわ が消えるので出さない）
+    let marks = kana_shirushi(yomi);
+    if !marks.is_empty() {
+        for m in to_modern(yomi, true).into_iter().filter(|m| m != yomi) {
+            for w in gendai::lookup(&m) {
+                if w.surface.chars().count() < 2 || !w.surface.chars().all(is_kanji) {
+                    continue;
+                }
+                let full = odori_hiraku(w.surface);
+                let hs = jion::tsuzuri(&full, &m);
+                if hs.iter().any(|h| narabi(h) == narabi(yomi)) {
+                    continue;
+                }
+                for (rank, h) in hs.into_iter().enumerate() {
+                    let mut rest = kana_shirushi(&h).into_iter();
+                    if marks.iter().all(|x| rest.any(|y| y == *x))
+                        && !found.iter().any(|(_, _, x)| *x == h)
+                        && lookup(&h)
+                            .iter()
+                            .any(|x| fold(&odori_hiraku(x.surface)) == fold(&full))
+                    {
+                        found.push((w.cost, rank, h));
+                    }
+                }
+            }
+        }
+    }
     found.sort();
     found.into_iter().map(|(.., h)| h).collect()
+}
+
+/// 綴りに在る、字音の歴史的仮名遣ひの印（合口の くわ・くゑ・くゐ と ゐ・ゑ・ぢ・づ）を出た順に。
+fn kana_shirushi(yomi: &str) -> Vec<String> {
+    let cs: Vec<char> = yomi.chars().collect();
+    let mut out = Vec::new();
+    for (i, &c) in cs.iter().enumerate() {
+        match (i.checked_sub(1).map(|j| cs[j]), c) {
+            (Some(k @ ('く' | 'ぐ')), 'わ' | 'ゑ' | 'ゐ') => out.push([k, c].iter().collect()),
+            (_, 'ゐ' | 'ゑ' | 'ぢ' | 'づ') => out.push(c.to_string()),
+            _ => {}
+        }
+    }
+    out
 }
 
 /// 文語の収穫辞書の漢字の語が、普段の言葉の辞書の**仮名書き**より安くならないやうにする。

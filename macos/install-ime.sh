@@ -53,16 +53,9 @@ echo "▸ 核を Apple の静的ライブラリへ組む"
 echo "▸ プロジェクトを起こす"
 ( cd ios && xcodegen generate >/dev/null )
 
-echo "▸ YatateIME を組む"
-( cd ios && xcodebuild build \
-    -project Yatate.xcodeproj -scheme YatateIME \
-    -destination 'platform=macOS' \
-    -derivedDataPath "$BUILD" \
-    -configuration Release \
-    CODE_SIGNING_ALLOWED=NO >/dev/null )
-
-APP="$BUILD/Build/Products/Release/YatateIME.app"
-[[ -d "$APP" ]] || { echo "組み上がりが見つからない: $APP" >&2; exit 1; }
+# 組み方・表示名・署名の封は配布物（GitHub Releases の macos-latest）と同じ一本を通す
+./scripts/macos-kumu.sh "$BUILD" YatateIME
+APP="$BUILD/YatateIME.app"
 
 # 走つてゐる古い版を止めてから置き換へる（掴まれたままだと差し替はらない）
 pkill -x YatateIME 2>/dev/null || true
@@ -81,31 +74,8 @@ if [[ -e "$DEST/YatateIME.app" ]] && ! rm -rf "$DEST/YatateIME.app" 2>/dev/null;
 MSG
   exit 1
 fi
-cp -R "$APP" "$DEST/"
+ditto "$APP" "$DEST/YatateIME.app"
 IMEAPP="$DEST/YatateIME.app"
-
-# ── 表示名の入れ物 ──────────────────────────────────
-# 入力ソースの名前は Resources/<lang>.lproj/InfoPlist.strings から引かれる。
-# CODE_SIGNING_ALLOWED=NO の素の組み上げには Resources が一つも入らないため、
-# ここで補ふ。鍵は入力モードの ID（ComponentInputModeDict の tsInputModeListKey）。
-for L in en ja; do
-  mkdir -p "$IMEAPP/Contents/Resources/$L.lproj"
-  cat > "$IMEAPP/Contents/Resources/$L.lproj/InfoPlist.strings" <<'STRINGS'
-"CFBundleName" = "矢立";
-"CFBundleDisplayName" = "矢立（文語 IME）";
-"jp.yatate.inputmethod.Japanese" = "矢立（文語 IME）";
-STRINGS
-done
-
-# ── 束に封をする ────────────────────────────────────
-# xcodebuild の CODE_SIGNING_ALLOWED=NO では、実行ファイルに linker が付ける
-# ad-hoc 署名しか無く `_CodeSignature` が作られない。この状態の束は
-#   codesign --verify → "code has no resources but signature indicates they must be present"
-# となり、**署名の妥当でない入力方式は OS が読み込まない**。束ごと ad-hoc で
-# 署名し直して封をする（配布には Developer ID 署名と公証が別途要る）。
-codesign --force --deep --sign - "$IMEAPP" 2>/dev/null
-codesign --verify --deep --strict "$IMEAPP" 2>/dev/null \
-  || { echo "✗ 署名の検証に通らない。この束は OS に読み込まれない" >&2; exit 1; }
 
 # IMKit の殻は初回起動時に自分を入力方式として名乗る。置いただけでも
 # ログイン時の走査で拾はれるが、ここで一度立ち上げておくと登録が確実になる
