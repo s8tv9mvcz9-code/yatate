@@ -148,6 +148,8 @@ void yatate_genki_reset(YatateGenkiHandle *h);
 /* ── 表（すべて核から起こす） ────────────────────────────── */
 
 char *yatate_to_kyuji(const char *text);
+/* 確定した時と同じ正字へ（語まで見る）。候補を確定の前から正字で見せる爲。 */
+char *yatate_to_seiji(const char *text);
 char *yatate_bungoka(const char *text);
 char *yatate_bungoka_kaki(const char *text);
 char *yatate_kenten(const char *text);

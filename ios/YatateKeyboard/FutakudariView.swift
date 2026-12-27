@@ -99,7 +99,7 @@ struct FutakudariView: View {
         .tint(zome == nil ? nil : Color.primary)
     }
 
-    // 作業帯 — 確定前の文。変換中は**新字体の表記**が出て、確定で旧字体になる。
+    // 作業帯 — 確定前の文。核は候補を新字體で持つが、確定した時の正字を先に見せる。
     // 注目してゐる文節には下地を差す（どこを選び直してゐるかが見える）。
     private var workingStrip: some View {
         HStack(spacing: 6) {
@@ -130,11 +130,11 @@ struct FutakudariView: View {
         if state.isEmpty {
             return Text("矢立 ─ 楷").foregroundColor(.secondary)
         }
-        let chars = Array(state.preedit)
+        let chars = Array(toSeiji(state.preedit))
         let start = min(state.focusStart, chars.count)
         let end = min(start + state.focusLength, chars.count)
         guard state.converting, state.multiSegment, end > start else {
-            return Text(state.preedit)
+            return Text(toSeiji(state.preedit))
         }
         var mark = AttributedString(String(chars[start..<end]))
         mark.backgroundColor = sashi.opacity(0.28)
@@ -190,7 +190,7 @@ struct FutakudariView: View {
             HStack(spacing: 6) {
                 tsuzuriKeys
                 ForEach(Array(words.enumerated()), id: \.offset) { i, surface in
-                    Text(surface)
+                    Text(toSeiji(surface))
                         .font(Kouki.font(size: 19))
                         .padding(.horizontal, 10).padding(.vertical, 5)
                         .frame(minWidth: 40, minHeight: 34)
@@ -220,7 +220,7 @@ struct FutakudariView: View {
             tsuzuriKey("↶ " + back, mark: "戻", hint: "元の綴り \(back) へ戻す", action: state.revertDaian)
         }
         ForEach(Array(state.daian.enumerated()), id: \.offset) { i, spelling in
-            tsuzuriKey(spelling, mark: "綴", hint: "綴りの代案。押すと読みを差し替へて変換し直す") {
+            tsuzuriKey(spelling, mark: "綴", hint: "綴りの代案。押すと讀みを差し替へて變換し直す") {
                 state.pickDaian(i)
             }
         }
@@ -259,7 +259,7 @@ struct FutakudariView: View {
                         Text(r.yomi.isEmpty ? " " : r.yomi)
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
-                        Text(r.moji).font(Kouki.font(size: 24))
+                        Text(toSeiji(r.moji)).font(Kouki.font(size: 24))
                     }
                 }
                 Spacer()
@@ -269,7 +269,7 @@ struct FutakudariView: View {
                 }
                 if state.oboeCount > 0 {
                     yuraiButton(
-                        state.clearArmed ? "もう一度で全部消す" : "覚えを消す（\(state.oboeCount)）",
+                        state.clearArmed ? "もう一度で全部消す" : "覺えを消す（\(state.oboeCount)）",
                         action: state.clearOboe)
                 }
                 Button(action: state.closeYurai) {
@@ -290,7 +290,7 @@ struct FutakudariView: View {
                         }
                     }
                     if y.shutten.isEmpty {
-                        Text("辞書にも規則にも当たらない形（仮名のまま・打ち手の綴りのまま）")
+                        Text("辭書にも規則にも當たらない形（假名のまま・打ち手の綴りのまま）")
                             .font(.system(size: 13)).foregroundStyle(.secondary)
                     }
                 }
@@ -383,7 +383,7 @@ struct FutakudariView: View {
             }
             functionKey(state.men.nextLabel, id: nil) { state.switchMen() }
                 .frame(width: 64)
-            functionKey(state.isEmpty ? "空白" : (state.converting ? "次候補" : "変換"), id: nil) {
+            functionKey(state.isEmpty ? "空白" : (state.converting ? "次候補" : "變換"), id: nil) {
                 state.space()
             }
             Button(action: state.returnKey) {

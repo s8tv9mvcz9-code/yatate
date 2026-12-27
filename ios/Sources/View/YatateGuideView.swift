@@ -19,12 +19,12 @@ struct YatateGuideView: View {
                     ])
                     fullAccessNote
                     section("鍵盤の作法", [
-                        ("行", "行キーは縦書き二行に並ぶ。右列があ・か・さ・た・な、左列がは・ま・や・ら・わ。"),
+                        ("行", "行キーは縱書き二行に竝ぶ。右列があ・か・さ・た・な、左列がは・ま・や・ら・わ。"),
                         ("段", "鍵を押へたまま**下へ滑らせる**と、あいうえおの梯子が降りる。離した段が入る。"),
-                        ("濁", "右へ逸らすと濁点。濁点は字の右肩に打つもの、といふ作法に合はせてある。"),
-                        ("小", "左へ逸らすと半濁点と小書き（ぱ・ゃ・っ）。"),
-                        ("旧", "確定すると新字体は自動で旧字体になる（國・學・氣）。"),
-                        ("文", "作業帯の「文語」で、矢立で書いた今の段落を文語体へ書き直す（天気です→天氣なり）。直後なら「取消」で戻る。"),
+                        ("濁", "右へ逸らすと濁點。濁點は字の右肩に打つもの、といふ作法に合はせてある。"),
+                        ("小", "左へ逸らすと半濁點と小書き（ぱ・ゃ・っ）。"),
+                        ("舊", "確定すると新字體は自動で舊字體になる（國・學・氣）。"),
+                        ("文", "作業帶の「文語」で、矢立で書いた今の段落を文語體へ書き直す（天氣です→天氣なり）。直後なら「取消」で戻る。"),
                     ])
                     kehaiNote
                     iroNote
@@ -40,7 +40,7 @@ struct YatateGuideView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("文語のための鍵盤")
                 .font(.title2).bold()
-            Text("歴史的仮名遣ひをそのまま打ち、旧字体で書くための入力法です。"
+            Text("歷史的假名遣ひをそのまま打ち、舊字體で書くための入力法です。"
                  + "ゐ・ゑ が一動作で出ます。")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -68,7 +68,7 @@ struct YatateGuideView: View {
         VStack(alignment: .leading, spacing: 6) {
             Label("フルアクセスは不要です", systemImage: "lock.shield")
                 .font(.headline)
-            Text("矢立は許可しなくても全ての機能が働きます。打鍵を記録せず、通信もしません。"
+            Text("矢立は許可しなくても全ての機能が働きます。打鍵を記錄せず、通信もしません。"
                  + "「取消」「文語」を押した時だけ、矢立が書いた文がカーソルの直前に"
                  + "そのまま在るかを確かめます。")
                 .font(.footnote)
@@ -83,13 +83,13 @@ struct YatateGuideView: View {
     private var kehaiNote: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("墨の氣配").font(.headline)
-            Text("鍵の濃淡は「次に来やすい文字」を示します。正かなの読みの並びから、"
+            Text("鍵の濃淡は「次に來やすい文字」を示します。正かなの讀みの竝びから、"
                  + "端末の中だけで求めてゐます。最有力の一手へは"
-                 + "筆脈（淡い一画）が走ります。")
+                 + "筆脈（淡い一畫）が走ります。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("「文机」では、画面全体を五十音の紙面として一筆で書けます。")
+            Text("「文机」では、畫面全體を五十音の紙面として一筆で書けます。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -103,11 +103,11 @@ struct YatateGuideView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("情緒の色").font(.headline)
             Text("矢立で書いた文に情緒の語があると、鍵盤と文机がその色に染まります。"
-                 + "色は日本の伝統色で、端末の中だけで決めます。情緒の語が無い文では無地のままです。")
+                 + "色は日本の傳統色で、端末の中だけで決めます。情緒の語が無い文では無地のままです。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            ForEach(["春風に櫻の花びら散る", "悲しき涙の秋雨", "夕燒に燃ゆる空"], id: \.self) { bun in
+            ForEach(["春風に櫻の花びら散る", "悲しき淚の秋雨", "夕燒に燃ゆる空"], id: \.self) { bun in
                 let iro = Iro.hakaru(kakareta: bun)
                 HStack {
                     Text(bun).font(.callout)

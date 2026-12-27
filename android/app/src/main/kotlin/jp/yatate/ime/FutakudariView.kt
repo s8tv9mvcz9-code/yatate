@@ -53,7 +53,7 @@ import kotlin.math.roundToInt
 
 /// 鍵盤の面 — 仮名（二行配列）・英数・記号（iOS の `Men` と同じ三つ）。
 enum class Men(val label: String) {
-    KANA("かな"), EISU("英数"), KIGOU("記号");
+    KANA("かな"), EISU("英數"), KIGOU("記號");
 
     /// 次に出る面（面を替へる鍵にはこの名を書く）。
     val next: Men
@@ -580,7 +580,7 @@ class FutakudariView(context: Context) : View(context) {
                 .build()
         val gap = keyH * 0.12f
         if (y.shutten.isEmpty()) {
-            return listOf(lay("辞書にも規則にも当たらない形（仮名のまま・打ち手の綴りのまま）", notePaint) to 0f)
+            return listOf(lay("辭書にも規則にも當たらない形（假名のまま・打ち手の綴りのまま）", notePaint) to 0f)
         }
         val out = ArrayList<Pair<StaticLayout, Float>>()
         for (s in y.shutten) {
@@ -612,12 +612,12 @@ class FutakudariView(context: Context) : View(context) {
         // 覚えの鍵 — 長押しした語を忘れる／覚えを全部消す（二度押しで）
         forgetRect()?.let { drawPanelKey(canvas, it, "この語を忘れる", oboePressed == 1) }
         clearRect()?.let {
-            val label = if (clearArmed) "もう一度で全部消す" else "覚えを消す（$oboeCount）"
+            val label = if (clearArmed) "もう一度で全部消す" else "覺えを消す（$oboeCount）"
             drawPanelKey(canvas, it, label, oboePressed == 2)
         }
 
         // ふりがな付きの表記 — 字（または漢字の並び）の上に読みを小さく。仮名には振らない。
-        val rubi = y.rubi.ifEmpty { listOf(Rubi(y.surface, "")) }
+        val rubi = y.rubi.ifEmpty { listOf(Rubi(y.surface, "")) }.map { it.copy(moji = Core.seiji(it.moji)) }
         val avail = c.left - pad - (p.left + pad)
         var mojiSize = keyH * 0.55f
         var rubySize = mojiSize * 0.45f
@@ -704,7 +704,7 @@ class FutakudariView(context: Context) : View(context) {
         val empty = preedit.isEmpty()
         return listOf(
             FuncKey(men.next.label, r(0)) { switchMen() },
-            FuncKey(if (empty) "空白" else "変換", r(1)) {
+            FuncKey(if (empty) "空白" else "變換", r(1)) {
                 if (empty) onSpace?.invoke(men == Men.EISU) else onConvert?.invoke()
             },
             FuncKey("次候補", r(2)) { onNextCandidate?.invoke() },

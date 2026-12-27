@@ -41,6 +41,7 @@ use yatate_core::kagi;
 use yatate_core::kehai::{self, ActionField};
 use yatate_core::kyuji::to_kyuji;
 use yatate_core::sakubun;
+use yatate_core::seiji::to_seiji;
 use yatate_core::session::{KeyAction, Session};
 
 // ── 符号 ────────────────────────────────────────────────────
@@ -877,6 +878,15 @@ pub unsafe extern "C" fn yatate_genki_reset(h: *mut GenkiHandle) {
 #[no_mangle]
 pub unsafe extern "C" fn yatate_to_kyuji(text: *const c_char) -> *mut c_char {
     out(to_kyuji(unsafe { as_str(text) }.unwrap_or("")))
+}
+
+/// 確定した時と同じ正字へ（語まで見る。辯護士の辨當）。候補と打ちかけを、確定の前から正字で見せる爲の口。
+///
+/// # Safety
+/// `text` は NUL 終端の UTF-8 か `NULL`。返り値は [`yatate_string_free`] へ。
+#[no_mangle]
+pub unsafe extern "C" fn yatate_to_seiji(text: *const c_char) -> *mut c_char {
+    out(to_seiji(unsafe { as_str(text) }.unwrap_or("")))
 }
 
 /// 現代の文を旧字旧仮名の文語体へ（作文。`core/src/sakubun.rs`）。書き直した文だけを返す。
@@ -1723,6 +1733,11 @@ mod tests {
     fn 空の文字列を渡されても落ちない() {
         unsafe {
             assert_eq!(take(yatate_to_kyuji(std::ptr::null())), "");
+            assert_eq!(take(yatate_to_seiji(std::ptr::null())), "");
+            assert_eq!(
+                take(yatate_to_seiji(c"弁護士の弁当".as_ptr())),
+                "辯護士の辨當"
+            );
             assert_eq!(take(yatate_type_keys(std::ptr::null())), "");
             assert_eq!(yatate_genki_of_code(std::ptr::null()), 0);
             assert_eq!(take(yatate_segment(std::ptr::null())), "");

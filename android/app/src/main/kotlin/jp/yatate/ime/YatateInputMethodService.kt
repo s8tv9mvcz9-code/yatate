@@ -230,9 +230,10 @@ class YatateInputMethodService : InputMethodService() {
         val s = session ?: return
         saveOboe()
         board?.let {
-            it.preedit = s.preedit
+            // 核は候補を新字體で持つ。見える所は、確定した時の正字を先に見せる
+            it.preedit = Core.seiji(s.preedit)
             it.focusRange = s.focusRange
-            it.candidates = s.candidates
+            it.candidates = s.candidates.map(Core::seiji)
             it.chosenCandidate = s.chosen
             it.kehai = s.kehai
             it.daian = s.daian

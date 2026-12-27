@@ -168,7 +168,7 @@ struct GenkiHardKeyboardView: View {
 
                     paperRow("確定", model.committed.isEmpty ? "—" : model.committed)
                     paperRow(
-                        model.converting ? "未確定（変換中）" : "未確定",
+                        model.converting ? "未確定（變換中）" : "未確定",
                         model.preedit.isEmpty ? "—" : model.preedit)
 
                     if model.converting && model.candidates.count > 1 {
@@ -205,13 +205,13 @@ struct GenkiHardKeyboardView: View {
                 .foregroundStyle(.primary)
             Text(
                 "外付け鍵盤で打つてください。**位置**で引くので、英字配列でも刻印どほりに動きます"
-                    + "（US の ' ; = が : ; ^ に当たる）。"
+                    + "（US の ' ; = が : ; ^ に當たる）。"
             )
             .font(.footnote)
             .foregroundStyle(.secondary)
             Text(
-                "空白＝変換／次の候補・Enter＝確定・Esc＝戻す・←→＝文節・"
-                    + "Shift+←→＝区切り・↑↓＝候補。**macOS と Windows の殻と同じ運指**です。"
+                "空白＝變換／次の候補・Enter＝確定・Esc＝戻す・←→＝文節・"
+                    + "Shift+←→＝區切り・↑↓＝候補。**macOS と Windows の殼と同じ運指**です。"
             )
             .font(.footnote)
             .foregroundStyle(.secondary)

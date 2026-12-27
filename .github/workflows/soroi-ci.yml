@@ -16,6 +16,8 @@ on:
       - "core/src/**"
       - "ssot/soroi.toml"
       - "scripts/check_soroi.py"
+      - "scripts/check_gamen_seiji.py"
+      - "ssot/kyuji.py"
       - "docs/ime/soroi.md"
       - ".github/workflows/soroi-ci.yml"
   pull_request:
@@ -28,6 +30,8 @@ on:
       - "core/src/**"
       - "ssot/soroi.toml"
       - "scripts/check_soroi.py"
+      - "scripts/check_gamen_seiji.py"
+      - "ssot/kyuji.py"
       - "docs/ime/soroi.md"
       - ".github/workflows/soroi-ci.yml"
 
@@ -44,3 +48,5 @@ jobs:
           python-version: "3.11"
       - name: 三つの殻の揃ひを検める
         run: python3 scripts/check_soroi.py
+      - name: 畫面に出る文に新字體が無い
+        run: python3 scripts/check_gamen_seiji.py

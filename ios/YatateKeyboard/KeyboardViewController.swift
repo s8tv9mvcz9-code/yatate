@@ -134,13 +134,13 @@ final class KeyboardViewController: UIInputViewController {
     static func returnName(_ type: UIReturnKeyType?) -> String {
         switch type {
         case .go: return "開く"
-        case .google, .yahoo, .search: return "検索"
-        case .join: return "参加"
+        case .google, .yahoo, .search: return "檢索"
+        case .join: return "參加"
         case .next: return "次へ"
-        case .route: return "経路"
+        case .route: return "經路"
         case .send: return "送信"
         case .done: return "完了"
-        case .continue: return "続ける"
+        case .continue: return "續ける"
         case .emergencyCall: return "緊急"
         default: return "改行"
         }

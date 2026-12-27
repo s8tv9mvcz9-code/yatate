@@ -591,6 +591,20 @@ mod jni_bridge {
         out(&mut env, &yurai_tsv(&yomi, &surface))
     }
 
+    /// 確定した時と同じ正字へ（`yatate_core::seiji::to_seiji`）。候補と打ちかけを確定の前から正字で見せる爲の口。
+    #[no_mangle]
+    pub extern "system" fn Java_jp_yatate_ime_Core_nativeSeiji(
+        mut env: JNIEnv,
+        _class: JClass,
+        text: jni::objects::JString,
+    ) -> jstring {
+        let text: String = match env.get_string(&text) {
+            Ok(s) => s.into(),
+            Err(_) => String::new(),
+        };
+        out(&mut env, &yatate_core::seiji::to_seiji(&text))
+    }
+
     /// 情緒の色（`yatate_core::iro::tsv`）。`kakareta` は矢立が自分で書いた文だけ。状態を持たない。
     #[no_mangle]
     pub extern "system" fn Java_jp_yatate_ime_Core_nativeIro(

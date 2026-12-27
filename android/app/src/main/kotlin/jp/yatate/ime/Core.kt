@@ -90,6 +90,7 @@ object Core {
     private external fun nativeGojuon(): String
     private external fun nativeLines(): String
     private external fun nativeYurai(yomi: String, surface: String): String
+    private external fun nativeSeiji(text: String): String
     private external fun nativeCandidateYurai(ptr: Long, index: Int): String
     private external fun nativeKigou(): String
     private external fun nativeIro(kakareta: String, uchikake: String, henkanChu: Boolean): String
@@ -115,6 +116,9 @@ object Core {
     /// （`henkanChu` が偽）なら、核が変換した形にして量る。
     fun iro(kakareta: String, uchikake: String, henkanChu: Boolean): Iro =
         parseIro(nativeIro(kakareta, uchikake, henkanChu))
+
+    /// 確定した時と同じ正字へ。候補と打ちかけを、確定の前から正字で見せる。
+    fun seiji(text: String): String = nativeSeiji(text)
 
     /// 読み `yomi` で表記 `surface` の候補の由来（ふりがなと出典）。表記が空なら null。
     fun yurai(yomi: String, surface: String): Yurai? = parseYurai(nativeYurai(yomi, surface))
