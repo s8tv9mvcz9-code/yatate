@@ -104,10 +104,11 @@ final class YatateInputController: IMKInputController {
                 return apply(shift ? henkan.shrinkFocus() : henkan.focusPrev(), client)
             case FnKey.right:
                 return apply(shift ? henkan.growFocus() : henkan.focusNext(), client)
+            // Shift+↓ は綴りの代案を送る（確定せずに読みを差し替へて変換し直す）、Shift+↑ は元の綴りへ
             case FnKey.down:
-                return apply(henkan.nextCandidate(), client)
+                return apply(shift ? henkan.cycleTsuzuri() : henkan.nextCandidate(), client)
             case FnKey.up:
-                return apply(henkan.prevCandidate(), client)
+                return apply(shift ? henkan.revertYomi() : henkan.prevCandidate(), client)
             case FnKey.tab:
                 // Tab は確定して素通しする（欄移動を奪はない）
                 _ = apply(henkan.commit(), client)
@@ -252,7 +253,8 @@ final class YatateInputController: IMKInputController {
     /// 変換中だけ候補窓を出す。候補が一つしか無ければ出さない（選ぶ余地が無い）。
     private func showCandidates(_ client: IMKTextInput) {
         let list = henkan.candidates.map(\.surface)
-        guard henkan.phase == .henkan, list.count > 1 else {
+        let tsuzuri = Self.tsuzuriRows(henkan)
+        guard henkan.phase == .henkan, list.count > 1 || !tsuzuri.isEmpty else {
             candidates.hide()
             return
         }
@@ -264,7 +266,15 @@ final class YatateInputController: IMKInputController {
             candidates.hide()
             return
         }
-        candidates.show(candidates: list, chosen: henkan.chosen, at: cursor)
+        candidates.show(candidates: list, chosen: henkan.chosen, tsuzuri: tsuzuri, at: cursor)
+    }
+
+    /// 候補窓の上に出す綴りの鍵の行（戻す鍵・代案。代案は Shift+↓ で順に送る）。
+    static func tsuzuriRows(_ h: Henkan) -> [String] {
+        var rows: [String] = []
+        if let back = h.swappedFrom { rows.append("↶ \(back)　⇧↑") }
+        rows += h.daian.map { "綴 \($0)　⇧↓" }
+        return rows
     }
 
     private func attrs(_ style: Int) -> [NSAttributedString.Key: Any] {

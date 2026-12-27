@@ -73,6 +73,10 @@ class FutakudariView(context: Context) : View(context) {
     var onDelete: (() -> Unit)? = null
     var onNextCandidate: (() -> Unit)? = null
     var onChooseCandidate: ((Int) -> Unit)? = null
+    /// 綴りの代案を押した（殻が核へ渡し、確定せずに読みを差し替へる）。
+    var onDaian: ((Int) -> Unit)? = null
+    /// 元の綴りへ戻す鍵を押した。
+    var onRevertDaian: (() -> Unit)? = null
     /// 候補を長押しした（殻がその候補の由来を核から取つて [yurai] へ入れる）。選びはしない。
     var onCandidateDetail: ((Int) -> Unit)? = null
     /// 由来の欄で「この語を忘れる」を押した（長押しした語を覚えから外す）。
@@ -99,6 +103,12 @@ class FutakudariView(context: Context) : View(context) {
             invalidate()
         }
     var chosenCandidate: Int = 0
+        set(v) { field = v; invalidate() }
+    /// 注目文節の綴りの代案（普通の候補とは別に、作業帯の頭へ点線の枠で出す）。
+    var daian: List<String> = emptyList()
+        set(v) { field = v; invalidate() }
+    /// 差し替へる前の綴り（空なら戻る鍵を出さない）。
+    var swappedFrom: String = ""
         set(v) { field = v; invalidate() }
 
     /// 長押しした候補の由来。null なら鍵を出す。殻は打てば null へ戻す（見てゐた候補は
@@ -150,13 +160,20 @@ class FutakudariView(context: Context) : View(context) {
     private var candLongFired = false
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val longPress = Runnable {
-        val i = candPress
-        if (i >= 0) {
+        // 長押しの由来は普通の候補だけ（綴りの鍵は仮名なので見せる由来が無い）
+        val item = bar().getOrNull(candPress)?.item
+        if (item != null && item.kind == BarItem.Kind.CANDIDATE) {
             candLongFired = true
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            onCandidateDetail?.invoke(i)
+            onCandidateDetail?.invoke(item.index)
         }
     }
+
+    /// 作業帯の並びと場所（綴りの鍵が頭、続いて候補）。描くのも触れるのもこれで引く。
+    private fun bar(): List<BarSlot> =
+        barSlots(candidates, chosenCandidate, daian, swappedFrom, width - 32f, 28f) {
+            candPaint.measureText(it)
+        }
 
     // ── 由来の欄の状態 ────────────────────────────────────
     private var yuraiScroll = 0f
@@ -209,6 +226,14 @@ class FutakudariView(context: Context) : View(context) {
     private val keyFace = Color.rgb(0xFF, 0xFD, 0xF8)
     private val keyEdge = Color.rgb(0xD8, 0xD1, 0xC2)
     private val accent = Color.rgb(0x8A, 0x6B, 0x3D)
+    /// 綴りの鍵の枠（点線）。普通の候補と見分けるため。
+    private val tsuzuriFrame = Paint().apply {
+        isAntiAlias = true
+        style = Paint.Style.STROKE
+        strokeWidth = 2f
+        color = Color.rgb(0x6A, 0x63, 0x58)
+        pathEffect = android.graphics.DashPathEffect(floatArrayOf(6f, 4f), 0f)
+    }
     private val usuzumi = Color.rgb(0x6A, 0x63, 0x58)
     private val slipFace = Color.rgb(0xEC, 0xE3, 0xD0)
 
@@ -307,14 +332,22 @@ class FutakudariView(context: Context) : View(context) {
             canvas.drawRect(origin + left, barH * 0.48f, origin + right, barH * 0.52f, keyPaint)
         }
 
-        for (slot in candidateSlots()) {
-            val i = slot.index
-            candPaint.color = if (i == chosenCandidate || i == candPress) accent else usuzumi
+        // 綴りの鍵（点線の枠）と候補（四件づつの組）。触れると選べる、候補は長押しで由来。
+        bar().forEachIndexed { n, slot ->
+            val item = slot.item
+            val candidate = item.kind == BarItem.Kind.CANDIDATE
+            val on = n == candPress || (candidate && item.index == chosenCandidate)
+            candPaint.color = if (on) accent else usuzumi
+            val x = 16f + slot.left
+            if (!candidate) {
+                val r = RectF(x - 6f, barH * 0.58f, 16f + slot.right + 6f, barH * 0.96f)
+                canvas.drawRoundRect(r, 6f, 6f, tsuzuriFrame)
+            }
             val label = android.text.TextUtils.ellipsize(
-                candidates[i], candPaint, slot.right - slot.left + 0.01f,
+                item.label, candPaint, slot.right - slot.left + 0.01f,
                 android.text.TextUtils.TruncateAt.END
             )
-            canvas.drawText(label.toString(), 16f + slot.left, barH * 0.85f, candPaint)
+            canvas.drawText(label.toString(), x, barH * 0.85f, candPaint)
         }
         textPaint.textAlign = Paint.Align.CENTER
         textPaint.textSize = keyH * 0.46f
@@ -810,11 +843,17 @@ class FutakudariView(context: Context) : View(context) {
             MotionEvent.ACTION_UP -> {
                 if (candPress >= 0) {
                     removeCallbacks(longPress)
-                    val i = candPress
+                    val item = bar().getOrNull(candPress)?.item
                     candPress = -1
                     invalidate()
                     // 長押しで由来を出した後は選ばない。短く触れたなら今までどほり選ぶ
-                    if (!candLongFired) onChooseCandidate?.invoke(i)
+                    if (!candLongFired && item != null) {
+                        when (item.kind) {
+                            BarItem.Kind.CANDIDATE -> onChooseCandidate?.invoke(item.index)
+                            BarItem.Kind.DAIAN -> onDaian?.invoke(item.index)
+                            BarItem.Kind.REVERT -> onRevertDaian?.invoke()
+                        }
+                    }
                     candLongFired = false
                     return true
                 }
@@ -878,12 +917,12 @@ class FutakudariView(context: Context) : View(context) {
         return super.onTouchEvent(event)
     }
 
-    private fun candidateSlots() =
-        ConversionBar.slots(candidates, chosenCandidate, width - 32f, 28f) { candPaint.measureText(it) }
-
+    /// 作業帯の (x, y) にある並び（[bar]）の番号。無ければ -1。並べ方は [drawBar] と同じ。
     private fun candidateAt(x: Float, y: Float): Int {
         if (y < barH * 0.55f || y >= barH) return -1
-        return ConversionBar.hit(candidateSlots(), x - 16f)
+        return ConversionBar.hit(
+            bar().mapIndexed { n, s -> ConversionBar.Slot(n, s.left, s.right) }, x - 16f
+        )
     }
 
     private companion object {
