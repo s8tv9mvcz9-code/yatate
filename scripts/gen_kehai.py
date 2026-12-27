@@ -104,6 +104,9 @@ def yomi_of(row: list[str], gobi: dict) -> str:
         g = yomi
     elif not HIRA.match(surface):
         g = hist
+        tail = re.search(r"[ぁ-ゖ]*$", surface)[0]
+        if not g and tail and yomi.endswith("ん" + tail):
+            g = yomi[:-len(tail) - 1] + "む" + tail        # 感じる・暗に — 字音の -m は む だけ（核は かんじる を退ける）
     elif surface in KANAGAKI:
         g = KANAGAKI[surface]
     elif (912 <= cid <= 930 or 612 <= cid <= 630) and surface in IRU:
