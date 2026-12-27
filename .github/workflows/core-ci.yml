@@ -273,6 +273,8 @@ jobs:
           "$CHROMEWEBDRIVER/chromedriver" --port=4455 &
           for _ in $(seq 50); do curl -sf localhost:4455/status >/dev/null && break; sleep 0.2; done
           node test_page.mjs http://localhost:4455 shots
+          # Mac の書記が LAN（https でない番地）へ出した時も同じに打てるか
+          python3 lan.py node test_page.mjs http://localhost:4455 shots/lan
 
       - name: 崩れた時の繪
         if: failure()

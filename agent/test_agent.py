@@ -7,6 +7,7 @@ Foundry の鍵も費用も要らない。
 
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import socket
@@ -370,6 +371,44 @@ class TestServe(Base):
                 return r.status, json.loads(r.read())
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read())
+
+    def test_ime(self):
+        # 鍵盤の web 版 — 型・狭い CSP・印での確かめ・縮めて配る・置き場の外へは出ない・LAN の守りは同じ
+        def get(path, headers=None):
+            req = urllib.request.Request(self.base + path, headers=headers or {})
+            try:
+                with urllib.request.urlopen(req) as r:
+                    return r.status, r.headers, r.read()
+            except urllib.error.HTTPError as e:
+                return e.code, e.headers, e.read()
+
+        with tempfile.TemporaryDirectory() as d:
+            old, ya.IME_DIR = ya.IME_DIR, Path(d) / "dist"
+            self.addCleanup(setattr, ya, "IME_DIR", old)
+            code, _, body = get("/ime/")
+            self.assertEqual(code, 404)
+            self.assertIn("web/build.sh", json.loads(body)["error"], "組んでゐなければ、どうすればよいかを返す")
+            ya.IME_DIR.mkdir()
+            (Path(d) / "himitsu.js").write_text("x")
+            (ya.IME_DIR / "index.html").write_text("<!doctype html>矢立", "utf-8")
+            (ya.IME_DIR / "fude.js").write_text("export {}")
+            (ya.IME_DIR / "memo.txt").write_text("x")
+            (ya.IME_DIR / "yatate.wasm").write_bytes(b"\0asm" * 1000)
+
+            code, h, body = get("/ime")   # 斜線の無い番地は /ime/ へ
+            self.assertEqual((code, body.decode("utf-8")), (200, "<!doctype html>矢立"))
+            self.assertNotIn("unsafe-inline", h["Content-Security-Policy"])
+            self.assertTrue(get("/ime/fude.js")[1]["Content-Type"].startswith("text/javascript"))
+            code, h, body = get("/ime/yatate.wasm")
+            self.assertEqual((h["Content-Type"], len(body)), ("application/wasm", 4000))
+            code, h2, small = get("/ime/yatate.wasm", {"Accept-Encoding": "gzip"})
+            self.assertEqual((h2["Content-Encoding"], gzip.decompress(small)), ("gzip", body))
+            self.assertEqual(get("/ime/yatate.wasm", {"If-None-Match": h["ETag"]})[0::2], (304, b""))
+            (ya.IME_DIR / "yatate.wasm").write_bytes(b"\0asm" * 1001)
+            self.assertEqual(get("/ime/yatate.wasm", {"If-None-Match": h["ETag"]})[0], 200, "組み直せば取り直す")
+            for bad in ("/ime/../himitsu.js", "/ime/%2e%2e/himitsu.js", "/ime//etc/passwd", "/ime/memo.txt", "/ime/nai.js"):
+                self.assertEqual(get(bad)[0], 404, bad)
+            self.assertEqual(get("/ime/", {"Host": "evil.example:8788"})[0], 403)
 
     def test_ask_and_guards(self):
         # LAN の私的な番地からは合言葉なしで通る（予算の歯止めはそのまま効く）

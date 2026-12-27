@@ -26,25 +26,7 @@
   <p class="note">確定した字は、紙の上で直に書き換へられます。直した字は覚えて、次から先に出します。</p>
 </section>
 
-<div id="dock">
-  <div id="yurai" hidden aria-label="候補の由来"></div>
-  <div id="tools">
-    <button type="button" id="undo" disabled>取消</button>
-    <button type="button" id="bungo-key" disabled>文語</button>
-    <span id="hint" class="note"></span>
-    <button type="button" id="kenban-key" aria-pressed="false">鍵盤</button>
-  </div>
-  <div id="bar" class="empty">
-    <span id="bunsetsu" hidden>
-      <button type="button" id="prev" class="many" aria-label="前の文節">◀</button>
-      <button type="button" id="next" class="many" aria-label="次の文節">▶</button>
-      <button type="button" id="shrink" aria-label="文節を縮める">縮</button>
-      <button type="button" id="grow" aria-label="文節を伸ばす">伸</button>
-    </span>
-    <ol id="cands" aria-label="候補"></ol>
-  </div>
-  <div id="kenban" hidden aria-label="硝子の鍵盤"></div>
-</div>
+<div id="dai"></div>
 
 <section id="bungo" hidden aria-labelledby="bungo-h">
   <h2 id="bungo-h">文語に直した所</h2>
@@ -86,7 +68,7 @@
   <h2>通信について</h2>
   <p>
     通信するのは、この頁と辞書を取りに行くとき（と、新しい版が出てゐないかを見るとき）だけです。
-    二度目からは通信が無くても開けます。
+    <span id="nidome">二度目からは通信が無くても開けます。</span>
     打つた字・変換・覚えたことは、ブラウザの外へ出ません。
   </p>
   <p class="note">

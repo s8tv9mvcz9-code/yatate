@@ -5,7 +5,8 @@
 // ので、頁か辞書が変はれば新しい一揃ひを取り直し、古い方を捨てる。
 
 const VERSION = '__VERSION__';
-const FILES = ['./', 'style.css', 'yatate.js', 'core.js', 'kami.js', 'kenban.js', 'yatate.wasm'];
+const FILES = ['./', 'style.css', 'yatate.js', 'fude.js', 'fude.css', 'core.js', 'kami.js', 'kami.css', 'ran.js', 'kenban.js',
+  'yatate.wasm'];
 
 addEventListener('install', (ev) => {
   ev.waitUntil(caches.open(VERSION)

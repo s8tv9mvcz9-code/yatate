@@ -18,15 +18,20 @@ const SHOTS = process.argv[3];
 const DIST = process.env.YATATE_DIST || join(import.meta.dirname, 'dist');   // 配る zip を解いた物も試せる
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm' };
 
+// 書記（agent/yatate_agent.py）が /ime/ に付けるのと同じ、最も狭い CSP で配る
+const CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; "
+  + "worker-src 'self'; img-src data:; base-uri 'none'; form-action 'self'";
 const server = createServer((req, res) => {
   const path = req.url.split('?')[0].replace(/\/$/, '/index.html');
   try {
-    const body = readFileSync(join(DIST, path));
-    res.writeHead(200, { 'content-type': TYPES[extname(path)] || 'application/octet-stream' }).end(body);
+    const body = readFileSync(path.startsWith('/test_fude/') ? join(import.meta.dirname, path) : join(DIST, path));
+    res.writeHead(200, { 'content-type': TYPES[extname(path)] || 'application/octet-stream', 'content-security-policy': CSP })
+      .end(body);
   } catch { res.writeHead(404).end(); }
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const URL_ = `http://localhost:${server.address().port}/`;
+// YATATE_URL を渡すと、よそで配つてゐる頁（書記の /ime/ など）を試す。欄の試験は頁を持たないので飛ばす
+const URL_ = process.env.YATATE_URL || `http://localhost:${server.address().port}/`;
 
 // ── WebDriver ───────────────────────────────────────────────
 async function wd(method, path, body) {
@@ -39,11 +44,15 @@ const { sessionId } = await wd('POST', '/session', { capabilities: { alwaysMatch
   ...(process.env.CHROME_HEADLESS ? { 'goog:chromeOptions': { args: ['--headless=new', '--no-sandbox'] } } : {}),
 } } });
 const S = `/session/${sessionId}`;
-const js = (script, ...args) => wd('POST', `${S}/execute/sync`, { script, args });
-const text = (sel) => js('return document.querySelector(arguments[0]).textContent', sel);
+// `all(sel)` は頁の中を、無ければ台（fude.js の影の木）の中を探す
+const ALL = `const all = (sel) => {
+  const a = [...document.querySelectorAll(sel)], dai = document.querySelector('yatate-fude')?.shadowRoot;
+  return a.length || !dai ? a : [...dai.querySelectorAll(sel)]; };\n`;
+const js = (script, ...args) => wd('POST', `${S}/execute/sync`, { script: ALL + script, args });
+const text = (sel) => js('return all(arguments[0])[0].textContent', sel);
 /** 紙の文 */
 const paper = () => js("return document.querySelector('#paper').innerText.replace(/\\n+$/, '')");
-const cands = () => js("return [...document.querySelectorAll('#cands .surface')].map(e => e.textContent)");
+const cands = () => js("return all('#cands .surface').map(e => e.textContent)");
 const SPECIAL = { Space: ' ', Enter: '\uE007', Escape: '\uE00C', Backspace: '\uE003', Tab: '\uE004',
   Left: '\uE012', Up: '\uE013', Right: '\uE014', Down: '\uE015', Shift: '\uE008' };
 /** 物理鍵盤で打つ。原器の並び（u d g = けふは）か、特別な鍵の名の列 */
@@ -60,7 +69,7 @@ async function keys(...list) {
 }
 /** 要素を押す・滑らせる・長押しする */
 async function touch(sel, { dx = 0, dy = 0, hold = 0, nth = 0, button = 0 } = {}) {
-  const [x, y] = await js(`const e = document.querySelectorAll(arguments[0])[arguments[1]];
+  const [x, y] = await js(`const e = all(arguments[0])[arguments[1]];
     e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     const r = e.getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)]`, sel, nth);
   await wd('POST', `${S}/actions`, { actions: [{ type: 'pointer', id: 'm', parameters: { pointerType: 'mouse' }, actions: [
@@ -77,17 +86,18 @@ const cand = async (word) => {
   await touch('#cands .cand', { nth: i });
 };
 const key = async (label, o) => {
-  const i = await js("return [...document.querySelectorAll('#kenban .key')].findIndex(e => (e.firstChild?.data ?? e.textContent) === arguments[0])", label);
+  const i = await js("return all('#kenban .key').findIndex(e => (e.firstChild?.data ?? e.textContent) === arguments[0])", label);
   assert.ok(i >= 0, `硝子に「${label}」の鍵が無い`);
   await touch('#kenban .key', { nth: i, ...o });
 };
 async function shot(name) {
   if (!SHOTS) return;
+  await new Promise((r) => setTimeout(r, 200));   // 描き終へるのを待つ
   mkdirSync(SHOTS, { recursive: true });
   writeFileSync(join(SHOTS, `${name}.png`), Buffer.from(await wd('GET', `${S}/screenshot`), 'base64'));
 }
-async function open() {
-  await wd('POST', `${S}/url`, { url: URL_ });
+async function open(page = '') {
+  await wd('POST', `${S}/url`, { url: URL_ + page });
   for (let i = 0; i < 100; i++) {
     if ((await text('#status')).startsWith('用意が出来ました')) return;
     await new Promise((r) => setTimeout(r, 200));
@@ -143,7 +153,7 @@ try {
 
   await test('硝子の鍵盤で、滑らせて段・逸らして清濁を打てる', async () => {
     await clear();
-    if (await js("return document.querySelector('#kenban').hidden")) await touch('#kenban-key');
+    if (await js("return all('#kenban')[0].hidden")) await touch('#kenban-key');
     await key('か', { dy: 4 * 35 });          // こ
     await key('ま', { dy: 2 * 35 });          // む
     await key('か', { dx: 40 });              // が
@@ -188,7 +198,7 @@ try {
     await keys('Space', 'Tab');
     assert.match(await text('#yurai .rubi'), /金こむ剛がう/);
     await keys('Escape');
-    assert.equal(await js("return document.querySelector('#yurai').hidden"), true);
+    assert.equal(await js("return all('#yurai')[0].hidden"), true);
     await keys('Escape', 'Escape');
   });
 
@@ -261,10 +271,103 @@ try {
     const wide = await js(`const d = document.documentElement;
       document.querySelector('main').style.width = '375px';
       const m = document.querySelector('main').getBoundingClientRect().right;
-      const over = [...document.querySelectorAll('#dock, #kenban .key, #paper, #tools > *')].filter(e => e.getBoundingClientRect().right > m + 1).map(e => e.id || e.textContent);
+      const over = ['#dock', '#kenban .key', '#paper', '#tools > *'].flatMap(all).filter(e => e.getBoundingClientRect().right > m + 1).map(e => e.id || e.textContent);
       document.querySelector('main').style.width = ''; return over;`);
     assert.deepEqual(wide, []);
   });
+
+  // ── 書記が配つてゐる時は、書記の頁の縦書きの筆に付けてみる（頁の CSP で読めるか・互ひに邪魔をしないか）──
+  if (process.env.YATATE_URL?.endsWith('/ime/')) {
+    await test('書記の頁の入力欄に付けて打てる', async () => {
+      await wd('POST', `${S}/url`, { url: new URL('/', URL_).href });
+      assert.equal(await js('return isSecureContext'), false, 'LAN の http で試すこと');
+      await js(`import('/ime/fude.js').then(async ({ Fude }) => {
+        const fude = await Fude.load(); fude.attach(document.getElementById('q'));
+        document.getElementById('q').focus(); document.title = 'tuketa'; }).catch((e) => { document.title = String(e); })`);
+      for (let i = 0; i < 100 && (await js('return document.title')) !== 'tuketa'; i++) await new Promise((r) => setTimeout(r, 100));
+      assert.equal(await js('return document.title'), 'tuketa');
+      await keys(HARE, 'Space', 'Down');
+      assert.equal(await text('#q .preedit .focus'), '良き');
+      await shot('10-shoki');
+      await keys('Enter');
+      assert.equal(await js("return document.getElementById('q').innerText.trim()"), '今日は良き天氣なり');
+    });
+  }
+
+  // ── 筆を、頁の外の色々な欄に付ける ──
+  if (!process.env.YATATE_URL) {
+    const val = (id) => js("const e = document.getElementById(arguments[0]); return 'value' in e ? e.value : e.innerText.replace(/\\n$/, '')", id);
+    const focus = (id) => js('document.getElementById(arguments[0]).focus()', id);
+
+    await test('textarea に付けて打てる', async () => {
+      await open('test_fude/');
+      await focus('ta');
+      await keys(HARE);
+      assert.equal(await val('ta'), '頭けふはよきてんきなり', '欄の文の続きへ');
+      await keys('Space');
+      assert.equal(await text('#uchikake .focus'), '今日は', '文節は台に出る');
+      await shot('8-textarea');
+      await keys('Enter');
+      assert.equal(await val('ta'), '頭今日は良き天氣なり');
+      assert.equal(await text('#kiita'), '頭今日は良き天氣なり', '頁は input で知る');
+      await touch('#undo');
+      assert.equal(await val('ta'), '頭今日は良き天気なり');
+      await keys('Enter', 'Enter', 'udg', 'Enter');
+      assert.equal(await val('ta'), '頭今日は良き天氣なり\nけふは');
+      await js("const e = document.getElementById('ta'); e.setSelectionRange(1, 1)");
+      await keys('udg', 'Enter', 'Backspace');
+      assert.equal(await val('ta'), '頭けふ今日は良き天氣なり\nけふは', '途中へ挿し、一字だけ消える');
+    });
+
+    await test('一行の欄では、打ちかけの Enter は送らず、次の Enter で送る', async () => {
+      await focus('in');
+      await keys('udg', 'Enter');
+      assert.equal(await text('#okutta'), '');
+      await keys('Enter');
+      assert.equal(await text('#okutta'), 'けふは');
+    });
+
+    await test('縦書きの欄では、文節は上下・候補は左右の矢印', async () => {
+      await focus('tate');
+      await keys(HARE, 'Space');
+      assert.equal(await text('#tate .preedit .focus'), '今日は');
+      await keys('Down');
+      assert.equal(await text('#tate .preedit .focus'), '良き');
+      await keys('Up', 'Left');
+      assert.notEqual(await text('#tate .preedit .focus'), '今日は', '左で次の候補');
+      await keys('Right');
+      await shot('9-tate');
+      await keys('Enter');
+      assert.equal(await val('tate'), '今日は良き天氣なり');
+      await js("document.getElementById('tate').textContent = ''");
+      await keys('udg');
+      await js("document.getElementById('tate').textContent = ''");
+      await keys('u');
+      assert.equal(await val('tate'), await js("return all('#cands .surface').at(-1).textContent"), '頁が欄を空にしたら打ちかけも捨てる');
+      await keys('Escape');
+    });
+
+    await test('頁の改行の鍵（enter）と、外した後の素の欄', async () => {
+      await focus('tate');
+      await keys('udg', 'Enter', 'Enter');
+      assert.equal(await text('#okutta'), 'enter:けふは');
+      await js("document.getElementById('hazusu').click()");
+      await focus('tate');
+      await keys('a');
+      assert.match(await val('tate'), /a/);
+    });
+
+    await test('文語へ直すのは、素の改行で分けた段落でもカーソルの前だけ', async () => {
+      await focus('ta');
+      const src = '一行目です。\n今日はいい天気です。';
+      await js("const e = document.getElementById('ta'); e.value = arguments[0]; e.setSelectionRange(e.value.length, e.value.length); e.dispatchEvent(new Event('input'))", src);
+      await touch('#bungo-key');
+      const got = await val('ta');
+      assert.ok(got.startsWith('一行目です。\n') && got.includes('天氣'), got);
+      await touch('#undo');
+      assert.equal(await val('ta'), src);
+    });
+  }
 } finally {
   await wd('DELETE', S).catch(() => {});
   server.close();

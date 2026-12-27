@@ -1,4 +1,5 @@
-// 紙 — 確定した文を置く編輯欄（contenteditable）。
+// 紙 — 確定した文を置く編輯欄（contenteditable。plaintext-only でも縦書きでもよい）。
+// textarea と input は ran.js が受け持つ。
 //
 // 紙の子は**平ら**に保つ: 文字・改行（br）・読みを持つた塊（span.kata）・未確定（span.preedit）。
 // 塊は読み（data-yomi）を抱へたまま直に書き換へられるので、書き換へた差分が教はつた内容になる
@@ -16,25 +17,45 @@ function textOf(node) {
 const kataOf = (node) => (node.nodeType === Node.TEXT_NODE ? node.parentElement : node)?.closest('.kata');
 
 export class Kami {
-  constructor(el) {
+  /** @param {AbortSignal} [signal] 外す時の合図 */
+  constructor(el, signal) {
     this.el = el;
+    this.muji = false;           // 打ちかけに下線を引き、塊に読みを振れる
     this.nextId = 0;
     this.last = null;            // 紙から目を離してゐる間も覚えておくカーソル
     document.addEventListener('selectionchange', () => {
       const s = getSelection();
       if (s.rangeCount && el.contains(s.anchorNode)) this.last = s.getRangeAt(0).cloneRange();
-    });
+    }, { signal });
     // 改行は br 一つ、貼り付けは素の文だけ——紙の子を平らに保つ
     el.addEventListener('beforeinput', (ev) => {
       if (ev.inputType === 'insertParagraph') { ev.preventDefault(); this.newline(); }
-    });
+    }, { signal });
     el.addEventListener('paste', (ev) => {
       ev.preventDefault();
       this.insert(ev.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n'));
-    });
+    }, { signal });
   }
 
   get preeditNode() { return this.el.querySelector('.preedit'); }
+
+  value() { return textOf(this.el); }
+  /** 書いた文（打ちかけを除く） */
+  kaita() {
+    const p = this.preeditNode;
+    if (!p) return this.value();
+    const r = document.createRange();
+    r.selectNodeContents(this.el);
+    r.setEndBefore(p);
+    const head = textOf(r.cloneContents());
+    r.selectNodeContents(this.el);
+    r.setStartAfter(p);
+    return head + textOf(r.cloneContents());
+  }
+  /** カーソルがこの紙に居るか */
+  here() { const s = getSelection(); return s.rangeCount > 0 && this.el.contains(s.anchorNode); }
+  /** 打ちかけがまだ紙に在るか */
+  alive() { return !!this.preeditNode; }
 
   // ── カーソル ──
   _range() {
@@ -170,8 +191,15 @@ export class Kami {
     r.selectNodeContents(this.el);
     const c = this._range();
     r.setEnd(c.startContainer, c.startOffset);
-    const brs = [...this.el.childNodes].filter((n) => n.nodeName === 'BR' && r.comparePoint(n, 0) === 0);
-    if (brs.length) r.setStartAfter(brs.at(-1));
+    // 段落の頭 — 改行は br でも字の \n でもよい（plaintext-only の欄は字で持つことがある）
+    const walk = document.createNodeIterator(this.el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    for (let n; (n = walk.nextNode()) && r.comparePoint(n, 0) <= 0;) {
+      if (n.nodeType === Node.TEXT_NODE) {
+        const i = n.data.slice(0, n === c.startContainer ? c.startOffset : undefined).lastIndexOf('\n');
+        if (i >= 0) r.setStart(n, i + 1);
+      } else if (n.nodeName === 'BR') r.setStartAfter(n);
+      else if (n.nodeName === 'DIV' && n !== this.el) r.setStart(n, 0);
+    }
     const old = r.extractContents();
     const kept = [...old.childNodes];
     const node = document.createTextNode(text);
