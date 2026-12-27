@@ -93,6 +93,39 @@ impl ActionField {
             .unwrap_or(0.0)
     }
 
+    /// 殻へ渡す TSV（apple と android の橋が同じものを出す）。並びは正準順序。
+    ///
+    /// ```text
+    ///   peak\t<gyo|moji>\t<名>
+    ///   ink\t<gyo|moji>\t<名>\t<墨>
+    ///   dan\t<行>\t<段0>\t<段1>\t<段2>\t<段3>\t<段4>
+    /// ```
+    pub fn to_tsv(&self) -> String {
+        use std::fmt::Write;
+        let parts = |k: &KeyId| match k {
+            KeyId::Gyo(name) => ("gyo", name.to_string()),
+            KeyId::Moji(c) => ("moji", c.to_string()),
+        };
+        let mut s = String::new();
+        if let Some(p) = &self.peak {
+            let (kind, name) = parts(p);
+            let _ = writeln!(s, "peak\t{kind}\t{name}");
+        }
+        for (id, ink) in &self.ink {
+            let (kind, name) = parts(id);
+            // `{:?}` は往復可能な最短表現（丸めない＝ベクトルと 1e-6 で合ふ）
+            let _ = writeln!(s, "ink\t{kind}\t{name}\t{ink:?}");
+        }
+        for (gyo, row) in &self.dan {
+            let _ = write!(s, "dan\t{gyo}");
+            for v in row {
+                let _ = write!(s, "\t{v:?}");
+            }
+            s.push('\n');
+        }
+        s
+    }
+
     /// 行の梯子の段の墨。描かれてゐなければ全て 0。
     pub fn dan_of(&self, gyo: &str) -> [f64; 5] {
         self.dan

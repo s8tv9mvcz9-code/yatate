@@ -67,6 +67,11 @@ public final class KeyboardState: ObservableObject {
     @Published public var oboeCount = 0
     /// 「覚えを全部消す」を一度押した（もう一度押すと消す）。
     @Published public var clearArmed = false
+    /// **綴りの代案**（歴史的仮名遣ひの綴り・漢字は含まない）。普通の候補とは別に、列の頭に見せる。
+    /// 押すと確定せずに読みを差し替へて変換し直す（`pickDaian`）。
+    @Published public var daian: [String] = []
+    /// 綴りを差し替へた後の「元の綴りへ戻す」鍵の名（差し替へる前の読み）。`nil` なら出さない。
+    @Published public var revertLabel: String? = nil
     /// 長押しした候補の由来（ふりがなと出典）。`nil` なら見せてゐない。
     @Published public var yurai: Yurai? = nil
 
@@ -121,6 +126,10 @@ public final class KeyboardState: ObservableObject {
     }
     /// `suggestions` の各々を確定する手。
     private var suggestionPicks: [Pick] = []
+    /// `daian` の各々 — 何番目の文節の読みを、どの綴りへ差し替へるか。
+    private var daianPicks: [(segment: Int, spelling: String)] = []
+    /// 打つてゐる間（仮名の段）の綴りの代案。`makeSuggestions` が scout で作る。
+    private var kanaDaian: [(segment: Int, spelling: String)] = []
     /// 打つてゐる間の候補の数の上限。
     public static let maxSuggestions = 8
     /// 候補の列に混ぜる文の補完の数（打つてゐる間・確定した直後とも）。
@@ -319,6 +328,34 @@ public final class KeyboardState: ObservableObject {
         }
     }
 
+    /// 綴りの代案を押した時 — **確定せず**、その文節の読みを差し替へて変換し直す。
+    ///
+    /// 打つてゐる間なら、まづ変換してからその文節へ注目を移して差し替へる。
+    /// 変換中なら注目文節を差し替へる。どちらも変換中のまま、候補の列には新しい読みの候補が並ぶ。
+    public func pickDaian(_ index: Int) {
+        guard daianPicks.indices.contains(index) else { return }
+        let pick = daianPicks[index]
+        lastKey = nil
+        if henkan.phase == .kana {
+            henkan.setContext(context())  // 代案を作つた scout と同じ文脈で変換する
+            run { h in
+                guard h.convert() == .update else { return .swallow }
+                for _ in 0..<pick.segment { h.focusNext() }
+                return h.swapYomi(pick.spelling)
+            }
+        } else {
+            run { $0.swapYomi(pick.spelling) }
+        }
+        if henkan.phase == .henkan { askKouai() }  // 読みが替はつたので問ひ直す（古い答へは核が捨てる）
+    }
+
+    /// 綴りの差し替へを取り消し、元の読みへ戻す（変換中のまま）。
+    public func revertDaian() {
+        lastKey = nil
+        run { $0.revertYomi() }
+        if henkan.phase == .henkan { askKouai() }
+    }
+
     /// 変換中の候補（注目文節の `index` 番）を**長押しした**時 — その候補の由来を見せる。選びはしない。
     public func showYurai(candidate index: Int) {
         guard henkan.phase == .henkan else { return }
@@ -405,6 +442,7 @@ public final class KeyboardState: ObservableObject {
     /// 文の補完（打ちかけの語を伸ばした形）は既定の形のすぐ後ろに `maxYosoku` 本まで混ぜる。
     /// 読みが空（確定した直後）なら、確定した文の続きだけを並べる。
     private func makeSuggestions() -> ([String], [Pick]) {
+        kanaDaian = []
         guard henkan.phase == .kana else { return ([], []) }
         let yomi = henkan.yomi
         guard !yomi.isEmpty else {
@@ -425,6 +463,13 @@ public final class KeyboardState: ObservableObject {
                 let w = cands[i].surface + rest
                 if !conv.contains(where: { $0.0 == w }) { conv.append((w, i)) }
                 if conv.count >= Self.maxSuggestions { break }
+            }
+            // 綴りの代案 — 文節ごとに注目を移して集める（候補を読んだ後なので先頭の候補は崩れない）
+            for j in segs.indices {
+                if j > 0 { scout.focusNext() }
+                for d in scout.daian where !kanaDaian.contains(where: { $0.spelling == d }) {
+                    kanaDaian.append((j, d))
+                }
             }
         }
         scout.reset()
@@ -586,6 +631,14 @@ public final class KeyboardState: ObservableObject {
         focusLength = range.length
         multiSegment = henkan.segments.count > 1
         (suggestions, suggestionPicks) = makeSuggestions()
+        if henkan.phase == .henkan {
+            daianPicks = henkan.daian.map { (henkan.focus, $0) }
+            revertLabel = henkan.swappedFrom
+        } else {
+            daianPicks = kanaDaian
+            revertLabel = nil
+        }
+        daian = daianPicks.map(\.spelling)
         if preedit != shownMarked {
             onMarked(preedit)
             shownMarked = preedit
