@@ -1,7 +1,7 @@
 {
  "_comment": "自動生成（cargo run --bin gen-vectors）— 手で編集しないこと。核（core/src/bunsetsu.rs・core/src/jisho.rs）がロジックの SSOT である。",
  "source": "core/src/bunsetsu.rs",
- "jisho_entries": 13654, "max_yomi_chars": 16,
+ "jisho_entries": 13744, "max_yomi_chars": 16,
  "queries": [
   {"query": "けふはよきてんきなり",
    "yomi_list": ["けふは", "よき", "てんきなり"],
@@ -100,7 +100,7 @@
    "compose": "私", "commit": "私",
    "segments": [
     {"yomi": "わたし", "chosen": 0,
-     "candidates": [{"surface": "私", "cost": 3711, "in_jisho": true}, {"surface": "わたし", "cost": 4733, "in_jisho": true}, {"surface": "渡し", "cost": 4832, "in_jisho": true}, {"surface": "渡", "cost": 5360, "in_jisho": true}, {"surface": "ワタシ", "cost": 5421, "in_jisho": true}, {"surface": "和多志", "cost": 6944, "in_jisho": true}, {"surface": "妾", "cost": 7289, "in_jisho": true}]}
+     "candidates": [{"surface": "私", "cost": 3711, "in_jisho": true}, {"surface": "わたし", "cost": 4733, "in_jisho": true}, {"surface": "渡し", "cost": 4832, "in_jisho": true}, {"surface": "渡", "cost": 5360, "in_jisho": true}, {"surface": "ワタシ", "cost": 5421, "in_jisho": true}, {"surface": "和多志", "cost": 6944, "in_jisho": true}, {"surface": "妾", "cost": 7289, "in_jisho": true}, {"surface": "私し", "cost": 8300, "in_jisho": true}]}
    ]},
   {"query": "へんかん",
    "yomi_list": ["へんかん"],
