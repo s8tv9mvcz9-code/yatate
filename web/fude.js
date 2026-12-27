@@ -298,13 +298,13 @@ export class Fude {
     this.yurai = null;                       // 打てば由来は閉ぢる（見てゐた候補はもう無いかもしれない）
     if (!kami) return;
     const converting = core.converting;
-    // 核は候補を新字体のまま持ち、確定で正字に定める。見える所は、確定した時の字を先に見せる
+    // 核は候補を新字體のまま持ち、確定で正字に定める。見える所は、確定した時の字を先に見せる
     const parts = converting ? core.segments.map((s) => core.seiji(s.surface)) : core.composing ? [core.preedit] : [];
     const focus = converting ? core.focus : -1;
     if (parts.length) kami.showPreedit(parts, focus, core.shifted); else kami.clearPreedit();
     if (!converting) core.setContext(this.context());
     this.shown = kami.before();
-    this.$('#dock').classList.toggle('tate', this.tate);   // 縦の欄には、台も縦で
+    this.$('#dock').classList.toggle('tate', this.tate);   // 縱の欄には、臺も縱で
     // 欄の中に下線を引けない textarea では、文節の切れ目を台に出す
     this.$('#uchikake').hidden = !(kami.muji && converting);
     this.$('#uchikake').replaceChildren(...parts.map((t, i) => el('span', i === focus ? 'focus' : '', t)));

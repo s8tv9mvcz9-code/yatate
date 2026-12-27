@@ -41,7 +41,7 @@ body {
   line-height: 1.9;
 }
 
-/* 頁ごと縦に書き、右から左へ讀み進める（自作の画面はすべて縦書き）。台は下に敷く */
+/* 頁ごと縱に書き、右から左へ讀み進める（自作の畫面はすべて縱書き）。臺は下に敷く */
 main {
   writing-mode: vertical-rl;
   width: 100%;
@@ -138,7 +138,7 @@ summary {
   padding: 0 .3em;
 }
 
-/* 物理鍵盤の図は、機の形のまま（鍵の列は横に並ぶ） */
+/* 物理鍵盤の圖は、機の形のまま（鍵の列は横に竝ぶ） */
 #board { writing-mode: horizontal-tb; margin: 0 .9rem; }
 #board .row {
   display: flex;

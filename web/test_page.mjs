@@ -257,7 +257,7 @@ try {
     assert.match(await naosu('きょう', 'きょう', '今日'), /現代の綴り.*けふ/);
     assert.match(await naosu('ひろ', '広', '緋呂'), /覺えました/);
     await clear();
-    await key('は', { dy: 35 }); await key('ら', { dy: 140 });
+    await key('は', { dy: 35 }); await key('ら', { dy: -35 });
     assert.equal((await cands())[0], '緋呂', '教へた語が先に出る');
     await key('變換');
     assert.equal((await cands()).at(-1), '緋呂', '変換中は末尾');
@@ -284,7 +284,7 @@ try {
     await shot('7-kigou');
     await key('ゝ');
     await key('かな');
-    await key('ら', { dy: 140 });
+    await key('ら', { dy: -35 });
     assert.equal(await paper(), 'こゝろ');
     await cand('心');
     await key('英數'); await key('⇧'); await key('A'); await key('記號'); await key('「'); await key('かな');
@@ -324,7 +324,7 @@ try {
     await keys('Escape', 'Escape');
   });
 
-  await test('頁も台も縦書きで、横の文字が残らない（鍵盤の図の他は）', async () => {
+  await test('頁も臺も縱書きで、横の文字が殘らない（鍵盤の圖の他は）', async () => {
     await clear();
     await keys(HARE, 'Space');
     assert.deepEqual(await js(`document.querySelectorAll('details').forEach((d) => { d.open = true; });
