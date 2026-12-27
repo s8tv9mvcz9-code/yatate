@@ -277,6 +277,10 @@ impl Tip {
                 keymap::VK_RIGHT if shift => Some(self.henkan.borrow_mut().grow_focus()),
                 keymap::VK_LEFT => Some(self.henkan.borrow_mut().focus_prev()),
                 keymap::VK_RIGHT => Some(self.henkan.borrow_mut().focus_next()),
+                // Shift+↓ は綴りの代案を送る（確定せずに読みを差し替へて変換し直す・尽きたら元へ）、
+                // Shift+↑ は元の綴りへ戻す
+                keymap::VK_DOWN if shift => Some(self.henkan.borrow_mut().cycle_tsuzuri()),
+                keymap::VK_UP if shift => Some(self.henkan.borrow_mut().revert_yomi()),
                 keymap::VK_DOWN => Some(self.henkan.borrow_mut().next_candidate()),
                 keymap::VK_UP => Some(self.henkan.borrow_mut().prev_candidate()),
                 _ => None,

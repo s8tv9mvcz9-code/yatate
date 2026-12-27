@@ -90,7 +90,8 @@ jobs:
                    nativeFocusRange nativeIsComposing nativeChosen nativeGojuon nativeLines \
                    nativeYurai nativeCandidateYurai nativeKigou \
                    nativeForget nativeIsLearned nativeOboeTsv nativeLoadOboe nativeOboeDirty \
-                   nativeOboeCount nativeSetLearning nativeClearOboe; do
+                   nativeOboeCount nativeSetLearning nativeClearOboe \
+                   nativeSwapYomi nativeDaian nativeSwappedFrom; do
             sym="Java_jp_yatate_ime_Core_$f"
             if nm -D --defined-only "$so" | grep -q " $sym\$"; then
               echo "  [OK] $sym"
