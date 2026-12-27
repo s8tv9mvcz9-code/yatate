@@ -12,4 +12,4 @@ fude.attach($('in'));
 const hazusu = fude.attach($('tate'), { enter: () => { $('okutta').textContent = `enter:${$('tate').textContent}`; } });
 $('hazusu').addEventListener('click', hazusu);
 $('ta').setSelectionRange(1, 1);
-$('status').textContent = '用意が出来ました';
+$('status').textContent = '用意が出來ました';

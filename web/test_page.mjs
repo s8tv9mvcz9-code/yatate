@@ -99,7 +99,7 @@ async function shot(name) {
 async function open(page = '') {
   await wd('POST', `${S}/url`, { url: URL_ + page });
   for (let i = 0; i < 100; i++) {
-    if ((await text('#status')).startsWith('用意が出来ました')) return;
+    if ((await text('#status')).startsWith('用意が出來ました')) return;
     await new Promise((r) => setTimeout(r, 200));
   }
   throw new Error(`頁が立たない: ${await text('#status')}`);
@@ -134,7 +134,7 @@ try {
     await clear();
     await keys(HARE);
     assert.equal(await paper(), 'けふはよきてんきなり');
-    assert.equal((await cands())[0], '今日は良き天気なり');
+    assert.equal((await cands())[0], '今日は良き天氣なり');
     await shot('1-teian');
     await keys('Space');
     assert.equal(await text('.preedit .focus'), '今日は');
@@ -149,7 +149,7 @@ try {
   await test('取消で読みへ戻り、変換し直せる', async () => {
     await touch('#undo');
     assert.equal(await js("return document.querySelectorAll('#paper .kata').length"), 0);
-    assert.equal(await paper(), '今日は良き天気なり', '未確定へ戻る');
+    assert.equal(await paper(), '今日は良き天氣なり', '未確定へ戻る');
     await keys('Escape', 'Escape');
     assert.equal(await paper(), '');
   });
@@ -169,7 +169,7 @@ try {
     await key('あ', { dy: 2 * 35 });          // う
     assert.equal(await paper(), 'こむがう');
     await shot('3-garasu');
-    await key('変換');
+    await key('變換');
     await key('確定');
     assert.equal(await paper(), '金剛');
   });
@@ -255,11 +255,11 @@ try {
       return text('#status');
     };
     assert.match(await naosu('きょう', 'きょう', '今日'), /現代の綴り.*けふ/);
-    assert.match(await naosu('ひろ', '広', '緋呂'), /覚えました/);
+    assert.match(await naosu('ひろ', '広', '緋呂'), /覺えました/);
     await clear();
     await key('は', { dy: 35 }); await key('ら', { dy: 140 });
     assert.equal((await cands())[0], '緋呂', '教へた語が先に出る');
-    await key('変換');
+    await key('變換');
     assert.equal((await cands()).at(-1), '緋呂', '変換中は末尾');
     await key('確定');
   });
@@ -280,14 +280,14 @@ try {
   await test('記号の面から約物を打ち、踊り字は読みへ積む', async () => {
     await clear();
     await key('か', { dy: 140 });
-    await key('英数'); await key('記号');
+    await key('英數'); await key('記號');
     await shot('7-kigou');
     await key('ゝ');
     await key('かな');
     await key('ら', { dy: 140 });
     assert.equal(await paper(), 'こゝろ');
     await cand('心');
-    await key('英数'); await key('⇧'); await key('A'); await key('記号'); await key('「'); await key('かな');
+    await key('英數'); await key('⇧'); await key('A'); await key('記號'); await key('「'); await key('かな');
     assert.equal(await paper(), '心A「');
     await key('⌫');
     assert.equal(await paper(), '心A');

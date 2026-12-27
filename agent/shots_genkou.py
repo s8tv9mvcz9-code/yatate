@@ -312,8 +312,12 @@ def tamesu(page, base, kind, tag, out, bad):
             page.mouse.up()
             return r
 
-        for na in ("あ", "さ", "か", "ら", "変換"):
+        for na in ("あ", "さ", "か", "ら", "變換"):
             kagi(na)
+        # 候補の列も打ちかけの紙も、確定する前から正字（淺から）
+        shin = page.evaluate("""() => { const F = window.genkou.fude, m = [...F.root.querySelectorAll('#cands .surface')].map((e) => e.textContent).join(' ') + document.getElementById('kami').textContent;
+          return m.includes('淺から') && m === F.core.seiji(m) ? '' : m; }""")
+        must(not shin, f"確定の前に新字體が見える {shin}")
         kagi("確定")
         g = page.evaluate(GENKOU)
         must(g["dan"][0]["m"] == "朝から", f"鍵盤で あさから を一度で {g['dan']}")

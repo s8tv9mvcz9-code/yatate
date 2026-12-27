@@ -32,7 +32,7 @@ const TATE = { ArrowDown: 'ArrowRight', ArrowUp: 'ArrowLeft', ArrowLeft: 'ArrowD
 
 const DAI = `
 <div id="dock">
-  <div id="yurai" hidden aria-label="候補の由来"></div>
+  <div id="yurai" hidden aria-label="候補の由來"></div>
   <div id="tools" part="tools">
     <button type="button" id="undo" part="undo" disabled>取消</button>
     <button type="button" id="bungo-key" part="bungo" disabled>文語</button>
@@ -298,7 +298,8 @@ export class Fude {
     this.yurai = null;                       // 打てば由来は閉ぢる（見てゐた候補はもう無いかもしれない）
     if (!kami) return;
     const converting = core.converting;
-    const parts = converting ? core.segments.map((s) => s.surface) : core.composing ? [core.preedit] : [];
+    // 核は候補を新字体のまま持ち、確定で正字に定める。見える所は、確定した時の字を先に見せる
+    const parts = converting ? core.segments.map((s) => core.seiji(s.surface)) : core.composing ? [core.preedit] : [];
     const focus = converting ? core.focus : -1;
     if (parts.length) kami.showPreedit(parts, focus, core.shifted); else kami.clearPreedit();
     if (!converting) core.setContext(this.context());
@@ -360,7 +361,7 @@ export class Fude {
       const li = el('li');
       const b = el('button', `cand ${cls}`);
       b.type = 'button';
-      b.append(el('span', 'surface', text));
+      b.append(el('span', 'surface', this.core.seiji(text)));
       if (label) b.append(el('span', 'source', label));
       this.press(b, onTake, onDetail);
       li.append(b);
@@ -379,7 +380,7 @@ export class Fude {
       const chosen = core.chosen;
       core.candidates.forEach((c, i) => {
         const b = chip(i === chosen ? 'on' : '', c.surface, () => this.pick(i),
-          () => this.showYurai(yomi, c.surface, i), c.learned ? '覚え' : '');
+          () => this.showYurai(yomi, c.surface, i), c.learned ? '覺え' : '');
         if (i === chosen) b.setAttribute('aria-current', 'true');
       });
     } else {
@@ -392,7 +393,7 @@ export class Fude {
       teian.forEach((t, i) => {
         if (oshie.includes(t.surface)) return;
         chip('', t.surface, () => this.pickTeian(i, t), () => this.showYurai(t.yomi, t.surface),
-          { yosoku: '補完', kana: '仮名' }[t.te]);
+          { yosoku: '補完', kana: '假名' }[t.te]);
       });
     }
     bar.replaceChildren(...items);
@@ -401,8 +402,8 @@ export class Fude {
     for (const b of this.root.querySelectorAll('#bunsetsu .many')) b.hidden = core.segments.length < 2;
     const [yoko, tsuzuri] = this.tate ? ['↑↓', '←'] : ['←→', '↓'];
     this.$('#hint').textContent = core.converting
-      ? `Space 次候補・${yoko} 文節・Shift+${yoko} 区切り・Tab 由来・Shift+${tsuzuri} 綴り・Enter 確定・Esc 戻す`
-      : core.composing ? 'Space 変換・Enter 仮名のまま確定・Esc やめる' : '';
+      ? `Space 次候補・${yoko} 文節・Shift+${yoko} 區切り・Tab 由來・Shift+${tsuzuri} 綴り・Enter 確定・Esc 戻す`
+      : core.composing ? 'Space 變換・Enter 假名のまま確定・Esc やめる' : '';
     bar.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (!core.converting) bar.scrollLeft = 0;
     this.drawYurai();
@@ -437,14 +438,14 @@ export class Fude {
     if (!y) return;
     const ruby = el('p', 'rubi');
     for (const [moji, yomi] of y.rubi) {
-      if (!yomi) { ruby.append(moji); continue; }
-      const r = el('ruby', '', moji);
+      if (!yomi) { ruby.append(this.core.seiji(moji)); continue; }
+      const r = el('ruby', '', this.core.seiji(moji));
       r.append(el('rt', '', yomi));
       ruby.append(r);
     }
     const dl = el('dl');
     for (const [mei, naiyou] of y.shutten) dl.append(el('dt', '', mei), el('dd', '', naiyou));
-    if (!y.shutten.length) dl.append(el('dd', 'note', '辞書にも規則にも当たらない形（仮名のまま・打ち手の綴りのまま）'));
+    if (!y.shutten.length) dl.append(el('dd', 'note', '辭書にも規則にも當たらない形（假名のまま・打ち手の綴りのまま）'));
     const acts = el('p', 'actions');
     const button = (text, fn) => {
       const b = el('button', '', text);
@@ -460,7 +461,7 @@ export class Fude {
   // ── 覚え ──
   write(key, v) {
     try { localStorage.setItem(key, v); }
-    catch { this.say('このブラウザの保存領域に書けないので、覚えたことは頁を閉ぢると消えます。'); }
+    catch { this.say('このブラウザの保存領域に書けないので、覺えたことは頁を閉ぢると消えます。'); }
   }
   loadOboe() {
     const tsv = read(OBOE);
@@ -498,9 +499,9 @@ export class Fude {
   harvest(kami) {
     kami.harvest((yomi, now) => {
       const r = this.teach(yomi, now);
-      if (r.kind !== 'gendai') { this.say(`「${yomi}」を「${now}」と覚えました。`); return; }
-      const hint = r.daian.length ? `「${r.daian[0]}」と打てば候補に出ます。` : '歴史的仮名遣ひで打つてください。';
-      this.say(`「${yomi}」は現代の綴りなので覚えません。${hint}`);
+      if (r.kind !== 'gendai') { this.say(`「${yomi}」を「${now}」と覺えました。`); return; }
+      const hint = r.daian.length ? `「${r.daian[0]}」と打てば候補に出ます。` : '歷史的假名遣ひで打つてください。';
+      this.say(`「${yomi}」は現代の綴りなので覺えません。${hint}`);
     });
     this.save();
   }
@@ -530,7 +531,7 @@ export class Fude {
     const { core } = this;
     // 端末の日本語入力が先に受けてゐると、鍵は矢立へ届かない
     if (ev.isComposing || ev.keyCode === 229) {
-      this.say('端末の日本語入力が入つてゐます。英数に切り替へると矢立で打てます。');
+      this.say('端末の日本語入力が入つてゐます。英數に切り替へると矢立で打てます。');
       return;
     }
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;   // 短絡キーは食はない
