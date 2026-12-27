@@ -509,12 +509,12 @@ export class Fude {
     }
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;   // 短絡キーは食はない
     const take = (fn) => { ev.preventDefault(); ev.stopImmediatePropagation(); fn(); };
-    const code = (this.tate && TATE[ev.code]) || ev.code;
+    const code = ev.code === 'NumpadEnter' ? 'Enter' : (this.tate && TATE[ev.code]) || ev.code;
     if (core.composing) {
       const shift = ev.shiftKey;
       const act = {
         Space: () => this.convert(),
-        Enter: () => this.commit(), NumpadEnter: () => this.commit(),
+        Enter: () => this.commit(),
         Escape: () => (this.yurai ? (this.yurai = null, this.drawYurai()) : this.op(Op.CANCEL)),
         Backspace: () => this.op(Op.BACKSPACE),
         ArrowLeft: () => this.op(shift ? Op.SHRINK : Op.FOCUS_PREV),

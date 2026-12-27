@@ -53,7 +53,7 @@ const text = (sel) => js('return all(arguments[0])[0].textContent', sel);
 /** 紙の文 */
 const paper = () => js("return document.querySelector('#paper').innerText.replace(/\\n+$/, '')");
 const cands = () => js("return all('#cands .surface').map(e => e.textContent)");
-const SPECIAL = { Space: ' ', Enter: '\uE007', Escape: '\uE00C', Backspace: '\uE003', Tab: '\uE004',
+const SPECIAL = { Space: ' ', Enter: '\uE006', NumpadEnter: '\uE007', Escape: '\uE00C', Backspace: '\uE003', Tab: '\uE004',
   Left: '\uE012', Up: '\uE013', Right: '\uE014', Down: '\uE015', Shift: '\uE008' };
 /** 物理鍵盤で打つ。原器の並び（u d g = けふは）か、特別な鍵の名の列 */
 async function keys(...list) {
@@ -355,8 +355,10 @@ try {
 
     await test('頁の改行の鍵（enter）と、外した後の素の欄', async () => {
       await focus('tate');
+      await keys('udg', 'NumpadEnter', 'NumpadEnter');
+      assert.equal(await text('#okutta'), 'enter:けふは', 'テンキーの改行も同じ');
       await keys('udg', 'Enter', 'Enter');
-      assert.equal(await text('#okutta'), 'enter:けふは');
+      assert.equal(await text('#okutta'), 'enter:けふはけふは');
       await js("document.getElementById('hazusu').click()");
       await focus('tate');
       await keys('a');
