@@ -19,8 +19,8 @@ tool() { curl -fsS -H 'Content-Type: application/json' -d "$1" "$U/tool"; }
 tool '{"name":"henkan","arguments":{"yomi":"けふはよきてんきなり"}}' | tee "$HOME/henkan.json" | head -c 300; echo
 grep -q '天氣' "$HOME/henkan.json" || { echo "✗ 変換が答へない"; cat "$LOG"; exit 1; }
 # 頁は一度ファイルへ取る。grep -q へ直に流すと、先に見つけて閉ぢた時に curl が書けずに倒れ、pipefail で落ちる
-curl -fsS -o "$HOME/fude.html" "$U/fudezukue" && grep -q '<html' "$HOME/fude.html" || { echo "✗ 文机が開かない"; exit 1; }
-curl -fsS -o "$HOME/genkou.html" "$U/genkou" && grep -q '<html' "$HOME/genkou.html" && curl -fsS -o /dev/null "$U/genkou/genkou.js" || { echo "✗ 原稿の頁が開かない"; exit 1; }
+curl -fsS -o "$HOME/fude.html" "$U/fudezukue" && grep -q '<html' "$HOME/fude.html" || { echo "✗ 文机が開かない"; cat "$LOG"; exit 1; }
+curl -fsS -o "$HOME/genkou.html" "$U/genkou" && grep -q '<html' "$HOME/genkou.html" && curl -fsS -o /dev/null "$U/genkou/genkou.js" || { echo "✗ 原稿の頁が開かない"; cat "$LOG"; exit 1; }
 kill "$PID"; wait "$PID" || true
 sleep 1
 for PORT in 8787 8788; do
