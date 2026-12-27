@@ -381,7 +381,8 @@
     }
     for (const [s, ws] of src) lines.push("出典 " + s + "：" + ws.join("・"));
     if (j.ambiguous && j.ambiguous.length) lines.push("一對多の字：" + j.ambiguous.map((a) => a.char + "→" + a.candidates.join("／")).join("　"));
-    if (j.remaining_kizu && j.remaining_kizu.length) lines.push("殘る咎め " + j.remaining_kizu.length + " 件");
+    if (j.remaining_kizu && j.remaining_kizu.length) lines.push("機械で直せなかつた咎め：" + j.remaining_kizu.map((k) => str(k).replace(/^・/, "")).join("　"));
+    if (j.truncated) lines.push("長さの上限で切れてゐる。「續けて」と送れば續きを書く");
     const tools = [...new Set((j.tools || []).map((t) => t.tool))];
     if (tools.length) lines.push("道具：" + tools.join("・"));
     return lines;
