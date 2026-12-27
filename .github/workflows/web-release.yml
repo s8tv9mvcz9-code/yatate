@@ -54,20 +54,20 @@ jobs:
           (cd "$RUNNER_TEMP/stage" && zip -qr "$GITHUB_WORKSPACE/yatate-web.zip" yatate-web)
           ls -l yatate-web.zip
 
-      # 頁は核が読めなくても「読み込めませんでした」と書いて静かに止まるので、
-      # 実際にブラウザで開き、起動を終へたと出るところまで見る（打つ試験は core-ci.yml の web-shell）。
-      - name: 解いた物をブラウザで開いて核が起きるか
+      # 頁は核が読めなくても「読み込めませんでした」と書いて静かに止まるので、解いた物を本物の
+      # ブラウザで開いて打つ。`--dump-dom` の仮の時計は wasm（18MB）を組む間を待たずに尽きるため、
+      # 実の時計で待つ頁の試験を使ふ。
+      - name: 解いた物をブラウザで開いて打てるか
+        env:
+          CHROME_HEADLESS: "1"
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/open" && unzip -q yatate-web.zip -d "$RUNNER_TEMP/open"
-          python3 -m http.server 8765 --directory "$RUNNER_TEMP/open/yatate-web" >/dev/null 2>&1 &
-          SERVER=$!
-          trap 'kill $SERVER' EXIT
-          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null http://localhost:8765/
-          google-chrome --headless=new --no-sandbox --disable-gpu --virtual-time-budget=20000 \
-            --dump-dom http://localhost:8765/ > dom.html
-          grep -o 'id="status"[^<]*' dom.html || true
-          grep -q 'id="status"[^<]*用意が出来ました' dom.html || { echo "::error::頁が起動を終へてゐない"; exit 1; }
+          "$CHROMEWEBDRIVER/chromedriver" --port=4455 &
+          DRIVER=$!
+          trap 'kill $DRIVER' EXIT
+          for _ in $(seq 50); do curl -sf localhost:4455/status >/dev/null && break; sleep 0.2; done
+          YATATE_DIST="$RUNNER_TEMP/open/yatate-web" node web/test_page.mjs http://localhost:4455
 
       - uses: actions/upload-artifact@v4
         with:

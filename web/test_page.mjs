@@ -15,7 +15,7 @@ import { extname, join } from 'node:path';
 
 const DRIVER = process.argv[2] || 'http://localhost:4455';
 const SHOTS = process.argv[3];
-const DIST = join(import.meta.dirname, 'dist');
+const DIST = process.env.YATATE_DIST || join(import.meta.dirname, 'dist');   // 配る zip を解いた物も試せる
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm' };
 
 const server = createServer((req, res) => {
