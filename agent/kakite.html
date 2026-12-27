@@ -83,11 +83,13 @@
   .typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
   @keyframes dot { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
   .hello { color: var(--usu); }
-  /* 情調の色 — 書記の答への情調（共感覺・傳統色）を吹き出しの地と縁に滲ませる。弱信號は無地 */
-  .row.kakite.iro .bubble { border-color: color-mix(in srgb, var(--iro) 60%, var(--waku));
-      background: color-mix(in srgb, var(--iro) calc(var(--iro-s) * 18%), var(--kakite)); }
-  .iro-mei { display: inline-flex; align-items: center; gap: .25em; }
-  .iro-mei i { inline-size: .75em; block-size: .75em; border-radius: 50%; background: var(--iro); }
+  /* 情緒の色 — 書記の答への情調（傳統色）で吹き出しを染める。どの色で塗るかは核が決める（鍵盤と同じ一揃ひ）。弱信號は無地 */
+  .row.kakite.iro .bubble { background: var(--iro-ji); border: 2px solid var(--iro-sashi); }
+  .row.kakite.iro ruby rt { color: color-mix(in srgb, var(--sumi) 80%, var(--iro-ji)); }
+  .iro-mei { display: inline-flex; align-items: center; gap: .35em; }
+  .row.iro .meta .iro-mei { display: inline-flex; font-size: 1.25em; font-weight: 600; color: var(--sumi); background: var(--iro-fuchi);
+      padding: .5em .25em; border-radius: 999px; margin-block-end: .3em; }
+  .iro-mei i { inline-size: 1em; block-size: 1em; border-radius: 50%; background: var(--iro); box-shadow: 0 0 0 1.5px var(--iro-sashi); }
   /* 結晶 — 書いてゐる間は靄、答へは靄から楷書へ定まる（拡散としての情緒・vla.md §2） */
   .typing .bubble { filter: blur(.6px); }
   .moya { font: 1.1em/1.85 var(--mincho); color: var(--usu); animation: moya 2.4s infinite ease-in-out; letter-spacing: .3em; }
@@ -229,8 +231,17 @@
     if (!jc || typeof jc !== "object" || !/^#[0-9a-fA-F]{6}$/.test(str(jc.hex))) return null;
     const strength = Number(jc.strength);
     if (!(strength > 0)) return null;
-    return { hex: jc.hex, strength: Math.min(1, strength), name: str(jc.name),
+    return { hex: jc.hex, strength: Math.min(1, strength), name: str(jc.name), some: cleanSome(jc.some),
       moods: (Array.isArray(jc.moods) ? jc.moods : []).slice(0, 2).map((m) => ({ label: str(m && m.label) })).filter((m) => m.label) };
+  }
+  // 染める一揃ひ（明・暗）。揃つてゐなければ null（無地）。前に殘したやり取りには無い（undefined のまま返す）
+  const YAKU = ["ji", "men", "fuchi", "sumi", "sashi", "sashi_moji"];
+  function cleanSome(s) {
+    if (s === undefined) return undefined;
+    const one = (o) => o && typeof o === "object" && YAKU.every((k) => /^#[0-9a-fA-F]{6}$/.test(str(o[k])))
+      ? Object.fromEntries(YAKU.map((k) => [k, o[k]])) : null;
+    const hiru = one(s && s.hiru), yoru = one(s && s.yoru);
+    return hiru && yoru ? { hiru, yoru } : null;
   }
   function load() {
     let a;
@@ -338,11 +349,15 @@
     return row;
   }
 
-  // 答への情調の色を吹き出しに滲ませ、色の名を添へる（弱信號＝強さ 0 は無地のまま）
+  // 答への情緒の色で吹き出しを染め、色の名を添へる（弱信號＝強さ 0 は無地のまま）
   function tint(row, jc) {
-    if (!jc || !jc.strength) return;
+    if (!jc || !jc.strength || jc.some === null) return;
     row.style.setProperty("--iro", jc.hex);
-    row.style.setProperty("--iro-s", String(jc.strength));
+    // 一揃ひの無い昔のやり取りは、元の色から近い塗りを作る
+    const of = (k, alt) => (jc.some ? "light-dark(" + jc.some.hiru[k] + ", " + jc.some.yoru[k] + ")" : alt);
+    row.style.setProperty("--iro-ji", of("ji", "color-mix(in srgb, " + jc.hex + " 40%, var(--kakite))"));
+    row.style.setProperty("--iro-fuchi", of("fuchi", "color-mix(in srgb, " + jc.hex + " 55%, var(--kakite))"));
+    row.style.setProperty("--iro-sashi", of("sashi", "color-mix(in srgb, " + jc.hex + " 70%, var(--sumi))"));
     row.classList.add("iro");
     const mm = row.querySelector(".meta") || row.appendChild(el("div", "meta"));
     const moods = (jc.moods || []).slice(0, 2).map((m) => m.label).join("・");

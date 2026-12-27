@@ -82,6 +82,11 @@ yatate-mcp は `--mcp-url`（既定 `http://127.0.0.1:8787/mcp`）。yatate-mcp 
 
 ## 使ふ
 
+組んだものは GitHub Releases の
+[macos-latest](https://github.com/s8tv9mvcz9-code/yatate/releases/tag/macos-latest) に
+`yatate-shoki-macos.zip` として在る（yatate-mcp・書體も入り。`bash okosu.sh --lan` で二つとも起きる。
+作り方は `scripts/shoki-haifu.sh`）。ここから直に起こすなら、先に `mcp/README.md` のとほり yatate-mcp を起こして:
+
 ```bash
 python3 agent/yatate_agent.py ask "かむがへる を使つて、秋の夕べを一文で"
 python3 agent/yatate_agent.py spent                 # 使つた額

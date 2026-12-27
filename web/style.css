@@ -335,3 +335,52 @@ button.danger { color: var(--shu); border-color: color-mix(in srgb, var(--shu) 4
   #board kbd { width: 2.1rem; height: 2.1rem; }
   #board kbd b { font-size: .85rem; }
 }
+
+/* ── 情緒の色 ───────────────────────────────────────────────
+   書いてゐる文に情緒の色が立つと、頁の色を核の一揃ひ（--iro-*、yatate.js の paintIro）へ差し替へる。
+   色の役は iPhone・Android の鍵盤と同じ: 地・面・縁・墨・差し色。立たなければ紙と墨のまま。 */
+
+:root.iro {
+  --paper: var(--iro-ji);
+  --kagi: var(--iro-men);
+  --fuchi: var(--iro-fuchi);
+  --keshi: var(--iro-fuchi);
+  --shu: var(--iro-sashi);
+  --ai: var(--iro-sashi);
+  --usu: color-mix(in srgb, var(--sumi) 78%, var(--iro-ji));
+  --line: color-mix(in srgb, var(--iro-sashi) 45%, var(--iro-ji));
+}
+body, #dock { transition: background-color .35s ease; }
+.iro #paper { background: var(--iro-men); border: 2px solid var(--iro-sashi); }
+.iro .cand.on, .iro .key.enter, .iro .ladder .on { background: var(--iro-sashi); color: var(--iro-moji); }
+.iro .cand.on .source { color: inherit; }
+/* 墨の濃淡は確率のまま、墨の色だけ替へる */
+.iro .key:not(.enter), .iro #board kbd {
+  --iro-nuri: color-mix(in srgb, var(--iro-sumi) calc(var(--ink, 0) * 42%), transparent);
+  background: linear-gradient(var(--iro-nuri) 0 0), var(--iro-fuchi);
+}
+.iro .key.gyo, .iro #board kbd { background: linear-gradient(var(--iro-nuri) 0 0), var(--iro-men); }
+.iro .ladder span:not(.on) { background: color-mix(in srgb, var(--iro-sumi) calc(var(--ink, 0) * 42%), var(--iro-men)); }
+.iro #kenban .hitsumyaku path { stroke: var(--iro-sashi); stroke-opacity: .85; stroke-width: 3; }
+#iro {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: .1em .7em .1em .5em;
+  border-radius: 999px;
+  background: var(--iro-fuchi);
+  font-size: .8rem;
+  line-height: 1.6;
+}
+#iro::before {
+  content: "";
+  display: inline-block;
+  width: .95em; height: .95em;
+  margin-right: .4em;
+  border-radius: 50%;
+  vertical-align: -.1em;
+  background: var(--iro);
+  box-shadow: 0 0 0 1.5px var(--iro-sashi);
+}
+@media (prefers-reduced-motion: reduce) { body, #dock { transition: none; } }

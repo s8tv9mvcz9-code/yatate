@@ -90,11 +90,15 @@
   /* 康熙字典の字形 — 漢字は書體の輪郭（jigata）の SVG で描く */
   svg.ji { width: 1em; height: 1em; vertical-align: -0.12em; fill: currentColor; overflow: visible; }
   .masu svg.ji { vertical-align: middle; }
-  /* 情調の色 — 原稿と結果の枠を淡く滲ませる（弱信號は無地） */
-  .panel.iro { border-color: color-mix(in srgb, var(--iro) 55%, var(--waku));
-               background: color-mix(in srgb, var(--iro) calc(var(--iro-s) * 16%), var(--kami2)); }
-  .iro-mei { font: .78em var(--gothic); color: var(--usuzumi); margin-left: .5em; }
-  .iro-mei i { display: inline-block; width: .8em; height: .8em; border-radius: 50%; vertical-align: -0.05em; margin-right: .25em; background: var(--iro); }
+  /* 情緒の色 — 原稿と結果の枠を染める。どの色で塗るかは核が決める（鍵盤と同じ一揃ひ。弱信號は無地） */
+  .panel.iro { border: 2px solid var(--iro-sashi); background: var(--iro-ji); }
+  .panel.iro h2, .panel.iro .note { color: color-mix(in srgb, var(--sumi) 82%, var(--iro-ji)); }
+  .panel.iro .genko { --kami: var(--iro-men); --shu: var(--iro-sashi); }
+  .panel.iro .seg, .panel.iro .cand { background: var(--iro-men); }
+  .iro-mei { font: 600 .92em var(--gothic); letter-spacing: 0; color: var(--sumi); background: var(--iro-fuchi, transparent);
+             margin-left: .6em; padding: .15em .7em .15em .4em; border-radius: 999px; }
+  .iro-mei i { display: inline-block; width: 1em; height: 1em; border-radius: 50%; vertical-align: -0.12em; margin-right: .35em;
+               background: var(--iro); box-shadow: 0 0 0 1.5px var(--iro-sashi); }
   /* 墨の氣配 — 次の一字の分布を五十音の行の墨で */
   .kehai { display: flex; flex-wrap: wrap; gap: .2em; margin-top: .35em; font: 1em var(--mincho); }
   .kehai span { min-width: 1.7em; text-align: center; padding: .1em .2em; border-radius: 3px; border: 1px solid var(--waku);
@@ -372,7 +376,7 @@
     }
   }
 
-  // ── 情調の色（jouchou）— 枠を淡く滲ませ、色の名を添へる ───────────
+  // ── 情調の色（jouchou）— 枠を染め、色の名を添へる ───────────
   async function iro(panelId, meiId, text) {
     try { await iroIn(panelId, meiId, text); } catch (e) { /* 色は添へもの。描けなければ無地 */ }
   }
@@ -382,9 +386,10 @@
     if (!inHost || !text || !text.trim()) { panel.classList.remove("iro"); mei.hidden = true; return; }
     try {
       const r = (await callTool("jouchou", { text })).structuredContent;
-      if (!r || !r.strength) { panel.classList.remove("iro"); mei.hidden = true; return; }
+      if (!r || !r.strength || !r.some) { panel.classList.remove("iro"); mei.hidden = true; return; }
       panel.style.setProperty("--iro", r.hex);
-      panel.style.setProperty("--iro-s", String(r.strength));
+      for (const k of ["ji", "men", "fuchi", "sashi"])
+        panel.style.setProperty("--iro-" + k, "light-dark(" + r.some.hiru[k] + ", " + r.some.yoru[k] + ")");
       panel.classList.add("iro");
       mei.hidden = false;
       mei.replaceChildren(el("i", {}), r.name + "・" + (r.moods || []).slice(0, 2).map((m) => m.label).join("・"));
