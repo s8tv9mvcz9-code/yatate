@@ -247,11 +247,24 @@ for (const b of document.querySelectorAll("[data-dan]")) b.onclick = () => {
 };
 
 // ── 版面 ──
+let takasa = 0, haba = 0;   // 鍵盤の出てゐない時の紙の高さと、其の時の畫面の幅
+/** 一行が畫面の高さに收まる字の大きさにする（選んだ大きさより大きくはしない）。鍵盤が出ても字は縮めない */
+function awaseru() {
+  const v = window.visualViewport;
+  if (v) document.body.style.height = v.height + "px";
+  const t = $("tsukue"), h = t.clientHeight;
+  if (innerWidth !== haba) { haba = innerWidth; takasa = 0; }
+  takasa = Math.max(takasa, h);
+  const c = getComputedStyle(t);
+  const ji = Math.max(12, Math.min(g.han.ji, Math.floor((takasa - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom)) / g.han.jizume)));
+  const r = document.documentElement.style;
+  r.setProperty("--ji", ji + "px");
+  r.setProperty("--okuri", Math.round(ji * 1.92) + "px");
+}
 function hanmen() {
   const h = g.han, r = document.documentElement.style;
-  r.setProperty("--ji", h.ji + "px");
-  r.setProperty("--okuri", Math.round(h.ji * 1.92) + "px");
   r.setProperty("--jizume", String(h.jizume));
+  awaseru();
   document.body.dataset.kei = h.kei;
   document.body.dataset.keiro = h.keiro;
   if (kami.rubi !== h.rubi) { kami.rubi = h.rubi; if (kami.dan.length) kami.egaku(kami.dan, null, true); }
@@ -357,6 +370,9 @@ addEventListener("keydown", (e) => {
 $("tsukue").addEventListener("wheel", (e) => {
   if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && !e.ctrlKey) { $("tsukue").scrollLeft -= e.deltaY; e.preventDefault(); }
 }, { passive: false });
+
+addEventListener("resize", awaseru);
+if (window.visualViewport) window.visualViewport.addEventListener("resize", awaseru);
 
 // 試験（shots.py）が紙と形を見る口
 window.genkou = { get g() { return g; }, get id() { return id; }, get jotai() { return jotai; }, kami, kaeru, noseru, nokosu, kiyomeru: K.kiyomeru, yomuDan: A.yomuDan };

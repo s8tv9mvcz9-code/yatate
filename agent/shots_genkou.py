@@ -10,8 +10,10 @@ yatate-mcp も Foundry も要らない（原稿の頁は書記を呼ばずに動
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -57,11 +59,12 @@ HAKARU = r"""
       const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + c.length);
       const bs = [...r.getClientRects()].filter((b) => b.height > 0);
       const b = bs[bs.length - 1];
-      if (b) all.push({ c, x: (b.left + b.right) / 2, y: b.top, p: n.parentElement.closest("p") });
+      if (b) all.push({ c, x: (b.left + b.right) / 2, y: b.top, t: !!n.parentElement.closest(".tcy") });
       i += c.length;
     }
   }
   for (const a of all) {
+    if (a.t) continue;   // 縱中橫の字は一字分に竝ぶ
     const at = (migi - a.x) / okuri - 0.5;
     if (Math.abs(at - Math.round(at)) > 0.12) bad.push("行の送りから外れる「" + a.c + "」 " + at.toFixed(2));
     const g = Math.round(at);
@@ -108,6 +111,15 @@ NOSERU = "(gs) => { const G = window.genkou; G.kaeru(gs.map((x) => G.yomuDan(x))
 GENKOU = "() => JSON.parse(JSON.stringify(window.genkou.g))"
 
 
+def toru(page, michi):
+    page.screenshot(path=str(michi))
+    # 成果物を取りに行けない所からも見られるやう、名の合ふ繪は小さくして記錄（log）にも出す
+    if os.environ.get("YATATE_SHOTS_LOG") and re.search(os.environ["YATATE_SHOTS_LOG"], michi.stem):
+        b = base64.b64encode(page.screenshot(type="jpeg", quality=60, scale="css" if "tsukue" in michi.stem else "device")).decode()
+        for i in range(0, len(b), 3000):
+            print(f"@@{michi.stem} {b[i:i + 3000]}")
+
+
 def tamesu(page, base, kind, tag, out, bad):
     def must(ok, what):
         if not ok:
@@ -135,9 +147,8 @@ def tamesu(page, base, kind, tag, out, bad):
     g = page.evaluate(GENKOU)
     must(g["dan"][0]["m"] == "金" and g["dan"][0]["s"] == [], f"消した字のふりがな {g['dan'][0]}")
     page.locator("#modosu").click()
-    page.locator("#modosu").click()
     g = page.evaluate(GENKOU)
-    must(g["dan"][0]["m"] in ("金剛", "金剛石"), f"戻す {g['dan'][0]}")
+    must(g["dan"][0]["m"] == "金剛" and len(g["dan"][0]["s"]) == 1, f"戻す（字もふりがなも） {g['dan'][0]}")
     page.locator("#yarinaosu").click()
     if kind == "chromium":   # 端末の變換 — 打つた讀みを控へる
         page.evaluate("() => { const G = window.genkou; G.kaeru([G.yomuDan('')], { p: 0, o: 0 }); document.getElementById('kami').focus(); }")
@@ -159,18 +170,18 @@ def tamesu(page, base, kind, tag, out, bad):
     o = page.evaluate(OUFUKU)
     must(not o, f"カーソルの往復 {o}")
     page.evaluate("() => { document.getElementById('tsukue').scrollLeft = 0; getSelection().removeAllRanges(); }")
-    page.screenshot(path=str(out / f"{tag}-g1-wabun.png"))
+    toru(page, out / f"{tag}-g1-wabun.png")
     page.locator('[data-hiku="tsukeru"]').click()
     page.evaluate("() => window.genkou.kami.erabu({ p: 1, o: 0 }, { p: 1, o: 1 })")
     page.wait_for_timeout(150)
-    page.screenshot(path=str(out / f"{tag}-g2-tsukeru.png"))
+    toru(page, out / f"{tag}-g2-tsukeru.png")
     page.locator('#hikidashi section:not([hidden]) .tojiru').click()
 
     # 漢文 — 送り假名・返り點・竪點、枡目と藍の罫
     page.locator('[data-hiku="hanmen"]').click()
     page.locator('[data-na="kei"][data-ne="gyou"]').click()
     page.locator('[data-na="keiro"][data-ne="ai"]').click()
-    page.screenshot(path=str(out / f"{tag}-g3-hanmen.png"))
+    toru(page, out / f"{tag}-g3-hanmen.png")
     page.locator('#hikidashi section:not([hidden]) .tojiru').click()
     page.evaluate(NOSERU, KANBUN)
     page.wait_for_timeout(200)
@@ -179,7 +190,7 @@ def tamesu(page, base, kind, tag, out, bad):
     o = page.evaluate(OUFUKU)
     must(not o, f"漢文のカーソルの往復 {o}")
     page.evaluate("() => { document.getElementById('tsukue').scrollLeft = 0; getSelection().removeAllRanges(); }")
-    page.screenshot(path=str(out / f"{tag}-g4-kanbun.png"))
+    toru(page, out / f"{tag}-g4-kanbun.png")
 
     # 殘して、開き直しても同じ
     page.evaluate("() => window.genkou.nokosu()")
@@ -191,7 +202,7 @@ def tamesu(page, base, kind, tag, out, bad):
     must(page.evaluate(GENKOU) == mae, "開き直すと違ふ")
     page.locator('[data-hiku="tana"]').click()
     page.wait_for_timeout(300)
-    page.screenshot(path=str(out / f"{tag}-g5-tana.png"))
+    toru(page, out / f"{tag}-g5-tana.png")
 
 
 def main(argv=None) -> int:
@@ -231,7 +242,7 @@ def main(argv=None) -> int:
                         tamesu(page, base, kind, tag, out, bad)
                     except Exception as e:  # 一つの畫面の失敗で他を止めない
                         bad.append(f"{tag}: 測れない {str(e)[:300]}")
-                        page.screenshot(path=str(out / f"{tag}-gx-error.png"))
+                        toru(page, out / f"{tag}-gx-error.png")
                     print(f"{tag}: {'良し' if len(bad) == n else str(len(bad) - n) + ' 件'}")
                     ctx.close()
             browser.close()

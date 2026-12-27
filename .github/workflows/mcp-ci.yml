@@ -131,6 +131,8 @@ jobs:
       # 原稿の頁 — 本物の瀏覽器で打ち、禁則・ふりがな・訓點・カーソルの往復を檢める
       - name: 原稿の頁を打つて撮る
         if: always()
+        env:
+          YATATE_SHOTS_LOG: "webkit-(iphone-tate-light-g[1-5]|iphone-yoko-light-g1|tsukue-light-g[145])"
         run: python agent/shots_genkou.py --out shots
 
       - name: 撮つた繪を上げる
