@@ -387,7 +387,7 @@ try {
       assert.equal(await val('ta'), '頭今日は良き天氣なり');
       assert.equal(await text('#kiita'), '頭今日は良き天氣なり', '頁は input で知る');
       await touch('#undo');
-      assert.equal(await val('ta'), '頭今日は良き天気なり');
+      assert.equal(await val('ta'), '頭今日は良き天氣なり', '戻した打ちかけも正字で見える');
       await keys('Enter', 'Enter', 'udg', 'Enter');
       assert.equal(await val('ta'), '頭今日は良き天氣なり\nけふは');
       await js("const e = document.getElementById('ta'); e.setSelectionRange(1, 1)");
