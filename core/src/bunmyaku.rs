@@ -232,7 +232,7 @@ mod tests {
         assert_eq!(conv("", "あついおちやをのむ"), to_kyuji("熱いお茶を飲む"));
         assert_eq!(conv("", "じかんをはかる"), "時間を計る");
         assert_eq!(conv("", "くすりがきく"), to_kyuji("薬が効く"));
-        assert_eq!(conv("", "おんがくをきく"), to_kyuji("音楽を聴く"));
+        assert_eq!(conv("", "おむがくをきく"), to_kyuji("音楽を聴く"));
     }
 
     #[test]

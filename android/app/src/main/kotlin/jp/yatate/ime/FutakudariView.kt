@@ -319,6 +319,16 @@ class FutakudariView(context: Context) : View(context) {
         textPaint.textSize = keyH * 0.46f
     }
 
+    /// 高さを自分で決める。
+    ///
+    /// 入力方式の窓は中身に合はせて縮む窓で、`View` の既定（`getDefaultSize`）は「ここまで広がつてよい」と
+    /// 言はれるとその上限いつぱいを取る。決めないと画面を丸ごと覆ひ、書いてゐる欄が見えなくなる。
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val dm = resources.displayMetrics
+        val h = Takasa.kimeru(dm.widthPixels, dm.heightPixels, dm.density)
+        setMeasuredDimension(getDefaultSize(suggestedMinimumWidth, widthSpec), resolveSize(h, heightSpec))
+    }
+
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         super.onSizeChanged(w, h, ow, oh)
         barH = h * 0.16f
@@ -774,11 +784,17 @@ class FutakudariView(context: Context) : View(context) {
             })
             fringePaint.color = if (kakutei) some!!.sashiMoji else sumi
             fringePaint.textAlign = Paint.Align.CENTER
+            // 幅の狭い画面では、隣の鍵へはみ出さないやう縮める
+            val moto = barH * 0.30f
+            fringePaint.textSize = moto
+            val haba = fringePaint.measureText(k.label)
+            if (haba > k.rect.width() * 0.92f) fringePaint.textSize = moto * k.rect.width() * 0.92f / haba
             canvas.drawText(
                 k.label, k.rect.centerX(),
                 k.rect.centerY() + fringePaint.textSize * 0.35f, fringePaint
             )
         }
+        fringePaint.textSize = barH * 0.30f
     }
 
     // ── 触る ──────────────────────────────────────────────
