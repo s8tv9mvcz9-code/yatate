@@ -722,6 +722,34 @@ class TestServe(Base):
         code, j = self.post({"message": "x"}, {"Authorization": "Bearer " + self.agent_token}, base)
         self.assertEqual(code, 200, j)
 
+    def test_buhin_wo_narabete_toru(self):
+        # 瀏覽器は頁の部品を並べて取りに来る。一つでも接続が切れると原稿の頁は丸ごと動かない
+        import socket
+
+        srv = ya.Haikyuu(("127.0.0.1", 0), ya.make_handler(lambda: self.k, self.agent_token, []))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.servers.append(srv)
+        port, n, hen = srv.server_address[1], 40, []
+        kado = threading.Barrier(n)
+
+        def toru():
+            kado.wait()
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=10) as s:
+                    s.sendall(f"GET /genkou/shimen.js HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n".encode())
+                    d = b""
+                    while x := s.recv(65536):
+                        d += x
+                hen.append(d.split(b"\r\n", 1)[0].endswith(b"200 OK") and len(d) > 10000)
+            except OSError as e:
+                hen.append(type(e).__name__)
+
+        for _ in range(3):
+            t = [threading.Thread(target=toru) for _ in range(n)]
+            [x.start() for x in t]
+            [x.join() for x in t]
+        self.assertEqual(hen, [True] * (n * 3))
+
     def test_hosts(self):
         for ok in ("192.168.1.10:8788", "127.0.0.1", "[::1]:8788", "mac-mini.local", "localhost:8788", None):
             self.assertTrue(ya.host_ok(ok, []), ok)

@@ -1,6 +1,7 @@
 // 硝子の鍵盤 — 二行（ふたくだり）配列。iPhone（FutakudariView.swift）・Android（FutakudariView.kt）と
 // 同じ並び・同じ作法: 行の鍵を押へて下へ滑らせると段（あ〜お）、右へ逸らすと濁点、左へ逸らすと
-// 半濁点・小書き。鍵には墨の氣配が滲み、最も来やすい鍵へ筆脈が走る。
+// 半濁点・小書き。**上へも滑らせられる**（一つ上が お、二つ上が え）。鍵盤は画面の下端に在るので、下の行
+// （な・わ・ら）から お段まで下へ滑らせると指が画面を出て、「の」「を」「ろ」が打てなかつた。鍵には墨の氣配が滲み、最も来やすい鍵へ筆脈が走る。
 //
 // **配列表は持たない。** 五十音の地図も記号の面も核が返す（core/src/gojuon.rs・yakumono.rs）。
 
@@ -102,38 +103,48 @@ export class Kenban {
     b.type = 'button';
     b.setAttribute('aria-label', `${gyo.name}行`);
     this.keys.set(gyo.name, b);
-    let from = null, ladder = null, dan = 0, men = 'sei';
+    let from = null, ladder = null, dan = 0, men = 'sei', yubi = null;
     const draw = () => {
-      [...ladder.children].forEach((s, i) => {
+      for (const s of ladder.children) {
+        const i = (+s.dataset.k + 5) % 5;
         s.textContent = gyo[men]?.[i] || '・';
-        s.classList.toggle('on', i === dan);
+        s.classList.toggle('on', +s.dataset.k === dan);
         s.style.setProperty('--ink', this.field?.dan.get(gyo.name)?.[i] || 0);
-      });
+      }
     };
-    const close = () => { ladder?.remove(); ladder = null; from = null; b.classList.remove('on'); };
+    const close = () => { ladder?.remove(); ladder = null; from = null; yubi = null; b.classList.remove('on'); };
+    // iPhone の Safari は、鍵の上の長い指を字の選択・拡大鏡・頁の送りに取らうとする。初めの触れから渡さない
+    b.addEventListener('touchstart', (ev) => ev.preventDefault(), { passive: false });
     b.addEventListener('pointerdown', (ev) => {
-      b.setPointerCapture(ev.pointerId);
+      if (from || ev.button) return;             // 二本目の指は、初めの指を離すまで見ない
+      yubi = ev.pointerId;
+      b.setPointerCapture(yubi);
       from = [ev.clientX, ev.clientY]; dan = 0; men = 'sei';
       ladder = el('div', 'ladder');
-      for (let i = 0; i < 5; i++) ladder.append(el('span'));
+      // 上から え・お・（あ）・い・う・え・お。下へ出す段は、画面に入る分だけ（切れて見えない段を置かない）
+      const k = b.getBoundingClientRect(), naka = k.top + k.height / 2;
+      const shita = Math.max(2, Math.min(4, Math.floor((innerHeight - naka - STEP_H / 2) / STEP_H)));
+      for (let i = -2; i <= shita; i++) { const s = el('span'); s.dataset.k = i; ladder.append(s); }
+      ladder.style.top = `${k.height / 2 - STEP_H * 2.5 - 3}px`;
       b.append(ladder);
       b.classList.add('on');
       draw();
     });
     b.addEventListener('pointermove', (ev) => {
-      if (!from) return;
+      if (!from || ev.pointerId !== yubi) return;
       const dx = ev.clientX - from[0], dy = ev.clientY - from[1];
-      dan = Math.min(4, Math.max(0, Math.trunc(dy / STEP_H)));
+      dan = Math.min(4, Math.max(-2, Math.trunc(dy / STEP_H)));
       men = dx > DEFLECT_W ? 'daku' : dx < -DEFLECT_W ? 'ko' : 'sei';
       draw();
     });
-    b.addEventListener('pointerup', () => {
-      if (!from) return;
-      const kana = gyo[men]?.[dan];
+    b.addEventListener('pointerup', (ev) => {
+      if (!from || ev.pointerId !== yubi) return;
+      const kana = gyo[men]?.[(dan + 5) % 5];
       close();
       if (kana) this.te.tap(kana, gyo.name);
     });
-    b.addEventListener('pointercancel', close);
+    // 離した報せの来ないまま指が消えても（端末が取り上げた時）、鍵を押したままに殘さない
+    for (const e of ['pointercancel', 'lostpointercapture']) b.addEventListener(e, (ev) => { if (ev.pointerId === yubi) close(); });
     // 物理鍵盤や読み上げからは、あ段を打つ（押すだけの時の既定と同じ）
     b.addEventListener('click', (ev) => { if (ev.detail === 0) this.te.tap(gyo.sei[0], gyo.name); });
     return b;

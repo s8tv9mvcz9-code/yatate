@@ -1670,6 +1670,9 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
     let mut out: Vec<Bunsetsu> = Vec::new();
     let mut group: Vec<PathNode> = Vec::new();
     let mut prev_kind: Option<Kind> = None;
+    // 頭の語と、其の読み（音便で綴りを替へて引いた語は、語の読みと打つた読みが違ふ）
+    let atama = path[0].word.map(|w| (w, path[0].yomi.clone()));
+    let hitotsu = path.len() == 1;
     for node in path {
         let starts_new = match node.kind {
             Kind::Fuzoku => false,
@@ -1694,6 +1697,9 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
     hyouki_erabi(&mut out);
     // 同音の語を、本文での語の続きやすさで文として選ぶ（青空文庫の三つ組）
     crate::mitsugumi::erabu(&mut out);
+    if let ([seg], Some((w, y))) = (&mut out[..], &atama) {
+        meishi_joshi(seg, w, y, hitotsu);
+    }
     kanagaki(&mut out);
     keishiki_meishi(&mut out);
     kandoushi(&mut out);
@@ -1703,6 +1709,124 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
     // 同じ読みの語を、係り先・係り元の語で選ぶ規則（國語の規則表の「語の組」）
     crate::bunmyaku::kumi(&mut out);
     out
+}
+
+/// 名詞と助詞だけを打つたとき（朝から・空から）— 文の続きが無いと、助詞の前に立てない語や、助詞を呑んだ
+/// 一語が勝つことがある（浅から（ず）・感動詞の そら＋から・裏庭）。一語に呑まれた文節には、名詞＋助詞の形が
+/// 候補にも無かつた。
+///
+/// - 名詞（活用しない漢字の語）＋助詞の形を、かならず候補に置く。
+/// - いまの一番目が形として立たないときだけ、其の名詞だけを打つた時の一番目を選ぶ:
+///   言ひ切れない一語（形容詞の未然形）・助詞の前の感動詞や活用語の仮名書き・格助詞の前の、連体形でない活用形。
+///
+/// 立つ一語（裏庭・砦）は一番目のまま残す。
+fn meishi_joshi(seg: &mut Bunsetsu, atama: &Word, atama_yomi: &str, hitotsu: bool) {
+    const JOSHI: [&str; 18] = [
+        "からは",
+        "までは",
+        "までに",
+        "には",
+        "とは",
+        "では",
+        "へは",
+        "だけ",
+        "など",
+        "から",
+        "まで",
+        "より",
+        "に",
+        "を",
+        "は",
+        "が",
+        "の",
+        "も",
+    ];
+    const JOSHI_ICHI: [&str; 3] = ["と", "へ", "で"];
+    /// 人の名（一般・姓・名）の品詞 ID
+    const JINMEI: std::ops::RangeInclusive<u16> = 1289..=1291;
+    /// 連用形にも付く助詞（見に・食べは・行きも）
+    const RENYOU_NIMO: [&str; 4] = ["に", "には", "は", "も"];
+    /// 連体形・終止形の尻
+    const RENTAI: &str = "うくぐすずつぬふぶむるいただなきしん";
+    let is_meishi = |w: &Word| {
+        w.pos == jisho::Pos::Jiritsu
+            && w.rcid != gendai::NO_CID
+            && w.rcid as usize >= NOUN_CID_MIN
+            && w.surface.chars().all(is_kanji_char)
+    };
+    let yomi = seg.yomi.clone();
+    let Some((moto, joshi, mut go)) = JOSHI.iter().chain(&JOSHI_ICHI).find_map(|j| {
+        let n = yomi.strip_suffix(j).filter(|n| n.chars().count() >= 2)?;
+        let go: Vec<Word> = jisho::lookup(n)
+            .into_iter()
+            .filter(|w| is_meishi(w))
+            .collect();
+        (!go.is_empty()).then_some((n, *j, go))
+    }) else {
+        return;
+    };
+    go.sort_by(|a, b| {
+        a.cost()
+            .cmp(&b.cost())
+            .then_with(|| a.surface.cmp(b.surface))
+    });
+    let kana = |s: &str| s.chars().all(|c| ('\u{3041}'..='\u{3096}').contains(&c));
+    let katsuyou = atama.rcid != gendai::NO_CID && (atama.rcid as usize) < NOUN_CID_MIN;
+    // 習ひの表が既に別の表記を選んでゐれば、其れに任せる
+    let sonomama = seg.surface() == yomi || seg.surface().starts_with(atama.surface);
+    let tatanai = sonomama
+        && if hitotsu {
+            // 一語で「から」に終はる活用語は未然形（浅から・助から）で、言ひ切れない
+            katsuyou && joshi == "から" && atama.surface.ends_with("から")
+            // 名詞より稀な、人の名と文語だけの語（いまは 可忌・なつを 夏雄）
+            || (atama.rcid == gendai::NO_CID || JINMEI.contains(&atama.rcid)) && atama.cost() > go[0].cost()
+        } else {
+            katsuyou
+                && atama_yomi == moto
+                && (kana(atama.surface)
+                    || !RENYOU_NIMO.contains(&joshi)
+                        && atama
+                            .surface
+                            .chars()
+                            .last()
+                            .is_some_and(|c| kana(&c.to_string()) && !RENTAI.contains(c)))
+        };
+    // 其の名詞だけを打つた時の一番目が名詞なら、それを選ぶ（仮名で書く習ひの語・用言の方が普通の読みは動かさない）
+    let hitori = tatanai
+        .then(|| segment_plain(moto))
+        .filter(|s| s.len() == 1)
+        .map(|s| s[0].surface().to_string())
+        .filter(|t| go.iter().any(|w| to_kyuji(w.surface) == to_kyuji(t)));
+    let mut at = seg.chosen + 1;
+    for w in go {
+        let sf = format!("{}{joshi}", w.surface);
+        let k = to_kyuji(&sf);
+        if !seg.candidates.iter().any(|c| to_kyuji(&c.surface) == k) {
+            let cost = w.cost().max(seg.candidates[at - 1].cost);
+            seg.candidates.insert(
+                at,
+                Cand {
+                    surface: sf,
+                    cost,
+                    in_jisho: true,
+                },
+            );
+            at += 1;
+        }
+    }
+    if let Some(t) = hitori {
+        let k = to_kyuji(&format!("{t}{joshi}"));
+        if let Some(i) = seg
+            .candidates
+            .iter()
+            .position(|c| to_kyuji(&c.surface) == k)
+        {
+            let c = seg.candidates.remove(i);
+            let to = seg.chosen.min(i);
+            seg.candidates.insert(to, c);
+            seg.chosen = to;
+        }
+    }
 }
 
 /// 助詞の境（國語の規則表の「助詞の境」・出典 文法）— 名詞の直後の「には」を、同じ読みの名詞「庭」に
@@ -2852,6 +2976,40 @@ mod tests {
         assert_eq!(compose(&segment("いつしよにいかう")), "一緒に行かう");
         assert_eq!(compose(&segment("いつしよにいこう")), "一緒に行こう");
         assert_eq!(compose(&segment("いしやをよばう")), "医者を呼ばう");
+    }
+
+    #[test]
+    fn 名詞と助詞だけを打つても一度で出る() {
+        for (y, want) in [
+            ("あさから", "朝から"),
+            ("そらから", "空から"),
+            ("あさまで", "朝まで"),
+            ("えきに", "駅に"),
+            ("ほんを", "本を"),
+            ("なつが", "夏が"),
+            ("つきへ", "月へ"),
+            ("いまは", "今は"),
+            ("なつも", "夏も"),
+            ("やまより", "山より"),
+        ] {
+            assert_eq!(compose(&segment(y)), want, "{y}");
+        }
+        // 立つ一語は残し、名詞＋助詞は候補に置く
+        for (y, ichi, aru) in [
+            ("うらには", "裏庭", "裏には"),
+            ("あさから", "朝から", "浅から"),
+        ] {
+            assert_eq!(compose(&segment(y)), ichi);
+            assert!(cands(y).iter().any(|c| c == aru), "{y} に {aru} が無い");
+        }
+        // 連用形＋に・連体形＋まで・副詞は動かさない
+        for (y, want) in [
+            ("たべに", "たべに"),
+            ("とくに", "特に"),
+            ("いくまで", "いくまで"),
+        ] {
+            assert_eq!(compose(&segment(y)), want, "{y}");
+        }
     }
 
     #[test]

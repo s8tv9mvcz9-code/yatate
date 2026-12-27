@@ -68,11 +68,11 @@ async function keys(...list) {
   await wd('POST', `${S}/actions`, { actions: [{ type: 'key', id: 'k', actions }] });
 }
 /** 要素を押す・滑らせる・長押しする */
-async function touch(sel, { dx = 0, dy = 0, hold = 0, nth = 0, button = 0 } = {}) {
+async function touch(sel, { dx = 0, dy = 0, hold = 0, nth = 0, button = 0, yubi = false } = {}) {
   const [x, y] = await js(`const e = all(arguments[0])[arguments[1]];
     e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     const r = e.getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)]`, sel, nth);
-  await wd('POST', `${S}/actions`, { actions: [{ type: 'pointer', id: 'm', parameters: { pointerType: 'mouse' }, actions: [
+  await wd('POST', `${S}/actions`, { actions: [{ type: 'pointer', id: 'm', parameters: { pointerType: yubi ? 'touch' : 'mouse' }, actions: [
     { type: 'pointerMove', x, y, duration: 0 },
     { type: 'pointerDown', button },
     ...(hold ? [{ type: 'pause', duration: hold }] : []),
@@ -295,6 +295,17 @@ try {
     await key('あ');
     await key('確定');
     assert.equal(await paper(), '心A\nあ');
+  });
+
+  await test('下の行の遠い段（の・を・ろ）も、指が画面を出ずに打てる', async () => {
+    await clear();
+    // 本物の触れる指で。上へ一段が お、二段が え。下への並びは変はらない
+    for (const [k, dy] of [['な', -35], ['わ', -35], ['ら', -35], ['た', -70], ['か', 35], ['か', 0]]) await key(k, { dy, yubi: true });
+    assert.equal(await paper(), 'のをろてきか');
+    const deru = await js(`const b = all('#kenban .key').find((e) => e.textContent === 'わ');
+      const r = b.getBoundingClientRect(); return innerHeight - (r.top + r.height / 2)`);
+    assert.ok(deru > 0, '鍵が画面の外');
+    await key('確定');
   });
 
   await test('紙は縦書きで、長く書いても書いてゐる所が見える', async () => {

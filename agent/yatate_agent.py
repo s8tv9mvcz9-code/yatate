@@ -1035,6 +1035,12 @@ def host_ok(host: Optional[str], extra_hosts: List[str]) -> bool:
     return name == "localhost" or name.endswith(LAN_SUFFIXES) or name in [x.lower() for x in extra_hosts]
 
 
+class Haikyuu(ThreadingHTTPServer):
+    """頁を配る server。瀏覽器は部品を並べて取りに来る。標準の待ち行列（5）では溢れた接続が切られ、
+    部品が一つ欠けただけで原稿の頁が丸ごと動かなかつた。"""
+    request_queue_size = 128
+
+
 def make_handler(
     get_kakite: Callable[[], Kakite],
     token: str,
@@ -1368,7 +1374,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     extra = [ipaddress.ip_network(c, strict=False) for c in args.allow_cidr]
     host = "0.0.0.0" if args.lan else "127.0.0.1"
     tok = own_token() if args.require_token else ""
-    srv = ThreadingHTTPServer((host, args.port), make_handler(lambda: k, tok, extra, args.require_token, args.allow_host))
+    srv = Haikyuu((host, args.port), make_handler(lambda: k, tok, extra, args.require_token, args.allow_host))
     print(f"yatate-agent {VERSION} — http://{host}:{args.port}/ で待つ（{k.foundry.deployment}・yatate-mcp {args.mcp_url}）", file=sys.stderr)
     if args.require_token:
         print("  合言葉を求める（`python3 agent/yatate_agent.py token`）。", file=sys.stderr)

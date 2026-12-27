@@ -17,7 +17,6 @@ import re
 import sys
 import tempfile
 import threading
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -299,6 +298,33 @@ def tamesu(page, base, kind, tag, out, bad):
         k = page.evaluate("""() => { const a = document.getElementById("tsukue").getBoundingClientRect(), b = window.genkou.fude.dai.getBoundingClientRect();
           return { w: a.width, h: a.height, kasanaru: Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2 }; }""")
         must(not k["kasanaru"] and k["w"] > 150 and k["h"] > 200, f"鍵盤の出てゐる時の紙 {k}")
+        # 鍵盤を指の動きで打つ。変換は一度で出て、下の行の遠い段（の）も画面の内で届き、選んでゐる段が見える
+        page.evaluate("() => { const G = window.genkou; G.fude.commit(); G.kaeru([G.yomuDan('')], { p: 0, o: 0 }); }")
+
+        def kagi(na, dy=0, toru_=None):
+            x, y = page.evaluate("""(na) => { const b = [...window.genkou.fude.root.querySelectorAll('.key')].find((e) => e.firstChild.data === na);
+              b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }""", na)
+            page.mouse.move(x, y)
+            page.mouse.down()
+            if dy:
+                page.mouse.move(x, y + dy, steps=3)
+            r = page.evaluate(toru_) if toru_ else None
+            page.mouse.up()
+            return r
+
+        for na in ("あ", "さ", "か", "ら", "変換"):
+            kagi(na)
+        kagi("確定")
+        g = page.evaluate(GENKOU)
+        must(g["dan"][0]["m"] == "朝から", f"鍵盤で あさから を一度で {g['dan']}")
+        iro = kagi("な", -36, """() => { const o = window.genkou.fude.root.querySelector('.ladder .on'), c = getComputedStyle(o);
+          return { ji: o.textContent, ato: c.color, shita: c.backgroundColor }; }""")
+        must(iro["ji"] == "の" and iro["ato"] != iro["shita"] and iro["shita"] != "rgba(0, 0, 0, 0)", f"選んでゐる段が見えない {iro}")
+        must(page.evaluate("() => window.genkou.fude.core.yomi") == "の", "な の鍵を上へ滑らせて の")
+        page.evaluate("() => { const G = window.genkou; G.fude.commit(); G.kaeru([G.yomuDan('')], { p: 0, o: 0 }); G.kami.view.focus(); }")
+        for k in ("KeyD", "KeyG"):
+            page.keyboard.press(k)
+        page.keyboard.press("Enter")
         page.evaluate("() => { window.genkou.fude.garasu = false; }")
         page.wait_for_timeout(200)
         g = page.evaluate(GENKOU)
@@ -419,7 +445,7 @@ def main(argv=None) -> int:
         raise AssertionError("原稿の頁が書記を呼んだ")
 
     H = ya.make_handler(nai, "", [])
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    srv = ya.Haikyuu(("127.0.0.1", 0), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{srv.server_address[1]}"
     bad: list = []

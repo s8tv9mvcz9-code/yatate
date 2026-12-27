@@ -24,7 +24,6 @@ import tempfile
 import threading
 import time
 import urllib.request
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -182,7 +181,7 @@ def start_servers():
     ledger = ya.Ledger(tmp / "ledger.json", 10.0, 5.0, ya.price_of("claude-haiku-4-5"))
     k = ya.Kakite(ya.Foundry(ff.endpoint, "k", "claude-haiku-4-5"), ya.McpClient(f"http://127.0.0.1:{port}/mcp", TOKEN), ledger)
     H = ya.make_handler(lambda: k, "shots-token-0123456789", [], False)
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    srv = ya.Haikyuu(("127.0.0.1", 0), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return mcp, ff, f"http://127.0.0.1:{srv.server_address[1]}"
 
