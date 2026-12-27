@@ -140,3 +140,25 @@ jobs:
           name: yatate-shots
           path: shots/
           if-no-files-found: warn
+
+  # 書記が /ime/ に出す鍵盤（web/）を、LAN の番地で本物のブラウザに開いて打つ。書記の頁の入力欄にも付けてみる。
+  ime:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust ツールチェーン（wasm ターゲットつき）
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add wasm32-unknown-unknown
+
+      - name: LAN の番地で開いて打つ
+        working-directory: web
+        env:
+          CHROME_HEADLESS: "1"
+        run: |
+          ./build.sh
+          "$CHROMEWEBDRIVER/chromedriver" --port=4455 &
+          for _ in $(seq 50); do curl -sf localhost:4455/status >/dev/null && break; sleep 0.2; done
+          python3 lan.py node test_page.mjs http://localhost:4455

@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """
-gen_yatate_ngram.py — 青空文庫の仮名連 bigram から「墨の気配」テーブルを機械生成する。
+gen_yatate_ngram.py — 青空文庫の仮名連 bigram を数へる（墨の氣配の、漢字の直後の仮名の分布）。
 
 docs/ime/vla.md の A0。旧字旧仮名テキストの本文からルビ・注記を除いた後に残る
 **ひらがなの連なり**（助詞・助動詞・送り仮名——文語の呼吸）を取り出し、
 仮名 bigram を数へ、**言語中立のデータ**（core/data/kana_bigram.txt）に書き出す。
-Swift と Rust の表はそこから scripts/gen_bigram_tables.py が起こす
-（別々に収穫すると青空文庫のカタログの変化で二つの表が静かにずれるため——
-docs/ime/cross-platform.md §6）。
+墨の氣配の表（core/data/kehai.tsv）は scripts/gen_kehai.py が起こし、ここからは `^` の行
+（漢字の直後に来る仮名＝助詞と送り仮名の実数）だけを使ふ。
 
 - 行頭記号 `^` は仮名連の開始（作業帯が空のとき・句読点の直後の分布）。
 - 遷移先には句読点 `、` `。` も含む（「なり」の後に文の終はる気配が見えるやうに）。
@@ -117,8 +116,7 @@ def emit_data(counts: dict[str, Counter], books: int, chars: int,
         "# 仮名連 bigram — 「墨の氣配」の元データ（言語中立）\n"
         "#\n"
         "# 青空文庫の旧字旧仮名作品から数へた仮名の連なり（docs/ime/vla.md A0）。\n"
-        "# ここが**唯一の出所**で、Swift と Rust の表は scripts/gen_bigram_tables.py が\n"
-        "# この一つのファイルから起こす（別々に収穫すると二つの表がずれる）。\n"
+        "# scripts/gen_kehai.py が `^` の行（漢字の直後の仮名の分布）を墨の氣配の表へ混ぜる。\n"
         "#\n"
         "# 形式: 「前字>次字:度数,…」度数降順。`^` は仮名連の開始、、。 は終端遷移。\n"
         f"# meta: books={books} chars={chars} top={top} min_count={min_count}\n"
@@ -152,10 +150,7 @@ def main() -> None:
     n_rows = sum(1 for k in counts if counts[k])
     print(f"[out] {OUT}（前字 {n_rows} 種・{fetched} 作品・{total_chars:,} 字）")
 
-    # 同じ収穫から Swift と Rust の表を起こす（ここを分けると二つの表がずれる）
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import gen_bigram_tables  # noqa: E402
-    gen_bigram_tables.main()
+    print("次: python3 scripts/gen_kehai.py（漢字の直後の仮名の分布に使ふ）")
 
 
 if __name__ == "__main__":

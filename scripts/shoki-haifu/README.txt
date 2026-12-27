@@ -5,6 +5,7 @@ macOS 13 以降（Apple Silicon・Intel）と Python 3.9 以上で動く形に�
 ■ 中身
   okosu.sh      二つをまとめて起こす
   agent/        書記（チャットの頁と、その裏方）
+  web/          鍵盤の web 版（/ime/ に出ます。変換はブラウザの中で済み、費用は掛かりません）
   yatate-mcp    変換・補完・作文・檢點などの道具（外へ通信しません）
   font/         候補と文机の書體（一點明體）
   VERSION.txt   組んだ元のコミット
@@ -30,6 +31,7 @@ macOS 13 以降（Apple Silicon・Intel）と Python 3.9 以上で動く形に�
     bash okosu.sh --lan --env-file 用意したファイル    同じ LAN の iPhone などからも開く
 
   出てきた番地をブラウザで開きます。止めるのは Ctrl-C です。
+  番地の後に ime/ を付けると、矢立の鍵盤と変換だけの頁が開きます。
 
   --lan のときは、同じ LAN に居る人なら合言葉なしで使へます（費用もその分掛かります）。
   知らない人が居る Wi-Fi では使はないこと。LAN の外からの接続は断ります。

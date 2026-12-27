@@ -24,14 +24,27 @@ core/ （Rust・依存ゼロ）
   └─ web/src/lib.rs … 素の extern "C" の出口（頭脳は無い）
         └─ yatate.wasm（約 18MB・圧縮して約 5MB。大半は辞書）
               └─ core.js    文字列を運ぶ
-                   ├─ kami.js    紙（読みを持つた塊・カーソル・手直しを拾ふ）
-                   ├─ kenban.js  硝子の鍵盤
-                   └─ yatate.js  鍵と画面を核へ繋ぐ・覚えを仕舞ふ
+                   └─ fude.js    筆 — 鍵と画面を核へ繋ぐ・覚えを仕舞ふ（一つの部品）
+                        ├─ kami.js    紙（contenteditable。読みを持つた塊・手直しを拾ふ）
+                        ├─ ran.js     欄（textarea・input）
+                        ├─ kenban.js  硝子の鍵盤
+                        ├─→ yatate.js          web 版の頁
+                        └─→ agent/kakite.html  書記の頁（/ime/fude.js を読んで付ける）
         sw.js … 頁と辞書を端末に置き、二度目からは通信無しで開く
 ```
 
 wasm-bindgen は使はない。核の入出力は「文字を入れる／文字列を貰ふ」だけなので素の `extern "C"` で
 足り、道具立ては **cargo と python3 だけ**で済む。
+
+### 筆は一つの部品 — 書記と同じ物を使ふ
+
+「web」には、Mac から LAN に出す書記（`agent/`）の頁も入る。書記の入力欄のために鍵盤をもう一枚書けば、
+必ずまた遅れるので、鍵盤と変換を**どの入力欄にも付けられる部品**（`fude.js`）にし、web 版の頁も
+その使ひ手の一人にした。候補や鍵盤の載る「台」は影の木（shadow DOM）に入れてあるので、付ける先の頁の
+形とは混ざらない。使ひ方は [`web/README.md`](../../web/README.md) の「筆を付ける」。
+
+書記はこの殻を `/ime/` にも出す。LAN の http は service worker を許さないので、二度目からの通信無しでの
+起動だけが使へない（ほかは同じ。CI が https でない番地で打つて確かめる）。
 
 ### 辞書を小さくしない
 
@@ -132,7 +145,6 @@ web 版は**頁の配信そのものが通信**なので、ここは書き分け
 | wasm ビルド | 核が web 殻に載るか | ubuntu |
 | `check_wasm.py` | **出口の欠落**（頁が黙つて死ぬ）と **import の混入**（約束が破れる） | ubuntu |
 | `kagi.json`（黄金ベクトル） | JIS/US の取り違へ。Windows 殻と web で地図がずれる事 | ubuntu |
-
 | `test_page.mjs` | 鍵・指・紙・保存の配線。本物の瀏覽器（CI は Chrome、手元は WebKit でも）で打つ | ubuntu |
 | `scripts/check_soroi.py` | 三つの殻の働きのずれ（[soroi.md](./soroi.md)） | ubuntu |
 
@@ -141,7 +153,7 @@ web 版は**頁の配信そのものが通信**なので、ここは書き分け
 ## 7. まだ無いもの
 
 - **康熙字典體の活字** — iPhone・Android が使ふ書體は 26MB あり、頁で配るには重い。端末の明朝で出す。
-- **配る場所** — 頁はまだどこにも上げてゐない。`dist/` は静的な file だけなので、どの静的な置き場でもよい。
+- **公開の置き場** — 誰でも開ける番地にはまだ上げてゐない。家の中では書記の `/ime/`、ほかは Releases の zip を使ふ。
 
 ## 8. 実物を見て決めたこと
 

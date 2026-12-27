@@ -30,7 +30,7 @@
 //! 「打つてゐない字が画面に出る」といふことなので、**変換しない方がまし**である。
 
 use crate::bunsetsu::{self, Bunsetsu, Cand};
-use crate::kehai::ActionField;
+use crate::kehai::{self, ActionField};
 use crate::oboe::Oboe;
 use crate::session::{KeyAction, Session};
 
@@ -87,10 +87,15 @@ pub struct Henkan {
     /// 文節ごとに、核が既定として出した表記（覚えを当てた後）。確定のとき、
     /// 打ち手がこれと違ふものを選んでゐたら覚える。`segs` と同じ長さ。
     defaults: Vec<String>,
+    /// いま確定したばかりの文の末尾（墨の氣配が文の続きを読むのに使ふ）。欄が替はれば捨てる。
+    mae: String,
     /// 綴りの代案で読みを差し替へる前の姿（新しいものが末尾）。[`Self::revert_yomi`] が戻す。
     /// 変換を解く・確定する・捨てると空く。
     swaps: Vec<Swap>,
 }
+
+/// [`Henkan::mae`] に残す字数。氣配の表が見る長さ（[`kehai::MAX_BUNMYAKU`]）に足りればよい。
+const MAE_CHARS: usize = 8;
 
 /// 読みを差し替へる前の姿（取り消し用）。
 #[derive(Clone)]
@@ -132,9 +137,24 @@ impl Henkan {
         self.session.is_shifted()
     }
 
-    /// 墨の氣配 — 次の一打の分布。変換中は立たない。
+    /// 墨の氣配 — 次の一打の分布。確定したばかりの文と、いまの未確定（変換中は選んでゐる表記）の続きとして見る。
     pub fn field(&self) -> ActionField {
-        self.session.field()
+        kehai::field_after(&format!("{}{}", self.mae, self.preedit()))
+    }
+
+    /// 確定した文を殻へ渡す前に、末尾を控へる。覚えない欄（パスワードなど）では控へない。
+    fn watasu(&mut self, act: Act) -> Act {
+        match &act {
+            Act::Commit(t) | Act::CommitThenUpdate(t) if !self.no_learning => {
+                self.mae.push_str(t);
+                let n = self.mae.chars().count();
+                if n > MAE_CHARS {
+                    self.mae = self.mae.chars().skip(n - MAE_CHARS).collect();
+                }
+            }
+            _ => {}
+        }
+        act
     }
 
     /// 画面に出す未確定文字列。Kana 段では仮名、Henkan 段では**新字体の表記**。
@@ -201,17 +221,22 @@ impl Henkan {
             // 変換中に原器の鍵が来た。世間の IME と同じく**いま選んでゐる形で確定**し、
             // その打鍵から新しい未確定を立てる（打つた字を捨てない）。
             let text = self.take_commit();
-            return match self.session.key(ch) {
+            let act = match self.session.key(ch) {
                 KeyAction::Update => Act::CommitThenUpdate(text),
                 // 前置シフトが立つただけ等。確定だけ済ませる
                 _ => Act::Commit(text),
             };
+            return self.watasu(act);
         }
         match self.session.key(ch) {
             KeyAction::Update => Act::Update,
             KeyAction::Swallow => Act::Swallow,
-            KeyAction::Passthrough => Act::Passthrough,
-            KeyAction::Commit(t) => Act::Commit(t),
+            // 矢立の外の字（英数・矢印…）が欄へ入る。前の文はもう続きではない
+            KeyAction::Passthrough => {
+                self.mae.clear();
+                Act::Passthrough
+            }
+            KeyAction::Commit(t) => self.watasu(Act::Commit(t)),
         }
     }
 
@@ -225,7 +250,7 @@ impl Henkan {
         if self.phase == Phase::Henkan {
             let text = self.take_commit();
             self.session.insert_kana(kana);
-            return Act::CommitThenUpdate(text);
+            return self.watasu(Act::CommitThenUpdate(text));
         }
         match self.session.insert_kana(kana) {
             KeyAction::Update => Act::Update,
@@ -516,6 +541,8 @@ impl Henkan {
                 if self.session.backspace() {
                     Act::Update
                 } else {
+                    // 確定した文の側が消える。控へは一字縮める
+                    self.mae.pop();
                     Act::Cancel
                 }
             }
@@ -548,10 +575,13 @@ impl Henkan {
     pub fn commit(&mut self) -> Act {
         match self.phase {
             Phase::Kana => match self.session.commit() {
-                KeyAction::Commit(t) => Act::Commit(t),
+                KeyAction::Commit(t) => self.watasu(Act::Commit(t)),
                 _ => Act::Cancel,
             },
-            Phase::Henkan => Act::Commit(self.take_commit()),
+            Phase::Henkan => {
+                let text = self.take_commit();
+                self.watasu(Act::Commit(text))
+            }
         }
     }
 
@@ -582,6 +612,9 @@ impl Henkan {
     /// 覚えたことを使ふのも止める——秘密の欄で候補の並びから前の入力が透けないやうに。
     pub fn set_learning(&mut self, on: bool) {
         self.no_learning = !on;
+        if !on {
+            self.mae.clear();
+        }
     }
 
     /// 注目文節で選んでゐる表記を覚えから**忘れる**（覚えてゐなければ何もしない）。
@@ -673,6 +706,7 @@ impl Henkan {
         self.focus = 0;
         self.phase = Phase::Kana;
         self.session.cancel();
+        self.mae.clear();
     }
 
     /// 変換中の文節を確定文へ畳み、Kana 段へ戻す。
@@ -692,6 +726,28 @@ impl Henkan {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn 氣配は確定した文の続きを見る() {
+        use crate::kehai::{field, field_after};
+        let mut h = Henkan::new();
+        assert_eq!(h.field().peak, field(None).peak);
+        h.insert_kana("やま");
+        assert_eq!(h.field().ink, field_after("やま").ink);
+        h.convert();
+        let Act::Commit(t) = h.commit() else {
+            panic!("確定しない")
+        };
+        assert_eq!(h.field().ink, field_after(&t).ink);
+        assert_ne!(h.field().ink, field(None).ink);
+        h.reset();
+        assert_eq!(h.field().ink, field(None).ink, "欄が替はれば文の頭から");
+        // 覚えない欄では控へない
+        h.set_learning(false);
+        h.insert_kana("やま");
+        h.commit();
+        assert_eq!(h.field().ink, field(None).ink);
+    }
 
     /// 原器で打つ（`docs/ime/layout.md` §1 の打鍵列）。
     fn typed(keys: &str) -> Henkan {

@@ -59,10 +59,10 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
 done
 [[ -n "$OK" ]] || { echo "✗ yatate-mcp が起きませんでした。" >&2; exit 1; }
 
-echo "この Mac で開く: http://127.0.0.1:8788/"
+echo "この Mac で開く: http://127.0.0.1:8788/（鍵盤だけの頁は …/ime/）"
 if [[ ${#LAN[@]} -gt 0 ]]; then
   ADDR="$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)"
-  [[ -z "$ADDR" ]] || echo "同じ LAN の端末で開く: http://$ADDR:8788/"
+  [[ -z "$ADDR" ]] || echo "同じ LAN の端末で開く: http://$ADDR:8788/（鍵盤だけの頁は …/ime/）"
 fi
 python3 "$HERE/agent/yatate_agent.py" ${AGENT[@]+"${AGENT[@]}"} serve ${LAN[@]+"${LAN[@]}"} &
 SHOKI=$!

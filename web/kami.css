@@ -1,0 +1,25 @@
+/* 紙の上の打ちかけと、読みを持つた塊（kami.js）。頁の色に合はせるには --fude-ai・--fude-usu を与へる。
+   塊の読みが要らなければ、頁の側で `.kata::after { content: none }`。 */
+
+/* 未確定 — 淡く、下線で「まだ決まつてゐない」ことを示す。変換中は注目文節に下地を差す */
+.preedit { color: var(--fude-ai, #55688f); border-block-end: 2px solid var(--fude-ai, #55688f); padding-block-end: 1px; }
+.preedit.shifted { border-block-end-style: double; }
+.preedit .focus { background: color-mix(in srgb, var(--fude-ai, #55688f) 22%, transparent); }
+
+/* 読みを持つた塊。読みは薄く上に振る（ルビのやうに） */
+.kata {
+  position: relative;
+  border-block-end: 1px dotted color-mix(in srgb, var(--fude-usu, #847a6e) 55%, transparent);
+}
+.kata::after {
+  content: attr(data-yomi);
+  position: absolute;
+  inset-inline: 0; inset-block-end: 100%;
+  font-size: .5em;
+  line-height: 1.2;
+  color: var(--fude-usu, #847a6e);
+  text-align: center;
+  pointer-events: none;
+  white-space: nowrap;
+  opacity: .75;
+}
