@@ -206,14 +206,16 @@ jobs:
           # view が一時障害で失敗しても create の 422 で落ちないやう三段構へ
           gh release view android-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create android-latest --repo "$GITHUB_REPOSITORY" \
-              --prerelease --title "Android（ローリング・未署名）" \
+              --prerelease --title "Android（ローリング・debug 署名）" \
               --notes "main の最新。導入は android/README.md 参照。" || \
             gh release view android-latest --repo "$GITHUB_REPOSITORY" >/dev/null
           gh release upload android-latest yatate-android.apk --clobber --repo "$GITHUB_REPOSITORY"
           # 改行は printf で作る。YAML のブロック内で桁 0 から書き始めると
           # ブロックを抜けて**ファイルごと構文エラー**になり、ジョブが一つも走らない。
-          notes=$(printf '%s\n\n%s\n\n%s\n' \
+          notes=$(printf '%s\n\n%s\n\n%s\n\n%s\n' \
             "main の最新（commit: ${GITHUB_SHA}）。arm64-v8a ／ x86_64 の両方を含む。" \
-            "**未署名の debug ビルド**ゆゑ手元検証用。入れたあと 設定 → システム → 言語と入力 → 画面キーボード で「矢立（文語 IME）」を有効にすること。" \
+            "**debug 署名のビルド**ゆゑ手元検証用。入れるとき「提供元不明のアプリ」の許可を求められる。署名の鍵は組むたびに替はるので、前の版が入つてゐると上書きできない。先に前の版を消してから入れること（**覚えた変換も消える**）。" \
+            "入れたあと 設定 → システム → 言語と入力 → 画面キーボード で「矢立（文語 IME）」を有効にすること。" \
             "打ち方は https://s8tv9mvcz9-code.github.io/yatate/ を参照。")
-          gh release edit android-latest --repo "$GITHUB_REPOSITORY" --notes "$notes"
+          gh release edit android-latest --repo "$GITHUB_REPOSITORY" \
+            --title "Android（ローリング・debug 署名）" --notes "$notes"
