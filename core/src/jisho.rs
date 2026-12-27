@@ -1965,7 +1965,7 @@ pub const KANA_RESPELL_PENALTY: i32 = 300;
 
 /// 歴史的仮名遣ひの綴りを現代仮名遣ひへ直したもの（書き換へない綴りを含む・辞書を引かない）。
 /// `head` は語頭か。短い綴り（送り仮名）にしか使はないので、組み合はせを全部数へる。
-fn to_modern(s: &str, head: bool) -> Vec<String> {
+pub(crate) fn to_modern(s: &str, head: bool) -> Vec<String> {
     let cs: Vec<char> = s.chars().collect();
     let mut out = Vec::new();
     let mut stack = vec![(0usize, String::new())];
