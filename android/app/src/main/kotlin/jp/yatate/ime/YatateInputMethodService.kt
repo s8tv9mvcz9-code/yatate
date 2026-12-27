@@ -230,6 +230,7 @@ class YatateInputMethodService : InputMethodService() {
             it.focusRange = s.focusRange
             it.candidates = s.candidates
             it.chosenCandidate = s.chosen
+            it.kehai = s.kehai
             it.daian = s.daian
             it.swappedFrom = s.swappedFrom
             // 打てば由来の欄は閉ぢる（見てゐた候補はもう無いかもしれない）

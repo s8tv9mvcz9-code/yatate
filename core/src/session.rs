@@ -53,7 +53,7 @@ impl Session {
 
     /// 墨の氣配 — 次の一打の分布。候補窓・鍵盤表示に使ふ（描くのは殻）。
     pub fn field(&self) -> ActionField {
-        kehai::field(self.preedit().chars().last())
+        kehai::field_after(self.preedit())
     }
 
     /// 原器の一打を食はせる。

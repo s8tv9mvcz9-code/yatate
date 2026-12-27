@@ -38,7 +38,7 @@ use yatate_core::genki::{self, Edit, FIRST_PLANE, SECOND_PLANE};
 use yatate_core::gojuon::{self, Deflect};
 use yatate_core::henkan::{Act, Henkan, Phase};
 use yatate_core::kagi;
-use yatate_core::kehai::{self, ActionField, KeyId};
+use yatate_core::kehai::{self, ActionField};
 use yatate_core::kyuji::to_kyuji;
 use yatate_core::sakubun;
 use yatate_core::session::{KeyAction, Session};
@@ -1094,7 +1094,7 @@ pub extern "C" fn yatate_kehai_min_evidence() -> u32 {
     kehai::MIN_EVIDENCE
 }
 
-/// 墨の氣配 — 直前の一字（空なら連なりの開始）からの分布。
+/// 墨の氣配 — カーソルより前の文（空なら文の頭）の続きとしての、次の一字の分布。
 ///
 /// 一行一項の TSV で、行頭の札で種類を分ける:
 ///
@@ -1111,37 +1111,13 @@ pub extern "C" fn yatate_kehai_min_evidence() -> u32 {
 /// `prev` は NUL 終端の UTF-8 か `NULL`。返り値は [`yatate_string_free`] へ。
 #[no_mangle]
 pub unsafe extern "C" fn yatate_kehai_field(prev: *const c_char) -> *mut c_char {
-    let prev = unsafe { as_str(prev) }.unwrap_or("").chars().next();
-    out(field_tsv(&kehai::field(prev)))
+    let prev = unsafe { as_str(prev) }.unwrap_or("");
+    out(field_tsv(&kehai::field_after(prev)))
 }
 
 /// [`ActionField`] を TSV へ。
 fn field_tsv(f: &ActionField) -> String {
-    let mut s = String::new();
-    if let Some(p) = &f.peak {
-        let (kind, name) = key_id_parts(p);
-        let _ = writeln!(s, "peak\t{kind}\t{name}");
-    }
-    for (id, ink) in &f.ink {
-        let (kind, name) = key_id_parts(id);
-        // `{:?}` は往復可能な最短表現（丸めない＝ベクトルと 1e-6 で合ふ）
-        let _ = writeln!(s, "ink\t{kind}\t{name}\t{ink:?}");
-    }
-    for (gyo, dan) in &f.dan {
-        let _ = write!(s, "dan\t{gyo}");
-        for v in dan {
-            let _ = write!(s, "\t{v:?}");
-        }
-        s.push('\n');
-    }
-    s
-}
-
-fn key_id_parts(id: &KeyId) -> (&'static str, String) {
-    match id {
-        KeyId::Gyo(name) => ("gyo", (*name).to_string()),
-        KeyId::Moji(c) => ("moji", c.to_string()),
-    }
+    f.to_tsv()
 }
 
 // ── 位置から原器の文字を引く ────────────────────────────────
@@ -1274,6 +1250,7 @@ pub unsafe extern "C" fn yatate_iro(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use yatate_core::kehai::KeyId;
 
     #[test]
     fn 情緒の色が核と同じ形で出る() {
