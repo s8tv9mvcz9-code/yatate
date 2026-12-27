@@ -75,9 +75,16 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
 
 /* ── 紙 ─────────────────────────────────────────────────── */
 
+/* 縦に書く。行は右から左へ増え、溢れたら紙の中を左へ送る（yatate.js の ou が書いてゐる所を追ふ） */
 #paper {
-  min-height: 9rem;
-  padding: .9rem 1.1rem;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  width: 100%;
+  /* 行の末が台（候補と鍵盤）に隠れないやう、残つた高さに納める */
+  height: clamp(9rem, min(44svh, 100svh - var(--fude-takasa, 0px) - 2.5rem), 24rem);
+  overflow: auto hidden;
+  padding: 1.1rem .9rem;
+  line-break: strict;
   border: 1px solid var(--line);
   border-radius: 2px;
   background: color-mix(in srgb, var(--paper) 92%, #fff);
@@ -100,8 +107,12 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
 #dai { position: sticky; bottom: 0; z-index: 5; margin: .6rem -.35rem 0; }
 
 /* 文語に直した所 */
-#bungo ul { margin: 0; padding-left: 1.2rem; font-size: .92rem; }
+#bungo { writing-mode: vertical-rl; width: 100%; height: 16rem; overflow-x: auto; margin-top: 1.5rem; }
+#bungo h2 { border-bottom: 0; border-inline-start: 0; border-left: 1px solid var(--line); padding: 0 0 0 .3em; margin: 0 0 0 1rem; }
+#bungo ul { margin: 0; padding: 1.2rem 0 0; font-size: .92rem; }
 h3 { font-size: .9rem; margin: 1.2rem 0 .2rem; }
+#bungo h3 { margin: 0 1.2rem 0 .2rem; }
+#bungo .note { margin: 0 .3rem; }
 
 kbd {
   font-family: inherit;

@@ -98,6 +98,28 @@ function bindOboe(fude) {
   });
 }
 
+// ── 紙の送り ── 書いてゐる所（打ちかけ、無ければカーソル）が、縦の紙の外へ出ないやうに横へ送る
+// （紙の下が台に隠れてゐれば、頁も上へ送る。縦書きでは行の末が見えなくなるので）
+function ou() {
+  const p = $('#paper');
+  if (p.contains(document.activeElement)) {
+    const kakure = p.getBoundingClientRect().bottom + 8 - $('#dai').getBoundingClientRect().top;
+    if (kakure > 0) scrollBy(0, kakure);
+  }
+  if (p.scrollWidth <= p.clientWidth) return;
+  const sel = getSelection();
+  let r = p.querySelector('.preedit .focus, .preedit')?.getBoundingClientRect();
+  if (!r && sel.rangeCount && p.contains(sel.focusNode)) {
+    const n = sel.focusNode, k = sel.focusOffset;
+    r = sel.getRangeAt(0).getClientRects()[0]
+      || (n.nodeType === 1 ? n.childNodes[k - 1] || n.childNodes[k] : n.parentElement)?.getBoundingClientRect?.();
+  }
+  if (!r) return;
+  const w = p.getBoundingClientRect(), yohaku = 24;
+  if (r.left < w.left + yohaku) p.scrollLeft -= w.left + yohaku - r.left;
+  else if (r.right > w.right - yohaku / 2) p.scrollLeft += r.right - w.right + yohaku / 2;
+}
+
 // ── 起動 ────────────────────────────────────────────────────
 
 try {
@@ -106,13 +128,14 @@ try {
     onBytes: (n) => setStatus(`辞書を読み込んでゐます… ${(n / 1e6).toFixed(0)}MB`),
     say: setStatus,
     onBungo: drawBungo,
-    onDraw: ({ core }) => paintBoard(core),
+    onDraw: ({ core }) => { paintBoard(core); requestAnimationFrame(ou); },
     onOboe: () => drawOboe(fude),
   });
   drawBoard(fude.layout);
   drawOboe(fude);
   bindOboe(fude);
   fude.attach($('#paper'));
+  $('#paper').addEventListener('focus', () => requestAnimationFrame(ou));
   $('#board-wrap').addEventListener('toggle', () => paintBoard(fude.core));
   setStatus('用意が出来ました。打つた字は、このブラウザの外へ出ません。');
   if (!matchMedia('(pointer: coarse)').matches) $('#paper').focus();
