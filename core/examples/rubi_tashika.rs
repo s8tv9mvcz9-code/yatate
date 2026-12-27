@@ -41,7 +41,10 @@ fn main() {
         let (Some(y), Some(s), rest) = (f.next(), f.next(), f.next().unwrap_or("")) else {
             continue;
         };
-        if hikeru(y, s) {
+        // 名詞に助詞の「に」が付いただけの物（地に・北に）は語でない。将に・豈に は、語幹だけでは引けない
+        let joshi = matches!((y.strip_suffix('に'), s.strip_suffix('に')), (Some(a), Some(b))
+            if !b.is_empty() && !b.ends_with(|c| ('ぁ'..='ゖ').contains(&c)) && hikeru(a, b));
+        if joshi || hikeru(y, s) {
             aru += 1;
             continue;
         }

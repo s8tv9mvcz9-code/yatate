@@ -9,6 +9,8 @@
 //! 繋いで探す。形態素解析器は要らない）。表の作り方は `scripts/gen_mitsugumi.py`。点はすべて整数で、
 //! 端末によつて選びが変はることは無い。
 use crate::bunsetsu::Bunsetsu;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 /// 見る候補の数（いま選ばれてゐるものを先頭に）。
 const KOUHO: usize = 12;
@@ -27,9 +29,14 @@ const HIYOU: i32 = 600;
 const HIYOU_CAP: i32 = 12 * 256;
 /// いま選ばれてゐる候補から動かす費用。
 const KAHERU: i32 = 5000;
+/// 一番安い切り方から動かす費用。切り方の違ひは道の費用にもう出てゐるので、同音の語を替へる時より小さい。
+const KIRI_KAHERU: i32 = 500;
 /// 表に無い字の費用（刻み）。漢字とそれ以外。
 const SHIRANU_KANJI: i32 = 208;
 const SHIRANU: i32 = 176;
+/// 表に無い字の後に、同じ種類の字（片假名どうし・漢字どうし）が續く時の費用。戰前の本文に無い語
+/// （バイナリ・起動）を一字づつ重く數へると、假名や別の語に割れた切り方（ば稻荷・置きどう）が勝つ。
+const SHIRANU_TSUDUKI: i32 = 60;
 
 /// 語の番号。文頭・文末・表に無い字。
 const BUNTOU: u32 = 0;
@@ -208,7 +215,8 @@ impl Hyou {
     }
 
     /// 前の姿それぞれから、新字新かなの字面 `text` を読み終へたときの姿と費用。
-    fn nobasu(&self, h0: Mae, text: &[char]) -> Vec<(Mae, i32)> {
+    /// `jisho` は辭書の語か（知らない字の續きを一語と見て安くするのは、辭書の語だけ）。
+    fn nobasu(&self, h0: Mae, text: &[char], jisho: bool) -> Vec<(Mae, i32)> {
         let n = text.len();
         let mut at: Vec<Vec<(Mae, i32)>> = vec![Vec::new(); n + 1];
         at[0].push((h0, 0));
@@ -231,8 +239,14 @@ impl Hyou {
             }
             let c = text[i];
             let shiranu = if kanji(c) { SHIRANU_KANJI } else { SHIRANU };
+            let tsuduki = jisho && i > 0 && onaji_shurui(text[i - 1], c);
             for &(h, c) in &cur {
-                oku(&mut at[i + 1], Mae::NASHI, c + shiranu + self.sagari1(h.go));
+                let v = if tsuduki && h == Mae::NASHI {
+                    SHIRANU_TSUDUKI
+                } else {
+                    shiranu
+                };
+                oku(&mut at[i + 1], Mae::NASHI, c + v + self.sagari1(h.go));
             }
         }
         std::mem::take(&mut at[n])
@@ -240,7 +254,7 @@ impl Hyou {
 }
 
 /// 前の二語 — すぐ前の語と、（その前, すぐ前）の二つ組の番号。
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 struct Mae {
     go: u32,
     futatsu: u32,
@@ -269,6 +283,38 @@ fn u24at(d: &[u8], i: usize) -> u32 {
     u32::from_le_bytes([d[i], d[i + 1], d[i + 2], 0])
 }
 
+/// 讀み終へた姿と、其の費用。
+type Yomiowari = Rc<[(Mae, i32)]>;
+
+/// 一度引いたものの控へ。切り方を幾つも比べる時は、同じ文節が何度も出る。
+#[derive(Default)]
+struct Oboe {
+    /// 表記 → 字面の番號
+    jimen: HashMap<String, usize>,
+    ji: Vec<Vec<char>>,
+    /// 前の姿・字面の番號 → 讀み終へた姿と費用
+    nobasu: HashMap<(Mae, usize, bool), Yomiowari>,
+}
+
+impl Oboe {
+    fn jimen(&mut self, s: &str) -> usize {
+        if let Some(&i) = self.jimen.get(s) {
+            return i;
+        }
+        self.ji.push(jimen(s));
+        self.jimen.insert(s.to_string(), self.ji.len() - 1);
+        self.ji.len() - 1
+    }
+
+    fn nobasu(&mut self, hyou: &Hyou, h: Mae, t: usize, jisho: bool) -> Vec<(Mae, i32)> {
+        let ji = &self.ji[t];
+        self.nobasu
+            .entry((h, t, jisho))
+            .or_insert_with(|| hyou.nobasu(h, ji, jisho).into())
+            .to_vec()
+    }
+}
+
 /// 表を引く字面（新字新かな）。
 fn jimen(s: &str) -> Vec<char> {
     crate::shinkana::naosu(&crate::kyuji::to_kyuji(s))
@@ -292,18 +338,28 @@ fn kata_nagasa(s: &str) -> usize {
         .unwrap_or(0)
 }
 
+/// 表に無い字が續く時、同じ語の續きと見てよい竝びか（片假名どうし・漢字どうし）。
+fn onaji_shurui(a: char, b: char) -> bool {
+    let kata = |c: char| matches!(c, 'ァ'..='ヺ' | 'ー');
+    kata(a) && kata(b) || kanji(a) && kanji(b)
+}
+
 fn kanji(c: char) -> bool {
     ('\u{4e00}'..='\u{9fff}').contains(&c) || c == '々'
 }
 
 /// 文節ごとの候補を、文として続きのよいものへ選び直す。一文節だけのときは続きが無いので触らない。
 pub fn erabu(segs: &mut [Bunsetsu]) {
-    if segs.len() < 2 {
-        return;
+    if segs.len() > 1 {
+        ten(segs, &mut Oboe::default());
     }
-    let Some(hyou) = Hyou::new(DATA) else {
-        return;
-    };
+}
+
+/// [`erabu`] と同じに選び直し、文としての點（小さいほど良い）を返す。一文節だけなら選び直さずに點だけを付ける。
+/// 表が無ければ何もしない。
+fn ten(segs: &mut [Bunsetsu], oboe: &mut Oboe) -> Option<i32> {
+    let hyou = Hyou::new(DATA)?;
+    let hitotsu = segs.len() < 2;
     // 道: 姿・費用・（前の道, この文節で選んだ候補）
     let mut ato: Vec<Vec<(usize, usize)>> = Vec::with_capacity(segs.len());
     let buntou = Mae {
@@ -311,10 +367,10 @@ pub fn erabu(segs: &mut [Bunsetsu]) {
         futatsu: NASHI,
     };
     let mut michi: Vec<(Mae, i32)> = vec![(buntou, 0)];
-    for seg in segs.iter() {
+    for (i, seg) in segs.iter().enumerate() {
         let kouho: Vec<usize> = std::iter::once(seg.chosen)
             .chain((0..seg.candidates.len()).filter(|&k| k != seg.chosen))
-            .take(KOUHO)
+            .take(if hitotsu { 1 } else { KOUHO })
             .collect();
         let yasui = kouho
             .iter()
@@ -323,10 +379,22 @@ pub fn erabu(segs: &mut [Bunsetsu]) {
             .unwrap_or(0);
         let ima = kanji_dake(seg.surface());
         let kata = kata_nagasa(seg.surface());
+        // 助詞に續く言ひ切りの用言（花が咲く・朝に待つ）を、送り假名の無い漢字だけの語（作・松）へは替へない
+        let iikiri = i > 0
+            && (i + 1 == segs.len() || segs[i + 1].yomi.starts_with('。'))
+            && segs[i - 1]
+                .surface()
+                .ends_with(['が', 'を', 'に', 'へ', 'で'])
+            && !ima.is_empty()
+            && seg.surface().chars().any(kanji)
+            && !seg.surface().ends_with(kanji);
         let mut nx: Vec<(Mae, i32, usize, usize)> = Vec::new();
         for &k in &kouho {
             let c = &seg.candidates[k];
-            let mut text = vec![jimen(&c.surface)];
+            if iikiri && c.surface.chars().all(kanji) {
+                continue;
+            }
+            let mut text = vec![oboe.jimen(&c.surface)];
             if !ima.is_empty() {
                 if k == seg.chosen {
                     // 送り仮名・字体だけの違ひ（聞こゆ・聞ゆ）は規則が決めた形のまま。本文に多い方の書き方で点を付ける
@@ -335,7 +403,7 @@ pub fn erabu(segs: &mut [Bunsetsu]) {
                             .iter()
                             .map(|&k| &seg.candidates[k].surface)
                             .filter(|s| kanji_dake(s) == ima)
-                            .map(|s| jimen(s)),
+                            .map(|s| oboe.jimen(s)),
                     );
                 } else if kanji_dake(&c.surface) == ima
                     || (ima.chars().count() > 1 && c.surface == seg.yomi)
@@ -351,7 +419,10 @@ pub fn erabu(segs: &mut [Bunsetsu]) {
             let sa = c.cost.saturating_sub(yasui).min(HIYOU_CAP) * HIYOU / 256;
             let bachi = sa + if k == seg.chosen { 0 } else { KAHERU };
             for (m, &(h, t)) in michi.iter().enumerate() {
-                for (h2, v) in text.iter().flat_map(|t| hyou.nobasu(h, t)) {
+                for (h2, v) in text
+                    .iter()
+                    .flat_map(|&t| oboe.nobasu(&hyou, h, t, c.in_jisho))
+                {
                     let t = t + bachi + v * OMOSA;
                     match nx.iter_mut().find(|e| e.0 == h2) {
                         Some(e) if e.1 <= t => {}
@@ -366,18 +437,35 @@ pub fn erabu(segs: &mut [Bunsetsu]) {
         michi = nx.iter().map(|e| (e.0, e.1)).collect();
         ato.push(nx.iter().map(|e| (e.2, e.3)).collect());
     }
-    let Some((mut m, _)) = michi
+    let (saigo, mut m) = michi
         .iter()
         .enumerate()
-        .min_by_key(|(_, &(h, t))| (t + hyou.hiyou(h, BUNMATSU) * OMOSA, h))
-    else {
-        return;
-    };
+        .map(|(m, &(h, t))| ((t + hyou.hiyou(h, BUNMATSU) * OMOSA, h), m))
+        .min()?;
     for (seg, a) in segs.iter_mut().zip(&ato).rev() {
         let (mae, k) = a[m];
         seg.chosen = k;
         m = mae;
     }
+    Some(saigo.0)
+}
+
+/// 切り方の違ふ組み方（道の費用, 文節）を、道の費用と三つ組の點で比べて一つ選び、同音の語も選び直す。
+/// 先頭（規則だけで一番安い組み方）から動かすには [`KIRI_KAHERU`] を拂ふ。
+pub fn kiri(kumi: Vec<(i32, Vec<Bunsetsu>)>) -> Vec<Bunsetsu> {
+    let yasui = kumi.first().map_or(0, |k| k.0);
+    let mut ichi: Option<(i32, Vec<Bunsetsu>)> = None;
+    let mut oboe = Oboe::default();
+    for (i, (c, mut segs)) in kumi.into_iter().enumerate() {
+        let Some(t) = ten(&mut segs, &mut oboe) else {
+            return segs;
+        };
+        let t = t + (c - yasui) * HIYOU / 256 + if i == 0 { 0 } else { KIRI_KAHERU };
+        if ichi.as_ref().map_or(true, |(k, _)| t < *k) {
+            ichi = Some((t, segs));
+        }
+    }
+    ichi.map(|k| k.1).unwrap_or_default()
 }
 
 #[cfg(all(test, feature = "gendai"))]
