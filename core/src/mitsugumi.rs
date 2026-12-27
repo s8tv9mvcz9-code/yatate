@@ -284,6 +284,14 @@ fn kanji_dake(s: &str) -> String {
         .collect()
 }
 
+/// いちばん長い片仮名の並びの字数。
+fn kata_nagasa(s: &str) -> usize {
+    s.split(|c| !matches!(c, 'ァ'..='ヺ' | 'ー'))
+        .map(|r| r.chars().count())
+        .max()
+        .unwrap_or(0)
+}
+
 fn kanji(c: char) -> bool {
     ('\u{4e00}'..='\u{9fff}').contains(&c) || c == '々'
 }
@@ -314,6 +322,7 @@ pub fn erabu(segs: &mut [Bunsetsu]) {
             .min()
             .unwrap_or(0);
         let ima = kanji_dake(seg.surface());
+        let kata = kata_nagasa(seg.surface());
         let mut nx: Vec<(Mae, i32, usize, usize)> = Vec::new();
         for &k in &kouho {
             let c = &seg.candidates[k];
@@ -334,6 +343,10 @@ pub fn erabu(segs: &mut [Bunsetsu]) {
                     // 漢語（本当・電車）は仮名にしない
                     continue;
                 }
+            }
+            // 四字以上の片仮名は外来語（コメント・ダイアログ）。戦前の本文に無いからといつて平仮名へ崩さない
+            if kata >= 4 && kata_nagasa(&c.surface) < kata {
+                continue;
             }
             let sa = c.cost.saturating_sub(yasui).min(HIYOU_CAP) * HIYOU / 256;
             let bachi = sa + if k == seg.chosen { 0 } else { KAHERU };
@@ -393,6 +406,7 @@ mod tests {
             // 戦前の本文に少ない今の言葉と、仮名の方が多い語も守る
             ("じこのときはれんらくする", "事故のときは連絡する"),
             ("しやしんをとりました", "写真を撮りました"),
+            ("こめんとをけした", "コメントを消した"),
             ("それはほんたうかい？", "それは本当かい？"),
         ] {
             assert_eq!(compose(&segment(yomi)), want, "{yomi}");
