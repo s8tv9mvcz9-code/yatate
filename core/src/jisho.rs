@@ -639,15 +639,147 @@ fn rekishi_hen(modern: &str) -> &'static [(&'static str, &'static str)] {
         .unwrap_or(&[])
 }
 
+/// 現代の読みで促音になる字の境の「ち・ふ」を「つ」に（一方 いちぱう → いつぱう・納得 なふとく → なつとく）。
+/// 「く・き」はそのまま残す（學校 がくかう・積極 せききよく）。
+fn sokuon_tsu(hist: &str, modern: &str) -> String {
+    let mut left = modern.chars().filter(|&c| c == 'っ').count();
+    let cs: Vec<char> = hist.chars().collect();
+    let mut out: Vec<char> = cs.clone();
+    for i in (1..cs.len().saturating_sub(1)).rev() {
+        let next = "かきくけこさしすせそたちつてとはひふへほぱぴぷぺぽ".contains(cs[i + 1]);
+        if left == 0 {
+            break;
+        }
+        if next && matches!(cs[i], 'く' | 'き' | 'つ' | 'ち' | 'ふ') {
+            if matches!(cs[i], 'ち' | 'ふ') {
+                out[i] = 'つ';
+            }
+            left -= 1;
+        }
+    }
+    out.into_iter().collect()
+}
+
 /// 語 `w` の歴史的仮名遣ひの読み。普段の言葉の辞書の語は読みが現代仮名遣ひなので、[`rekishi_ok`] が通さない
 /// 読みなら字音の表・送り仮名の行の規則・文語の辞書から歴史的仮名遣ひの綴りを立てる（考える → かんがへる・
 /// 金剛 → こむがう）。立たなければ `None`（その語は歴史的仮名遣ひの読みで打てない）。補完の候補の読み（確定を取り消して読みへ戻すときに使ふ）に。
 pub fn rekishi_yomi(w: &Word) -> Option<String> {
+    rekishi_yomi_soto(w).map(|h| rubi_ni_yoru(w, h))
+}
+
+/// 規則から立てた綴り `h` の訓の所を、文語の辞書（ルビ）の綴りへ寄せる
+/// （教える: おしへる → をしへる・用いる: もちいる → もちゐる・名前: なまえ → なまへ・場合: ばあい → ばあひ）。
+fn rubi_ni_yoru(w: &Word, h: String) -> String {
+    let is_kanji = |c: char| matches!(c, '\u{4E00}'..='\u{9FFF}');
+    if w.bungo || !h.chars().any(|c| "いえおわうじず".contains(c)) {
+        return h;
+    }
+    let hs: Vec<char> = h.chars().collect();
+    let onaji = |r: &str, part: &str| {
+        r != part && {
+            let m = to_modern(r, true);
+            to_modern(part, true).iter().any(|x| m.contains(x))
+        }
+    };
+    let ss: Vec<char> = w.surface.chars().collect();
+    let k = ss.iter().take_while(|&&c| is_kanji(c)).count();
+    if k == ss.len() {
+        // 二字以上の漢字の語の尻（前 まへ・合 あひ）。字音で読む字には、その読みのルビが無い
+        if k < 2 {
+            return h;
+        }
+        let last = ss[k - 1].to_string();
+        for n in 2..hs.len().min(4) {
+            let (a, b) = hs.split_at(hs.len() - n);
+            let b: String = b.iter().collect();
+            if !b.ends_with(['い', 'え']) {
+                break;
+            }
+            let as_read = to_modern(&b, true);
+            for m in as_read {
+                if let Some(&(r, _)) = rekishi_hen(&m)
+                    .iter()
+                    .find(|(r, s)| *s == last && onaji(r, &b))
+                {
+                    return format!("{}{r}", a.iter().collect::<String>());
+                }
+            }
+        }
+        return h;
+    }
+    if k == 0 {
+        return h;
+    }
+    // 送り仮名の付く語: 「漢字＋送りの頭」がルビに在れば、その綴りを頭に（教へ をしへ）
+    let okuri = ss.len() - k;
+    if ss[k..].iter().any(|&c| is_kanji(c)) || hs.len() <= okuri {
+        return h;
+    }
+    for n in (1..=okuri).rev() {
+        let end = hs.len() - okuri + n;
+        let part: String = hs[..end].iter().collect();
+        // 送りも歴史的仮名遣ひで引く（教へ）
+        let key: String = ss[..k].iter().chain(&hs[end - n..end]).collect();
+        if bungo_readings(&key).contains(&part.as_str()) {
+            return h;
+        }
+        // 「教（をしへ）」のやうに送り仮名まで漢字に読ませたルビ、「用ゐ」のやうに送りの頭がワ行の語も見る
+        let kanji: String = ss[..k].iter().collect();
+        let tail: String = hs[end - n..end].iter().collect();
+        let wa = key.replace('い', "ゐ").replace('え', "ゑ");
+        let r = bungo_readings(&key)
+            .iter()
+            .chain(bungo_readings(&wa))
+            .chain(bungo_readings(&kanji).iter().filter(|r| r.ends_with(&tail)))
+            .find(|r| onaji(r, &part));
+        if let Some(r) = r {
+            return format!("{r}{}", hs[end..].iter().collect::<String>());
+        }
+    }
+    h
+}
+
+fn rekishi_yomi_soto(w: &Word) -> Option<String> {
     let yomi = w.yomi;
     if rekishi_ok(w, yomi) {
         return Some(yomi.to_string());
     }
     let is_kanji = |c: char| matches!(c, '\u{4E00}'..='\u{9FFF}' | '々' | '\u{3400}'..='\u{4DBF}');
+    // 漢字だけの語は、字音の規則から立つ綴りを先に見る（東京 とうきやう・學校 がくかう）。下の「並の字に直すだけ」を
+    // 先にすると、現代の綴りの小書きを大きくしただけの とうきよう・がつこう が通つてしまふ
+    if w.surface.chars().all(is_kanji) && !w.surface.is_empty() {
+        let mut hs = jion::tsuzuri(&odori_hiraku(w.surface), yomi);
+        // 開合だけ違ふ綴りが二つ立てば合口の側（病院 びやうゐん）。字音は合口で一貫させる
+        if let Some(h0) = hs.first().cloned() {
+            let fold = |h: &str| {
+                h.replace('ゐ', "い")
+                    .replace('ゑ', "え")
+                    .replace('を', "お")
+            };
+            let goukou = |h: &str| h.chars().filter(|c| "ゐゑを".contains(*c)).count();
+            let same = hs
+                .iter()
+                .filter(|h| fold(h) == fold(&h0))
+                .max_by_key(|h| goukou(h));
+            if let Some(h) = same.filter(|h| goukou(h) > goukou(&h0)).cloned() {
+                hs.insert(0, h);
+            }
+        }
+        for h in hs {
+            let h = sokuon_tsu(&h, yomi);
+            if rekishi_ok(w, &h) {
+                return Some(h);
+            }
+        }
+        // 熟字訓など字音で立たない語は、文語の辞書の綴り（今日 けふ・昨日 きのふ）
+        let fk = crate::kyuji::to_kyuji(w.surface);
+        if let Some(&(h, _)) = rekishi_hen(yomi)
+            .iter()
+            .find(|(h, s)| crate::kyuji::to_kyuji(s) == fk && rekishi_ok(w, h))
+        {
+            return Some(h.to_string());
+        }
+    }
     // 漢字の受け持つ読みの小書きを並の字に（おちゃ → おちや・いっしょに → いつしよに）。それで通ればそれ
     {
         let mut t: Vec<char> = w
