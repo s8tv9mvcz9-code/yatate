@@ -42,6 +42,12 @@ const katagi = new Schema({
       inclusive: false,
       toDOM: ({ attrs: a }) => ["span", { class: "kt" + (a.t ? " tate" : "") + (a.d ? " boten" : "") + a.mie.c, ...data({ o: a.o, k: a.k }), ...(a.mie.s ? { style: a.mie.s } : {}) }, 0],
     },
+    // 筆（web/fude.js）の打ちかけ。文節ごとに一つ。原稿の形には入らない
+    uchi: {
+      attrs: { i: {}, f: { default: false }, s: { default: false } },
+      inclusive: false,
+      toDOM: ({ attrs: a }) => ["span", { class: "uchikake" + (a.f ? " focus" : "") + (a.s ? " shifted" : "") }, 0],
+    },
   },
 });
 
@@ -149,16 +155,18 @@ export function nodeDan(node) {
 }
 
 export class Shimen {
-  /** onUtsu(段の並び, caret) — 紙の姿が變はつた時（戻す・やり直すも）。onTe(種, 文) — 改行と貼り付け */
-  constructor(el, { onUtsu = () => {}, onTe = () => {}, onErabu = () => {} } = {}) {
+  /** onKimeru() — 筆の打ちかけが在るのに、筆を通らずに字が入らうとする時（先に決めさせる）。onUtsu(段の並び, caret) — 紙の姿が變はつた時（戻す・やり直すも）。onTe(種, 文) — 改行と貼り付け */
+  constructor(el, { onUtsu = () => {}, onTe = () => {}, onErabu = () => {}, onKimeru = () => {} } = {}) {
     this.el = el;
     this.rubi = "eranda";
     this.onUtsu = onUtsu;
     this.onTe = onTe;
     this.onErabu = onErabu;
+    this.onKimeru = onKimeru;
     this.kNode = new WeakMap();   // 段 → node（其の見せ方で）
     this.kDan = new WeakMap();    // node → { d, naosu }
     this.yomi = "";               // 變換の前に打つてゐた假名
+    this.uchi = null;             // 筆の打ちかけ { at: 文書の位置, m: 文 }
     this.view = new EditorView({ mount: el }, {
       state: this._hajime([dan("")]),
       dispatchTransaction: (tr) => this._okuru(tr),
@@ -181,11 +189,19 @@ export class Shimen {
       handleDOMEvents: {
         beforeinput: (_, ev) => {
           const t = ev.inputType || "";
+          if (this.uchiAru && !ev.isComposing) {
+            ev.preventDefault();
+            this.onKimeru();
+            if (t === "insertText" && ev.data) this.onTe("ireru", ev.data);
+            return true;
+          }
           if (t === "historyUndo") { ev.preventDefault(); this.modosu(); return true; }
           if (t === "historyRedo") { ev.preventDefault(); this.yarinaosu(); return true; }
           if (/^format/.test(t)) { ev.preventDefault(); return true; }
           return false;
         },
+        // 端末の變換が始まる前（鍵の時）に、筆の打ちかけを決めておく
+        keydown: (_, ev) => { if (this.uchiAru && (ev.isComposing || ev.keyCode === 229)) this.onKimeru(); return false; },
         compositionstart: () => { this.yomi = ""; return false; },
         compositionupdate: (_, ev) => { if (/^[ぁ-ゖァ-ヺーゝゞヽヾ]+$/.test(ev.data || "")) this.yomi = ev.data; return false; },
         // 編輯の仕組みが變換の終りを讀み込んだ後（二十數ミリ秒）に、讀みを添へる
@@ -212,6 +228,7 @@ export class Shimen {
   _naoshi() {
     return new Plugin({
       appendTransaction: (trs, _o, st) => {
+        if (trs.every((t) => t.getMeta("uchikake"))) return null;   // 打ちかけは消えれば元に戻る
         if (!trs.some((t) => t.docChanged || t.getMeta("naosu")) || (this.view && this.view.composing)) return null;
         let tr = null;
         st.doc.forEach((n, pos) => {
@@ -242,7 +259,7 @@ export class Shimen {
 
   // ── 描く ──
   /** 新しい原稿を載せる（控へは空に戻る） */
-  noseru(dans) { this.kNode = new WeakMap(); this.view.updateState(this._hajime(dans)); }
+  noseru(dans) { this.uchi = null; this.kNode = new WeakMap(); this.view.updateState(this._hajime(dans)); }
   /** ふりがなの見せ方を換へる。控へには積まない */
   mikata(rubi) {
     if (rubi === this.rubi) return;
@@ -301,9 +318,29 @@ export class Shimen {
     this.view.dispatch(tr);
   }
 
+  // ── 筆の打ちかけ ── 紙には置くが、控へにも積まず、頁へも知らせない（殘らない）
+  get uchiAru() {
+    const u = this.uchi, doc = this.view.state.doc;
+    return !!u && u.at + u.m.length <= doc.content.size && doc.textBetween(u.at, u.at + u.m.length) === u.m;
+  }
+  get uchiAt() { return this._ichi(this.uchi.at); }
+  /** 文節の並びを打ちかけとして描く（空なら消す）。focus は注目してゐる文節 */
+  uchikakeru(parts, focus = -1, shifted = false) {
+    const st = this.view.state, aru = this.uchiAru, m = parts.join("");
+    if (!aru && !m) { this.uchi = null; return; }
+    const at = aru ? this.uchi.at : st.selection.from, e = aru ? at + this.uchi.m.length : at;
+    const kata = parts.map((t, i) => t && katagi.text(t, [katagi.marks.uchi.create({ i, f: i === focus, s: !!shifted })])).filter(Boolean);
+    const tr = st.tr.replace(at, e, new Slice(Fragment.from(kata), 0, 0));
+    tr.setSelection(TextSelection.create(tr.doc, at + m.length));
+    this.uchi = m ? { at, m } : null;
+    this.view.dispatch(tr.setMeta("addToHistory", false).setMeta("damari", true).setMeta("uchikake", true));
+    this.miseru();
+  }
+
   /** 段の頭で一つ戻すと、前の段へ繋ぐ前に、先づ字下げ・地付き・見出しを解く */
-  _toku(ev) {
-    if (ev.key !== "Backspace" || ev.metaKey || ev.ctrlKey || ev.altKey || !this.maru) return false;
+  _toku(ev) { return ev.key === "Backspace" && !ev.metaKey && !ev.ctrlKey && !ev.altKey && this.hodoku(); }
+  hodoku() {
+    if (!this.maru) return false;
     const { p, o } = this.sel.a, dans = this.dan, d = dans[p];
     if (o || !(d.j || d.c || d.h)) return false;
     this.egaku(dans.with(p, dan(d.m, d.s, { k: d.k })), { p, o });
@@ -349,5 +386,8 @@ export class Shimen {
     const t = this.el.parentElement, w = t.getBoundingClientRect(), yohaku = 48;
     if (q.left < w.left + yohaku) t.scrollLeft -= w.left + yohaku - q.left;
     else if (q.right > w.right - 8) t.scrollLeft += q.right - w.right + 8;
+    // 鍵盤が出て紙の下が隱れる時は、縱にも送る
+    if (q.bottom > w.bottom - 8) t.scrollTop += q.bottom - w.bottom + 24;
+    else if (q.top < w.top) t.scrollTop -= w.top - q.top + 24;
   }
 }

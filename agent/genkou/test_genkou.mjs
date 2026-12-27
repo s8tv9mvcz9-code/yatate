@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import * as K from "./katachi.js";
 import * as A from "./aozora.js";
 import { wariate, sunpou, YOSHI } from "./kumi.js";
+import { kakikaheru } from "./fudegami.js";
 
 const P = (p, o) => ({ p, o });
 
@@ -119,6 +120,17 @@ assert.equal(K.kiyomeru(null).dan.length, 1);
     const s = sunpou({ yoshi, jizume, gyou }), mm = 96 / 25.4;
     assert.ok(s.okuri * gyou <= (s.w - 2 * s.soba) * mm + 0.01 && s.ji * (jizume + 0.62) + 6 <= (s.h - s.ten - s.chi) * mm + 0.01, `${yoshi} ${jizume}×${gyou} が餘白へはみ出す`);
   }
+}
+
+// 文語への書き換へ — 變はらない所の印は殘る
+{
+  const d = A.yomuDan("雪《ゆき》は白い。山《やま》も白い。後の文《ふみ》");
+  const mae = "雪は白い。山も白い。";
+  const r = kakikaheru(d, mae, "雪は白し。山も白し。");
+  assert.equal(r.m, "雪は白し。山も白し。後の文");
+  assert.deepEqual(r.s.map((x) => [r.m.slice(x.s, x.e), x.y]), [["雪", "ゆき"], ["山", "やま"], ["文", "ふみ"]]);
+  assert.equal(kakikaheru(d, mae, mae), d);
+  assert.equal(kakikaheru(d, mae, "雪白し").m, "雪白し後の文");      // 文の數が變はつても字は合ふ
 }
 
 console.log("原稿の形の試験: 全て通つた");

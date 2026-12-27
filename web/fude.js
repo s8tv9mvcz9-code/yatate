@@ -129,12 +129,13 @@ export class Fude {
   // ── 欄に付ける ──
   /**
    * 欄（textarea・input・contenteditable）に付ける。外す手を返す。
+   * @param {object} [opt.kami]  紙の口（kami.js・ran.js と同じ形）を自前で持つ頁の分。自前の編輯の仕組みの在る頁で使ふ
    * @param {(ev?: Event) => void} [opt.enter] 打ちかけの無い時の改行の鍵。無ければ改行（一行の欄では送る）
    */
-  attach(target, { enter } = {}) {
+  attach(target, { enter, kami: jimae } = {}) {
     if (this.ran.has(target)) return () => this.detach(target);
     const gone = new AbortController();
-    const kami = target.isContentEditable ? new Kami(target, gone.signal) : new Ran(target);
+    const kami = jimae || (target.isContentEditable ? new Kami(target, gone.signal) : new Ran(target));
     const me = { kami, enter, off: () => gone.abort(), timer: 0, mode: target.inputMode };
     this.ran.set(target, me);
     const on = (type, fn, capture = false) => target.addEventListener(type, fn, { signal: gone.signal, capture });

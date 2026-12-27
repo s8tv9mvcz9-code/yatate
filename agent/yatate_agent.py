@@ -979,11 +979,12 @@ def ime_file(name: str) -> Optional[Tuple[str, str, bytes, bytes]]:
     return ctype, hit[1], hit[2], hit[3]
 
 # 原稿の頁（agent/genkou/）。腳本は同じ番地のファイルだけで、埋め込みの腳本は走らせない
-GENKOU_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+# 'wasm-unsafe-eval' は筆（/ime/fude.js）の核の分。頁に腳本を埋め込まないので 'unsafe-inline' は要らない。
+GENKOU_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
 GENKOU_DIR = Path(__file__).with_name("genkou")
 GENKOU_FILES = {
     "genkou.css": "text/css; charset=utf-8",
-    **{n: "text/javascript; charset=utf-8" for n in ("genkou.js", "shimen.js", "katachi.js", "aozora.js", "oku.js", "kumi.js", "oss/prosemirror.js")},
+    **{n: "text/javascript; charset=utf-8" for n in ("genkou.js", "shimen.js", "katachi.js", "aozora.js", "oku.js", "kumi.js", "fudegami.js", "oss/prosemirror.js")},
     "oss/LICENSES.txt": "text/plain; charset=utf-8",
 }
 MAX_GENKOU = 8 * 1024 * 1024

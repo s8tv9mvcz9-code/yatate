@@ -8,12 +8,16 @@ on:
       - "mcp/**"
       - "agent/**"
       - "core/**"
+      - "web/*.js"
+      - "web/*.css"
       - ".github/workflows/mcp-ci.yml"
   pull_request:
     paths:
       - "mcp/**"
       - "agent/**"
       - "core/**"
+      - "web/*.js"
+      - "web/*.css"
       - ".github/workflows/mcp-ci.yml"
   workflow_dispatch:
 
@@ -128,9 +132,16 @@ jobs:
           YATATE_MCP_BIN: mcp/target/debug/yatate-mcp
         run: python agent/shots.py --out shots
 
+      # 原稿の頁に載る筆（web 版の部品）
+      - name: web 版を組む
+        if: always()
+        run: ./web/build.sh
+
       # 原稿の頁 — 本物の瀏覽器で打ち、禁則・ふりがな・訓點・カーソルの往復を檢める
       - name: 原稿の頁を打つて撮る
         if: always()
+        env:
+          YATATE_SHOTS_FUDE: "1"
         run: python agent/shots_genkou.py --out shots
 
       - name: 撮つた繪を上げる

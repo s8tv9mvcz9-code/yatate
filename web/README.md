@@ -52,6 +52,7 @@ fude.attach(document.querySelector('#toi'), { enter: okuru });   // 打ちかけ
 | 鍵盤を出す・仕舞ふ | `fude.garasu = true / false`（出してゐる間は端末の鍵盤を呼ばない） |
 | 頁も情緒の色に染める | 色が立つと `<html>` に `iro` の級と `--iro-ji`・`-men`・`-fuchi`・`-sumi`・`-sashi`・`-moji`（明暗つき）が付く。`:root.iro` で塗る。台は自分で染まる |
 | 要らない鍵を隠す | `yatate-fude::part(bungo) { display: none }`（`undo`・`bungo`・`iro`・`kenban-key`・`tools`） |
+| 自前の編輯の仕組みに付ける | `attach(el, { kami })`。`kami` は `kami.js` と同じ口（`showPreedit`・`place`・`before` ほか）を持つ物。例は `agent/genkou/fudegami.js` |
 | 外す | `attach` の返した手を呼ぶ |
 
 - 欄が縦書き（`writing-mode: vertical-rl`）なら、矢印の役が回る。↑↓ が文節、←→ が候補。

@@ -5,6 +5,7 @@ import * as A from "./aozora.js";
 import * as O from "./oku.js";
 import { Shimen } from "./shimen.js";
 import { YOSHI, kumu } from "./kumi.js";
+import { FudeKami } from "./fudegami.js";
 
 const $ = (s) => document.getElementById(s);
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.map(String)); return e; };
@@ -40,12 +41,14 @@ const kami = new Shimen($("kami"), {
   onUtsu: (dans) => { g = { ...g, dan: dans }; kawatta(); },
   onTe: (shu, bun) => te(shu, bun),
   onErabu: () => miseruErabi(),
+  onKimeru: () => kimeru(),
 });
 
 // ── 手 ──
 /** 段の並びを替へる（一手として控へに積まれる） */
 const kaeru = (dans, caret) => kami.egaku(dans, caret);
 function te(shu, bun) {
+  kimeru();
   const { a, b } = kami.sel;
   if (shu === "haru") {
     const t = bun.replace(/\r\n?/g, "\n").replace(/[\u200b\ufeff]/g, "");
@@ -252,13 +255,18 @@ for (const b of document.querySelectorAll("[data-dan]")) b.onclick = () => {
 
 // ── 版面 ──
 let takasa = 0, haba = 0;   // 鍵盤の出てゐない時の紙の高さと、其の時の畫面の幅
+const YOKO = matchMedia("(max-height: 480px) and (orientation: landscape)");
 /** 一行が畫面の高さに收まる字の大きさにする（選んだ大きさより大きくはしない）。鍵盤が出ても字は縮めない */
 function awaseru() {
   const v = window.visualViewport;
-  if (v) document.body.style.height = v.height + "px";
+  // 筆の台は紙の下に敷く。硝子の鍵盤の分は、端末の鍵盤と同じく字の大きさに入れない
+  const dai = fude && fuderu ? fude.dai.offsetHeight : 0;
+  document.body.classList.toggle("garasu", !!dai && fude.garasu);
+  // 低い橫置きでは鍵盤を紙の左に立てるので（genkou.css）、紙の高さは減らさない
+  document.body.style.height = (v ? v.height : innerHeight) - (YOKO.matches && fude && fude.garasu ? 0 : dai) + "px";
   const t = $("tsukue"), h = t.clientHeight;
   if (innerWidth !== haba) { haba = innerWidth; takasa = 0; }
-  takasa = Math.max(takasa, h);
+  takasa = dai && !fude.garasu ? h : Math.max(takasa, h);
   const c = getComputedStyle(t);
   const ji = Math.max(12, Math.min(g.han.ji, Math.floor((takasa - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom) - 7) / (g.han.jizume + 0.62))));
   const r = document.documentElement.style;
@@ -267,6 +275,7 @@ function awaseru() {
   r.setProperty("--okuri", okuri + "px");
   // 紙の幅は行の送りの整數倍にして、枠と界線を合はせる
   r.setProperty("--haba", Math.max(3, Math.floor((t.clientWidth - 2 * parseFloat(c.paddingLeft)) / okuri)) * okuri + "px");
+  if (shitamiChu()) chijimeru();
 }
 function hanmen() {
   const h = g.han, r = document.documentElement.style;
@@ -316,10 +325,44 @@ function shitami(on) {
 const kumiNaosu = () => { if (shitamiChu()) kumiageru(); };
 $("shitami").onclick = () => shitami(!shitamiChu());
 // 瀏覽器の「印刷」から來ても同じ頁が刷れるやうに、組むのは刷る直前の報せで
-addEventListener("beforeprint", () => { document.body.classList.add("suru"); kumiageru(); });
+addEventListener("beforeprint", () => { kimeru(); document.body.classList.add("suru"); kumiageru(); });
 addEventListener("afterprint", () => { document.body.classList.remove("suru"); if (!shitamiChu()) $("suri").replaceChildren(); else chijimeru(); });
 async function suru() { await document.fonts.ready; window.print(); }
 $("suru").onclick = suru;
+
+// ── 筆 ── 矢立の變換と硝子の鍵盤（web 版の部品）。書記の Mac で web 版を組んで在れば載る
+let fude = null, fuderu = false;
+const HIKAE_FUDE = "yatate/genkou/fude";
+const ENTER = { dai: () => $("kami").focus(), "h-nani": () => susumu(1), "h-to": () => $("kaeru").click(), "h-saku": () => $("h-saku").blur(),
+  "h-rubi": () => document.querySelector('[data-tsuke="rubi"]').click(), "h-hidari": () => document.querySelector('[data-tsuke="hidari"]').click() };
+/** 打ちかけを確定してから、頁の働きをする（紙の打ちかけは原稿の形に入つてゐないため） */
+const kimeru = () => { if (fude && fuderu) fude.commit(); };
+function fudeTsukeru(on) {
+  fuderu = on;
+  $("fude").setAttribute("aria-pressed", String(on));
+  if (on) {
+    fude.attach($("kami"), { kami: new FudeKami(kami, () => g.dan, kaeru), enter: () => te("ireru", "\n") });
+    for (const [i, enter] of Object.entries(ENTER)) fude.attach($(i), { enter });
+  } else for (const i of ["kami", ...Object.keys(ENTER)]) fude.detach($(i));
+  fude.dai.hidden = !on;
+  awaseru();
+}
+async function fudeYobu() {
+  try {
+    const { Fude } = await import("/ime/fude.js");
+    fude = await Fude.load();
+  } catch { return; }      // 組んでゐない。端末の日本語入力で書ける
+  new ResizeObserver(awaseru).observe(fude.dai);
+  $("fude").hidden = false;
+  let oboe = null;
+  try { oboe = localStorage.getItem(HIKAE_FUDE); } catch { /* 殘せない端末では毎囘付ける */ }
+  fudeTsukeru(oboe !== "0");
+}
+$("fude").onclick = () => {
+  fudeTsukeru(!fuderu);
+  try { localStorage.setItem(HIKAE_FUDE, fuderu ? "1" : "0"); } catch { /* 上に同じ */ }
+};
+for (const i of ["obi", "hikidashi"]) $(i).addEventListener("click", kimeru, true);
 
 // ── 探す・置き換へる ──
 let ataru = [], doko = -1;
@@ -396,6 +439,7 @@ for (const b of document.querySelectorAll("button")) b.addEventListener("mousedo
 addEventListener("keydown", (e) => {
   if (!(e.metaKey || e.ctrlKey) || e.altKey) { if (e.key === "Escape" && dete) hiku(dete); return; }
   const k = e.key.toLowerCase();
+  if ("zyfsp".includes(k)) kimeru();
   if (k === "z") { e.preventDefault(); modosu(e.shiftKey ? 1 : -1); }
   else if (k === "y") { e.preventDefault(); modosu(1); }
   else if (k === "f") { e.preventDefault(); if (dete !== "sagasu") hiku("sagasu"); }
@@ -407,9 +451,10 @@ for (const t of [$("tsukue"), $("suri")]) t.addEventListener("wheel", (e) => {
   if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && !e.ctrlKey) { t.scrollLeft -= e.deltaY; e.preventDefault(); }
 }, { passive: false });
 
-addEventListener("resize", () => { awaseru(); chijimeru(); });
+addEventListener("resize", awaseru);
 if (window.visualViewport) window.visualViewport.addEventListener("resize", awaseru);
 
 // 試験（shots.py）が紙と形を見る口
-window.genkou = { get g() { return g; }, get id() { return id; }, get jotai() { return jotai; }, kami, kaeru, noseru, kumiageru, shitami, nokosu, kiyomeru: K.kiyomeru, yomuDan: A.yomuDan };
+window.genkou = { get g() { return g; }, get id() { return id; }, get jotai() { return jotai; }, kami, kaeru, noseru, kumiageru, shitami, nokosu, kiyomeru: K.kiyomeru, yomuDan: A.yomuDan, get fude() { return fuderu ? fude : null; } };
+fudeYobu();
 hajime();
