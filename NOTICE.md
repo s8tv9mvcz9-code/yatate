@@ -45,7 +45,7 @@
 
 ## 第三者ソフトウェア
 
-現時点でリポジトリに同梱してゐる第三者コードは無い。
+同梱してゐる第三者のコードは、原稿の頁の編輯の仕組み（ProseMirror の束 `agent/genkou/oss/prosemirror.js`）だけ。許諾の全文は同じ所の `LICENSES.txt`。
 
 | 対象 | ライセンス | 扱ひ |
 |---|---|---|
@@ -53,6 +53,7 @@
 | azooKey 既定辞書データ | Apache-2.0 | **同梱**（上記。改変再配布・表示義務を果たす） |
 | zenz モデル重み | CC-BY-SA-4.0 | **同梱しない**（表示＋継承義務があるため実験枠に隔離） |
 | serde_json（MCP サーバ `mcp/` のみ） | MIT / Apache-2.0 | JSON の読み書き。`yatate-mcp` の実行ファイルに組み込む（核と配布物の IME には入らない） |
+| ProseMirror 一式・orderedmap・rope-sequence・w3c-keyname（書記の原稿の頁のみ） | MIT | **同梱**（`agent/genkou/oss/`。版は package-lock.json で固定） |
 
 ## 商標
 

@@ -30,27 +30,19 @@ const SUU = { jizume: [14, 17, 20, 23, 25, 30, 40], gyou: [7, 8, 9, 10, 11, 12],
 
 let g = K.atarashii();                  // 今の原稿
 let id = null, rev = 0;                 // 棚の番號と版
-let rireki = new K.Modosu(g.dan);
 let yogore = 0, nokoshita = 0;          // 書き換へた囘數と、殘した所まで
 let toki = 0, jotai = "";               // 殘した時・知らせ
 
 const kami = new Shimen($("kami"), {
-  onUtsu: (dans, caret, shu) => { g = { ...g, dan: dans }; rireki.tsumu(dans, caret, shu); kawatta(); },
+  onUtsu: (dans) => { g = { ...g, dan: dans }; kawatta(); },
   onTe: (shu, bun) => te(shu, bun),
   onErabu: () => miseruErabi(),
 });
 
 // ── 手 ──
-/** 段の並びを替へ、控へに積んで描く */
-function kaeru(dans, caret) {
-  g = { ...g, dan: dans };
-  rireki.tsumu(dans, caret, "te");
-  kami.egaku(dans, caret);
-  kawatta();
-}
+/** 段の並びを替へる（一手として控へに積まれる） */
+const kaeru = (dans, caret) => kami.egaku(dans, caret);
 function te(shu, bun) {
-  if (shu === "modosu") return modosu(-1);
-  if (shu === "yarinaosu") return modosu(1);
   const { a, b } = kami.sel;
   if (shu === "haru") {
     const t = bun.replace(/\r\n?/g, "\n").replace(/[\u200b\ufeff]/g, "");
@@ -61,13 +53,7 @@ function te(shu, bun) {
   const r = K.okikaheru(g.dan, a, b, bun);
   kaeru(r.dan, r.caret);
 }
-function modosu(d) {
-  const x = d < 0 ? rireki.modosu() : rireki.yarinaosu();
-  if (!x) return;
-  g = { ...g, dan: x.dan };
-  kami.egaku(x.dan, x.caret || { p: 0, o: 0 });
-  kawatta(true);
-}
+const modosu = (d) => (d < 0 ? kami.modosu() : kami.yarinaosu());
 /** 選んだ所の段ごとに f(段, s, e) を掛ける */
 function eranda(f, danGoto = false) {
   const { a, b } = kami.sel;
@@ -82,14 +68,14 @@ function eranda(f, danGoto = false) {
 
 // ── 殘す — 書く手が止まつたら Mac の棚へ。屆かなければ端末に控へて、又試す ──
 let machi = 0, nokoshichu = false;
-function kawatta(ugokanai = false) {
+function kawatta() {
   yogore++;
   $("kami").classList.toggle("kara", g.dan.length === 1 && !g.dan[0].m);
-  $("modosu").disabled = rireki.at === 0;
-  $("yarinaosu").disabled = rireki.at >= rireki.retsu.length - 1;
+  $("modosu").disabled = !kami.modoseru;
+  $("yarinaosu").disabled = !kami.yarinaoseru;
   clearTimeout(machi);
   machi = setTimeout(nokosu, 900);
-  if (!ugokanai) sagasuTori();
+  sagasuTori();
   miseruShirase();
 }
 const kara = () => !g.dai && !g.saku && g.dan.every((d) => !d.m);
@@ -135,12 +121,11 @@ const shiraseru = (t) => { jotai = t; miseruShirase(); setTimeout(() => { if (jo
 function noseru(genkou, i, r, k = false) {
   g = K.kiyomeru(genkou);
   id = i; rev = r;
-  rireki = new K.Modosu(g.dan, { p: 0, o: 0 });
   yogore = k ? 1 : 0; nokoshita = 0; toki = 0;
   $("dai").textContent = g.dai;
   $("h-saku").textContent = g.saku;
   hanmen();
-  kami.egaku(g.dan, null, true);
+  kami.noseru(g.dan);
   $("tsukue").scrollLeft = 0;
   $("kami").classList.toggle("kara", kara());
   $("modosu").disabled = $("yarinaosu").disabled = true;
@@ -285,7 +270,7 @@ function hanmen() {
   awaseru();
   document.body.dataset.kei = h.kei;
   document.body.dataset.keiro = h.keiro;
-  if (kami.rubi !== h.rubi) { kami.rubi = h.rubi; if (kami.dan.length) kami.egaku(kami.dan, null, true); }
+  kami.mikata(h.rubi);
   for (const b of document.querySelectorAll("[data-ne]")) b.setAttribute("aria-pressed", String(String(h[b.dataset.na]) === b.dataset.ne));
 }
 for (const r of document.querySelectorAll("[data-han]")) {

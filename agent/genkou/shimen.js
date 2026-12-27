@@ -1,310 +1,353 @@
-// 紙面 — 原稿の段（katachi.js）を縱書きの編輯欄（contenteditable）に描き、打たれた後の姿を段へ讀み戻す。
+// 紙面 — 原稿の段（katachi.js）を縱書きの編輯欄に載せる。編輯の仕組みは ProseMirror（oss/prosemirror.js）。
 //
-// ふりがな・送り假名・返り點は**字として置かない**。印を持つ span の data-* に書き、CSS の ::before・::after が
-// 脇に描く。だから紙の上の字は本文だけで、カーソルも寫し取りも選擇も本文の字の上だけを動く。
+// 打鍵・端末の變換・カーソル・控へ（戻す・やり直す）は ProseMirror に任せ、此處に在るのは
+//   一. 段と其の印（ふりがな・送り假名・返り點…）を ProseMirror の文書へ寫す約束
+//   二. 印の付いた字が割れたら印を外す決まり（讀みが字と合はなくなるため）
+//   三. 變換の時に打つた讀みを控へる事
+// だけ。
 //
-//   <p class="d">自<span class="kt" data-b="自" data-k="二">…</span></p>
-//
-// 字を打つ・消す・變換するのは瀏覽器に任せ、終つた所で讀み戻す（iPhone の Safari の變換を壞さないため）。
-// 印の付いた span の端に打たれた字は、讀み戻す時に外へ出す。
+// ふりがな・返り點は**字として置かない**。印は span の data-* に書き、CSS の ::before・::after が脇に描く。
+// だから紙の上の字は本文だけで、カーソルも寫し取りも選擇も本文の字の上だけを動く。
 
-import { dan, jichou, yomiwari, kaeru } from "./katachi.js";
+import { Schema, Slice, Fragment, EditorState, TextSelection, Plugin, EditorView, history, undo, redo, undoDepth, redoDepth, closeHistory, keymap, baseKeymap } from "./oss/prosemirror.js";
+import { dan, jichou, yomiwari, HANI } from "./katachi.js";
 
-const span = (cls) => { const e = document.createElement("span"); e.className = cls; return e; };
-const FURIGANA = (x) => [...x].length;
+const nagasa = (x) => [...(x || "")].length;
+const data = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v).map(([k, v]) => ["data-" + k, String(v)]));
+
+// 印は二つに束ねて持つ。rb は範圍に付く物（ふりがな・左・打つた讀み・縱中橫）、kt は一字に付く物（送り假名・返り點・竪點・傍點）。
+// b は印の付いた時の字、i は隣の印と混ざらない爲の番號、mie は見せ方（段から割り出した空きと組）。
+const katagi = new Schema({
+  nodes: {
+    doc: { content: "dan+" },
+    dan: {
+      content: "text*",
+      attrs: { j: { default: 0 }, c: { default: false }, h: { default: 0 }, k: { default: false } },
+      parseDOM: [{ tag: "p" }],
+      toDOM: ({ attrs: a }) => ["p", {
+        class: "d" + (a.c ? " chitsuki" : "") + (a.h ? " midashi m" + a.h : "") + (a.k ? " kaichou" : ""),
+        ...(a.j ? { style: `--jisage: ${a.j}` } : {}),
+      }, 0],
+    },
+    text: {},
+  },
+  marks: {
+    rb: {
+      attrs: { b: {}, i: {}, r: { default: "" }, y: { default: "" }, l: { default: "" }, tcy: { default: false }, mie: { default: null } },
+      inclusive: false,
+      toDOM: ({ attrs: a }) => ["span", { class: a.tcy ? "tcy" : "rb", ...data({ f: a.mie.f, l: a.l }), ...(a.mie.s ? { style: a.mie.s } : {}) }, 0],
+    },
+    kt: {
+      attrs: { b: {}, i: {}, o: { default: "" }, k: { default: "" }, t: { default: false }, d: { default: false }, mie: { default: null } },
+      inclusive: false,
+      toDOM: ({ attrs: a }) => ["span", { class: "kt" + (a.t ? " tate" : "") + (a.d ? " boten" : "") + a.mie.c, ...data({ o: a.o, k: a.k }), ...(a.mie.s ? { style: a.mie.s } : {}) }, 0],
+    },
+  },
+});
+
+let bangou = 0;
+
+/** 段 → ProseMirror の段 */
+export function danNode(d, rubi) {
+  const { rb, kt } = katagi.marks;
+  const katamari = [];
+  for (const x of d.s) {
+    if (!["rubi", "yomi", "hidari", "tcy"].includes(x.t)) continue;
+    const k = katamari.find((o) => o.s === x.s && o.e === x.e);
+    if (k) { k[x.t] = x.y || true; continue; }
+    if (!katamari.some((o) => o.s < x.e && x.s < o.e)) katamari.push({ s: x.s, e: x.e, [x.t]: x.y || true });
+  }
+  katamari.sort((a, b) => a.s - b.s);
+  const ji = new Map();
+  const at = (i) => { if (!ji.has(i)) ji.set(i, {}); return ji.get(i); };
+  for (const x of d.s) {
+    if (x.t === "okuri") at(x.s).o = x.y;
+    else if (x.t === "kaeri") at(x.s).k = x.k;
+    else if (x.t === "tate") at(x.s).t = true;
+    else if (x.t === "boten") for (let i = x.s; i < x.e; i += jichou(d.m, i)) at(i).d = true;
+  }
+  const out = [];
+  let saigoAki = 0;
+  const nagasu = (s, e, soto, furi, hida) => {   // s〜e の字を、外の印を付けて並べる
+    let bun = "";
+    const dasu = () => { if (bun) out.push([bun, soto, null]); bun = ""; };
+    for (let i = s; i < e;) {
+      const n = jichou(d.m, i), c = d.m.slice(i, i + n), x = ji.get(i);
+      i += n;
+      if (!x) { bun += c; saigoAki = 0; continue; }
+      dasu();
+      // 送り假名は字の右下から（ふりがなが在れば其の下から）、返り點は左下。次の字に掛かる分だけ字の後を空ける
+      const aki = Math.max(0, x.o ? nagasa(x.o) * 0.5 - (furi ? 0 : 0.5) : 0, x.k ? nagasa(x.k) * 0.5 - (hida ? 0 : 0.3) : 0);
+      saigoAki = aki;
+      out.push([c, soto, kt.create({ b: c, i: ++bangou, o: x.o || "", k: x.k || "", t: !!x.t, d: !!x.d,
+        mie: { c: (furi ? " furi" : "") + (hida ? " hida" : ""), s: aki ? `--aki: ${aki.toFixed(2)}` : "" } })]);
+    }
+    dasu();
+  };
+  let i = 0;
+  for (const k of katamari) {
+    nagasu(i, k.s, null, false, false);
+    const b = d.m.slice(k.s, k.e);
+    const f = k.tcy || rubi === "nashi" ? "" : k.rubi || (rubi === "sou" ? k.yomi : "") || "";
+    const soto = { b, i: ++bangou, r: k.rubi || "", y: k.yomi || "", l: k.hidari || "", tcy: !!k.tcy };
+    const h = out.length;
+    saigoAki = 0;
+    nagasu(k.s, k.e, soto, !!f, !!k.hidari);
+    // ふりがなの方が長ければ字の前後を空ける。塊の終りの字の後の空き（--ato）はふりがなの幅から除く
+    const nobi = Math.max(nagasa(f), nagasa(k.hidari)) * 0.5 - nagasa(b);
+    const s = [nobi > 0 ? `--nobi: ${nobi / 2}` : "", saigoAki ? `--ato: ${saigoAki.toFixed(2)}` : ""].filter(Boolean).join("; ");
+    const m = rb.create({ ...soto, mie: { f, s } });
+    for (let j = h; j < out.length; j++) out[j][1] = m;
+    i = k.e;
+  }
+  nagasu(i, d.m.length, null, false, false);
+  return katagi.nodes.dan.create({ j: d.j || 0, c: !!d.c, h: d.h || 0, k: !!d.k },
+    out.map(([t, a, b]) => katagi.text(t, [a, b].filter(Boolean))));
+}
+
+/** ProseMirror の段 → 段。印の字が變はつてゐれば其の印を落とし、naosu を立てる */
+export function nodeDan(node) {
+  const s = [];
+  let m = "", naosu = false;
+  const hiraku = { rb: null, kt: null };   // 續いてゐる印
+  const tojiru = (na) => {
+    const x = hiraku[na];
+    hiraku[na] = null;
+    if (!x) return;
+    const a = x.a, e = m.length;
+    if (m.slice(x.s, e) !== a.b) { naosu = true; return; }
+    const r = { s: x.s, e };
+    if (na === "rb") {
+      if (a.tcy) s.push({ t: "tcy", ...r });
+      if (a.r) s.push({ t: "rubi", ...r, y: a.r });
+      if (a.y) s.push({ t: "yomi", ...r, y: a.y });
+      if (a.l) s.push({ t: "hidari", ...r, y: a.l });
+    } else {
+      if (a.o) s.push({ t: "okuri", s: x.s, y: a.o });
+      if (a.k) s.push({ t: "kaeri", s: x.s, k: a.k });
+      if (a.t) s.push({ t: "tate", s: x.s });
+      if (a.d) {
+        const mae = s.find((y) => y.t === "boten" && y.e === x.s);
+        if (mae) mae.e = e; else s.push({ t: "boten", ...r });
+      }
+    }
+  };
+  node.forEach((t) => {
+    for (const na of ["kt", "rb"]) {
+      const k = t.marks.find((y) => y.type.name === na);
+      if (hiraku[na] && (!k || k.attrs.i !== hiraku[na].a.i)) tojiru(na);
+    }
+    for (const na of ["rb", "kt"]) {
+      const k = t.marks.find((y) => y.type.name === na);
+      if (k && !hiraku[na]) hiraku[na] = { a: k.attrs, s: m.length };
+    }
+    m += t.text;
+  });
+  tojiru("kt"); tojiru("rb");
+  const a = node.attrs;
+  return { d: dan(m, s, a), naosu };
+}
 
 export class Shimen {
-  /** onUtsu(段の並び, caret, 種) — 書き手が打つて姿が變はつた時 */
-  constructor(el, { onUtsu = () => {}, onTe = () => false, onErabu = () => {} } = {}) {
+  /** onUtsu(段の並び, caret) — 紙の姿が變はつた時（戻す・やり直すも）。onTe(種, 文) — 改行と貼り付け */
+  constructor(el, { onUtsu = () => {}, onTe = () => {}, onErabu = () => {} } = {}) {
     this.el = el;
-    this.dan = [];
     this.rubi = "eranda";
     this.onUtsu = onUtsu;
     this.onTe = onTe;
     this.onErabu = onErabu;
-    this.sel = { a: { p: 0, o: 0 }, b: { p: 0, o: 0 } };
-    this.henkan = false;       // 端末の變換の最中
-    this.yomi = "";            // 變換の前に打つてゐた假名
-    this.moto = new WeakMap(); // 描いた <p> → 其の段
-    el.addEventListener("beforeinput", (ev) => this.mae(ev));
-    el.addEventListener("input", () => { if (!this.henkan) this.yomimodosu("uchi"); });
-    el.addEventListener("compositionstart", () => { this.henkan = true; this.yomi = ""; });
-    el.addEventListener("compositionupdate", (ev) => {
-      if (/^[ぁ-ゖァ-ヺーゝゞヽヾ]+$/.test(ev.data || "")) this.yomi = ev.data;
-    });
-    el.addEventListener("compositionend", (ev) => {
-      const data = ev.data || "";
-      // Safari は compositionend の後に input を出すことがあるので、一呼吸置いて讀み戻す
-      setTimeout(() => { this.henkan = false; this.yomimodosu("henkan", data); }, 0);
-    });
-    document.addEventListener("selectionchange", () => {
-      if (this.henkan || !this.naka()) return;
-      const s = this._yomuErabi();
-      if (s) { this.sel = s; this.onErabu(s); }
+    this.kNode = new WeakMap();   // 段 → node（其の見せ方で）
+    this.kDan = new WeakMap();    // node → { d, naosu }
+    this.yomi = "";               // 變換の前に打つてゐた假名
+    this.view = new EditorView({ mount: el }, {
+      state: this._hajime([dan("")]),
+      dispatchTransaction: (tr) => this._okuru(tr),
+      handleKeyDown: (_, ev) => {
+        if (ev.key === "Enter" && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { this.onTe("ireru", "\n"); return true; }
+        return this._toku(ev);
+      },
+      handlePaste: (_, ev) => { this.onTe("haru", ev.clipboardData ? ev.clipboardData.getData("text/plain") : ""); return true; },
+      handleDrop: (v, ev, _s, moved) => {
+        if (moved) return false;
+        const at = v.posAtCoords({ left: ev.clientX, top: ev.clientY });
+        const t = ev.dataTransfer && ev.dataTransfer.getData("text/plain");
+        if (!at || !t) return true;
+        const c = this._ichi(at.pos);
+        this.erabu(c, c, false);
+        this.onTe("haru", t);
+        return true;
+      },
+      clipboardTextSerializer: (s) => { const out = []; s.content.forEach((n) => out.push(n.textContent)); return out.join("\n"); },
+      handleDOMEvents: {
+        beforeinput: (_, ev) => {
+          const t = ev.inputType || "";
+          if (t === "historyUndo") { ev.preventDefault(); this.modosu(); return true; }
+          if (t === "historyRedo") { ev.preventDefault(); this.yarinaosu(); return true; }
+          if (/^format/.test(t)) { ev.preventDefault(); return true; }
+          return false;
+        },
+        compositionstart: () => { this.yomi = ""; return false; },
+        compositionupdate: (_, ev) => { if (/^[ぁ-ゖァ-ヺーゝゞヽヾ]+$/.test(ev.data || "")) this.yomi = ev.data; return false; },
+        // 編輯の仕組みが變換の終りを讀み込んだ後（二十數ミリ秒）に、讀みを添へる
+        compositionend: (_, ev) => { const y = this.yomi, t = ev.data || ""; this.yomi = ""; setTimeout(() => this._yomiSoheru(t, y), 60); return false; },
+      },
     });
   }
 
-  naka() { const s = getSelection(); return s.rangeCount > 0 && this.el.contains(s.anchorNode); }
+  _hajime(dans) {
+    return EditorState.create({ doc: this._doc(dans), plugins: [history({ depth: 500, newGroupDelay: 900 }), keymap(baseKeymap), this._naoshi()] });
+  }
+  _doc(dans) { return katagi.nodes.doc.create(null, dans.map((d) => this._node(d))); }
+  _node(d) {
+    let n = this.kNode.get(d);
+    if (!n) { n = danNode(d, this.rubi); this.kNode.set(d, n); this.kDan.set(n, { d, naosu: false }); }
+    return n;
+  }
+  _dan(n) {
+    let x = this.kDan.get(n);
+    if (!x) { x = nodeDan(n); this.kDan.set(n, x); if (!x.naosu) this.kNode.set(x.d, n); }
+    return x;
+  }
+  /** 印の付いた字が割れた段の印を付け直す（變換の最中は觸らず、終つてから） */
+  _naoshi() {
+    return new Plugin({
+      appendTransaction: (trs, _o, st) => {
+        if (!trs.some((t) => t.docChanged || t.getMeta("naosu")) || (this.view && this.view.composing)) return null;
+        let tr = null;
+        st.doc.forEach((n, pos) => {
+          const x = this._dan(n);
+          if (!x.naosu) return;
+          tr = this._shirushi(tr || st.tr, pos + 1, x.d);
+        });
+        return tr;
+      },
+    });
+  }
+  /** pos から始まる段の印を d のとほりに付け直す（字は變へないのでカーソルは動かない） */
+  _shirushi(tr, pos, d) {
+    tr.removeMark(pos, pos + d.m.length);
+    let at = pos;
+    danNode(d, this.rubi).forEach((t) => { for (const m of t.marks) tr.addMark(at, at + t.nodeSize, m); at += t.nodeSize; });
+    return tr;
+  }
+
+  _okuru(tr) {
+    const mae = this.view.state;
+    const st = mae.apply(tr);
+    this.view.updateState(st);
+    if (!st.doc.eq(mae.doc)) { if (!tr.getMeta("damari")) this.onUtsu(this.dan, this.sel); }
+    else if (!st.selection.eq(mae.selection)) this.onErabu(this.sel);
+  }
+  get dan() { const out = []; this.view.state.doc.forEach((n) => out.push(this._dan(n).d)); return out; }
 
   // ── 描く ──
-  /** 段の並びを描く。前と同じ段は描き直さない */
-  egaku(dans, caret = null, zenbu = false) {
-    const ps = [...this.el.childNodes];
-    const kawaranu = !zenbu && ps.every((p) => this.moto.has(p));
-    if (!kawaranu) {
-      this.el.replaceChildren(...dans.map((d) => this._dan(d)));
-    } else {
-      let a = 0, za = ps.length, zb = dans.length;
-      while (a < za && a < zb && this.moto.get(ps[a]) === dans[a]) a++;
-      while (za > a && zb > a && this.moto.get(ps[za - 1]) === dans[zb - 1]) { za--; zb--; }
-      const ato = ps[za] || null;
-      for (let i = a; i < za; i++) ps[i].remove();
-      for (let i = a; i < zb; i++) this.el.insertBefore(this._dan(dans[i]), ato);
+  /** 新しい原稿を載せる（控へは空に戻る） */
+  noseru(dans) { this.kNode = new WeakMap(); this.view.updateState(this._hajime(dans)); }
+  /** ふりがなの見せ方を換へる。控へには積まない */
+  mikata(rubi) {
+    if (rubi === this.rubi) return;
+    const dans = this.dan;
+    this.rubi = rubi;
+    this.kNode = new WeakMap();
+    const tr = this.view.state.tr;
+    this.view.state.doc.forEach((_, pos, i) => this._shirushi(tr, pos + 1, dans[i]));
+    this.view.dispatch(tr.setMeta("addToHistory", false).setMeta("damari", true));
+  }
+  /** 段の並びを替へる。變はつた段だけを一手として積む */
+  egaku(dans, caret = null) {
+    const ima = [];
+    this.view.state.doc.forEach((n) => ima.push(n));
+    const at = dans.map((d) => this._node(d));
+    let a = 0, za = ima.length, zb = at.length;
+    while (a < za && a < zb && ima[a] === at[a]) a++;
+    while (za > a && zb > a && ima[za - 1] === at[zb - 1]) { za--; zb--; }
+    const tr = closeHistory(this.view.state.tr);
+    if (a < za || a < zb) {
+      let s = 0;
+      for (let i = 0; i < a; i++) s += ima[i].nodeSize;
+      let e = s;
+      for (let i = a; i < za; i++) e += ima[i].nodeSize;
+      tr.replace(s, e, new Slice(Fragment.from(at.slice(a, zb)), 0, 0));
     }
-    this.dan = dans;
-    if (caret) this.erabu(caret.a || caret, caret.b || caret.a || caret);
+    if (caret) tr.setSelection(this._sel(tr.doc, caret.a || caret, caret.b || caret.a || caret));
+    this.view.dispatch(tr);
+    this.view.dispatch(closeHistory(this.view.state.tr));
+    if (caret) this.miseru();
   }
 
-  _dan(d) {
-    const p = document.createElement("p");
-    p.className = "d" + (d.c ? " chitsuki" : "") + (d.h ? " midashi m" + d.h : "") + (d.k ? " kaichou" : "");
-    if (d.j) p.style.setProperty("--jisage", String(d.j));
-    this.moto.set(p, d);
-    if (!d.m) { p.append(document.createElement("br")); return p; }
-    // 範圍に付く印の塊（ふりがな・左のふりがな・打つた讀み・縱中橫）
-    const katamari = [];
-    for (const x of d.s) {
-      if (!["rubi", "yomi", "hidari", "tcy"].includes(x.t)) continue;
-      const k = katamari.find((o) => o.s === x.s && o.e === x.e);
-      if (k) { k[x.t] = x.y || true; continue; }
-      if (!katamari.some((o) => o.s < x.e && x.s < o.e)) katamari.push({ s: x.s, e: x.e, [x.t]: x.y || true });
-    }
-    katamari.sort((a, b) => a.s - b.s);
-    // 一字に付く印
-    const ji = new Map();
-    const at = (i) => { if (!ji.has(i)) ji.set(i, {}); return ji.get(i); };
-    for (const x of d.s) {
-      if (x.t === "okuri") at(x.s).o = x.y;
-      else if (x.t === "kaeri") at(x.s).k = x.k;
-      else if (x.t === "tate") at(x.s).t = true;
-      else if (x.t === "boten") for (let i = x.s; i < x.e; i += jichou(d.m, i)) at(i).d = true;
-    }
-    let ato = 0;   // 塊の終りの字の後の空き（ふりがなは其の分を除いた字の上に振る）
-    const nagasu = (oya, s, e, furi, hida) => {
-      let bun = "";
-      const dasu = () => { if (bun) { oya.append(bun); bun = ""; } };
-      for (let i = s; i < e;) {
-        const n = jichou(d.m, i), c = d.m.slice(i, i + n), x = ji.get(i);
-        if (!x) { bun += c; i += n; continue; }
-        dasu();
-        const j = this._ji(c, x, furi, hida);
-        oya.append(j);
-        i += n;
-        ato = i === e ? j.style.getPropertyValue("--aki") : 0;
-      }
-      dasu();
-    };
-    let i = 0;
-    for (const k of katamari) {
-      nagasu(p, i, k.s, false);
-      const moto = d.m.slice(k.s, k.e);
-      const e = span(k.tcy ? "tcy" : "rb");
-      e.dataset.b = moto;
-      if (k.rubi) e.dataset.r = k.rubi;
-      if (k.yomi) e.dataset.y = k.yomi;
-      if (k.hidari) e.dataset.l = k.hidari;
-      const furi = this.rubi === "nashi" ? "" : k.rubi || (this.rubi === "sou" ? k.yomi : "") || "";
-      if (furi) e.dataset.f = furi;
-      const nagai = Math.max(FURIGANA(furi), FURIGANA(k.hidari || "")) * 0.5 - [...moto].length;
-      if (nagai > 0) e.style.setProperty("--nobi", String(nagai / 2));   // ふりがなの方が長ければ字の前後を空ける
-      if (k.tcy) e.append(moto); else { ato = 0; nagasu(e, k.s, k.e, !!furi, !!k.hidari); if (ato) e.style.setProperty("--ato", ato); }
-      p.append(e);
-      i = k.e;
-    }
-    nagasu(p, i, d.m.length, false);
-    return p;
-  }
+  // ── 控へ ──
+  get modoseru() { return undoDepth(this.view.state) > 0; }
+  get yarinaoseru() { return redoDepth(this.view.state) > 0; }
+  modosu() { undo(this.view.state, this.view.dispatch.bind(this.view)); this.miseru(); }
+  yarinaosu() { redo(this.view.state, this.view.dispatch.bind(this.view)); this.miseru(); }
 
-  _ji(c, x, furi, hida) {
-    const e = span("kt" + (x.t ? " tate" : "") + (x.d ? " boten" : "") + (furi ? " furi" : "") + (hida ? " hida" : ""));
-    e.dataset.b = c;
-    if (x.o) e.dataset.o = x.o;
-    if (x.k) e.dataset.k = x.k;
-    if (x.t) e.dataset.t = "1";
-    if (x.d) e.dataset.d = "1";
-    // 送り假名は字の右下から（ふりがなが在れば其の下から）、返り點は左下。次の字に掛かる分だけ字の後を空ける
-    const o = x.o ? [...x.o].length * 0.5 - (furi ? 0 : 0.5) : 0;
-    const k = x.k ? [...x.k].length * 0.5 - (hida ? 0 : 0.3) : 0;
-    const aki = Math.max(0, o, k);
-    if (aki > 0) e.style.setProperty("--aki", aki.toFixed(2));
-    e.append(c);
-    return e;
-  }
-
-  // ── 讀み戻す ──
-  /** 紙の今の姿を段に。描いた時と違ふ印の置き方が在つた段は直しが要る（naosu） */
-  _yomuDan(p) {
-    let m = "", naosu = false;
-    const s = [];
-    const ji = (e, hajime) => {
-      const b = e.dataset.b || "", now = e.textContent;
-      const i = now === b ? 0 : now.indexOf(b);
-      if (now !== b) naosu = true;
-      if (!b || i < 0) return;
-      const at = hajime + i;
-      if (e.dataset.o) s.push({ t: "okuri", s: at, y: e.dataset.o });
-      if (e.dataset.k) s.push({ t: "kaeri", s: at, k: e.dataset.k });
-      if (e.dataset.t) s.push({ t: "tate", s: at });
-      if (e.dataset.d) {
-        const mae = s.find((x) => x.t === "boten" && x.e === at);
-        if (mae) mae.e = at + b.length; else s.push({ t: "boten", s: at, e: at + b.length });
-      }
-    };
-    const aruku = (n) => {
-      if (n.nodeType === Node.TEXT_NODE) { m += n.data; return; }
-      if (n.nodeType !== Node.ELEMENT_NODE) return;
-      if (n.nodeName === "BR") return;
-      const cls = n.classList;
-      if (cls.contains("rb") || cls.contains("tcy")) {
-        const h = m.length, b = n.dataset.b || "";
-        for (const c of n.childNodes) aruku(c);
-        const now = m.slice(h), i = now === b ? 0 : now.indexOf(b);
-        if (now !== b) naosu = true;
-        if (b && i >= 0) {
-          const r = { s: h + i, e: h + i + b.length };
-          if (cls.contains("tcy")) s.push({ t: "tcy", ...r });
-          if (n.dataset.r) s.push({ t: "rubi", ...r, y: n.dataset.r });
-          if (n.dataset.y) s.push({ t: "yomi", ...r, y: n.dataset.y });
-          if (n.dataset.l) s.push({ t: "hidari", ...r, y: n.dataset.l });
+  // ── 讀み ──
+  /** 變換で入つた漢字には、打つた讀みを控へておく */
+  _yomiSoheru(bun, yomi) {
+    if (this.view.isDestroyed || this.view.composing) return;
+    const st = this.view.state;
+    let tr = st.tr.setMeta("naosu", true);   // 變換の間に割れた印をここで直す
+    if (bun && yomi && bun !== yomi && st.selection.empty) {
+      const { p, o } = this.sel.a, d = this.dan[p], s = o - bun.length;
+      if (s >= 0 && d.m.slice(s, o) === bun) {
+        const ys = yomiwari(bun, yomi);
+        if (ys.length) {
+          const nokoru = d.s.filter((x) => (HANI.has(x.t) ? x.e <= s || x.s >= o : x.s < s || x.s >= o));
+          const n = dan(d.m, [...nokoru, ...ys.map((y) => ({ ...y, s: y.s + s, e: y.e + s }))], d);
+          tr = this._shirushi(tr, this._pos(st.doc, { p, o: 0 }), n);
         }
-        return;
       }
-      if (cls.contains("kt")) { ji(n, m.length); m += n.textContent; return; }
-      naosu = true;   // 瀏覽器の入れた知らない要素は、字だけを取る
-      for (const c of n.childNodes) aruku(c);
-    };
-    for (const c of p.childNodes) aruku(c);
-    if (/[\n\r\u200b]/.test(m)) { naosu = true; }
-    return { m, s, naosu };
+    }
+    this.view.dispatch(tr);
   }
 
-  /** 打たれた後の姿を讀み、變はつた段だけを作り直して知らせる */
-  yomimodosu(shu = "uchi", henkanData = "") {
-    let naosu = false;
-    const dans = [];
-    const kara = { };
-    for (const n of [...this.el.childNodes]) {
-      if (n.nodeName !== "P") {   // 全て消した後などに、段の外へ直に字が置かれる
-        naosu = true;
-        if (n.nodeName === "BR") { if (!dans.length) dans.push(dan("")); continue; }
-        const q = this._yomuDan(n.nodeType === Node.TEXT_NODE ? { childNodes: [n] } : n);
-        dans.push(dan(q.m, q.s));
-        continue;
-      }
-      const mae = this.moto.get(n);
-      const q = this._yomuDan(n);
-      const onaji = mae && !dans.includes(mae) ? mae : null;
-      if (onaji && onaji.m === q.m && !q.naosu && JSON.stringify(onaji.s) === JSON.stringify(dan(q.m, q.s).s)) { dans.push(onaji); continue; }
-      const d = dan(q.m, q.s, mae || kara);
-      if (q.naosu || !mae || !q.m) naosu = true; else this.moto.set(n, d);
-      dans.push(d);
-    }
-    if (!dans.length) { dans.push(dan("")); naosu = true; }
-    const caret = this._yomuErabi() || this.sel;
-    this.sel = caret;
-    // 變換で入つた漢字には、打つた讀みを控へておく
-    if (shu === "henkan" && henkanData && this.yomi && henkanData !== this.yomi) {
-      const { p, o } = caret.b, s = o - henkanData.length;
-      if (dans[p] && s >= 0 && dans[p].m.slice(s, o) === henkanData) {
-        const ys = yomiwari(henkanData, this.yomi);
-        if (ys.length) { dans[p] = kaeru(dans[p], s, o, henkanData, ys); naosu = true; }
-      }
-    }
-    this.yomi = "";
-    if (naosu) this.egaku(dans, caret); else this.dan = dans;
-    this.onUtsu(dans, caret, shu === "henkan" ? "te" : "uchi");
+  /** 段の頭で一つ戻すと、前の段へ繋ぐ前に、先づ字下げ・地付き・見出しを解く */
+  _toku(ev) {
+    if (ev.key !== "Backspace" || ev.metaKey || ev.ctrlKey || ev.altKey || !this.maru) return false;
+    const { p, o } = this.sel.a, dans = this.dan, d = dans[p];
+    if (o || !(d.j || d.c || d.h)) return false;
+    this.egaku(dans.with(p, dan(d.m, d.s, { k: d.k })), { p, o });
+    return true;
   }
 
   // ── カーソルと選擇 ──
-  _ichi(node, off) {
-    let p = node;
-    while (p && p.parentNode !== this.el) p = p.parentNode;
-    if (!p) {   // 紙そのものに在る（段の間）
-      const i = Math.min(off, this.el.childNodes.length - 1);
-      return i < 0 ? { p: 0, o: 0 } : off > i ? { p: i, o: this.el.childNodes[i].textContent.length } : { p: i, o: 0 };
-    }
-    const r = document.createRange();
-    r.setStart(p, 0);
-    r.setEnd(node, off);
-    return { p: [...this.el.childNodes].indexOf(p), o: r.toString().length };
+  naka() { return this.view.hasFocus(); }
+  _ichi(pos) {
+    const r = this.view.state.doc.resolve(pos);
+    return r.depth ? { p: r.index(0), o: r.parentOffset } : { p: Math.max(0, r.index(0) - (r.nodeAfter ? 0 : 1)), o: r.nodeAfter ? 0 : r.nodeBefore ? r.nodeBefore.content.size : 0 };
   }
-  _yomuErabi() {
+  _pos(doc, { p, o }) {
+    p = Math.min(p, doc.childCount - 1);
+    let s = 0;
+    for (let i = 0; i < p; i++) s += doc.child(i).nodeSize;
+    return s + 1 + Math.min(o, doc.child(p).content.size);
+  }
+  _sel(doc, a, b) { return TextSelection.create(doc, this._pos(doc, a), this._pos(doc, b)); }
+  get sel() { const { from, to } = this.view.state.selection; return { a: this._ichi(from), b: this._ichi(to) }; }
+  get maru() { return this.view.state.selection.empty; }
+  /** 畫面に實際に在るカーソルを讀む（試験の口） */
+  gamen() {
     const s = getSelection();
     if (!s.rangeCount || !this.el.contains(s.anchorNode)) return null;
-    const r = s.getRangeAt(0);
-    return { a: this._ichi(r.startContainer, r.startOffset), b: this._ichi(r.endContainer, r.endOffset) };
-  }
-  /** {p, o} の紙の上の場所。印の付いた字の端では、印の外を選ぶ */
-  _basho({ p, o }) {
-    const d = this.el.childNodes[Math.min(p, this.el.childNodes.length - 1)];
-    if (!d) return [this.el, 0];
-    const w = document.createTreeWalker(d, NodeFilter.SHOW_TEXT);
-    let nokori = o, n, last = null;
-    while ((n = w.nextNode())) {
-      last = n;
-      if (nokori < n.length || (nokori === n.length && n.parentNode === d)) return [n, nokori];
-      nokori -= n.length;
-      if (nokori === 0) {   // 印の span の終り — 外の次の場所へ
-        let e = n;
-        while (e.parentNode !== d) e = e.parentNode;
-        if (e.lastChild === n || e.textContent.endsWith(n.data)) {
-          const t = e.nextSibling;
-          if (!t) return [d, [...d.childNodes].indexOf(e) + 1];
-          if (t.nodeType === Node.TEXT_NODE) return [t, 0];
-        }
-      }
-    }
-    return last ? [last, last.length] : [d, 0];
+    return { a: this._ichi(this.view.posAtDOM(s.anchorNode, s.anchorOffset)), b: this._ichi(this.view.posAtDOM(s.focusNode, s.focusOffset)) };
   }
   han(a, b = a) {
-    const r = document.createRange();
-    r.setStart(...this._basho(a));
-    r.setEnd(...this._basho(b));
+    const d = this.view.state.doc, r = document.createRange();
+    const x = this.view.domAtPos(this._pos(d, a), 1), y = this.view.domAtPos(this._pos(d, b), -1);
+    r.setStart(x.node, x.offset);
+    r.setEnd(y.node, y.offset);
     return r;
   }
   erabu(a, b = a, miseru = true) {
-    this.sel = { a, b };
-    const r = this.han(a, b);
-    const s = getSelection();
-    s.removeAllRanges();
-    s.addRange(r);
-    if (miseru) this.miseru(r);
+    this.view.dispatch(this.view.state.tr.setSelection(this._sel(this.view.state.doc, a, b)));
+    if (miseru) this.miseru();
   }
-  /** 選んだ所を畫面の内へ */
-  miseru(r) {
-    let q = r.getBoundingClientRect();
-    if (!q.width && !q.height) {
-      const e = r.startContainer.nodeType === Node.TEXT_NODE ? r.startContainer.parentElement : r.startContainer;
-      q = (r.startContainer.childNodes && r.startContainer.childNodes[r.startOffset] instanceof Element
-        ? r.startContainer.childNodes[r.startOffset] : e).getBoundingClientRect();
-      if (q.width > this.el.parentElement.clientWidth) return;
-    }
-    const w = this.el.parentElement.getBoundingClientRect();
-    const yohaku = 48;
-    if (q.left < w.left + yohaku) this.el.parentElement.scrollLeft -= w.left + yohaku - q.left;
-    else if (q.right > w.right - 8) this.el.parentElement.scrollLeft += q.right - w.right + 8;
-  }
-  get maru() { const { a, b } = this.sel; return a.p === b.p && a.o === b.o; }
-
-  // ── 瀏覽器に任せない手 — 改行・貼り付け・戻す・飾り ──
-  mae(ev) {
-    const t = ev.inputType || "";
-    const te = (shu, bun) => { ev.preventDefault(); this.sel = this._yomuErabi() || this.sel; this.onTe(shu, bun); };
-    if (t === "insertParagraph" || t === "insertLineBreak") { if (!this.henkan) te("ireru", "\n"); }
-    else if (t === "historyUndo") te("modosu");
-    else if (t === "historyRedo") te("yarinaosu");
-    else if (/^insertFrom(Paste|Drop|Yank)/.test(t)) {
-      te("haru", (ev.dataTransfer && ev.dataTransfer.getData("text/plain")) || ev.data || "");
-    } else if (/^format/.test(t)) ev.preventDefault();
+  /** カーソルの所を畫面の内へ */
+  miseru() {
+    let q;
+    try { q = this.view.coordsAtPos(this.view.state.selection.head); } catch { return; }
+    const t = this.el.parentElement, w = t.getBoundingClientRect(), yohaku = 48;
+    if (q.left < w.left + yohaku) t.scrollLeft -= w.left + yohaku - q.left;
+    else if (q.right > w.right - 8) t.scrollLeft += q.right - w.right + 8;
   }
 }

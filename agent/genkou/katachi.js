@@ -12,7 +12,7 @@
 //   { t: "boten",  s, e }      傍點
 //   { t: "tcy",    s, e }      縱中橫
 //
-// 段は書き換へずに作り直す（同じ段は同じ物のまま殘る）ので、元へ戻すための控へは參照だけで濟む。
+// 段は書き換へずに作り直す（同じ段は同じ物のまま殘る）ので、紙は變はつた段だけを描き直せば濟む。
 
 export const HANI = new Set(["rubi", "yomi", "hidari", "boten", "tcy"]);   // 範圍に付く印
 export const JI = new Set(["okuri", "kaeri", "tate"]);                      // 一字に付く印
@@ -176,27 +176,6 @@ export function sagashikaheru(dans, nani, to) {
   const out = dans.slice();
   for (const h of aru.toReversed()) out[h.p] = kaeru(out[h.p], h.s, h.e, to);
   return { dan: out, kazu: aru.length };
-}
-
-// ── 元へ戻す・やり直す ─────────────────────────────────
-/** 控への列。續けて打つた字は一つに束ねる */
-export class Modosu {
-  constructor(dans, caret = null) { this.retsu = [{ dan: dans, caret }]; this.at = 0; this.toki = 0; this.shu = ""; }
-  get ima() { return this.retsu[this.at]; }
-  /** 新しい姿を積む。shu が同じ「uchi」で間が短ければ、前の控へを上書きする */
-  tsumu(dans, caret, shu = "te", ima = Date.now()) {
-    const m = this.ima;
-    if (dans.length === m.dan.length && dans.every((d, i) => d === m.dan[i])) { m.caret = caret; return false; }
-    const tabaneru = shu === "uchi" && this.shu === "uchi" && ima - this.toki < 900 && this.at === this.retsu.length - 1 && this.at > 0;
-    if (!tabaneru) { this.retsu.length = ++this.at; }
-    this.retsu[this.at] = { dan: dans, caret };
-    if (this.retsu.length > 500) { this.retsu.shift(); this.at--; }
-    this.toki = ima; this.shu = shu;
-    return true;
-  }
-  kugiru() { this.shu = ""; }
-  modosu() { if (this.at === 0) return null; this.shu = ""; return this.retsu[--this.at]; }
-  yarinaosu() { if (this.at >= this.retsu.length - 1) return null; this.shu = ""; return this.retsu[++this.at]; }
 }
 
 // ── 仕舞ふ形 ─────────────────────────────────────────

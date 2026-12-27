@@ -93,11 +93,12 @@ HAKARU = r"""
 OUFUKU = r"""
 () => {
   const { kami } = window.genkou, bad = [];
+  kami.view.focus();
   kami.dan.forEach((d, p) => {
     for (let o = 0; o <= d.m.length; o++) {
       if (o && /[\udc00-\udfff]/.test(d.m[o] || "")) continue;
       kami.erabu({ p, o }, { p, o }, false);
-      const s = kami._yomuErabi();
+      const s = kami.gamen();
       if (!s || s.a.p !== p || s.a.o !== o) bad.push([p, o, s && s.a.p, s && s.a.o]);
     }
   });

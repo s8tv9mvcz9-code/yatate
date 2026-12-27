@@ -47,17 +47,15 @@ assert.deepEqual(K.kazu([K.dan("あ".repeat(41)), K.dan("")]), { ji: 41, gyou: 4
 assert.deepEqual(K.sagasu([K.dan("花の花")], "花"), [{ p: 0, s: 0, e: 1 }, { p: 0, s: 2, e: 3 }]);
 assert.equal(K.sagashikaheru([K.dan("花の花")], "花", "櫻花").dan[0].m, "櫻花の櫻花");
 
-// ── 戻す・やり直す ──
-const M = new K.Modosu([K.dan("")]);
-M.tsumu([K.dan("は")], P(0, 1), "uchi", 1000);
-M.tsumu([K.dan("はる")], P(0, 2), "uchi", 1200);
-M.tsumu([K.dan("はる。")], P(0, 3), "te", 1300);
-assert.equal(M.modosu().dan[0].m, "はる", "續けて打つた字は一つに束ねる");
-assert.equal(M.modosu().dan[0].m, "");
-assert.equal(M.modosu(), null);
-assert.equal(M.yarinaosu().dan[0].m, "はる");
-M.tsumu([K.dan("はな")], P(0, 2));
-assert.equal(M.yarinaosu(), null, "新しく書けばやり直しは消える");
+// ── 紙へ寫して讀み戻す（ProseMirror の文書との往復。畫面は要らない）──
+const { danNode, nodeDan } = await import("./shimen.js");
+for (const g of ["自［＃二］女王國［＃一］東度［＃レ］海千餘里。", "｜未《いま》［＃「未」の左に「ザル」のルビ］［＃（ダ）］［＃レ］知［＃（ラ）］。", "［＃２字下げ］山際《やまぎは》、少《すこ》し", "［＃地付き］令和八年12［＃「12」は縦中横］月"]) {
+  const d = A.yomuDan(g);
+  for (const rubi of ["nashi", "eranda", "sou"]) assert.deepEqual(nodeDan(danNode(d, rubi)), { d, naosu: false }, g);
+}
+const kon = danNode(A.yomuDan("金剛《こむがう》石"), "eranda");
+assert.deepEqual(nodeDan(kon.cut(1)), { d: K.dan("剛石"), naosu: true }, "字の缺けたふりがなは外れる");
+assert.deepEqual(nodeDan(kon.cut(0, 2)).d.s, [{ t: "rubi", s: 0, e: 2, y: "こむがう" }]);
 
 // ── 青空文庫の注記（『注記一覧』訓点の例のまま往復する）──
 for (const g of [

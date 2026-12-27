@@ -945,7 +945,8 @@ GENKOU_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-in
 GENKOU_DIR = Path(__file__).with_name("genkou")
 GENKOU_FILES = {
     "genkou.css": "text/css; charset=utf-8",
-    **{n: "text/javascript; charset=utf-8" for n in ("genkou.js", "shimen.js", "katachi.js", "aozora.js", "oku.js")},
+    **{n: "text/javascript; charset=utf-8" for n in ("genkou.js", "shimen.js", "katachi.js", "aozora.js", "oku.js", "oss/prosemirror.js")},
+    "oss/LICENSES.txt": "text/plain; charset=utf-8",
 }
 MAX_GENKOU = 8 * 1024 * 1024
 
