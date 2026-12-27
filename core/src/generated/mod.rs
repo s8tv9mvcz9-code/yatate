@@ -13,7 +13,7 @@
 //! ```
 //!
 //! いづれも**通信しない**。通信する側（青空文庫からの収穫）は
-//! `harvest_jisho.py`・`harvest_kehai.py` などに分けてあり、CI では回さない
+//! `harvest_jisho.py`・`harvest_rensetsu.py` などに分けてあり、CI では回さない
 //! （`docs/ime/artifacts.md`）。
 //!
 //! 起こす。別々に収穫すると青空文庫のカタログの変化で二つの表が静かにずれ、

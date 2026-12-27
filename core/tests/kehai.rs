@@ -21,10 +21,10 @@ fn check(tsv: &str, kagi1: f64, kagi3: f64) {
 
 #[test]
 fn 旧字旧仮名の作品で次の鍵が当たる() {
-    check(include_str!("data/heldout_bungo.tsv"), 26.0, 54.0);
+    check(include_str!("data/heldout_bungo.tsv"), 34.0, 62.0);
 }
 
 #[test]
 fn 新字新仮名の作品を正かなで打つても当たる() {
-    check(include_str!("data/heldout_gendai_rekishi.tsv"), 26.0, 54.0);
+    check(include_str!("data/heldout_gendai_rekishi.tsv"), 33.0, 61.0);
 }

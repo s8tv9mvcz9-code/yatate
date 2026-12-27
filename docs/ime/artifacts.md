@@ -29,7 +29,7 @@ issue #4 はこの形を辞書と RAG へ広げるだけの話に落ちる。
 
 | 収穫 | 焼き付け | 成果物 |
 |---|---|---|
-| `scripts/gen_yatate_ngram.py`・`scripts/harvest_kehai.py`（青空文庫） | `scripts/gen_kehai.py`（手で回す・通信なし・十分ほど） | `core/data/kehai.tsv`（墨の氣配。核がそのまま引く） |
+| `scripts/gen_yatate_ngram.py`（青空文庫）・枝 `data/aozora-arpa`（Mac で数へた語の三つ組。本体へは混ぜない） | `scripts/gen_kehai.py`＋`scripts/kehai_arpa.py`（手で回す・通信なし・十分ほど） | `core/data/kehai.tsv`（墨の氣配。核がそのまま引く） |
 | `scripts/harvest_jisho.py` | `scripts/gen_jisho_tables.py` | `core/data/jisho.tsv` → `core/src/generated/jisho_table.rs` |
 | `scripts/harvest_rensetsu.py` | `scripts/gen_rensetsu_tables.py` | `core/data/rensetsu.tsv` → `core/src/generated/rensetsu_table.rs` |
 | `scripts/harvest_hyouki.py`（Mac） | `scripts/gen_hyouki_tables.py` | `core/data/hyouki.tsv` → `core/src/generated/hyouki_table.rs`（仮名で書かれた形の語だけ） |

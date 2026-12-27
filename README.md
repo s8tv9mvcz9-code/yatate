@@ -102,7 +102,7 @@ cd windows && cargo check --target x86_64-pc-windows-gnu   # COM の入口の型
 python3 scripts/gen_rust_tables.py      # ssot/kyuji.py → core/src/generated/kyuji_table.rs
 python3 scripts/gen_parity_vectors.py   # ssot/kyuji.py → core/vectors/kyuji.json（黄金ベクトル）
 python3 scripts/gen_jisho_tables.py     # core/data/jisho.tsv → core/src/generated/jisho_table.rs
-python3 scripts/gen_kehai.py            # 辞書・字音の規則・青空文庫の度数 → core/data/kehai.tsv（墨の氣配・要 numpy・十分ほど）
+python3 scripts/gen_kehai.py --arpa …   # 辞書・字音の規則・青空文庫の三つ組 → core/data/kehai.tsv（墨の氣配・要 numpy・十分ほど）
 cd core && cargo run --bin gen-vectors  # 核 → core/vectors/{gojuon,kehai,genki,kagi,bunsetsu}.json
 ```
 

@@ -16,7 +16,10 @@ kehai_arpa.py — 青空文庫の語の三つ組の表（ARPA）を、**打つ�
 from __future__ import annotations
 
 import gzip
+import os
 import re
+import sys
+import tempfile
 from collections import Counter, defaultdict
 
 SCALE = 1e9                       # 出やすさ（合計 1）を度数へ直す倍率。混ぜるときに重さで割り直すので比だけが効く
@@ -89,7 +92,7 @@ def yomi(w: str, best: dict[str, str], to_ji) -> tuple[str, str] | None:
         return best[w], to_ji(best[w], w)
     for tail in ("よう", "う"):                            # 意志の助動詞は語の内に付いて来る（行こう・見よう）
         a = w[:-len(tail)]
-        if w.endswith(tail) and a in best and a not in KIMARI:
+        if w.endswith(tail) and a in best and not (a in KIMARI and HIRA.match(a)):
             g = best[a]
             if tail == "う" and a[-1] == g[-1] and a[-1] in MIZEN:
                 g = g[:-1] + MIZEN[a[-1]]
@@ -158,3 +161,38 @@ def kazoeru(path: str, yomi_of, order: int) -> Counter:
     for w, m in nokori1.items():
         add((), w, m)
     return Counter({g: round(n) for g, n in cnt.items() if n >= KIRU})
+
+
+def selftest() -> None:
+    """小さな表で、現代の綴りが一つも通らないことと、度数の割り振りを確かめる（通信も numpy も要らない）。"""
+    def nami(s: str) -> str:
+        return s.translate(str.maketrans("っゃゅょ", "つやゆよ"))
+
+    def to_ji(y: str, s: str) -> str:
+        return "字" + y[-1] if KANJI.search(s) and HIRA.match(s[-1]) else "字" if KANJI.search(s) else y
+
+    rows = [("おもつ", 1, 0, 0, "思っ"), ("かへる", 1, 0, 0, "帰る"), ("かえる", 1, 0, 0, "かえる"), ("て", 1, 0, 0, "て"),
+            ("いわ", 1, 0, 0, "言わ"), ("いかう", 1, 0, 0, "以降"), ("かんじやう", 2, 0, 0, "感情"), ("かむじやう", 1, 0, 0, "感情"),
+            ("おもは", 1, 0, 0, "思お"), ("み", 1, 0, 0, "見")]
+    gendai = {("かへる", "帰る"): "かえる", ("いわ", "言わ"): "いわ"}
+    best = yomi_hyou(rows, [r[1] for r in rows], Counter(), lambda s: s, nami, gendai)
+    for w, want in {"思っ": "おもつ", "かえる": "かへる", "だろう": "だらう", "いる": "ゐる", "言わ": "いは", "思おう": "おもはう",
+                    "見よう": "みよう", "感情": "かむじやう", "ましょう": "ませう", "「": "^"}.items():
+        assert yomi(w, best, to_ji)[0] == want, (w, yomi(w, best, to_ji))
+    assert yomi("しょう", best, to_ji) is None and yomi("Hearn", best, to_ji) is None
+
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "a.arpa")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("\\data\\\n\\1-grams:\n-99\t<s>\n-1\t</s>\n-1\t思っ\n-1\tて\n-1\tいる\n\\2-grams:\n"
+                    "-0.30103\t<s> 思っ\n0\t思っ て\n-0.30103\tて いる\n\\3-grams:\n0\t<s> 思っ て\n\\end\\\n")
+        c = kazoeru(path, lambda w: yomi(w, best, to_ji), 5)
+    assert c["もつて"] == round(0.1 * SCALE) and c["^おもつ"] == round(0.05 * SCALE), c   # 三つ組と二つ組の残りで合はせて一度
+    assert c["字つて"] and c["てゐる"] and not any("い" in g for g in c), c
+    print("kehai_arpa: ok")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] != ["--selftest"]:
+        sys.exit(__doc__)
+    selftest()

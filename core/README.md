@@ -69,7 +69,7 @@ Kotlin・C++ が増えても、**同じファイルを同じやうに流すだ�
 
 ```bash
 python3 scripts/gen_rust_tables.py      # ssot/kyuji.py            → src/generated/kyuji_table.rs
-python3 scripts/gen_kehai.py            # 辞書・規則・青空文庫の度数   → data/kehai.tsv（墨の氣配。CI では回さない）
+python3 scripts/gen_kehai.py --arpa …   # 辞書・規則・青空文庫の三つ組 → data/kehai.tsv（墨の氣配。CI では回さない）
 python3 scripts/gen_jisho_tables.py     # core/data/jisho.tsv       → src/generated/jisho_table.rs
 python3 scripts/gen_rensetsu_tables.py  # core/data/rensetsu.tsv    → src/generated/rensetsu_table.rs
 python3 scripts/gen_kokugo_tables.py    # ssot/kokugo.tsv           → src/generated/kokugo_table.rs（作文・字音の規則・出典つき）

@@ -141,10 +141,9 @@ web.ari = "web/kenban.js: _gyo(gyo)"
 
 [[kinou]]
 na = "墨の氣配と筆脈（次に来やすい鍵）"
-kuchi = ["yatate_kehai*", "yatate_henkan_kehai"]
+kuchi = ["yatate_kehai*", "yatate_henkan_kehai", "nativeKehai"]
 iphone.ari = "ios/YatateKeyboard/FutakudariView.swift: hitsumyaku"
-android.mada = "核には在る。橋にまだ出してゐない"
-android.shirushi = ["kehai", "Kehai"]
+android.ari = "android/app/src/main/kotlin/jp/yatate/ime/FutakudariView.kt: drawHitsumyaku"
 web.ari = "web/kenban.js: hitsumyaku"
 
 [[kinou]]
