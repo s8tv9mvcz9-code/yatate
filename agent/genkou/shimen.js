@@ -89,15 +89,18 @@ export class Shimen {
       else if (x.t === "tate") at(x.s).t = true;
       else if (x.t === "boten") for (let i = x.s; i < x.e; i += jichou(d.m, i)) at(i).d = true;
     }
-    const nagasu = (oya, s, e, furi) => {
+    let ato = 0;   // 塊の終りの字の後の空き（ふりがなは其の分を除いた字の上に振る）
+    const nagasu = (oya, s, e, furi, hida) => {
       let bun = "";
       const dasu = () => { if (bun) { oya.append(bun); bun = ""; } };
       for (let i = s; i < e;) {
         const n = jichou(d.m, i), c = d.m.slice(i, i + n), x = ji.get(i);
         if (!x) { bun += c; i += n; continue; }
         dasu();
-        oya.append(this._ji(c, x, furi));
+        const j = this._ji(c, x, furi, hida);
+        oya.append(j);
         i += n;
+        ato = i === e ? j.style.getPropertyValue("--aki") : 0;
       }
       dasu();
     };
@@ -114,7 +117,7 @@ export class Shimen {
       if (furi) e.dataset.f = furi;
       const nagai = Math.max(FURIGANA(furi), FURIGANA(k.hidari || "")) * 0.5 - [...moto].length;
       if (nagai > 0) e.style.setProperty("--nobi", String(nagai / 2));   // ふりがなの方が長ければ字の前後を空ける
-      if (k.tcy) e.append(moto); else nagasu(e, k.s, k.e, !!furi);
+      if (k.tcy) e.append(moto); else { ato = 0; nagasu(e, k.s, k.e, !!furi, !!k.hidari); if (ato) e.style.setProperty("--ato", ato); }
       p.append(e);
       i = k.e;
     }
@@ -122,8 +125,8 @@ export class Shimen {
     return p;
   }
 
-  _ji(c, x, furi) {
-    const e = span("kt" + (x.t ? " tate" : "") + (x.d ? " boten" : "") + (furi ? " furi" : ""));
+  _ji(c, x, furi, hida) {
+    const e = span("kt" + (x.t ? " tate" : "") + (x.d ? " boten" : "") + (furi ? " furi" : "") + (hida ? " hida" : ""));
     e.dataset.b = c;
     if (x.o) e.dataset.o = x.o;
     if (x.k) e.dataset.k = x.k;
@@ -131,7 +134,7 @@ export class Shimen {
     if (x.d) e.dataset.d = "1";
     // 送り假名は字の右下から（ふりがなが在れば其の下から）、返り點は左下。次の字に掛かる分だけ字の後を空ける
     const o = x.o ? [...x.o].length * 0.5 - (furi ? 0 : 0.5) : 0;
-    const k = x.k ? [...x.k].length * 0.5 - 0.3 : 0;
+    const k = x.k ? [...x.k].length * 0.5 - (hida ? 0 : 0.3) : 0;
     const aki = Math.max(0, o, k);
     if (aki > 0) e.style.setProperty("--aki", aki.toFixed(2));
     e.append(c);

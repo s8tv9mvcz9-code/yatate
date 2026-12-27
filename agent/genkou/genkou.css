@@ -15,7 +15,7 @@
   --mincho: "Kouki", "Hiragino Mincho ProN", "Hiragino Mincho Pro", "Yu Mincho", "YuMincho", "Noto Serif CJK JP", "Noto Serif JP", serif;
   --gothic: -apple-system, "Hiragino Sans", "Yu Gothic", "Noto Sans CJK JP", "Noto Sans JP", system-ui, sans-serif;
   --ji: 22px;      /* 字の大きさ */
-  --okuri: 42px;   /* 行の送り（ふりがなと返り點の入る餘白を含む） */
+  --okuri: 46px;   /* 行の送り。字の右にふりがな、左に返り點と左の讀みが收まる幅（字の二倍と少し） */
   --jizume: 20;
   --kei: transparent;
 }
@@ -43,19 +43,23 @@ button[aria-pressed="true"], button[aria-expanded="true"] { background: var(--su
 /* 紙 */
 #tsukue { flex: 1; min-width: 0; overflow-x: auto; overflow-y: auto; writing-mode: vertical-rl; padding: 18px 22px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 #kami { --masu: transparent;
-  writing-mode: vertical-rl; min-block-size: 100%; margin-inline: auto; inline-size: calc(var(--jizume) * var(--ji)); outline: none;
+  writing-mode: vertical-rl; min-block-size: var(--haba, 100%); margin-inline: auto; inline-size: calc(var(--jizume) * var(--ji)); outline: none;
   font: var(--ji)/var(--okuri) var(--mincho); font-kerning: none; letter-spacing: 0;
   line-break: strict; word-break: normal; overflow-wrap: anywhere; text-spacing-trim: normal; hanging-punctuation: allow-end;
   text-orientation: mixed; text-align: start; box-sizing: content-box;
   /* くの字点の上下の半分を一字づつ積む（一點明體の合字は一字分に縮む） */
   font-variant-ligatures: none; font-feature-settings: "ccmp" 0, "liga" 0;
-  padding: 0; background-color: var(--kami); box-shadow: 0 0 0 14px var(--kami), 0 2px 14px 10px light-dark(rgba(60, 40, 20, .16), rgba(0, 0, 0, .5));
-  /* 界線は行と行の間に引く。行の送りと同じ幅で右の端から繰り返すので、字の列と必ず合ふ */
+  padding-inline: 6px calc(var(--ji) * .62);   /* 行末の外へぶら下げた句讀點も枠の内に收める */
+  background-color: var(--kami); box-shadow: 0 0 0 14px var(--kami), 0 2px 14px 10px light-dark(rgba(60, 40, 20, .16), rgba(0, 0, 0, .5));
+  /* 界線は行と行の間に引く。行の送りと同じ幅で右の端から繰り返すので、字の列と必ず合ふ。
+     ふりがな（右）の方が返り點（左）より張り出すので、少し右へ寄せる */
+  background-repeat: no-repeat; background-origin: padding-box, content-box; background-clip: padding-box, content-box;
+  background-position: calc(var(--ji) * .05) 0, 0 0;
   background-image:
     repeating-linear-gradient(to left, transparent 0, transparent calc(var(--okuri) - 1px), var(--kei) calc(var(--okuri) - 1px), var(--kei) var(--okuri)),
     repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--ji) - 1px), var(--masu) calc(var(--ji) - 1px), var(--masu) var(--ji)); }
 body[data-keiro="sumi"] { --keiro: var(--kei-sumi); } body[data-keiro="shu"] { --keiro: var(--kei-shu); } body[data-keiro="ai"] { --keiro: var(--kei-ai); }
-body[data-kei="gyou"] #kami, body[data-kei="masu"] #kami { --kei: var(--keiro); outline: 1px solid var(--keiro); outline-offset: 5px; }
+body[data-kei="gyou"] #kami, body[data-kei="masu"] #kami { --kei: var(--keiro); outline: 1px solid var(--keiro); outline-offset: 2px; }
 body[data-kei="masu"] #kami { --masu: color-mix(in srgb, var(--keiro) 55%, transparent); }
 #kami p.d { margin: 0; padding-inline-start: calc(var(--jisage, 0) * 1em); min-block-size: var(--okuri); position: relative; }
 #kami p.chitsuki { text-align: end; }
@@ -69,13 +73,14 @@ body[data-kei="masu"] #kami { --masu: color-mix(in srgb, var(--keiro) 55%, trans
 .rb[data-f]::before, .rb[data-l]::after, .kt[data-o]::before, .kt[data-k]::after {
   position: absolute; font-size: .5em; line-height: 1; font-weight: 400; white-space: nowrap; pointer-events: none; letter-spacing: 0;
   text-emphasis: none; -webkit-text-emphasis: none; text-spacing-trim: space-all; }
-.rb[data-f]::before { content: attr(data-f); inset-block-end: 100%; inset-inline: 0; text-align: center; }
-.rb[data-l]::after { content: attr(data-l); inset-block-start: 100%; inset-inline: 0; text-align: center; }
+.rb[data-f]::before { content: attr(data-f); inset-block-end: 100%; inset-inline: 0 calc(var(--ato, 0) * 2em); text-align: center; }
+.rb[data-l]::after { content: attr(data-l); inset-block-start: 100%; inset-inline: 0 calc(var(--ato, 0) * 2em); text-align: center; }
 /* 送り假名（右下）・返り點（左下）・竪點 */
 .kt { margin-inline-end: calc(var(--aki, 0) * 1em); }
 .kt[data-o]::before { content: attr(data-o); inset-block-end: 100%; inset-inline-start: 1em; }
 .kt.furi[data-o]::before { inset-inline-start: 2em; }
 .kt[data-k]::after { content: attr(data-k); inset-block-start: calc(100% - .3em); inset-inline-start: 1.3em; }
+.kt.hida[data-k]::after { inset-block-start: 100%; inset-inline-start: 2em; }
 .kt.tate { padding-inline-end: .42em; background: linear-gradient(currentColor, currentColor) no-repeat center bottom / 1px .34em; }
 .kt.boten { text-emphasis: filled sesame; -webkit-text-emphasis: filled sesame; text-emphasis-position: over right; -webkit-text-emphasis-position: over right; }
 .tcy { text-combine-upright: all; -webkit-text-combine: horizontal; }
@@ -93,7 +98,6 @@ body[data-kunten="0"] .kt.tate { background: none; padding: 0; }
 #hikidashi .gyou { display: flex; flex-wrap: wrap; gap: .45em; align-items: center; }
 #hikidashi button { padding: .55em .34em; letter-spacing: .06em; line-height: 1.3; }
 #hikidashi button.omo { background: var(--ai); border-color: var(--ai); color: var(--kami); }
-#hikidashi button.tojiru { align-self: flex-end; }
 #hikidashi .mei { flex: none; color: var(--usu); font-size: .86em; }
 #hikidashi .note { color: var(--usu); font-size: .84em; line-height: 1.7; max-inline-size: 30em; }
 .hako { min-inline-size: 7em; max-inline-size: 18em; min-block-size: 2.1em; padding: .4em .3em; border: 1px solid var(--waku); border-radius: .5em; background: var(--dai);
@@ -101,9 +105,16 @@ body[data-kunten="0"] .kt.tate { background: none; padding: 0; }
 .hako:focus, #dai:focus { box-shadow: 0 0 0 2px color-mix(in srgb, var(--ai) 40%, transparent); }
 .hako:empty::before { content: attr(data-hint); color: var(--usu); }
 #tana-retsu { display: flex; flex-direction: column; gap: .4em; }
+#tana-retsu > button { align-self: flex-start; }
 #tana-retsu button.gen { border-radius: .5em; padding: .5em .45em; text-align: start; font: 15px/1.5 var(--mincho); }
 #tana-retsu button.gen small { display: inline; margin-inline-start: .9em; font: 11px var(--gothic); opacity: .75; }
 #tana-retsu .gyou { flex-wrap: nowrap; }
 
+/* 幅の狹い畫面の縱置き — 引出しは下に出し、上の紙を隱さない */
+@media (max-width: 520px) and (orientation: portrait) {
+  #kami { margin-block: 0; margin-inline: 0 auto; }
+  #hikidashi { inset-block: auto env(safe-area-inset-bottom); right: 0; max-width: none; height: min(46%, 24em); border-right: none; border-top: 1px solid var(--waku); box-shadow: 0 -4px 18px light-dark(rgba(60, 40, 20, .18), rgba(0, 0, 0, .6)); }
+  #hikidashi > section { flex: 1; }
+}
 @media (max-width: 520px) { #tsukue { padding: 16px 18px; } #obi { padding: .7em .35em; max-block-size: 7.4em; } }
 @media (max-height: 480px) { #obi { padding: .5em .35em; max-block-size: 11em; gap: .4em; } #shirase { max-inline-size: 18em; } }

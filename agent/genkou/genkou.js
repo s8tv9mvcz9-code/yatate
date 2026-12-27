@@ -7,6 +7,21 @@ import { Shimen } from "./shimen.js";
 
 const $ = (s) => document.getElementById(s);
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.map(String)); return e; };
+/** 縱書きに收まる漢數字（一萬二千三百四十五） */
+function kansuu(n) {
+  if (!n) return "〇";
+  const S = "〇一二三四五六七八九", ku = ["", "萬", "億"];
+  let out = "";
+  for (let k = 0; n > 0; k++, n = Math.floor(n / 10000)) {
+    let x = n % 10000, t = "";
+    for (const [w, d] of [["千", 1000], ["百", 100], ["十", 10], ["", 1]]) {
+      const y = Math.floor(x / d); x %= d;
+      if (y) t += (y === 1 && w && !(w === "千" && k) ? "" : S[y]) + w;
+    }
+    if (t) out = t + ku[k] + out;
+  }
+  return out;
+}
 const NA = {
   kei: { nashi: "無し", gyou: "界線", masu: "枡目" }, keiro: { sumi: "墨", shu: "朱", ai: "藍" },
   rubi: { nashi: "無し", eranda: "付けた語だけ", sou: "總ルビ" },
@@ -56,7 +71,7 @@ function modosu(d) {
 /** 選んだ所の段ごとに f(段, s, e) を掛ける */
 function eranda(f, danGoto = false) {
   const { a, b } = kami.sel;
-  if (!danGoto && kami.maru) { shiraseru("先に紙の上で字を選ぶ"); return; }
+  if (!danGoto && kami.maru) { shiraseru("先に紙の上で字を選んで下さい"); return; }
   const dans = g.dan.slice();
   for (let p = a.p; p <= b.p && p < dans.length; p++) {
     const s = p === a.p ? a.o : 0, e = p === b.p ? b.o : dans[p].m.length;
@@ -109,10 +124,10 @@ addEventListener("pagehide", () => { if (yogore !== nokoshita && !kara()) O.hika
 function miseruShirase() {
   const { ji, mai } = K.kazu(g.dan);
   const s = $("shirase");
-  const b = el("b", "", ji.toLocaleString("ja-JP") + " 字");
+  const b = el("b", "", kansuu(ji) + "字");
   const h = new Date(toki);
-  const okiba = jotai ? el("span", "ayaui", jotai) : el("span", "", yogore !== nokoshita ? "書いてゐる" : toki ? "Mac に殘した " + h.getHours() + "時" + String(h.getMinutes()).padStart(2, "0") + "分" : "Mac の中に殘る");
-  s.replaceChildren(b, "　四百字詰 " + mai + " 枚　", okiba, "　外へは出してゐない");
+  const okiba = jotai ? el("span", "ayaui", jotai) : el("span", "", yogore !== nokoshita ? "書いてゐる" : toki ? "Mac に殘した " + kansuu(h.getHours()) + "時" + (h.getMinutes() ? kansuu(h.getMinutes()) + "分" : "") : "Mac の中に殘る");
+  s.replaceChildren(b, "　四百字詰" + kansuu(mai) + "枚　", okiba, "　外へは出してゐない");
 }
 const shiraseru = (t) => { jotai = t; miseruShirase(); setTimeout(() => { if (jotai === t) { jotai = ""; miseruShirase(); } }, 3500); };
 
@@ -174,7 +189,7 @@ async function tana() {
   const gyou = (x, sute) => {
     const b = el("button", "gen", x.dai || "無題");
     b.type = "button";
-    b.append(el("small", "", x.ji + " 字　" + x.toki.slice(5, 16).replace("T", " ").replace("-", "/")));
+    b.append(el("small", "", kansuu(x.ji) + "字　" + kansuu(+x.toki.slice(5, 7)) + "月" + kansuu(+x.toki.slice(8, 10)) + "日"));
     const z = el("button", "", sute ? "戻す" : "消す");
     z.type = "button";
     if (sute) { b.disabled = true; z.onclick = async () => { await O.hirou(x.id); tana(); }; }
@@ -259,7 +274,10 @@ function awaseru() {
   const ji = Math.max(12, Math.min(g.han.ji, Math.floor((takasa - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom)) / g.han.jizume)));
   const r = document.documentElement.style;
   r.setProperty("--ji", ji + "px");
-  r.setProperty("--okuri", Math.round(ji * 1.92) + "px");
+  const okuri = Math.round(ji * 2.1);
+  r.setProperty("--okuri", okuri + "px");
+  // 紙の幅は行の送りの整數倍にして、枠と界線を合はせる
+  r.setProperty("--haba", Math.max(3, Math.floor((t.clientWidth - 2 * parseFloat(c.paddingLeft)) / okuri)) * okuri + "px");
 }
 function hanmen() {
   const h = g.han, r = document.documentElement.style;
@@ -272,7 +290,7 @@ function hanmen() {
 }
 for (const r of document.querySelectorAll("[data-han]")) {
   const na = r.dataset.han;
-  for (const [v, t] of SUU[na] ? SUU[na].map((n) => [n, String(n)]) : Object.entries(NA[na])) {
+  for (const [v, t] of SUU[na] ? SUU[na].map((n) => [n, kansuu(n)]) : Object.entries(NA[na])) {
     const b = el("button", "", t);
     b.type = "button";
     b.dataset.na = na; b.dataset.ne = v;
@@ -292,7 +310,7 @@ function sagasuTori() {
   if (dete !== "sagasu") return;
   ataru = K.sagasu(g.dan, $("h-nani").textContent);
   hikari("sagasu", ataru.slice(0, 2000).map((h) => kami.han({ p: h.p, o: h.s }, { p: h.p, o: h.e })));
-  $("sagasu-note").textContent = $("h-nani").textContent ? ataru.length + " 箇所" + (doko >= 0 && doko < ataru.length ? "の " + (doko + 1) + " 番目" : "") : "";
+  $("sagasu-note").textContent = $("h-nani").textContent ? kansuu(ataru.length) + "箇所" + (doko >= 0 && doko < ataru.length ? "の" + kansuu(doko + 1) + "番目" : "") : "";
 }
 function susumu(d) {
   sagasuTori();
@@ -318,7 +336,7 @@ $("kaeru").onclick = () => {
 $("subete").onclick = () => {
   const r = K.sagashikaheru(g.dan, $("h-nani").textContent, $("h-to").textContent);
   if (r.kazu) kaeru(r.dan, kami.sel);
-  $("sagasu-note").textContent = r.kazu + " 箇所を換へた（「戻す」で元に）";
+  $("sagasu-note").textContent = kansuu(r.kazu) + "箇所を換へた（「戻す」で元に）";
 };
 
 // ── 開く・出す ──
