@@ -22,11 +22,12 @@ export const KAERI = ["レ", "一", "二", "三", "四", "上", "中", "下", "�
 
 /** 版面の既定 — 半丁十行二十字・界線は朱 */
 export const HANMEN = { jizume: 20, gyou: 10, kei: "gyou", keiro: "shu", rubi: "eranda", kyoukaku: "sohen", taisai: "hira", ji: 22,
-  yoshi: "a5", hashira: "dai", chou: "aru", tobira: "nashi" };
+  yoshi: "a5", hashira: "dai", chou: "aru", tobira: "nashi", gyobi: "sou" };
 const ERABU = {
   kei: ["nashi", "gyou", "masu"], keiro: ["sumi", "shu", "ai"], rubi: ["nashi", "eranda", "sou"],
   kyoukaku: ["nashi", "tanpen", "sohen"], taisai: ["hira", "wasou"],
   yoshi: ["a4yoko", "a4", "b5", "a5", "b6"], hashira: ["dai", "nashi"], chou: ["aru", "nashi"], tobira: ["nashi", "aru"],
+  gyobi: ["sou", "tan", "nashi"],
 };
 
 export const KANJI = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff々〆〇]|[\ud840-\ud8bf][\udc00-\udfff]/;
@@ -81,6 +82,11 @@ export function kaeru(d, s, e, ins = "", insS = []) {
   }
   for (const x of insS) out.push(HANI.has(x.t) ? { ...x, s: x.s + s, e: x.e + s } : { ...x, s: x.s + s });
   return dan(m, out, onaji(d));
+}
+
+/** 表記だけを直す（学→學・思い→思ひ）。字數が同じなら讀みも訓點も變はらないので、印を殘す */
+export function naosu(d, s, e, ins) {
+  return ins.length === e - s ? dan(d.m.slice(0, s) + ins + d.m.slice(e), d.s, onaji(d)) : kaeru(d, s, e, ins);
 }
 
 /** 段を at で二つに */
@@ -181,7 +187,7 @@ export function sagashikaheru(dans, nani, to) {
 }
 
 // ── 仕舞ふ形 ─────────────────────────────────────────
-export function atarashii(dai = "") { return { v: 1, dai, saku: "", han: { ...HANMEN }, dan: [dan("")] }; }
+export function atarashii(dai = "") { return { v: 1, dai, saku: "", han: { ...HANMEN }, dan: [dan("")], mama: [] }; }
 
 /** 讀み込んだ物を檢めて原稿にする（知らない印・壞れた値は落とす） */
 export function kiyomeru(o) {
@@ -195,6 +201,8 @@ export function kiyomeru(o) {
   g.han.gyou = suu(han.gyou, 3, 30, HANMEN.gyou);
   g.han.ji = suu(han.ji, 14, 48, HANMEN.ji);
   const ds = Array.isArray(o && o.dan) ? o.dan : [];
+  // 推敲で「殘す」と決めた直し
+  g.mama = Array.isArray(o && o.mama) ? o.mama.filter((x) => typeof x === "string" && x.length < 200).slice(-500) : [];
   g.dan = ds.filter((d) => d && typeof d.m === "string").map((d) => dan(d.m.replace(/[\n\r]/g, ""), Array.isArray(d.s) ? d.s.filter((x) => x && typeof x === "object") : [], d));
   if (!g.dan.length) g.dan = [dan("")];
   return g;

@@ -80,7 +80,7 @@ HAKARU = r"""
   const W = innerWidth, H = innerHeight;
   for (const e of document.querySelectorAll("#obi, #obi > *")) {
     const b = e.getBoundingClientRect();
-    if (b.width && (b.left < -1 || b.top < -1 || b.right > W + 1 || b.bottom > H + 1)) bad.push("帶の「" + (e.textContent || e.id).slice(0, 8) + "」が畫面の外へ");
+    if (b.width && (b.left < -1 || b.top < -1 || b.right > W + 1 || b.bottom > H + 1)) bad.push("帶の「" + (e.textContent || e.id).slice(0, 8) + "」が畫面の外へ " + [b.left, b.top, b.right, b.bottom].map(Math.round) + " / " + [W, H]);
   }
   const t = document.getElementById("tsukue");
   if (t.clientWidth < 120) bad.push("紙の幅が狹い " + t.clientWidth);
@@ -116,9 +116,9 @@ SURI = r"""
   const okuri = parseFloat(su.style.getPropertyValue("--okuri"));
   const bun = [], tsugi = [];
   let hikaku = 0;
-  men.forEach((m, i) => {
-    const h = m.querySelector(":scope > .han");
-    if (!h) return;
+  // 和裝では一枚に表と裏の二つの版が在る。文の順（右が先）に見る
+  const han = men.flatMap((m) => [...m.querySelectorAll(".han")].map((h) => [m, h]));
+  han.forEach(([m, h], i) => {
     const s = m.getBoundingClientRect().width / m.offsetWidth, b = h.getBoundingClientRect(), w = m.getBoundingClientRect();
     if (b.left < w.left - 1 || b.right > w.right + 1 || b.top < w.top - 1 || b.bottom > w.bottom + 1) bad.push(`${i + 1}頁の組みが紙からはみ出す`);
     let n = 0;
@@ -130,7 +130,7 @@ SURI = r"""
     }
     if (n > gyou) bad.push(`${i + 1}頁に${n}行（${gyou}行の筈）`);
     const owari = [...h.querySelectorAll(":scope > p")].pop();
-    if (owari && owari.classList.contains("midashi") && i + 1 < men.length && !(G.g.dan[bun.length] || {}).k) bad.push(`${i + 1}頁の終りに見出しだけが殘る`);
+    if (owari && owari.classList.contains("midashi") && i + 1 < han.length && !(G.g.dan[bun.length] || {}).k) bad.push(`${i + 1}頁の終りに見出しだけが殘る`);
     for (const e of h.querySelectorAll("p")) {
       const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), r = document.createRange();
       const js = [];
@@ -147,6 +147,19 @@ SURI = r"""
       });
     }
   });
+  // 版心 — 紙の眞中に立ち、表は右、裏は左。丁付は一丁に一つ
+  if (G.g.han.taisai === "wasou") {
+    const chou = men.filter((m) => m.querySelector(".hanshin"));
+    if (chou.length !== Math.ceil(han.length / 2)) bad.push(`和裝の丁の數 ${chou.length}（版は ${han.length}）`);
+    chou.forEach((m, i) => {
+      const w = m.getBoundingClientRect(), s = w.width / m.offsetWidth, v = m.querySelector(".hanshin").getBoundingClientRect();
+      const [o, u] = [...m.querySelectorAll(".han")].map((h) => h.getBoundingClientRect());
+      if (Math.abs((v.left + v.right) / 2 - (w.left + w.right) / 2) > 1 * s) bad.push(`${i + 1}丁の版心が折り目に無い`);
+      if (o.left < v.right - 1 || u.right > v.left + 1) bad.push(`${i + 1}丁の表と裏の並び`);
+      const [t, c] = [m.querySelector(".hashira"), m.querySelector(".chou")].map((x) => x.getBoundingClientRect());
+      if (c.height < 1 || t.bottom > c.top + 1 || c.bottom > v.bottom + 1) bad.push(`${i + 1}丁の柱と丁付`);
+    });
+  }
   const moto = G.g.dan.map((d) => d.m);
   if (JSON.stringify(bun) !== JSON.stringify(moto)) bad.push("刷る頁の字が原稿と違ふ " + bun.findIndex((x, i) => x !== moto[i]) + "段目 " + bun.length + "/" + moto.length);
   // 印（ふりがな・送り假名・返り點）も落ちず、重ならない
@@ -295,6 +308,21 @@ def tamesu(page, base, kind, tag, out, bad):
         page.keyboard.insert_text("x")
         g = page.evaluate(GENKOU)
         must([d["m"] for d in g["dan"]] == ["ほしx"], f"筆を通らない字 {g['dan']}")
+        # 推敲 — 理由を添へて擧げ、殘す・採る・一手で戻す
+        page.evaluate("""() => { const G = window.genkou; G.kaeru(["私は学校《がくかう》へ行っていた。「今日はいい天気だと思います」と言った。", "国は変わらない。"].map((x) => G.yomuDan(x)), { p: 0, o: 0 }); }""")
+        page.locator('[data-hiku="suikou"]').click()
+        page.wait_for_timeout(150)
+        toru(page, out / f"{tag}-g0-suikou.png")
+        n = page.locator("#suikou-retsu .nao").count()
+        page.locator("#suikou-retsu .nao").first.locator("button").nth(2).click()       # 学 は殘す
+        must(page.locator("#suikou-retsu .nao").count() == n - 1, "推敲の「殘す」")
+        page.locator("#toru-subete").click()
+        g = page.evaluate(GENKOU)
+        must([d["m"] for d in g["dan"]] == ["私は学校へ行つてゐた。「今日はいい天氣だと思ひます」と言つた。", "國は變はらない。"], f"推敲を採る {g['dan']}")
+        must(g["dan"][0]["s"] == [{"t": "rubi", "s": 2, "e": 4, "y": "がくかう"}], f"推敲でふりがなが殘る {g['dan'][0]['s']}")
+        page.locator("#modosu").click()
+        must(page.evaluate(GENKOU)["dan"][1]["m"] == "国は変わらない。", "推敲は一手で戻る")
+        page.locator('#hikidashi section:not([hidden]) .tojiru').click()
     elif os.environ.get("YATATE_SHOTS_FUDE"):
         bad.append("web/dist が無い（./web/build.sh を先に）")
 
@@ -334,11 +362,21 @@ def tamesu(page, base, kind, tag, out, bad):
     page.evaluate(NOSERU, NAGAI)
     page.evaluate(TOTONOU)
     kazu = 0
-    for yoshi, ji, gyou, tobira in (("a4yoko", 20, 20, "nashi"), ("b6", 40, 16, "nashi"), ("b5", 30, 12, "aru"), ("a4", 17, 7, "nashi"), ("a5", 20, 10, "nashi")):
-        page.evaluate("([yoshi, jizume, gyou, tobira]) => { Object.assign(window.genkou.g.han, { yoshi, jizume, gyou, tobira }); window.genkou.shitami(true); }", [yoshi, ji, gyou, tobira])
+    for yoshi, ji, gyou, tobira, taisai in (("a4yoko", 20, 20, "nashi", "hira"), ("b6", 40, 16, "nashi", "hira"), ("b5", 30, 12, "aru", "hira"), ("a4", 17, 7, "nashi", "hira"),
+                                             ("b6", 25, 9, "aru", "wasou"), ("a5", 20, 10, "nashi", "wasou"), ("a5", 20, 10, "nashi", "hira")):
+        page.evaluate("([yoshi, jizume, gyou, tobira, taisai]) => { Object.assign(window.genkou.g.han, { yoshi, jizume, gyou, tobira, taisai }); window.genkou.shitami(true); }", [yoshi, ji, gyou, tobira, taisai])
         m = page.evaluate(SURI)
-        bad += [f"{tag} 刷る {yoshi} {ji}×{gyou}: {b}" for b in m["bad"]]
+        bad += [f"{tag} 刷る {taisai} {yoshi} {ji}×{gyou}: {b}" for b in m["bad"]]
         kazu = m["mai"]
+        if taisai == "wasou" and yoshi == "a5":
+            page.wait_for_timeout(150)
+            toru(page, out / f"{tag}-g7-wasou.png")
+            if kind == "chromium":
+                page.emulate_media(color_scheme="light")
+                pdf = page.pdf(prefer_css_page_size=True, print_background=False)   # 背景を刷らない設定でも罫と魚尾は出る
+                (out / f"{tag}-g7.pdf").write_bytes(pdf)
+                must(len(re.findall(rb"/Type\s*/Page\b", pdf)) == kazu, f"和裝の PDF の頁數（下見は {kazu}丁）")
+                page.emulate_media(color_scheme="dark" if tag.endswith("dark") else "light")
     page.wait_for_timeout(150)
     toru(page, out / f"{tag}-g6-shitami.png")
     page.evaluate("() => window.genkou.shitami(false)")

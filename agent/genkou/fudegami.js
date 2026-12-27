@@ -31,7 +31,7 @@ export function kakikaheru(d, mae, ato) {
     at -= x.length;
     if (x === y) continue;
     const c = chigau(x, y);
-    out = K.kaeru(out, at + c.s, at + c.e, c.ins);
+    out = K.naosu(out, at + c.s, at + c.e, c.ins);
   }
   return out;
 }
