@@ -125,6 +125,16 @@ android.shirushi = ["bungoka"]
 web.ari = "web/fude.js: core.bungoka("
 
 [[kinou]]
+na = "文体を変へず、字と仮名遣ひだけ正字正かなへ直す（推敲）"
+kuchi = ["yatate_seikana", "yatate_seikana_kaki"]
+iphone.mada = "核には在る。橋にまだ出してゐない"
+iphone.shirushi = ["seikana("]
+android.mada = "核には在る。橋にまだ出してゐない"
+android.shirushi = ["seikana("]
+web.ari = "agent/genkou/genkou.js: core.seikana("
+web.chu = "書記の原稿の頁だけ。鍵盤の頁には出してゐない"
+
+[[kinou]]
 na = "直した所と、残つた口語を見せる"
 kuchi = ["yatate_bungoka_kaki", "yatate_kenten"]
 iphone.ari = "ios/Sources/View/SakubunView.swift: kenten("
