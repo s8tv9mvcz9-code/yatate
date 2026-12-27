@@ -111,7 +111,9 @@ fn eos(s: &State, fixed: bool) -> i32 {
     // 用言（動詞・形容詞の ID）で終はる道には数へない。用言の表記の違ひ（「参る」と「まゐる」）は
     // 品詞 ID の細かな違ひ（補助動詞かどうか）で文末の費用が大きく変はり、語の選び方を歪める。
     // 文末で効かせたいのは「助詞か名詞か」（「よ」と「世」）の取り違へである。
-    if s.kind == Kind::Jiritsu as usize && (s.cid as usize) < NOUN_CID_MIN {
+    // 連體詞（各・彼の）は用言ではないので數へる。
+    if s.kind == Kind::Jiritsu as usize && (s.cid as usize) < NOUN_CID_MIN && s.cid != RENTAISHI_CID
+    {
         return 0;
     }
     match gendai::connection(s.cid, gendai::EOS_CID) {
@@ -119,6 +121,9 @@ fn eos(s: &State, fixed: bool) -> i32 {
         None => 0,
     }
 }
+
+/// 連體詞の品詞 ID。
+const RENTAISHI_CID: u16 = 560;
 
 /// これ以上の品詞 ID は名詞・代名詞・接尾など（活用しない語）。
 const NOUN_CID_MIN: usize = 1281;
@@ -323,7 +328,9 @@ pub(crate) mod kakari {
 
     /// 格助詞（azooKey の品詞 ID）— から・が・で・と・に・にて・へ・より・を。「の」（153）は
     /// 体言に係るので入れない。
-    const KAKU_CIDS: [u16; 9] = [147, 148, 149, 150, 151, 152, 154, 155, 156];
+    /// 副詞化の「に」（329）と引用の「と」（164）も用言が受けるので、同じに數へる
+    /// ——數へないと、格助詞の「に」では通らない道（朝に松）が、副詞化の「に」で拔ける。
+    const KAKU_CIDS: [u16; 11] = [147, 148, 149, 150, 151, 152, 154, 155, 156, 164, 329];
 
     /// ID を持たない文語の付属語のうち、格助詞として係るもの。
     const KAKU_BUNGO: [&str; 6] = ["を", "に", "へ", "より", "から", "にて"];
@@ -397,6 +404,81 @@ pub(crate) mod kakari {
     }
 }
 
+// ── 名詞と用言の取り違へ ─────────────────────────────────────
+
+/// 助詞に續く用言が、同じ讀みの名詞や、助詞ごと呑んだ漢語に化けるのを止める。
+///
+/// 連接の表は隣の二語しか見ないので、名詞どうしの繋がり（道｜配布）と、助詞の後の名詞（電車は｜蛙）を安く見積もる。
+/// どちらも、助詞で切つて用言で讀む道（道は｜言ふ・電車は｜歸る）が在る時だけ、名詞の側を少し重くする。
+/// 重しは切り方を比べる幅（[`KIRI_HABA`]）に收まる大きさで、終ひの判斷は語の三つ組がする（資料｜配布 は殘る）。
+mod magire {
+    use super::{gendai, Pos, State, Word, NOUN_CID_MIN};
+    use crate::jisho;
+
+    /// 名詞の直後で、助詞＋用言とも讀める漢語（學區・配布・模索）。
+    const NOMI: i32 = 2000;
+    /// 「は」「も」の後の言ひ切りの、用言とも讀める名詞（蛙・北・松）。
+    const IIKIRI: i32 = 1500;
+    /// 同じく、過去の「た」で言ひ切る形とも讀める名詞（來た と 北）。連接の表は「は」から「來た」へを特に重く見る。
+    const IIKIRI_TA: i32 = 3000;
+    const JOSHI: [char; 8] = ['が', 'を', 'に', 'は', 'も', 'と', 'で', 'へ'];
+
+    fn meishi(w: &Word) -> bool {
+        w.pos == Pos::Jiritsu && w.lcid != gendai::NO_CID && w.lcid as usize >= NOUN_CID_MIN
+    }
+
+    /// 言ひ切れる用言（書く・來た・白い）が、漢字と送り假名の形で辭書に在るか。
+    fn yougen(yomi: &str) -> bool {
+        yomi.chars().count() >= 2
+            && yomi
+                .chars()
+                .last()
+                .is_some_and(|c| "うくぐすつぬふぶむゆるただい".contains(c))
+            && jisho::lookup(yomi).iter().any(|w| {
+                w.pos == Pos::Jiritsu
+                    && ((13..=146).contains(&w.lcid) || (561..=1280).contains(&w.lcid))
+                    && w.surface.chars().last() == yomi.chars().last()
+                    && w.surface.chars().any(super::is_kanji_char)
+            })
+    }
+
+    pub(super) fn cost(w: &Word, yomi: &str, owari: bool) -> (i32, i32) {
+        if !meishi(w) {
+            return (0, 0);
+        }
+        let mut c = yomi.chars();
+        let nomu = c.next().is_some_and(|c| JOSHI.contains(&c)) && yougen(c.as_str());
+        (
+            if nomu { NOMI } else { 0 },
+            if !owari || !yougen(yomi) {
+                0
+            } else if yomi.ends_with(['た', 'だ']) {
+                IIKIRI_TA
+            } else {
+                IIKIRI
+            },
+        )
+    }
+
+    pub(super) fn ato(prev: &State, (nomi, iikiri): (i32, i32)) -> i32 {
+        let Some((_, _, Some(p))) = prev.back else {
+            return 0;
+        };
+        if meishi(&p) {
+            nomi
+        } else if p.pos == Pos::Fuzoku
+            && matches!(
+                p.surface,
+                "は" | "も" | "が" | "を" | "に" | "へ" | "と" | "で" | "とか"
+            )
+        {
+            iikiri
+        } else {
+            0
+        }
+    }
+}
+
 // ── 係り結び ────────────────────────────────────────────────
 //
 // 文語の文法の規則——係助詞「ぞ・なむ・や・か」を受ける文末（結び）は**連体形**、「こそ」は
@@ -425,6 +507,8 @@ pub const SETSUZOKU_PENALTY: i32 = 3000;
 /// - **完了・存続の「り」**は四段の已然形（え段）・サ変の未然形「せ」に付く。体言・一段や二段の
 ///   動詞（「慣れ」「捧げ」。品詞 ID 617〜625・636〜674）の直後や、え段で終はらない語の後には付かない
 ///   ——「白骨と汝り」「白骨と慣れり」は立たない。
+///
+/// - **過去の「き」**は連用形に付く。助詞の直後には付かない——「今日はよき」の よき は 良き で、よ＋き ではない。推量の「む」も未然形に付き、助詞には付かない（逃れ出でむ の で＋む）。
 ///
 /// 出典は学校文法の助動詞の接続（『中等文法』文語〈文部省、昭和十九年〉の助動詞の表、
 /// 山田孝雄『日本文法学概論』）。仮名の表記（「らむ」「り」）だけを見るので、漢字の「理」「里」や
@@ -482,6 +566,16 @@ pub(crate) mod setsuzoku {
     /// 終止形に付く文語の助動詞の形（現代語の文に出ない形だけ）。
     const SHUSHI_BUNGO: [&str; 7] = ["らむ", "らん", "らめ", "らし", "べけれ", "まじ", "まじき"];
 
+    /// 過去の「き」の前に立てない助詞。連用形に付くので、用言か、完了の「に」「て」・「たり」「なり」「ざり」などの後に
+    /// だけ立つ。「は｜よ｜き」「を｜き｜どうして」のやうに、一字の き が助詞の後へ紛れ込むのを止める。
+    const KI_NO_MAE_NI_TATANAI: [&str; 24] = [
+        "は", "が", "を", "も", "よ", "の", "へ", "で", "と", "や", "か", "ぞ", "ね", "な", "さ",
+        "ば", "ど", "から", "まで", "より", "には", "では", "とは", "こそ",
+    ];
+
+    /// 名詞の接尾の前に立てない助詞。「の」「と」「や」の後は、接尾の品詞を持つ名詞（山の上・犬と猫達）が來る。
+    const SETSUBI_NO_MAE_NI_TATANAI: [&str; 7] = ["は", "が", "を", "も", "へ", "に", "で"];
+
     fn jodoushi(w: &Word) -> bool {
         w.pos == Pos::Fuzoku && (RENYOU.contains(&w.surface) || SHUSHI_BUNGO.contains(&w.surface))
     }
@@ -514,6 +608,14 @@ pub(crate) mod setsuzoku {
                 || (617..=625).contains(&p.rcid)
                 || (636..=674).contains(&p.rcid)
                 || !E_DAN.contains(last)
+        } else if w.surface == "き" && w.pos == Pos::Fuzoku {
+            p.pos == Pos::Fuzoku && KI_NO_MAE_NI_TATANAI.contains(&p.surface)
+        } else if w.surface == "む" && w.pos == Pos::Fuzoku {
+            // 完了の「ぬ」の未然形 な ＋ む（咲きなむ）は立つ
+            p.pos == Pos::Fuzoku && p.surface != "な" && KI_NO_MAE_NI_TATANAI.contains(&p.surface)
+        } else if (1298..=1305).contains(&w.lcid) && w.surface.chars().all(super::is_kanji_char) {
+            // 名詞の接尾（作・兵・末）は名詞に付き、助詞の後には立たない
+            p.pos == Pos::Fuzoku && SETSUBI_NO_MAE_NI_TATANAI.contains(&p.surface)
         } else if matches!(w.surface, "て" | "ず") && w.pos == Pos::Fuzoku {
             okuri_kake(&p)
         } else {
@@ -753,8 +855,8 @@ struct Slot {
 /// 2 と 3 で二つの採点表の点は同じで、3 は百字で倍近く遅いので 2 にした。
 pub const CTX_BEAM: usize = 2;
 
-/// 状態の集まりへ、より安い道なら入れる。
-fn relax(slot: &mut Slot, cand: State) {
+/// 状態の集まりへ、より安い道なら入れる。返すのは、合流した状態の番號と、別の状態を押し退けたか。
+fn relax(slot: &mut Slot, cand: State) -> Option<(usize, bool)> {
     let group = slot
         .groups
         .entry((cand.kind, cand.cid, cand.pend, musubi::key(cand.musubi)))
@@ -763,12 +865,12 @@ fn relax(slot: &mut Slot, cand: State) {
         if cand.cost < slot.states[i].cost {
             slot.states[i] = cand;
         }
-        return;
+        return Some((i, false));
     }
     if group.len() < CTX_BEAM {
         group.push(slot.states.len());
         slot.states.push(cand);
-        return;
+        return Some((slot.states.len() - 1, false));
     }
     // 組が満ちてゐれば、最も高い状態より安いときだけ入れ替へる
     // （費用が同じなら番号の小さい方を残す——決定的にするため）
@@ -782,6 +884,123 @@ fn relax(slot: &mut Slot, cand: State) {
     let w = &slot.states[worst];
     if (cand.cost, cand.ctx) < (w.cost, w.ctx) {
         slot.states[worst] = cand;
+        return Some((worst, true));
+    }
+    None
+}
+
+/// 格子の一状態に入つて來る邊（前の位置・前の状態・語・其處までの費用）。
+type Hen = (usize, usize, Option<Word>, i32);
+/// 位置ごと・状態ごとの邊。
+type Hens = Vec<Vec<Vec<Hen>>>;
+
+/// 一番安い邊より是だけ高い邊は殘さない。
+const HEN_HABA: i32 = 9000;
+
+fn relax_hen(slot: &mut Slot, cand: State, hens: Option<&mut Vec<Vec<Hen>>>) {
+    let at = relax(slot, cand);
+    let (Some((i, oshinoke)), Some(hens)) = (at, hens) else {
+        return;
+    };
+    hens.resize(slot.states.len().max(hens.len()), Vec::new());
+    if oshinoke {
+        hens[i].clear();
+    }
+    let (p, si, w) = cand.back.expect("辺は前を持つ");
+    if cand.cost <= slot.states[i].cost + HEN_HABA {
+        hens[i].push((p, si, w, cand.cost));
+    }
+}
+
+/// 文節の切り方の違ふ道を、安い順に `n` 本まで（道と、文末までの費用）。
+fn michi_n(yomi: &str, n: usize) -> Vec<(i32, Vec<PathNode>)> {
+    use std::cmp::Reverse;
+    if yomi.is_empty() {
+        return Vec::new();
+    }
+    let owari = yomi.len();
+    let mut hens: Hens = vec![Vec::new(); owari + 1];
+    let slots = forward_hen(yomi, false, State::bos(), Some(&mut hens));
+    // 後ろから辿る。殘りの見積もりは其の状態の費用そのもの（一番安い道なので外れない）
+    // 節: 位置・状態・後ろの費用・（後ろの節, 語の始まりと終はり, 語）
+    let mut fushi: Vec<(usize, usize, i32, usize, usize, Option<Word>)> = Vec::new();
+    let mut heap = std::collections::BinaryHeap::new();
+    for (i, st) in slots[owari].states.iter().enumerate() {
+        if st.kind == BOS {
+            continue;
+        }
+        let e = eos(st, false) + kakari::at_end(st.pend, false) + musubi::at_end(st.musubi, false);
+        fushi.push((owari, i, e, usize::MAX, owari, None));
+        heap.push(Reverse((st.cost + e, fushi.len() - 1)));
+    }
+    let mut out: Vec<(i32, Vec<PathNode>)> = Vec::new();
+    let mut mita: std::collections::HashSet<Vec<usize>> = std::collections::HashSet::new();
+    let mut kai = 0;
+    while let Some(Reverse((hiyou, f))) = heap.pop() {
+        kai += 1;
+        if kai > MICHI_KAI {
+            break;
+        }
+        let (pos, si, ato, ..) = fushi[f];
+        if out.first().is_some_and(|(c, _)| hiyou > c + KIRI_HABA) {
+            break;
+        }
+        if pos == 0 {
+            let mut path = Vec::new();
+            let mut at = f;
+            while fushi[at].3 != usize::MAX {
+                let (p, _, _, tsugi, q, word) = fushi[at];
+                path.push(PathNode {
+                    yomi: yomi[p..q].to_string(),
+                    word,
+                    kind: node_kind(&word),
+                });
+                at = tsugi;
+            }
+            if mita.insert(sakai(&path)) {
+                out.push((hiyou, path));
+                if out.len() == n {
+                    break;
+                }
+            }
+            continue;
+        }
+        for &(p, psi, w, c) in &hens[pos][si] {
+            let naka = c - slots[p].states[psi].cost;
+            let ato2 = ato + naka;
+            fushi.push((p, psi, ato2, f, pos, w));
+            heap.push(Reverse((slots[p].states[psi].cost + ato2, fushi.len() - 1)));
+        }
+    }
+    out
+}
+
+/// 比べる切り方の數。正しい切り方は、普段の文の 86% で一番目に、96% で八番目までに在る（`examples/kiri_tenjou.rs`）。
+const KIRI: usize = 8;
+/// 一番安い切り方より是だけ高い切り方は比べない。廣げても採點は變はらず、遲くなるだけだつた。
+const KIRI_HABA: i32 = 2000;
+/// 道を探す手數の上限。
+const MICHI_KAI: usize = 4000;
+
+/// 道の文節の始まりの位置（同じ切り方の道を一つに疊む鍵）。
+fn sakai(path: &[PathNode]) -> Vec<usize> {
+    let (mut at, mut mae, mut out) = (0, None, Vec::new());
+    for n in path {
+        if hajimari(n.kind, mae) {
+            out.push(at);
+        }
+        mae = Some(n.kind);
+        at += n.yomi.len();
+    }
+    out
+}
+
+/// 此の種の節が、新しい文節を起こすか。
+fn hajimari(kind: Kind, mae: Option<Kind>) -> bool {
+    match kind {
+        Kind::Fuzoku => false,
+        Kind::Unknown => mae != Some(Kind::Unknown),
+        Kind::Jiritsu => true,
     }
 }
 
@@ -873,6 +1092,11 @@ pub fn segment_in(context: &str, yomi: &str) -> Vec<Bunsetsu> {
 
 /// 格子を前から張る。`seed` は位置 0 の状態（文頭、または前の文脈を引き継いだ状態）。
 fn forward(yomi: &str, fixed: bool, seed: State) -> Vec<Slot> {
+    forward_hen(yomi, fixed, seed, None)
+}
+
+/// [`forward`] と同じで、`hens` を渡せば邊も殘す（切り方を幾つも比べる變換だけが使ふ）。
+fn forward_hen(yomi: &str, fixed: bool, seed: State, mut hens: Option<&mut Hens>) -> Vec<Slot> {
     let n = yomi.len();
     let tango = is_tango(yomi);
     let mut slots: Vec<Slot> = vec![Slot::default(); n + 1];
@@ -892,6 +1116,21 @@ fn forward(yomi: &str, fixed: bool, seed: State) -> Vec<Slot> {
             })
             .collect();
         let ch_len = rest.chars().next().map(|c| c.len_utf8()).unwrap_or(0);
+        // 語ごとの、名詞と用言の取り違への費用（名詞の後に置くとき, は・も の後に置くとき）
+        let magire: Vec<(i32, i32)> = words
+            .iter()
+            .map(|(len, w)| {
+                if fixed {
+                    (0, 0)
+                } else {
+                    magire::cost(
+                        w,
+                        &rest[..*len],
+                        matches!(rest[*len..].chars().next(), None | Some('。' | '．')),
+                    )
+                }
+            })
+            .collect();
         for si in 0..slots[pos].states.len() {
             let prev = slots[pos].states[si];
             if prev.cost >= INF {
@@ -899,7 +1138,7 @@ fn forward(yomi: &str, fixed: bool, seed: State) -> Vec<Slot> {
             }
 
             // ① 辞書の前方一致
-            for ((len, w), &id) in words.iter().zip(&ids) {
+            for (((len, w), &id), &mag) in words.iter().zip(&ids).zip(&magire) {
                 let kind = node_kind(&Some(*w));
                 let (mm, mid) = meaning(&prev, w);
                 let (pp, ctx) = pair(&prev, w, id);
@@ -914,12 +1153,13 @@ fn forward(yomi: &str, fixed: bool, seed: State) -> Vec<Slot> {
                     + mm
                     + pp
                     + setsuzoku::cost(&prev, w)
+                    + magire::ato(&prev, mag)
                     - if fixed {
                         0
                     } else {
                         setsuzoku::bungo_modoshi(&prev, w, tango)
                     };
-                relax(
+                relax_hen(
                     &mut slots[pos + len],
                     State {
                         kind: kind as usize,
@@ -931,6 +1171,7 @@ fn forward(yomi: &str, fixed: bool, seed: State) -> Vec<Slot> {
                         cost,
                         back: Some((pos, si, Some(*w))),
                     },
+                    hens.as_deref_mut().map(|h| &mut h[pos + len]),
                 );
             }
 
@@ -946,7 +1187,7 @@ fn forward(yomi: &str, fixed: bool, seed: State) -> Vec<Slot> {
                 let (close, pend) = kakari::after_char(prev.pend, first, fixed);
                 let (close2, musubi) = musubi::after_char(prev.musubi, first, fixed);
                 let cost = prev.cost + into + UNKNOWN_CHAR_COST + close + close2;
-                relax(
+                relax_hen(
                     &mut slots[pos + ch_len],
                     State {
                         kind: kind as usize,
@@ -962,6 +1203,7 @@ fn forward(yomi: &str, fixed: bool, seed: State) -> Vec<Slot> {
                         cost,
                         back: Some((pos, si, None)),
                     },
+                    hens.as_deref_mut().map(|h| &mut h[pos + ch_len]),
                 );
             }
         }
@@ -1661,33 +1903,71 @@ pub fn segment(yomi: &str) -> Vec<Bunsetsu> {
     segment_plain(yomi)
 }
 
-/// 符号の無い読みを文節へ分ける。
-fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
-    let path = best_path(yomi, false);
-    if path.is_empty() {
-        return Vec::new();
+/// 切り方の違ふ組み方を、道の安い順に `n` 個まで（同音の選びを掛ける前。調べ物用にも使ふ）。
+pub fn kumikata(yomi: &str, n: usize) -> Vec<(i32, Vec<Bunsetsu>)> {
+    let mut out: Vec<(i32, Vec<Bunsetsu>)> = Vec::new();
+    let mut oboe = Kumioboe::new();
+    for (c, path) in michi_n(yomi, n) {
+        let segs = kumu(path, &mut oboe);
+        let onaji = |a: &[Bunsetsu]| {
+            a.len() == segs.len() && a.iter().zip(&segs).all(|(x, y)| x.yomi == y.yomi)
+        };
+        if !out.iter().any(|(_, a)| onaji(a)) {
+            out.push((c, segs));
+        }
     }
+    out
+}
+
+/// 切り方の違ふ道を、語の竝び（`表記/讀み/種別・品詞 ID`）で見る（調べ物用）。
+#[doc(hidden)]
+pub fn kiri_michi(yomi: &str, n: usize) -> Vec<(i32, String)> {
+    let miru = |p: &PathNode| match &p.word {
+        Some(w) => format!(
+            "{}/{}/{}{}",
+            w.surface,
+            p.yomi,
+            if p.kind == Kind::Fuzoku { "付" } else { "自" },
+            w.lcid
+        ),
+        None => format!("{}/不", p.yomi),
+    };
+    michi_n(yomi, n)
+        .into_iter()
+        .map(|(c, p)| (c, p.iter().map(miru).collect::<Vec<_>>().join(" ")))
+        .collect()
+}
+
+/// 一度組んだ文節の控へ。切り方の違ふ道も、大半の文節は同じ。
+type Kumioboe = std::collections::HashMap<String, Bunsetsu>;
+
+fn build_oboe(nodes: &[PathNode], oboe: &mut Kumioboe) -> Bunsetsu {
+    let mut kagi = String::new();
+    for n in nodes {
+        kagi.push_str(&n.yomi);
+        if let Some(w) = &n.word {
+            kagi.push_str(&format!("\t{}\t{}\t{}", w.surface, w.lcid, w.rcid));
+        }
+        kagi.push('\n');
+    }
+    oboe.entry(kagi).or_insert_with(|| build(nodes)).clone()
+}
+
+/// 語の道を文節へ纏め、境の規則と表記の度數を掛ける。
+fn kumu(path: Vec<PathNode>, oboe: &mut Kumioboe) -> Vec<Bunsetsu> {
     let mut out: Vec<Bunsetsu> = Vec::new();
     let mut group: Vec<PathNode> = Vec::new();
     let mut prev_kind: Option<Kind> = None;
-    // 頭の語と、其の読み（音便で綴りを替へて引いた語は、語の読みと打つた読みが違ふ）
-    let atama = path[0].word.map(|w| (w, path[0].yomi.clone()));
-    let hitotsu = path.len() == 1;
     for node in path {
-        let starts_new = match node.kind {
-            Kind::Fuzoku => false,
-            Kind::Unknown => prev_kind != Some(Kind::Unknown),
-            Kind::Jiritsu => true,
-        };
-        if starts_new && !group.is_empty() {
-            out.push(build(&group));
+        if hajimari(node.kind, prev_kind) && !group.is_empty() {
+            out.push(build_oboe(&group, oboe));
             group = Vec::new();
         }
         prev_kind = Some(node.kind);
         group.push(node);
     }
     if !group.is_empty() {
-        out.push(build(&group));
+        out.push(build_oboe(&group, oboe));
     }
     // 連用形の後の助動詞を漢語に呑ませない（國語の規則表の「助動詞の境」）
     sakaime(&mut out);
@@ -1695,8 +1975,27 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
     he_sakai(&mut out);
     // 同じ読みの語を書き手の習ひ（青空文庫の本文での表記の度数）で並べる。規則（仮名書き・語の組）はこの後に掛かる
     hyouki_erabi(&mut out);
-    // 同音の語を、本文での語の続きやすさで文として選ぶ（青空文庫の三つ組）
-    crate::mitsugumi::erabu(&mut out);
+    out
+}
+
+/// 符號の無い讀みを文節へ分ける。
+fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
+    let mut michi = michi_n(yomi, KIRI);
+    if michi.is_empty() {
+        return Vec::new();
+    }
+    // 頭の語と、其の讀み（音便で綴りを替へて引いた語は、語の讀みと打つた讀みが違ふ）
+    let path = &michi[0].1;
+    let atama = path[0].word.map(|w| (w, path[0].yomi.clone()));
+    let hitotsu = path.len() == 1;
+    let mut oboe = Kumioboe::new();
+    let mut out = crate::mitsugumi::kiri(
+        michi
+            .drain(..)
+            .map(|(c, p)| (c, kumu(p, &mut oboe)))
+            .collect(),
+    );
+
     if let ([seg], Some((w, y))) = (&mut out[..], &atama) {
         meishi_joshi(seg, w, y, hitotsu);
     }

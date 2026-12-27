@@ -201,6 +201,9 @@ def collect(src: str, min_value: float):
             continue
         if is_kana(surface) and surface not in (yomi, ruby):
             continue
+        # 「辛い」の讀みの一字目だけを採つた誤りの見出し（つく・かく・つかった）。正しいのは つらい・からい・がらい
+        if surface.startswith("辛") and yomi[0] in "つか" and surface[1:] == yomi[1:]:
+            continue
         if NO_PHRASE.search(surface):
             continue
         if len(surface) == 1 and (surface == ruby or (surface == yomi and 1283 <= lcid <= 1293)):
