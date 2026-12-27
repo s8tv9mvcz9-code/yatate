@@ -58,7 +58,7 @@ function drawOboe(fude) {
     b.type = 'button';
     b.addEventListener('click', () => forget(p.yomi, p.surface));
     td.append(b);
-    tr.append(el('td', '', p.yomi), el('td', '', p.surface), el('td', '', kind), td);
+    tr.append(el('td', '', p.yomi), el('td', '', fude.core.seiji(p.surface)), el('td', '', kind), td);
     return tr;
   };
   const { oboe, oshie } = fude.oboe();
@@ -88,13 +88,13 @@ function bindOboe(fude) {
         ? [...d.oboe, ...Object.entries(d.oshie).flatMap(([y, l]) => l.toReversed().map((s) => [y, s]))]
         : Object.entries(d).flatMap(([y, m]) => Object.keys(m).map((s) => [y, s]));   // 昔の形
       const n = fude.teachAll(pairs);
-      setStatus(`${n} 対を読み込みました。${n < pairs.length ? `現代の綴りの ${pairs.length - n} 対は外しました。` : ''}`);
+      setStatus(`${n} 對を讀み込みました。${n < pairs.length ? `現代の綴りの ${pairs.length - n} 對は外しました。` : ''}`);
     } catch {
-      setStatus('読み込めませんでした（JSON が壊れてゐます）。');
+      setStatus('讀み込めませんでした（JSON が壞れてゐます）。');
     }
   });
   $('#forget').addEventListener('click', () => {
-    if (confirm('覚えた対を全部忘れます。よろしいですか。')) fude.forgetAll();
+    if (confirm('覺えた對を全部忘れます。よろしいですか。')) fude.forgetAll();
   });
 }
 
@@ -105,6 +105,9 @@ function ou() {
   if (p.contains(document.activeElement)) {
     const kakure = p.getBoundingClientRect().bottom + 8 - $('#dai').getBoundingClientRect().top;
     if (kakure > 0) scrollBy(0, kakure);
+    // 頁を左へ讀み進めた先から打ち始めたら、紙へ戻る
+    const m = $('main').getBoundingClientRect(), w = p.getBoundingClientRect();
+    if (w.right > m.right + 1 || w.left < m.left - 1) p.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   if (p.scrollWidth <= p.clientWidth) return;
   const sel = getSelection();
@@ -125,7 +128,7 @@ function ou() {
 try {
   const fude = await Fude.load({
     dock: $('#dai'),
-    onBytes: (n) => setStatus(`辞書を読み込んでゐます… ${(n / 1e6).toFixed(0)}MB`),
+    onBytes: (n) => setStatus(`辭書を讀み込んでゐます… ${(n / 1e6).toFixed(0)}MB`),
     say: setStatus,
     onBungo: drawBungo,
     onDraw: ({ core }) => { paintBoard(core); requestAnimationFrame(ou); },
@@ -137,13 +140,13 @@ try {
   fude.attach($('#paper'));
   $('#paper').addEventListener('focus', () => requestAnimationFrame(ou));
   $('#board-wrap').addEventListener('toggle', () => paintBoard(fude.core));
-  setStatus('用意が出来ました。打つた字は、このブラウザの外へ出ません。');
+  setStatus('用意が出來ました。打つた字は、このブラウザの外へ出ません。');
   if (!matchMedia('(pointer: coarse)').matches) $('#paper').focus();
   // 二度目からは通信無しでも開ける（頁と辞書を端末に置いておく）。
   // LAN の http（書記の /ime/）ではブラウザが許さないので、開くたびに配り手へ確かめに行く
   if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
   else $('#nidome').textContent = 'この番地は https でないので、開く時は通信が要ります。';
 } catch (e) {
-  setStatus('辞書を読み込めませんでした。頁を開き直してください。');
+  setStatus('辭書を讀み込めませんでした。頁を開き直してください。');
   console.error(e);
 }

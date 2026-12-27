@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>矢立 — web 版</title>
-<meta name="description" content="歴史的仮名遣ひで打ち、正字で書く。iPhone・Android の矢立と同じ変換が、頁の中だけで動く。">
+<meta name="description" content="歷史的假名遣ひで打ち、正字で書く。iPhone・Android の矢立と同じ變換が、頁の中だけで動く。">
 <!-- 空の favicon。置かないとブラウザが /favicon.ico を取りに行き、
      「この頁は何も取りに行かない」といふ約束に穴が開いたやうに見える。 -->
 <link rel="icon" href="data:,">
@@ -15,25 +15,23 @@
 
 <header>
   <h1>矢立<span class="yomi">やたて</span></h1>
-  <p class="lead">歴史的仮名遣ひで打ち、正字で書く。変換は iPhone・Android の矢立と同じです。</p>
-  <p class="note" id="status" role="status">辞書を読み込んでゐます…</p>
 </header>
 
 <section aria-label="紙">
   <div id="paper" contenteditable="true" spellcheck="false" autocapitalize="off" autocorrect="off"
        role="textbox" aria-multiline="true" aria-label="編輯欄"
        data-placeholder="ここへ書く"></div>
-  <p class="note">確定した字は、紙の上で直に書き換へられます。直した字は覚えて、次から先に出します。</p>
+  <p class="note">確定した字は、紙の上で直に書き換へられます。直した字は覺えて、次から先に出します。</p>
+  <p class="note" id="status" role="status">辭書を讀み込んでゐます…</p>
+  <p class="lead">歷史的假名遣ひで打ち、正字で書く。變換は iPhone・Android の矢立と同じです。</p>
 </section>
-
-<div id="dai"></div>
 
 <section id="bungo" hidden aria-labelledby="bungo-h">
   <h2 id="bungo-h">文語に直した所</h2>
   <ul id="kaki"></ul>
   <div id="nokori-wrap" hidden>
-    <h3>口語が残つてゐる所</h3>
-    <p class="note">語の見分けが要る形は、文を壊さないやう機械では直しません。</p>
+    <h3>口語が殘つてゐる所</h3>
+    <p class="note">語の見分けが要る形は、文を壞さないやう機械では直しません。</p>
     <ul id="nokori"></ul>
   </div>
 </section>
@@ -43,41 +41,42 @@
   <div id="board" aria-hidden="true"></div>
   <p class="note">
     鍵は刻印ではなく位置で決まります。大きい字がそのままの面、小さい字が「前置」を押した後の面です。
-    色の濃い鍵ほど、次に来やすい字です。
+    色の濃い鍵ほど、次に來やすい字です。
   </p>
 </details>
 
 <details id="oboe-wrap">
-  <summary>覚えたこと（<span id="oboe-count">0</span>）</summary>
+  <summary>覺えたこと（<span id="oboe-count">0</span>）</summary>
   <table id="oboe">
-    <thead><tr><th>読み</th><th>字</th><th>使つた数</th><th></th></tr></thead>
+    <thead><tr><th>讀み</th><th>字</th><th>使つた數</th><th></th></tr></thead>
     <tbody></tbody>
   </table>
   <p class="actions">
     <button type="button" id="export">書き出す</button>
-    <label class="button" for="import-file">読み込む</label>
+    <label class="button" for="import-file">讀み込む</label>
     <input type="file" id="import-file" accept="application/json" hidden>
     <button type="button" id="forget" class="danger">全部忘れる</button>
   </p>
   <p class="note">
-    読みと字の対だけを、このブラウザの中に置きます。書き出したファイルは別の機のブラウザへ持つて行けます。
+    讀みと字の對だけを、このブラウザの中に置きます。書き出したファイルは別の機のブラウザへ持つて行けます。
   </p>
 </details>
 
 <footer>
   <h2>通信について</h2>
   <p>
-    通信するのは、この頁と辞書を取りに行くとき（と、新しい版が出てゐないかを見るとき）だけです。
+    通信するのは、この頁と辭書を取りに行くとき（と、新しい版が出てゐないかを見るとき）だけです。
     <span id="nidome">二度目からは通信が無くても開けます。</span>
-    打つた字・変換・覚えたことは、ブラウザの外へ出ません。
+    打つた字・變換・覺えたことは、ブラウザの外へ出ません。
   </p>
   <p class="note">
-    変換を受け持つ wasm には <code>import</code> が一つも無く、外の働きを呼べない造りです
-    （<code>web/check_wasm.py</code> が毎回検めます）。
+    變換を受け持つ wasm には <code>import</code> が一つも無く、外の働きを呼べない造りです
+    （<code>web/check_wasm.py</code> が每囘檢めます）。
   </p>
 </footer>
 
 </main>
+<div id="dai"></div>
 <script type="module" src="yatate.js"></script>
 </body>
 </html>

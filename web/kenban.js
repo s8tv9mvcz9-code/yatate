@@ -11,7 +11,7 @@ const REPEAT_AFTER = 400, REPEAT_EVERY = 80;
 
 // 英数の面（QWERTY）。文語の地図ではないので核は持たず、iPhone・Android の殻と同じ並びを書く。
 const EISU = ['1234567890', 'qwertyuiop', 'asdfghjkl-', 'zxcvbnm,.?'].map((r) => [...r]);
-const MEN = { kana: ['eisu', '英数'], eisu: ['kigou', '記号'], kigou: ['kana', 'かな'] };
+const MEN = { kana: ['eisu', '英數'], eisu: ['kigou', '記號'], kigou: ['kana', 'かな'] };
 
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -55,7 +55,7 @@ export class Kenban {
   /** 空白と改行の名は、いまの段で替はる（iPhone と同じ） */
   label(state = this.state || 'empty') {
     this.state = state;
-    this.spaceKey.textContent = { empty: '空白', kana: '変換', henkan: '次候補' }[state];
+    this.spaceKey.textContent = { empty: '空白', kana: '變換', henkan: '次候補' }[state];
     this.enterKey.textContent = state === 'empty' ? '改行' : '確定';
   }
 

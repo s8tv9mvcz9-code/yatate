@@ -99,7 +99,7 @@ async function shot(name) {
 async function open(page = '') {
   await wd('POST', `${S}/url`, { url: URL_ + page });
   for (let i = 0; i < 100; i++) {
-    if ((await text('#status')).startsWith('用意が出来ました')) return;
+    if ((await text('#status')).startsWith('用意が出來ました')) return;
     await new Promise((r) => setTimeout(r, 200));
   }
   throw new Error(`頁が立たない: ${await text('#status')}`);
@@ -134,7 +134,7 @@ try {
     await clear();
     await keys(HARE);
     assert.equal(await paper(), 'けふはよきてんきなり');
-    assert.equal((await cands())[0], '今日は良き天気なり');
+    assert.equal((await cands())[0], '今日は良き天氣なり');
     await shot('1-teian');
     await keys('Space');
     assert.equal(await text('.preedit .focus'), '今日は');
@@ -149,7 +149,7 @@ try {
   await test('取消で読みへ戻り、変換し直せる', async () => {
     await touch('#undo');
     assert.equal(await js("return document.querySelectorAll('#paper .kata').length"), 0);
-    assert.equal(await paper(), '今日は良き天気なり', '未確定へ戻る');
+    assert.equal(await paper(), '今日は良き天氣なり', '未確定へ戻る');
     await keys('Escape', 'Escape');
     assert.equal(await paper(), '');
   });
@@ -169,7 +169,7 @@ try {
     await key('あ', { dy: 2 * 35 });          // う
     assert.equal(await paper(), 'こむがう');
     await shot('3-garasu');
-    await key('変換');
+    await key('變換');
     await key('確定');
     assert.equal(await paper(), '金剛');
   });
@@ -255,11 +255,11 @@ try {
       return text('#status');
     };
     assert.match(await naosu('きょう', 'きょう', '今日'), /現代の綴り.*けふ/);
-    assert.match(await naosu('ひろ', '広', '緋呂'), /覚えました/);
+    assert.match(await naosu('ひろ', '広', '緋呂'), /覺えました/);
     await clear();
-    await key('は', { dy: 35 }); await key('ら', { dy: 140 });
+    await key('は', { dy: 35 }); await key('ら', { dy: -35 });
     assert.equal((await cands())[0], '緋呂', '教へた語が先に出る');
-    await key('変換');
+    await key('變換');
     assert.equal((await cands()).at(-1), '緋呂', '変換中は末尾');
     await key('確定');
   });
@@ -280,14 +280,14 @@ try {
   await test('記号の面から約物を打ち、踊り字は読みへ積む', async () => {
     await clear();
     await key('か', { dy: 140 });
-    await key('英数'); await key('記号');
+    await key('英數'); await key('記號');
     await shot('7-kigou');
     await key('ゝ');
     await key('かな');
-    await key('ら', { dy: 140 });
+    await key('ら', { dy: -35 });
     assert.equal(await paper(), 'こゝろ');
     await cand('心');
-    await key('英数'); await key('⇧'); await key('A'); await key('記号'); await key('「'); await key('かな');
+    await key('英數'); await key('⇧'); await key('A'); await key('記號'); await key('「'); await key('かな');
     assert.equal(await paper(), '心A「');
     await key('⌫');
     assert.equal(await paper(), '心A');
@@ -324,15 +324,31 @@ try {
     await keys('Escape', 'Escape');
   });
 
+  await test('頁も臺も縱書きで、横の文字が殘らない（鍵盤の圖の他は）', async () => {
+    await clear();
+    await keys(HARE, 'Space');
+    assert.deepEqual(await js(`document.querySelectorAll('details').forEach((d) => { d.open = true; });
+      const o = [], w = (n) => { for (const e of n.querySelectorAll('*')) {
+        if (e.shadowRoot) w(e.shadowRoot);
+        const t = [...e.childNodes].filter((c) => c.nodeType === 3).map((c) => c.data.trim()).join('');
+        if ([...t].length < 2 || ['SCRIPT', 'STYLE', 'TITLE'].includes(e.tagName) || e.closest('#board')) continue;
+        if (!getComputedStyle(e).writingMode.startsWith('vertical') && e.getBoundingClientRect().width) o.push(e.tagName + ' ' + t.slice(0, 14));
+      } }; w(document);
+      document.querySelectorAll('details').forEach((d) => { d.open = false; }); return o;`), []);
+    const x = await js("return all('#cands .cand').slice(0, 2).map((e) => e.getBoundingClientRect().left)");
+    assert.ok(x[0] > x[1], '候補は一番目が右端');
+    await keys('Escape', 'Escape');
+  });
+
   await test('細い画面でも横へはみ出さない', async () => {
     await kaku('春風に櫻の花びら散る');                 // 色の札も出した姿で見る
     await keys('u');
     assert.equal(await js("return all('#iro')[0].hidden"), false);
     const wide = await js(`const d = document.documentElement;
-      document.querySelector('main').style.width = '375px';
-      const m = document.querySelector('main').getBoundingClientRect().right;
+      document.body.style.width = '375px';
+      const m = document.body.getBoundingClientRect().right;
       const over = ['#dock', '#kenban .key', '#paper', '#tools > *'].flatMap(all).filter(e => e.getBoundingClientRect().right > m + 1).map(e => e.id || e.textContent);
-      document.querySelector('main').style.width = ''; return over;`);
+      document.body.style.width = ''; return over;`);
     assert.deepEqual(wide, []);
   });
 
@@ -371,7 +387,7 @@ try {
       assert.equal(await val('ta'), '頭今日は良き天氣なり');
       assert.equal(await text('#kiita'), '頭今日は良き天氣なり', '頁は input で知る');
       await touch('#undo');
-      assert.equal(await val('ta'), '頭今日は良き天気なり');
+      assert.equal(await val('ta'), '頭今日は良き天氣なり', '戻した打ちかけも正字で見える');
       await keys('Enter', 'Enter', 'udg', 'Enter');
       assert.equal(await val('ta'), '頭今日は良き天氣なり\nけふは');
       await js("const e = document.getElementById('ta'); e.setSelectionRange(1, 1)");
