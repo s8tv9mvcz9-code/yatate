@@ -281,6 +281,10 @@ public final class Henkan {
     @discardableResult
     public func backspace() -> Act { act(yatate_henkan_backspace(handle)) }
 
+    /// 「゛」の鍵 — 打ちかけの末尾の字を、濁點・半濁點・小書きの次の形へ替へる。
+    @discardableResult
+    public func nigori() -> Act { act(yatate_henkan_nigori(handle)) }
+
     /// 変換を解いて仮名の段へ戻す（読みは失はない）。
     @discardableResult
     public func unconvert() -> Act { act(yatate_henkan_unconvert(handle)) }

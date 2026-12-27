@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.StaticLayout
@@ -15,13 +16,15 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 // 二行配列（ふたくだり）— 硝子の鍵盤。iOS の FutakudariView の写しである。
 //
-// 行キーは 10 個だけ置き、**段は書き下ろしのスライドで選ぶ**。
-// 縦に滑らせて段（あ〜お）、横に逸らして濁点・半濁点。
-// 指を離した位置の仮名が入る。
+// 行の鍵は 10 個だけ置き、**段は星の運筆で選ぶ**（core/src/hoshi.rs）。觸れると金の星が出る。
+// 離せば あ段、上へ一畫で い、左へ一畫で う、其處から折り返せば え・お。
+// 濁點・半濁點・小書きは「゛」の鍵で、直前の字を替へる。
 //
 //   第二の行（画面左）      第一の行（画面右）
 //     は ま や ら わ          あ か さ た な
@@ -42,18 +45,18 @@ import kotlin.math.roundToInt
 // ## 踊り字の鍵
 //
 // 仮名の面の左の列（iOS の機能列と同じ場所）の一番上に踊り字の鍵（核の `gojuon::ODORI`）を置く。
-// 行キーと同じ作法で、下へ書き下ろして ゝ・ヽ・〳〵、右へ逸らせば ゞ・ヾ・〴〵。字は打ちかけの読みへ積み、核が開いて変換する
+// 行の鍵と同じ作法で ゝ（あ段）・ヽ（い段）・〳〵（う段）、「゛」で ゞ・ヾ・〴〵。字は打ちかけの読みへ積み、核が開いて変換する
 // （こ ゝ ろ → 心・いろ 〳〵 → 色々。core/src/odoriji.rs）。原器の第二面（^: ^; ^l ^k）と同じ字である。
 //
 // その下に ん・ー・、・。 の鍵（iOS の機能列と同じ四つ）。打ちかけの読みへ積む。
-// 小書き（っ ゃ ぃ ゅ ぇ ょ）と半濁点は行キーを左へ逸らす、濁点（ゔ・ヷヸヹヺ も）は右へ逸らす。
+// 小書き（っ ゃ ぃ ゅ ぇ ょ）・半濁點・濁點（ゔ・ヷヸヹヺ も）は「゛」の鍵で出す。
 //
 // 候補と由来の字は**康熙字典以來の活字の字形**（一點明體、[Kouki]）で出す（iOS と同じ）。
 // 書體が資源に無ければ明朝（Typeface.SERIF）に落ちる。
 
 /// 鍵盤の面 — 仮名（二行配列）・英数・記号（iOS の `Men` と同じ三つ）。
 enum class Men(val label: String) {
-    KANA("かな"), EISU("英数"), KIGOU("記号");
+    KANA("かな"), EISU("英數"), KIGOU("記號");
 
     /// 次に出る面（面を替へる鍵にはこの名を書く）。
     val next: Men
@@ -68,6 +71,8 @@ class FutakudariView(context: Context) : View(context) {
 
     /// 仮名が決まつた（殻が核へ渡す）。
     var onKana: ((String) -> Unit)? = null
+    /// 「゛」の鍵（直前の打ちかけの字を、濁點・半濁點・小書きへ巡らせる）。
+    var onNigori: (() -> Unit)? = null
     /// 機能キー。
     var onCommit: (() -> Unit)? = null
     var onConvert: (() -> Unit)? = null
@@ -164,11 +169,11 @@ class FutakudariView(context: Context) : View(context) {
 
     // ── 触れてゐる最中の状態 ──────────────────────────────
     private var pressed: Gyo? = null
-    private var pressedRect: RectF? = null
     private var startX = 0f
     private var startY = 0f
-    private var curDan = 0
-    private var curDeflect = Deflect.NONE
+    /// 行の鍵に觸れてからの一筆（觸れた所が始め）。段の讀み取りは核（core/src/hoshi.rs）がする。
+    private val ato = ArrayList<PointF>()
+    private var hoshi = 0
 
     // ── 候補の押し方（触れれば選ぶ・長押しで由来）───────────────
     /// 押してゐる候補の番号。押してゐなければ -1。**選ぶのは指を離した時**にする
@@ -222,6 +227,17 @@ class FutakudariView(context: Context) : View(context) {
     }
 
     private val inkPaint = Paint().apply { isAntiAlias = true }
+    private val hoshiPath = Path()
+    private val hoshiPaint = Paint().apply {
+        isAntiAlias = true
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val hoshiMoji = TextPaint().apply {
+        isAntiAlias = true
+        textAlign = Paint.Align.CENTER
+        color = Color.WHITE
+    }
     private val hitsuPath = Path()
     private val hitsuPaint = Paint().apply {
         isAntiAlias = true
@@ -395,7 +411,7 @@ class FutakudariView(context: Context) : View(context) {
 
         if (yurai == null && men == Men.KANA) drawHitsumyaku(canvas)
         drawFunctionRow(canvas)
-        pressed?.let { drawLadder(canvas, it) }
+        pressed?.let { drawHoshi(canvas, it) }
     }
 
     private fun drawBar(canvas: Canvas) {
@@ -505,33 +521,91 @@ class FutakudariView(context: Context) : View(context) {
         canvas.drawPath(hitsuPath, hitsuPaint)
     }
 
-    /// 押してゐる行の梯子（5 段）を出す。**指が今どの段に居るかを見せる。**
-    private fun drawLadder(canvas: Canvas, gyo: Gyo) {
-        val r = pressedRect ?: return
-        val w = colW * 0.9f
-        val left = (r.centerX() - w / 2).coerceIn(0f, width - w)
-        val stepH = keyH * 0.9f
-        val top = (r.centerY() - stepH * 2.5f).coerceIn(barH, height - stepH * 5)
+    /// 金の星 — 觸れた所が星の右下の角（あ段）で、一筆書きの線をなぞつた先の角が段になる。
+    /// 色は制帽（濃紺の地・緋の輪・金の星）で、情緒の色には染まらない。寸法は web・iPhone と同じ。
+    private fun drawHoshi(canvas: Canvas, gyo: Gyo) {
+        val moto = ato.firstOrNull() ?: return
+        val dp = resources.displayMetrics.density
+        // 低い鍵盤では、入り切る大きさに縮める
+        val k = dp * minOf(1f, height / (170f * dp))
+        val r = 52f * k
+        fun kx(i: Int) = r * cos(Math.toRadians(KADO[i])).toFloat()
+        fun ky(i: Int) = -r * sin(Math.toRadians(KADO[i])).toFloat()
+        val nx = moto.x - kx(0)
+        val ny = moto.y - ky(0)
+        // 端で切れる時は、星と跡を一緒に内へ寄せる（讀み取りは指の所のまま）
+        val soto = r + 32f * k
+        val ox = nx.coerceIn(soto, maxOf(soto, width - soto))
+        val oy = ny.coerceIn(soto, maxOf(soto, height - soto))
+
+        fun nuru(iro: Int) {
+            hoshiPaint.style = Paint.Style.FILL
+            hoshiPaint.color = iro
+        }
+        fun fuchi(iro: Int, w: Float) {
+            hoshiPaint.style = Paint.Style.STROKE
+            hoshiPaint.color = iro
+            hoshiPaint.strokeWidth = w
+        }
+        nuru(KON)
+        canvas.drawCircle(ox, oy, r + 30f * k, hoshiPaint)
+        fuchi(HI, 9f * k)
+        canvas.drawCircle(ox, oy, r + 24f * k, hoshiPaint)
+
+        hoshiPath.reset()
+        SEN.forEachIndexed { n, i ->
+            if (n == 0) hoshiPath.moveTo(ox + kx(i), oy + ky(i)) else hoshiPath.lineTo(ox + kx(i), oy + ky(i))
+        }
+        hoshiPath.close()
+        nuru(KIN)
+        canvas.drawPath(hoshiPath, hoshiPaint)
+        fuchi(KIN, 3f * k)
+        canvas.drawPath(hoshiPath, hoshiPaint)
+
+        hoshiPath.reset()
+        ato.forEachIndexed { n, p ->
+            val x = p.x + ox - nx
+            val y = p.y + oy - ny
+            if (n == 0) hoshiPath.moveTo(x, y) else hoshiPath.lineTo(x, y)
+        }
+        fuchi(ATO, 6f * k)
+        canvas.drawPath(hoshiPath, hoshiPaint)
 
         for (dan in 0 until 5) {
-            val box = RectF(left, top + dan * stepH, left + w, top + (dan + 1) * stepH)
-            keyPaint.color = if (dan == curDan) accent else keyFace
-            canvas.drawRoundRect(box, 8f, 8f, keyPaint)
-            // 段の下地にも氣配が差す（か行を押へた瞬間、け の段が既に濃い）
-            if (dan != curDan) drawInk(canvas, box, kehai.dan[gyo.name]?.getOrNull(dan))
-            textPaint.color = if (dan == curDan) paper else sumi
-            val kana = gyo.kana(dan, curDeflect) ?: "・"
-            canvas.drawText(kana, box.centerX(), box.centerY() + textPaint.textSize * 0.35f, textPaint)
+            val on = dan == (hoshi and 7)
+            val x = ox + kx(dan)
+            val y = oy + ky(dan)
+            nuru(if (on) HI else KON)
+            canvas.drawCircle(x, y, (if (on) 20f else 15f) * k, hoshiPaint)
+            // 來やすい段ほど、角の縁が太い（墨の氣配）
+            val ink = kehai.dan[gyo.name]?.getOrNull(dan) ?: 0f
+            fuchi(KIN, (if (on) 3f else 1.5f + 2f * ink) * k)
+            canvas.drawCircle(x, y, (if (on) 20f else 15f) * k, hoshiPaint)
+            hoshiMoji.textSize = (if (on) 22f else 17f) * k
+            canvas.drawText(gyo.seion[dan] ?: "・", x, y + hoshiMoji.textSize * 0.35f, hoshiMoji)
         }
-        // 逸らしの目印
-        fringePaint.color = sumi
-        fringePaint.textAlign = Paint.Align.CENTER
-        val mark = when (curDeflect) {
-            Deflect.NONE -> "清"
-            Deflect.DAKU -> "濁"
-            Deflect.KO -> "半"
-        }
-        canvas.drawText(mark, left + w / 2, top - 8f, fringePaint)
+    }
+
+    /// 一筆を始める。
+    private fun fude(gyo: Gyo, x: Float, y: Float) {
+        pressed = gyo
+        ato.clear()
+        ato.add(PointF(x, y))
+        hoshi = 0
+        invalidate()
+    }
+
+    /// 指が動いた。**間引かれた點も殘らず渡す**（速い折り返しの先端を取り落とさない）。
+    private fun nazoru(event: MotionEvent) {
+        for (h in 0 until event.historySize) nazoru(event.getHistoricalX(h), event.getHistoricalY(h))
+        nazoru(event.x, event.y)
+    }
+
+    private fun nazoru(x: Float, y: Float) {
+        val moto = ato.firstOrNull() ?: return
+        val dp = resources.displayMetrics.density
+        hoshi = Core.hoshi(hoshi, (x - moto.x) / dp, (y - moto.y) / dp)
+        ato.add(PointF(x, y))
     }
 
     // ── 由来の欄 ──────────────────────────────────────────
@@ -580,12 +654,12 @@ class FutakudariView(context: Context) : View(context) {
                 .build()
         val gap = keyH * 0.12f
         if (y.shutten.isEmpty()) {
-            return listOf(lay("辞書にも規則にも当たらない形（仮名のまま・打ち手の綴りのまま）", notePaint) to 0f)
+            return listOf(lay("辭書にも規則にも當たらない形（假名のまま・打ち手の綴りのまま）", notePaint) to 0f)
         }
         val out = ArrayList<Pair<StaticLayout, Float>>()
         for (s in y.shutten) {
-            out.add(lay(s.mei, meiPaint) to 2f)
-            out.add(lay(s.naiyou, naiyouPaint) to gap)
+            out.add(lay(Core.seiji(s.mei), meiPaint) to 2f)
+            out.add(lay(Core.seiji(s.naiyou), naiyouPaint) to gap)
         }
         return out
     }
@@ -612,12 +686,12 @@ class FutakudariView(context: Context) : View(context) {
         // 覚えの鍵 — 長押しした語を忘れる／覚えを全部消す（二度押しで）
         forgetRect()?.let { drawPanelKey(canvas, it, "この語を忘れる", oboePressed == 1) }
         clearRect()?.let {
-            val label = if (clearArmed) "もう一度で全部消す" else "覚えを消す（$oboeCount）"
+            val label = if (clearArmed) "もう一度で全部消す" else "覺えを消す（$oboeCount）"
             drawPanelKey(canvas, it, label, oboePressed == 2)
         }
 
         // ふりがな付きの表記 — 字（または漢字の並び）の上に読みを小さく。仮名には振らない。
-        val rubi = y.rubi.ifEmpty { listOf(Rubi(y.surface, "")) }
+        val rubi = y.rubi.ifEmpty { listOf(Rubi(y.surface, "")) }.map { it.copy(moji = Core.seiji(it.moji)) }
         val avail = c.left - pad - (p.left + pad)
         var mojiSize = keyH * 0.55f
         var rubySize = mojiSize * 0.45f
@@ -704,7 +778,7 @@ class FutakudariView(context: Context) : View(context) {
         val empty = preedit.isEmpty()
         return listOf(
             FuncKey(men.next.label, r(0)) { switchMen() },
-            FuncKey(if (empty) "空白" else "変換", r(1)) {
+            FuncKey(if (empty) "空白" else "變換", r(1)) {
                 if (empty) onSpace?.invoke(men == Men.EISU) else onConvert?.invoke()
             },
             FuncKey("次候補", r(2)) { onNextCandidate?.invoke() },
@@ -715,19 +789,46 @@ class FutakudariView(context: Context) : View(context) {
         )
     }
 
-    // 仮名の面の左の列 — 一番上が踊り字（書き下ろしで段を選ぶ）、その下が ん・ー・、・。（触れて積む）。
+    // 仮名の面の左の列 — 一番上が踊り字（星をなぞつて選ぶ）、その下が ゛・ん・ー・、・。（觸れて積む）。
+    // 横置きで低い時は二列に分けて、一つを押せる大きさに保つ（右の列が先）。
     private fun kanaColumnKeys(): List<FuncKey> {
-        fun r(row: Int) = RectF(4f, barH + row * keyH + 4f, fnW - 4f, barH + (row + 1) * keyH - 4f)
+        val takasa = keyH * 5f
+        val retsu = if (takasa < 200f * resources.displayMetrics.density) 2 else 1
+        val w = fnW / retsu
+        val h = takasa * retsu / 6f
+        fun r(n: Int): RectF {
+            val left = fnW - w * (n % retsu + 1)
+            val top = barH + h * (n / retsu)
+            return RectF(left + 4f, top + 4f, left + w - 4f, top + h - 4f)
+        }
         val keys = ArrayList<FuncKey>()
         odori?.let { keys.add(FuncKey(it.name, r(0), gyo = it)) }
+        keys.add(FuncKey("゛", r(keys.size)) { onNigori?.invoke() })
         for (k in listOf("ん", "ー", "、", "。")) {
-            if (keys.size >= 5) break
             keys.add(FuncKey(k, r(keys.size)) {
                 lastKey = k
                 onKana?.invoke(k)
             })
         }
         return keys
+    }
+
+    /// 鍵の札を描く。「ー」と括弧は縱に立て、句讀點は右上へ寄せる（縱書きの字形。打つ字は元のまま）。
+    private fun drawFuda(canvas: Canvas, label: String, x: Float, y: Float, paint: Paint) {
+        val em = paint.textSize
+        when {
+            label.length == 1 && label[0] in MAWASU -> {
+                canvas.save()
+                canvas.rotate(90f, x, y)
+                canvas.drawText(label, x, y + em * 0.35f, paint)
+                canvas.restore()
+            }
+            label.length == 1 && label[0] in YOSERU ->
+                canvas.drawText(label, x + em * 0.55f, y - em * 0.2f, paint)
+            // 濁點は字の右肩の形なので、札では眞中へ寄せる
+            label == "゛" -> canvas.drawText(label, x + em * 0.28f, y + em * 0.6f, paint)
+            else -> canvas.drawText(label, x, y + em * 0.35f, paint)
+        }
     }
 
     private fun drawKanaColumn(canvas: Canvas) {
@@ -741,9 +842,7 @@ class FutakudariView(context: Context) : View(context) {
             })
             if (k.gyo == null) drawInk(canvas, k.rect, kehai.ink[k.label])
             textPaint.color = sumi
-            canvas.drawText(
-                k.label, k.rect.centerX(), k.rect.centerY() + textPaint.textSize * 0.35f, textPaint
-            )
+            drawFuda(canvas, k.label, k.rect.centerX(), k.rect.centerY(), textPaint)
         }
     }
 
@@ -753,7 +852,6 @@ class FutakudariView(context: Context) : View(context) {
         kigouPage = 0
         gridPress = null
         pressed = null
-        pressedRect = null
         invalidate()
     }
 
@@ -811,10 +909,7 @@ class FutakudariView(context: Context) : View(context) {
             })
             gridPaint.textSize = minOf(k.rect.height() * 0.46f, k.rect.width() * 0.62f)
             if (k.label.length > 1) gridPaint.textSize *= 0.8f
-            canvas.drawText(
-                k.label, k.rect.centerX(),
-                k.rect.centerY() + gridPaint.textSize * 0.35f, gridPaint
-            )
+            drawFuda(canvas, k.label, k.rect.centerX(), k.rect.centerY(), gridPaint)
         }
     }
 
@@ -915,26 +1010,14 @@ class FutakudariView(context: Context) : View(context) {
                         k.action()
                         return true
                     }
-                    // 踊り字の鍵 — 行キーと同じく、書き下ろしで段、右へ逸らして濁り
-                    pressed = g
-                    pressedRect = k.rect
-                    startX = x
-                    startY = y
-                    curDan = 0
-                    curDeflect = Deflect.NONE
-                    invalidate()
+                    // 踊り字の鍵 — 行の鍵と同じく、星をなぞつて ゝ・ヽ・〳〵 を選ぶ
+                    fude(g, x, y)
                     return true
                 }
                 val col = if (x - fnW < colW) 0 else 1
                 val row = ((y - barH) / keyH).toInt().coerceIn(0, 4)
                 val line = if (col == 0) layoutTable.second else layoutTable.first
-                pressed = line.getOrNull(row) ?: return true
-                pressedRect = gyoRect(col, row)
-                startX = x
-                startY = y
-                curDan = 0
-                curDeflect = Deflect.NONE
-                invalidate()
+                fude(line.getOrNull(row) ?: return true, x, y)
                 return true
             }
 
@@ -957,21 +1040,7 @@ class FutakudariView(context: Context) : View(context) {
                     return true
                 }
                 if (pressed == null) return true
-                // 縦の滑りが段。**下へ書き下ろすほど段が進む**（あ→い→う→え→お）。
-                val dy = event.y - startY
-                curDan = (dy / (keyH * 0.9f)).roundToInt().coerceIn(0, 4)
-                // 横の逸らしが濁点（右）・半濁点（左）。閾値は指の幅ぶん。
-                val dx = event.x - startX
-                val gate = colW * 0.28f
-                curDeflect = when {
-                    dx > gate -> Deflect.DAKU
-                    dx < -gate -> Deflect.KO
-                    else -> Deflect.NONE
-                }
-                // 逸らした面に字が無ければ清音へ戻す（無い字を見せない）
-                if (pressed?.kana(curDan, curDeflect) == null && abs(dx) > gate) {
-                    curDeflect = Deflect.NONE
-                }
+                nazoru(event)
                 invalidate()
                 return true
             }
@@ -1027,11 +1096,11 @@ class FutakudariView(context: Context) : View(context) {
                     if (gridKeyAt(event.x, event.y)?.rect == g.rect) pressGrid(g) else invalidate()
                     return true
                 }
-                val gyo = pressed
+                val gyo = pressed ?: return true
+                nazoru(event)
                 pressed = null
-                pressedRect = null
                 invalidate()
-                val kana = gyo?.kana(curDan, curDeflect) ?: return true
+                val kana = gyo.seion[hoshi and 7] ?: return true
                 lastKey = gyo.name
                 onKana?.invoke(kana)
                 return true
@@ -1046,7 +1115,6 @@ class FutakudariView(context: Context) : View(context) {
                 panelDrag = false
                 gridPress = null
                 pressed = null
-                pressedRect = null
                 invalidate()
                 return true
             }
@@ -1063,6 +1131,22 @@ class FutakudariView(context: Context) : View(context) {
     }
 
     private companion object {
+        // 金の星（web・iPhone と同じ色と形）
+        const val KON = 0xFF141B2D.toInt()
+        const val HI = 0xFFA3232C.toInt()
+        const val KIN = 0xFFE3B341.toInt()
+        const val ATO = 0xFFFFF4CF.toInt()
+
+        /// あ・い・う・え・お の角（右が 0 度、上が 90 度）。
+        val KADO = doubleArrayOf(-54.0, 90.0, 162.0, 234.0, 18.0)
+
+        /// 一筆書きの順（右下 → 上 → 左下 → 右 → 左）。
+        val SEN = intArrayOf(0, 1, 3, 4, 2)
+
+        /// 札を縱に立てる字と、右上へ寄せる字。英字と半角は横のままで正しいので入れない。
+        const val MAWASU = "ー〜―…‥「」『』（）〔〕【】〈〉《》［］｛｝"
+        const val YOSERU = "、。，"
+
         /// 長押しと見なすまでの時間。iOS の殻（`onLongPressGesture(minimumDuration: 0.45)`）に揃へる。
         const val LONG_PRESS_MS = 450L
 

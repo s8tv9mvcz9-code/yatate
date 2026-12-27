@@ -26,7 +26,7 @@ kuchi = [
   "yatate_string_free", "yatate_henkan_new", "yatate_henkan_free", "yatate_henkan_reset",
   "yatate_henkan_take_commit", "yatate_henkan_preedit", "yatate_henkan_yomi", "yatate_henkan_phase",
   "yatate_henkan_is_composing", "yatate_henkan_is_shifted", "yatate_henkan_wants_key",
-  "yatate_session_*", "yatate_to_kyuji", "yatate_kyuji_table", "yatate_segment",
+  "yatate_session_*", "yatate_to_kyuji", "yatate_to_seiji", "nativeSeiji", "yatate_kyuji_table", "yatate_segment",
   "nativeNew", "nativeFree", "nativeReset", "nativePreedit", "nativeCommitted", "nativeIsComposing", "nativeOp",
   "yatate_new", "yatate_free", "yatate_alloc", "yatate_dealloc", "yatate_out_ptr", "yatate_out_len", "yatate_reset",
   "yatate_preedit", "yatate_yomi", "yatate_committed", "yatate_is_henkan", "yatate_is_shifted", "yatate_op", "yatate_seiji",
@@ -151,11 +151,11 @@ android.ari = "android/app/src/main/kotlin/jp/yatate/ime/FutakudariView.kt: Core
 web.ari = "web/kenban.js: core.kigou()"
 
 [[kinou]]
-na = "硝子の二行配列（滑らせて段・逸らして清濁）"
-kuchi = ["yatate_gojuon_*", "yatate_henkan_insert_kana", "nativeGojuon", "nativeLines", "nativeKana",
+na = "硝子の二行配列（星をなぞつて段・「゛」の鍵で清濁）"
+kuchi = ["yatate_gojuon_*", "yatate_henkan_insert_kana", "yatate_henkan_nigori", "yatate_hoshi", "nativeHoshi", "nativeGojuon", "nativeLines", "nativeKana",
   "yatate_gojuon", "yatate_lines", "yatate_kana"]
 iphone.ari = "ios/YatateKeyboard/FutakudariView.swift: struct KanaKeyView"
-android.ari = "android/app/src/main/kotlin/jp/yatate/ime/FutakudariView.kt: drawLadder"
+android.ari = "android/app/src/main/kotlin/jp/yatate/ime/FutakudariView.kt: drawHoshi"
 web.ari = "web/kenban.js: _gyo(gyo)"
 
 [[kinou]]

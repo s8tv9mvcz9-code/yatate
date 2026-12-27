@@ -41,22 +41,27 @@ body {
   line-height: 1.9;
 }
 
+/* 頁ごと縱に書き、右から左へ讀み進める（自作の畫面はすべて縱書き）。臺は下に敷く */
 main {
-  max-width: 46rem;
-  margin: 0 auto;
-  padding: 1.6rem 1.25rem 4rem;
+  writing-mode: vertical-rl;
+  width: 100%;
+  height: max(13rem, calc(100svh - var(--fude-takasa, 0px)));
+  overflow: auto hidden;
+  padding: 1rem .9rem;
 }
+:is(header, section, details, footer) { max-height: 100%; }
 
 h1 {
-  font-size: 2.2rem;
+  font-size: 1.5rem;
   font-weight: 600;
   letter-spacing: .12em;
-  margin: 0 0 .2em;
+  line-height: 1.4;
+  margin: 0 0 0 .4em;
 }
 h1 .yomi {
-  display: block;
-  font-size: .8rem;
-  letter-spacing: .5em;
+  font-size: .72rem;
+  margin-top: .8em;
+  letter-spacing: .4em;
   color: var(--usu);
 }
 h2 {
@@ -64,13 +69,14 @@ h2 {
   font-weight: 600;
   letter-spacing: .2em;
   color: var(--usu);
-  border-bottom: 1px solid var(--line);
-  padding-bottom: .3em;
-  margin: 2.5rem 0 1rem;
+  border-left: 1px solid var(--line);
+  padding-left: .3em;
+  margin: 0 0 0 .8rem;
 }
-.lead { margin: 0 0 .8em; }
-.note { font-size: .82rem; color: var(--usu); line-height: 1.8; }
-footer { margin-top: 3rem; }
+.lead { margin: 0 .4rem; }
+.note { font-size: .82rem; color: var(--usu); line-height: 1.8; margin: 0 .4rem; }
+footer { margin-right: 2rem; }
+footer p { margin: 0 .4rem; }
 code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .88em; }
 
 /* ── 紙 ─────────────────────────────────────────────────── */
@@ -79,9 +85,9 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
 #paper {
   writing-mode: vertical-rl;
   text-orientation: mixed;
-  width: 100%;
-  /* 行の末が台（候補と鍵盤）に隠れないやう、残つた高さに納める */
-  height: clamp(9rem, min(44svh, 100svh - var(--fude-takasa, 0px) - 2.5rem), 24rem);
+  width: min(44rem, 100vw - 6.5rem);
+  height: 100%;
+  margin-left: .8rem;
   overflow: auto hidden;
   padding: 1.1rem .9rem;
   line-break: strict;
@@ -104,10 +110,15 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
 /* ── 台（候補と硝子の鍵盤。中は fude.css）───────────────────── */
 
 [hidden] { display: none !important; }
-#dai { position: sticky; bottom: 0; z-index: 5; margin: .6rem -.35rem 0; }
+#dai { position: sticky; bottom: 0; z-index: 5; }
+/* 電話の横置きでは、臺を左、紙を右に竝べる（書記と同じ）。上下に積むと紙が無くなる */
+@media (max-height: 480px) and (orientation: landscape) {
+  main { width: 44%; margin-left: 56%; height: 100svh; }
+  #dai { position: fixed; inset: auto auto 0 0; width: 56%; }
+}
 
 /* 文語に直した所 */
-#bungo { writing-mode: vertical-rl; width: 100%; height: 16rem; overflow-x: auto; margin-top: 1.5rem; }
+#bungo { margin-right: 1.5rem; }
 #bungo h2 { border-bottom: 0; border-inline-start: 0; border-left: 1px solid var(--line); padding: 0 0 0 .3em; margin: 0 0 0 1rem; }
 #bungo ul { margin: 0; padding: 1.2rem 0 0; font-size: .92rem; }
 h3 { font-size: .9rem; margin: 1.2rem 0 .2rem; }
@@ -123,16 +134,17 @@ kbd {
 
 /* ── 原器の図 ───────────────────────────────────────────── */
 
-details { margin-top: 2rem; }
+details { margin-right: 1.6rem; }
 summary {
   cursor: pointer;
   font-size: .9rem;
   letter-spacing: .1em;
   color: var(--usu);
-  padding: .3em 0;
+  padding: 0 .3em;
 }
 
-#board { margin: .9rem 0; }
+/* 物理鍵盤の圖は、機の形のまま（鍵の列は横に竝ぶ） */
+#board { writing-mode: horizontal-tb; margin: 0 .9rem; }
 #board .row {
   display: flex;
   gap: .28rem;
@@ -174,24 +186,24 @@ summary {
 /* ── 覚えたこと ─────────────────────────────────────────── */
 
 #oboe {
-  width: 100%;
   border-collapse: collapse;
   font-size: .9rem;
-  margin: .8rem 0;
+  margin: 0 .8rem;
 }
 #oboe th, #oboe td {
-  text-align: left;
-  padding: .3em .5em;
-  border-bottom: 1px solid var(--line);
+  text-align: start;
+  padding: .5em .3em;
+  border-left: 1px solid var(--line);
 }
 #oboe th { font-weight: 600; color: var(--usu); font-size: .8rem; }
-#oboe td:nth-child(3) { text-align: right; color: var(--usu); }
+#oboe td:nth-child(3) { color: var(--usu); }
 
-.actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: flex-start; margin: 0 .5rem; }
 button, .button {
   font-family: inherit;
+  writing-mode: vertical-rl;
   font-size: .85rem;
-  padding: .3em .9em;
+  padding: .9em .3em;
   border: 1px solid var(--line);
   border-radius: 2px;
   background: transparent;
@@ -200,7 +212,7 @@ button, .button {
 }
 button:hover, .button:hover { border-color: var(--usu); }
 button.danger { color: var(--shu); border-color: color-mix(in srgb, var(--shu) 40%, var(--line)); }
-#oboe td button { font-size: .72rem; padding: .1em .5em; color: var(--usu); }
+#oboe td button { font-size: .72rem; padding: .5em .1em; color: var(--usu); }
 
 @media (max-width: 34rem) {
   #board kbd { width: 2.1rem; height: 2.1rem; }

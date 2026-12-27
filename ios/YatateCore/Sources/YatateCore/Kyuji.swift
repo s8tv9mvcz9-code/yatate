@@ -12,6 +12,11 @@ public func toKyuji(_ text: String) -> String {
     text.withCore { coreText(yatate_to_kyuji($0)) }
 }
 
+/// 確定した時と同じ正字へ（語まで見る。辯護士の辨當）。候補と打ちかけを、確定の前から正字で見せる。
+public func toSeiji(_ text: String) -> String {
+    text.withCore { coreText(yatate_to_seiji($0)) }
+}
+
 /// 旧字の写像そのもの（図の描画・検査のために覗く窓）。
 ///
 /// 打鍵ごとに引く道ではない——変換は [`toKyuji`] を通す。

@@ -370,7 +370,7 @@ async function fudeYobu() {
   $("fude").hidden = false;
   document.querySelector('[data-hiku="suikou"]').hidden = false;
   let oboe = null;
-  try { oboe = localStorage.getItem(HIKAE_FUDE); } catch { /* 殘せない端末では毎囘付ける */ }
+  try { oboe = localStorage.getItem(HIKAE_FUDE); } catch { /* 殘せない端末では每囘付ける */ }
   fudeTsukeru(oboe !== "0");
 }
 $("fude").onclick = () => {
@@ -398,8 +398,8 @@ function suikou() {
   });
   hikari("suikou", nao.slice(0, 1000).filter((h) => h.e > h.s).map((h) => kami.han({ p: h.p, o: h.s }, { p: h.p, o: h.e })));
   for (const b of document.querySelectorAll("[data-mite]")) b.setAttribute("aria-pressed", String(b.dataset.mite === mite));
-  $("suikou-note").textContent = nao.length ? kansuu(nao.length) + "箇所" + (nao.length > SUI_NARABI ? "（初めの" + kansuu(SUI_NARABI) + "箇所を並べる）" : "") + (mite === "bungo" ? "　文ごとに書き直す" : "　文體は變へず、字と仮名遣ひだけ")
-    : mite === "bungo" ? "文語に直す所は無い" : "字も仮名遣ひも整つてゐる";
+  $("suikou-note").textContent = nao.length ? kansuu(nao.length) + "箇所" + (nao.length > SUI_NARABI ? "（初めの" + kansuu(SUI_NARABI) + "箇所を竝べる）" : "") + (mite === "bungo" ? "　文ごとに書き直す" : "　文體は變へず、字と假名遣ひだけ")
+    : mite === "bungo" ? "文語に直す所は無い" : "字も假名遣ひも整つてゐる";
   $("toru-subete").disabled = !nao.length;
   $("mama-wasureru").hidden = !nokoshi;
   $("suikou-retsu").replaceChildren(...nao.slice(0, SUI_NARABI).map((h) => {
