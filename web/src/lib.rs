@@ -36,6 +36,7 @@ use yatate_core::gojuon::{self, Deflect};
 use yatate_core::henkan::naoshi::Naoshi;
 use yatate_core::henkan::teian::Teian;
 use yatate_core::henkan::{Act, Henkan, Phase};
+use yatate_core::iro;
 use yatate_core::kagi;
 use yatate_core::kehai::KeyId;
 use yatate_core::{sakubun, seiji, yakumono, yurai};
@@ -464,6 +465,15 @@ deguchi_str! {
         } else {
             yurai::to_tsv(&yurai::shiraberu(yomi, surface))
         };
+        s.put(t)
+    }
+
+    /// 情緒の色。`変換済みか(0/1)\t打ちかけ\t書いた段落` を受け、`yatate_core::iro::tsv` の形
+    /// （`iro`・`jouchou`・`some` の行）で返す——iPhone・Android と同じ。
+    yatate_iro(s, bun) -> usize {
+        let mut c = bun.splitn(3, '\t');
+        let (henkan, uchi, kaki) = (c.next(), c.next(), c.next());
+        let t = iro::tsv(kaki.unwrap_or(""), uchi.unwrap_or(""), henkan == Some("1"));
         s.put(t)
     }
 
@@ -903,6 +913,20 @@ mod tests {
         assert_eq!(p.send(yatate_naosu, "きょう\t今日"), 0);
         assert!(p.out().lines().any(|l| l == "けふ"), "{}", p.out());
         assert_eq!(p.send(yatate_naosu, "ひろ\t緋呂"), 2);
+    }
+
+    #[test]
+    fn 情緒の色は核の答へのまま() {
+        let p = Peji::new();
+        let haru = p.ask(yatate_iro, "1\t\t春風に櫻の花びら散る");
+        assert!(haru.starts_with("iro\t#FDEFF2\t桜色\t"), "{haru}");
+        assert_eq!(haru.matches("\nsome\t").count(), 2);
+        // 打ちかけの仮名は変換した形で量り、段落に在る字切りにも崩れない
+        let aki = p.ask(yatate_iro, "0\tなみだ\t秋雨\tに");
+        assert!(aki.contains("\t藍鼠\t"), "{aki}");
+        // 情景の無い文は無地（`some` が無い）
+        let muji = p.ask(yatate_iro, "1\t\t明日の会議の資料");
+        assert!(!muji.contains("some\t"), "{muji}");
     }
 
     #[test]
