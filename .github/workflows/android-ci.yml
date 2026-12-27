@@ -85,7 +85,7 @@ jobs:
           test -f "$so" || { echo "::error::$so が無い"; exit 1; }
           echo "size: $(stat -c%s "$so") bytes"
           missing=0
-          for f in nativeNew nativeFree nativeKey nativeKana nativeOp nativeChoose \
+          for f in nativeKehai nativeNew nativeFree nativeKey nativeKana nativeOp nativeChoose \
                    nativeReset nativePreedit nativeCommitted nativeCandidates \
                    nativeFocusRange nativeIsComposing nativeChosen nativeGojuon nativeLines \
                    nativeYurai nativeCandidateYurai nativeKigou nativeIro \

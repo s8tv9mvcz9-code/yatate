@@ -137,9 +137,9 @@ final class ParityTests: XCTestCase {
         requireNonEmpty(cases, "kehai.cases")
 
         for row in cases {
-            let prev = (row["prev"] as? String)?.first
+            let prev = try XCTUnwrap(row["prev"] as? String)
             let field = Kehai.field(after: prev)
-            let label = prev.map(String.init) ?? "^"
+            let label = prev.isEmpty ? "文の頭" : prev
 
             let expectEmpty = try XCTUnwrap(row["empty"] as? Bool)
             XCTAssertEqual(field.ink.isEmpty, expectEmpty, "\(label): 無地かどうか")

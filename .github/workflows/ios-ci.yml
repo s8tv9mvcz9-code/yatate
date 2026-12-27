@@ -28,6 +28,7 @@ on:
       - "ssot/**"
       - "scripts/build-apple-ffi.sh"
       - "mcp/**" # 書記と yatate-mcp の配布物（yatate-shoki-macos.zip）
+      - "web/**" # 書記が /ime/ に出す鍵盤（同じ zip に入る）
       - "agent/**"
       - "scripts/macos-*"
       - "scripts/macos-haifu/**"
@@ -43,6 +44,7 @@ on:
       - "ssot/**"
       - "scripts/build-apple-ffi.sh"
       - "mcp/**" # 書記と yatate-mcp の配布物（yatate-shoki-macos.zip）
+      - "web/**" # 書記が /ime/ に出す鍵盤（同じ zip に入る）
       - "agent/**"
       - "scripts/macos-*"
       - "scripts/macos-haifu/**"

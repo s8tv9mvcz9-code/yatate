@@ -1,9 +1,9 @@
 // 墨の気配 — 言語の期待を行為空間（どの鍵か）へ射影する（docs/ime/vla.md A0）。
-// 青空文庫の仮名連 bigram を、二行配列の鍵ごとの墨の濃淡（0…1）に落とす。
+// 正かなの読みの並びの表を、二行配列の鍵ごとの墨の濃淡（0…1）に落とす。
 // 決定的・訓練なし・ネットワーク不要。
 //
 // **数へるのは核（core/src/kehai.rs）である。** ここは受け取つた濃淡を Swift の
-// 形へ移すだけで、bigram の表も正規化の式も持たない。
+// 形へ移すだけで、表も正規化の式も持たない。
 //
 // M5-b2 で一つ直つたことがある: 以前の Swift 版は峰（peak）を
 // `Dictionary.max{…}` で選んでゐたので、**同点のとき結果が辞書の内部順序に
@@ -28,7 +28,7 @@ public struct ActionField: Sendable {
 }
 
 public enum Kehai {
-    /// 弱信号は無地（実用性ガード — vla.md §3）。観測がこの回数に満たねば描かない。
+    /// 表に載せる文脈の観測の下限（これより少ない並びは表に無い）。
     static let minEvidence = Int(yatate_kehai_min_evidence())
 
     /// 仮名 → (行名, 段)。濁点・半濁点・小書きも基底の鍵へ畳む。
@@ -41,10 +41,9 @@ public enum Kehai {
         return m
     }()
 
-    /// 直前の一字（なければ連なりの開始 `^`）から、鍵盤に滲む気配を出す。
-    public static func field(after prev: Character?) -> ActionField {
-        let text = (prev.map(String.init) ?? "").withCore { coreText(yatate_kehai_field($0)) }
-        return parse(text)
+    /// カーソルより前の文（空なら文の頭）から、鍵盤に滲む気配を出す。見るのは末尾の四字まで。
+    public static func field(after text: String) -> ActionField {
+        parse(text.withCore { coreText(yatate_kehai_field($0)) })
     }
 
     /// 核が返す TSV を場へ。行頭の札で種類が分かれてゐる。

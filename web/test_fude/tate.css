@@ -1,0 +1,9 @@
+#tate {
+  writing-mode: vertical-rl;
+  height: 12rem;
+  padding: 1rem;
+  border: 1px solid;
+  font-size: 1.3rem;
+  line-height: 2.2;
+  white-space: pre-wrap;
+}

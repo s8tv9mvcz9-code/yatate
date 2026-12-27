@@ -195,8 +195,8 @@ fn 氣配のベクトルが核と一致する() {
     assert!(!cases.is_empty(), "cases が空（ゲートが無効化されてゐる）");
 
     for case in cases {
-        let prev = case["prev"].as_str().map(|s| s.chars().next().unwrap());
-        let f = kehai::field(prev);
+        let prev = case["prev"].as_str().expect("prev");
+        let f = kehai::field_after(prev);
         assert_eq!(
             f.is_empty(),
             case["empty"].as_bool().expect("empty"),
