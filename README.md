@@ -139,6 +139,21 @@ git tag v1.0.1 && git push origin v1.0.1
 ```
 
 `.github/workflows/ios-release.yml` が署名・検証・アップロードまで行ふ。
-審査への提出だけは App Store Connect の画面で押す（TestFlight は使はない）。
+上がつた版は TestFlight で試せる。審査への提出だけは App Store Connect の画面で押す。
+タグを打たずに、Actions の「iOS Release」を手で起こしても同じものが上がる。
 初回の仕込みは `scripts/setup-asc-secrets.sh`（App Store Connect API キーを
 一度だけ用意すれば、以後の人手は不要）。
+
+## ほかの版の配布
+
+main に入るたび、GitHub Releases の同じ場所が新しくなる（どれも手元で確かめるための版）:
+
+| 版 | 場所 | 署名 |
+|---|---|---|
+| Android | [android-latest](https://github.com/s8tv9mvcz9-code/yatate/releases/tag/android-latest) | debug 署名の APK |
+| web | [web-latest](https://github.com/s8tv9mvcz9-code/yatate/releases/tag/web-latest) | 要らない（静的なファイル一式） |
+| Windows | [windows-latest](https://github.com/s8tv9mvcz9-code/yatate/releases/tag/windows-latest) | 未署名 |
+| macOS | [macos-latest](https://github.com/s8tv9mvcz9-code/yatate/releases/tag/macos-latest) | 開発者署名・公証なし（ad-hoc） |
+
+変はつた所に関はる版だけが組まれるので、版ごとに元のコミットが違ふことがある（各リリースの説明に書いてある）。
+揃へるには、main で Android CI・Web Release・Windows CI・Apple CI を手で起こす。

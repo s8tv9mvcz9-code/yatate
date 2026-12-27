@@ -188,7 +188,8 @@ jobs:
   publish:
     name: ローリングリリース（android-latest）
     needs: apk
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # push の外に手動（workflow_dispatch）でも載せる。一式を同じコミットで揃へるため
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
