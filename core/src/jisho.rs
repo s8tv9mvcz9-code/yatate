@@ -131,6 +131,10 @@ pub fn lookup(yomi: &str) -> Vec<Word> {
             .filter_map(|w0| respell(w0, yomi, modern, false).map(|w| (w0, w)))
             .filter(|(_, w)| gobi_fu_ok(w, yomi, modern))
         {
+            // ワ行の一段・二段の送り仮名（用ゐる・植ゑる）をハ行で綴つた読み（もちひる・うへる）からは立てない
+            if wa_okuri_chigai(&w) {
+                continue;
+            }
             if loose_mu(yomi, modern, None) && !jion::fit(w.surface, yomi) {
                 continue;
             }
@@ -190,6 +194,22 @@ pub fn lookup(yomi: &str) -> Vec<Word> {
     }
     sort_words(&mut out);
     out
+}
+
+/// ワ行上一段（用ゐる・率ゐる）・ワ行下二段（植ゑる・据ゑる）の語幹の漢字の直後の送り仮名が、ゐ・ゑ でない
+/// （用ひる・用いる・植へる・植える）。契沖の綴りに一本化し、ほかの綴りからは漢字に届かせない（2026-12-27）。
+fn wa_okuri_chigai(w: &Word) -> bool {
+    use crate::generated::kokugo_table as hyou;
+    let is_kanji = |c: char| matches!(c, '\u{4E00}'..='\u{9FFF}' | '々' | '\u{3400}'..='\u{4DBF}');
+    let cs: Vec<char> = w.surface.chars().collect();
+    let n = cs.iter().take_while(|&&c| is_kanji(c)).count();
+    let (Some(&k), Some(&o)) = (n.checked_sub(1).and_then(|i| cs.get(i)), cs.get(n)) else {
+        return false;
+    };
+    let k = crate::kyuji::to_kyuji(&k.to_string());
+    let has = |t: &[&str]| t.iter().any(|g| crate::kyuji::to_kyuji(g) == k);
+    (has(hyou::WA_KAMI1_GOKAN) && matches!(o, 'い' | 'ひ'))
+        || (has(hyou::WA_SHIMO2_GOKAN) && matches!(o, 'え' | 'へ'))
 }
 
 /// 読みちやうどで引く（書き換へをしない）。現代仮名遣ひの読みでは漢字の語を立てない（[`rekishi_ok`]）。
@@ -329,6 +349,16 @@ pub fn rekishi_ok(w: &Word, yomi: &str) -> bool {
             return rekishi_ok(&w2, yomi);
         }
     }
+    // 助数詞の前の小書きの ヶ・ヵ（ヶ月・一カ月）は漢字の「箇」として字音を見る（箇月 は かぐゑつ。月 は合口なので
+    // 今月 こむぐゑつ と同じく、げつ では立てない）
+    if let Some(ka) = ka_hiraku(w.surface) {
+        let y = narabi(yomi);
+        return match jion::judge(&ka, &y) {
+            jion::Judge::Fit => true,
+            jion::Judge::Misfit => false,
+            jion::Judge::Unknown => !jion::tsuzuri(&ka, yomi).iter().any(|h| narabi(h) != y),
+        };
+    }
     // ハ行四段の連用形のウ音便（思う｜て）は、現代仮名遣ひの終止形（思う おもう）と綴りが同じなので、ここでは
     // 立てない。「て」「た」が続くときだけ [`prefix_matches`] が通す
     if w.lcid == WA_GODAN_U_ONBIN && w.surface.ends_with('う') {
@@ -449,11 +479,13 @@ pub fn rekishi_ok(w: &Word, yomi: &str) -> bool {
     {
         use crate::generated::kokugo_table as hyou;
         let rest: String = w.surface.chars().skip(head.chars().count()).collect();
+        // ワ行上一段（用ゐる・率ゐる）の「ゐ」は「い」にしない（契沖。表の「イ連用漢字」は作文がイ音便と取り違へない
+        // ための表で、用・率 も載るが、読みの綴りとしては ゐ に一本化する）
+        let last = head.chars().last();
+        let in_table = |t: &[&str]| last.is_some_and(|k| t.iter().any(|g| g.chars().eq([k])));
         if rest.starts_with('い')
-            && head
-                .chars()
-                .last()
-                .is_some_and(|k| hyou::I_RENYOU_KANJI.iter().any(|g| g.chars().eq([k])))
+            && in_table(hyou::I_RENYOU_KANJI)
+            && !in_table(hyou::WA_KAMI1_GOKAN)
             && !rest.starts_with("いう")
         {
             return true;
@@ -534,6 +566,25 @@ pub fn jion_kuichigai(surface: &str, hist: &str) -> bool {
         .chars()
         .all(|c| matches!(c, '\u{4E00}'..='\u{9FFF}' | '々'))
         && jion::judge(&odori_hiraku(surface), &narabi(hist)) == jion::Judge::Misfit
+}
+
+/// 助数詞の「ヶ・ヵ・カ・ケ・か」（ヶ月・三か所）を「箇」に開く。語の頭か数の字の後で、残りが漢字だけのときだけ
+/// （茅ヶ崎 の ヶ は触らない）。
+fn ka_hiraku(surface: &str) -> Option<String> {
+    const SUU: &str = "一二三四五六七八九十百千何數数幾半";
+    let cs: Vec<char> = surface.chars().collect();
+    let at = cs.iter().position(|c| "ヶヵカケか".contains(*c))?;
+    let kanji = |c: &char| ('\u{4E00}'..='\u{9FFF}').contains(c);
+    if at + 1 == cs.len()
+        || !cs[..at].iter().all(|c| SUU.contains(*c))
+        || !cs[at + 1..].iter().all(kanji)
+    {
+        return None;
+    }
+    let mut out: String = cs[..at].iter().collect();
+    out.push('箇');
+    out.extend(&cs[at + 1..]);
+    Some(out)
 }
 
 /// 踊り字「々」を前の字に開く（蝶々 → 蝶蝶）。字音の表は字ごとなので。
@@ -625,6 +676,12 @@ fn okuri_kyu(w: &Word, yomi: &str) -> Option<String> {
                 'お' => Some('は'),
                 _ => None,
             }
+        } else if matches!(c, 'い' | 'ひ') && ends(&body, hyou::WA_KAMI1_GOKAN) {
+            // ワ行上一段（用ゐる・率ゐる）。現代の「い」も、青空文庫にも混じるハ行の「ひ」（用ひる）も ゐ に一本化
+            Some('ゐ')
+        } else if matches!(c, 'え' | 'へ') && ends(&body, hyou::WA_SHIMO2_GOKAN) {
+            // ワ行下二段（植ゑる・据ゑる）。現代の「え」もハ行の「へ」（植へる）も ゑ に一本化
+            Some('ゑ')
         } else if c == 'え'
             && ends(&body, hyou::HA_SHIMO2_GOKAN)
             && !ends(&body, hyou::YA_SHIMO2_GOKAN)
@@ -719,6 +776,9 @@ pub fn rekishi_yomi(w: &Word) -> Option<String> {
     if rekishi_ok(w, yomi) {
         return Some(yomi.to_string());
     }
+    if let Some(ka) = ka_hiraku(w.surface) {
+        return jion::tsuzuri(&ka, yomi).into_iter().next();
+    }
     let is_kanji = |c: char| matches!(c, '\u{4E00}'..='\u{9FFF}' | '々' | '\u{3400}'..='\u{4DBF}');
     // 漢字の受け持つ読みの小書きを並の字に（おちゃ → おちや・いっしょに → いつしよに）。それで通ればそれ
     {
@@ -801,6 +861,55 @@ fn seisho(w0: &Word, hist: &str) -> bool {
     })
 }
 
+/// 綴り一つを引き直した結果（[`tsuzuri_daian`] が語ごとに使ひ回す）。
+struct Hikinaoshi {
+    /// 引いた語の表記（旧字へ畳み、踊り字を開いたもの）と、その頭の漢字だけ。
+    go: Vec<(String, String)>,
+    /// 格子で変換した既定の文。
+    bun: String,
+    /// 一文節になつたときの候補。
+    kouho: Vec<String>,
+}
+
+impl Hikinaoshi {
+    fn new(h: &str, fold: impl Fn(&str) -> String) -> Self {
+        let segs = crate::bunsetsu::segment(h);
+        let head = |s: &str| {
+            s.chars()
+                .take_while(|&c| is_kanji_ji(c))
+                .collect::<String>()
+        };
+        Self {
+            go: lookup(h)
+                .iter()
+                .map(|x| (fold(&odori_hiraku(x.surface)), fold(&head(x.surface))))
+                .collect(),
+            bun: fold(&odori_hiraku(&crate::bunsetsu::compose(&segs))),
+            kouho: match segs.as_slice() {
+                [one] => one
+                    .candidates
+                    .iter()
+                    .map(|c| fold(&odori_hiraku(&c.surface)))
+                    .collect(),
+                _ => Vec::new(),
+            },
+        }
+    }
+
+    /// 漢語（`all_kanji`）は表記ちやうどで、送り仮名の在る語は頭の漢字で見る。
+    fn reaches(&self, want: &str, all_kanji: bool) -> bool {
+        self.go
+            .iter()
+            .any(|(whole, head)| (if all_kanji { whole } else { head }) == want)
+            || self.bun.contains(want)
+            || self.kouho.iter().any(|c| c.contains(want))
+    }
+}
+
+fn is_kanji_ji(c: char) -> bool {
+    matches!(c, '\u{4E00}'..='\u{9FFF}' | '々' | '\u{3400}'..='\u{4DBF}')
+}
+
 /// 綴りの代案 — 現代仮名遣ひの読み `yomi`（こんごう）に当たる歴史的仮名遣ひの綴り（こむがう）を並べる。
 /// 漢字は見せない（打ち手は綴りを選び、選んだ綴りを読みとして引き直せば漢字に届く: [`lookup`]）。
 ///
@@ -809,10 +918,12 @@ fn seisho(w0: &Word, hist: &str) -> bool {
 /// 引き直して漢字の語が立つ綴りだけを、語の費用の安い順に返す。`yomi` が歴史的仮名遣ひのままでも正しい語しか
 /// 無ければ空。
 pub fn tsuzuri_daian(yomi: &str) -> Vec<String> {
-    let is_kanji = |c: char| matches!(c, '\u{4E00}'..='\u{9FFF}' | '々' | '\u{3400}'..='\u{4DBF}');
+    let is_kanji = is_kanji_ji;
     let fold = |s: &str| crate::kyuji::to_kyuji(s);
     // ふさいだ語（現代仮名遣ひの読み `yomi` で辞書が知つてゐた漢字の語）ごとに、その語に届く歴史的仮名遣ひの綴りを
     let mut found: Vec<(i32, usize, String)> = Vec::new();
+    let mut hikinaoshi: std::collections::HashMap<String, Hikinaoshi> =
+        std::collections::HashMap::new();
     for w in lookup_exact_raw(yomi) {
         if rekishi_ok(&w, yomi) {
             continue;
@@ -852,30 +963,13 @@ pub fn tsuzuri_daian(yomi: &str) -> Vec<String> {
         } else {
             fold(&head)
         };
-        let key = |x: &Word| {
-            if all_kanji {
-                fold(&odori_hiraku(x.surface))
-            } else {
-                fold(
-                    &x.surface
-                        .chars()
-                        .take_while(|&c| is_kanji(c))
-                        .collect::<String>(),
-                )
-            }
-        };
-        // 変換し直して届くか（一語で引けなくても、字ごとの語を格子が繋げば届く: てふてふ → 蝶蝶）
-        let reaches = |h: &str| {
-            lookup(h).iter().any(|x| key(x) == want) || {
-                let segs = crate::bunsetsu::segment(h);
-                let whole = fold(&odori_hiraku(&crate::bunsetsu::compose(&segs)));
-                whole.contains(want.as_str())
-                    || (segs.len() == 1
-                        && segs[0]
-                            .candidates
-                            .iter()
-                            .any(|c| fold(&odori_hiraku(&c.surface)).contains(want.as_str())))
-            }
+        // 変換し直して届くか（一語で引けなくても、字ごとの語を格子が繋げば届く: てふてふ → 蝶蝶）。
+        // 引き直しは綴りごとに一度だけ——同じ綴りに何十語も集まる読み（こう・しゃ）で打鍵が引つ掛かる
+        let mut reaches = |h: &str| {
+            hikinaoshi
+                .entry(h.to_string())
+                .or_insert_with(|| Hikinaoshi::new(h, fold))
+                .reaches(&want, all_kanji)
         };
         for (rank, h) in hs.into_iter().enumerate() {
             if h == yomi || !reaches(&h) {
@@ -892,8 +986,83 @@ pub fn tsuzuri_daian(yomi: &str) -> Vec<String> {
             }
         }
     }
+    // ワ行の送り仮名をハ行で綴つた読み（もちひる・うへる）は、契沖の綴り（もちゐる・うゑる）を代案に出す
+    // （[`wa_okuri_chigai`] で漢字に届かせない語）
+    kana_variants(yomi, true, &mut |_, modern| {
+        for w in gendai::lookup(modern)
+            .into_iter()
+            .filter_map(|w0| respell(w0, yomi, modern, false))
+            .filter(wa_okuri_chigai)
+        {
+            let is_kanji =
+                |c: char| matches!(c, '\u{4E00}'..='\u{9FFF}' | '々' | '\u{3400}'..='\u{4DBF}');
+            let tail: String = w.surface.chars().skip_while(|&c| is_kanji(c)).collect();
+            let Some(stem) = yomi.strip_suffix(tail.as_str()) else {
+                continue;
+            };
+            let mut t = tail.chars();
+            let to = match t.next() {
+                Some('い' | 'ひ') => 'ゐ',
+                Some('え' | 'へ') => 'ゑ',
+                _ => continue,
+            };
+            let h = format!("{stem}{to}{}", t.as_str());
+            if h == yomi || found.iter().any(|(.., x)| *x == h) {
+                continue;
+            }
+            let head: String = w.surface.chars().take_while(|&c| is_kanji(c)).collect();
+            if lookup(&h)
+                .iter()
+                .any(|x| x.surface.starts_with(head.as_str()) && !wa_okuri_chigai(x))
+            {
+                found.push((w.cost, 0, h));
+            }
+        }
+    });
+    // 一部だけが現代仮名遣ひの綴り（げんくわん）は、畳み切つた綴り（げんかん）で漢語を引き、打ち手がもう歴史的に
+    // 書いた所（くわ）を残す綴りだけを出す（ぐゑんくわん。厳寒 げむかん は くわ が消えるので出さない）
+    let marks = kana_shirushi(yomi);
+    if !marks.is_empty() {
+        for m in to_modern(yomi, true).into_iter().filter(|m| m != yomi) {
+            for w in gendai::lookup(&m) {
+                if w.surface.chars().count() < 2 || !w.surface.chars().all(is_kanji) {
+                    continue;
+                }
+                let full = odori_hiraku(w.surface);
+                let hs = jion::tsuzuri(&full, &m);
+                if hs.iter().any(|h| narabi(h) == narabi(yomi)) {
+                    continue;
+                }
+                for (rank, h) in hs.into_iter().enumerate() {
+                    let mut rest = kana_shirushi(&h).into_iter();
+                    if marks.iter().all(|x| rest.any(|y| y == *x))
+                        && !found.iter().any(|(_, _, x)| *x == h)
+                        && lookup(&h)
+                            .iter()
+                            .any(|x| fold(&odori_hiraku(x.surface)) == fold(&full))
+                    {
+                        found.push((w.cost, rank, h));
+                    }
+                }
+            }
+        }
+    }
     found.sort();
     found.into_iter().map(|(.., h)| h).collect()
+}
+
+/// 綴りに在る、字音の歴史的仮名遣ひの印（合口の くわ・くゑ・くゐ と ゐ・ゑ・ぢ・づ）を出た順に。
+fn kana_shirushi(yomi: &str) -> Vec<String> {
+    let cs: Vec<char> = yomi.chars().collect();
+    let mut out = Vec::new();
+    for (i, &c) in cs.iter().enumerate() {
+        match (i.checked_sub(1).map(|j| cs[j]), c) {
+            (Some(k @ ('く' | 'ぐ')), 'わ' | 'ゑ' | 'ゐ') => out.push([k, c].iter().collect()),
+            (_, 'ゐ' | 'ゑ' | 'ぢ' | 'づ') => out.push(c.to_string()),
+            _ => {}
+        }
+    }
+    out
 }
 
 /// 文語の収穫辞書の漢字の語が、普段の言葉の辞書の**仮名書き**より安くならないやうにする。
@@ -1234,6 +1403,9 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
                 continue;
             }
             if jion_kuichigai(w.surface, hist) {
+                continue;
+            }
+            if wa_okuri_chigai(&w) {
                 continue;
             }
             // 推量・意志の「う」の前の未然形（行か｜う・食は｜う・歸ら｜う）は、ア段で書くのが歴史的仮名遣ひの
@@ -1901,7 +2073,7 @@ pub const KANA_RESPELL_PENALTY: i32 = 300;
 
 /// 歴史的仮名遣ひの綴りを現代仮名遣ひへ直したもの（書き換へない綴りを含む・辞書を引かない）。
 /// `head` は語頭か。短い綴り（送り仮名）にしか使はないので、組み合はせを全部数へる。
-fn to_modern(s: &str, head: bool) -> Vec<String> {
+pub(crate) fn to_modern(s: &str, head: bool) -> Vec<String> {
     let cs: Vec<char> = s.chars().collect();
     let mut out = Vec::new();
     let mut stack = vec![(0usize, String::new())];

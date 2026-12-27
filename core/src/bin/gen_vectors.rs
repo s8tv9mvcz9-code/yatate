@@ -394,6 +394,64 @@ fn kagi_vectors() -> String {
     out
 }
 
+/// 打つてゐる間の候補の列 — 読みを打つた時・先頭を押して確定した後の二つの場面。
+///
+/// iOS の殻はこの列を Swift で組む（`KeyboardState.makeSuggestions`）。web の殻は核の
+/// `Henkan::teian` をそのまま使ふ。**二つが同じ列を出すこと**をこのベクトルで縛る
+/// （`ios/YatateCore/Tests/YatateCoreTests/TeianParityTests.swift`）。
+fn teian_vectors() -> String {
+    use yatate_core::henkan::{Act, Henkan};
+
+    let mut out = String::from(
+        "{\n \"_comment\": \"自動生成（cargo run --bin gen-vectors）— 手で編集しないこと。\
+核（core/src/henkan/teian.rs）がロジックの SSOT である。\",\n \"source\": \"core/src/henkan/teian.rs\",\n",
+    );
+    let list = |h: &Henkan| -> String {
+        h.teian()
+            .iter()
+            .map(|t| format!("\"{}\"", esc(&t.surface)))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let rows: Vec<String> = [
+        "けふはよきてんきなり",
+        "かんがへ",
+        "こむがう",
+        "こんごう", // 現代仮名遣ひ — 漢字は出ない
+        "がっこうへ", // 同じく — 文節の割れる語
+        "きしやの",
+        "こゝろ", // 踊り字
+        "あめが",
+        "ぺぽぺ", // 辞書に無い読み
+    ]
+    .iter()
+    .map(|yomi| {
+        let mut h = Henkan::new();
+        h.insert_kana(yomi);
+        let typed = list(&h);
+        let daian: Vec<String> = h
+            .daian_kana()
+            .iter()
+            .map(|(_, d)| format!("\"{}\"", esc(d)))
+            .collect();
+        let daian = daian.join(", ");
+        let first = h.teian().swap_remove(0);
+        let Act::Commit(text) = h.take_teian(&first) else {
+            panic!("{yomi}: 先頭を押しても確定しない");
+        };
+        h.set_context(&text);
+        format!(
+            "  {{\"yomi\": \"{}\",\n   \"teian\": [{typed}],\n   \"daian\": [{daian}],\n   \"commit\": \"{}\",\n   \"tsuzuki\": [{}]}}",
+            esc(yomi),
+            esc(&text),
+            list(&h)
+        )
+    })
+    .collect();
+    let _ = write!(out, " \"cases\": [\n{}\n ]\n}}\n", rows.join(",\n"));
+    out
+}
+
 fn main() {
     let dir: PathBuf = [env!("CARGO_MANIFEST_DIR"), "vectors"].iter().collect();
     fs::create_dir_all(&dir).expect("vectors/ を作れない");
@@ -403,6 +461,7 @@ fn main() {
         ("genki.json", genki_vectors()),
         ("bunsetsu.json", bunsetsu_vectors()),
         ("kagi.json", kagi_vectors()),
+        ("teian.json", teian_vectors()),
     ] {
         let path = dir.join(name);
         fs::write(&path, body).unwrap_or_else(|e| panic!("{}: {e}", path.display()));

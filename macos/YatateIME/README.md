@@ -112,6 +112,10 @@ Shift は Ctrl/Alt とは別に見る。原器の前置シフトは `^` の**逐
 システム設定 → キーボード → 入力ソース →「＋」→ 日本語 →「矢立（文語 IME）」を足す。
 `Ctrl+Space` で切り替へる。
 
+組み上がつたものは GitHub Releases の
+[macos-latest](https://github.com/s8tv9mvcz9-code/yatate/releases/tag/macos-latest) にも在る
+（組み方は同じ `scripts/macos-kumu.sh`。導入は同梱の README.txt）。
+
 > **ログインし直しが要る**のは、`~/Library/Input Methods/` の走査が
 > ログインセッションの開始時に行はれるためである。置いただけでは一覧に出ない
 > ——「入れたのに出ない」の九割はこれ。
@@ -130,7 +134,7 @@ Shift は Ctrl/Alt とは別に見る。原器の前置シフトは `^` の**逐
 
 | 項目 | 現況 |
 |---|---|
-| **署名・公証** | **未署名。** 手元の検証は通るが、配るには Developer ID 署名と `notarytool` が要る（Mac App Store は Sandbox を要求し IMKit と相性が悪いので、経路は直配布の DMG/PKG） |
+| **署名・公証** | **未了。** 配布物は ad-hoc 署名だけなので、入れる人が macOS の警告を手で越える必要がある。警告なしで配るには Developer ID 署名と `notarytool` が要る（Mac App Store は Sandbox を要求し IMKit と相性が悪いので、経路は直配布の DMG/PKG） |
 | 表示属性の作り込み | 注目文節の引き分けまで。共感覚（情調 → 伝統色）は未着手 |
 | 縦書きの候補列 | 横に並べるだけ。Core Text の縦組は交換可能な部品として後回し |
 | **本人の手元での常用** | **未確認。** 組めて入るところまでは機械で確かめたが、入力方式は有効化とログインし直しが要るので、実際に打つのは本人の手による |

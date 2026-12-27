@@ -1,0 +1,201 @@
+# 三つの殻の揃ひ — iPhone・Android・web が矢立の基本の構へである。
+#
+# 働きを一つ足したら、ここに一行足す（か、欄を直す）。`scripts/check_soroi.py` が
+#   ・「在る」と書いた印（ari = "file: 文字列"）が本当に在るか
+#   ・「無い」と書いた働きがもう入つてゐないか（mada の shirushi が見つかつたら落ちる）
+#   ・核へ通じる口（Apple の頭書・Android の JNI・web の出口）が、一つ残らずどれかの働きに
+#     入つてゐるか（新しい口を足したのに表を直してゐなければ落ちる）
+# を検め、docs/ime/soroi.md の表を書く（--write）。
+#
+#   ari  = "path: 印"            在る
+#   mada = "わけ"                まだ無い。shirushi = 入つたら現れる筈の文字列
+#   hoka = "わけ"                その殻では要らない・出来ない
+#   chu  = "…"                   表に添へる一言（在るが違ひがある時）
+
+# ── 核へ通じる口のうち、働きではなく土台のもの ──
+[kiso]
+kuchi = [
+  # 手綱・文字列・状態を読む
+  "yatate_string_free", "yatate_henkan_new", "yatate_henkan_free", "yatate_henkan_reset",
+  "yatate_henkan_take_commit", "yatate_henkan_preedit", "yatate_henkan_yomi", "yatate_henkan_phase",
+  "yatate_henkan_is_composing", "yatate_henkan_is_shifted", "yatate_henkan_wants_key",
+  "yatate_session_*", "yatate_to_kyuji", "yatate_kyuji_table", "yatate_segment",
+  "nativeNew", "nativeFree", "nativeReset", "nativePreedit", "nativeCommitted", "nativeIsComposing", "nativeOp",
+  "yatate_new", "yatate_free", "yatate_alloc", "yatate_dealloc", "yatate_out_ptr", "yatate_out_len", "yatate_reset",
+  "yatate_preedit", "yatate_yomi", "yatate_committed", "yatate_is_henkan", "yatate_is_shifted", "yatate_op", "yatate_seiji",
+]
+
+[[kinou]]
+na = "歴史的仮名遣ひで変換し、正字で確定"
+kuchi = ["yatate_henkan_convert", "yatate_henkan_commit", "yatate_henkan_cancel", "yatate_henkan_backspace",
+  "yatate_henkan_unconvert", "yatate_henkan_choose", "yatate_henkan_chosen", "yatate_henkan_candidates",
+  "yatate_henkan_*_candidate", "nativeCandidates", "nativeChoose", "nativeChosen", "yatate_candidates", "yatate_choose", "yatate_chosen"]
+iphone.ari = "ios/YatateCore/Sources/YatateCore/KeyboardState.swift: $0.convert()"
+android.ari = "android/app/src/main/kotlin/jp/yatate/ime/YatateInputMethodService.kt: op(Op.CONVERT)"
+web.ari = "web/yatate.js: Op.CONVERT"
+
+[[kinou]]
+na = "普段の言葉まで入つた同じ辞書"
+kuchi = []
+iphone.ari = "apple/Cargo.toml: yatate-core = { path = \"../core\" }"
+android.ari = "android/rust/Cargo.toml: yatate-core = { path = \"../../core\" }"
+web.ari = "web/Cargo.toml: yatate-core = { path = \"../core\" }"
+
+[[kinou]]
+na = "画面の鍵で文節を移し、区切りを動かす"
+kuchi = ["yatate_henkan_focus*", "yatate_henkan_grow_focus", "yatate_henkan_shrink_focus", "yatate_henkan_segments",
+  "nativeFocusRange", "yatate_segments", "yatate_focus"]
+iphone.ari = "ios/YatateKeyboard/FutakudariView.swift: state.shrinkFocus"
+android.mada = "外付け鍵盤の矢印だけ。画面の鍵が無い"
+android.shirushi = ["FutakudariView.kt: Op.SHRINK", "FutakudariView.kt: onShrink"]
+web.ari = "web/yatate.js: '#shrink'"
+
+[[kinou]]
+na = "打つてゐる間から候補が並ぶ"
+kuchi = ["yatate_teian", "yatate_take_teian"]
+iphone.ari = "ios/YatateCore/Sources/YatateCore/KeyboardState.swift: makeSuggestions()"
+android.mada = "変換を押すまで候補が出ない"
+android.shirushi = ["teian("]
+web.ari = "web/yatate.js: core.teian()"
+
+[[kinou]]
+na = "文の補完（打ちかけの続き・次の語）"
+kuchi = ["yatate_yosoku"]
+iphone.ari = "ios/YatateCore/Sources/YatateCore/KeyboardState.swift: Hokan.yosoku"
+android.mada = "核には在る。橋にまだ出してゐない"
+android.shirushi = ["yosoku", "teian("]
+web.ari = "core/src/henkan/teian.rs: hokan::yosoku"
+
+[[kinou]]
+na = "前に書いた文で同じ読みの語を選び分ける"
+kuchi = ["yatate_henkan_set_context", "yatate_set_context"]
+iphone.ari = "ios/YatateCore/Sources/YatateCore/KeyboardState.swift: henkan.setContext(context())"
+android.mada = "核には在る。橋にまだ出してゐない"
+android.shirushi = ["set_context"]
+web.ari = "web/yatate.js: setContext(this.context())"
+
+[[kinou]]
+na = "綴りの代案（こんごう に こむがう を示す）"
+kuchi = ["yatate_henkan_daian", "yatate_henkan_swap_yomi", "yatate_henkan_revert_yomi", "yatate_henkan_cycle_tsuzuri",
+  "yatate_henkan_can_revert", "yatate_henkan_swapped_from", "nativeDaian", "nativeSwapYomi", "nativeSwappedFrom",
+  "yatate_daian", "yatate_take_daian", "yatate_swapped_from"]
+iphone.ari = "ios/YatateKeyboard/FutakudariView.swift: state.pickDaian"
+android.ari = "android/app/src/main/kotlin/jp/yatate/ime/YatateInputMethodService.kt: swapYomi"
+android.chu = "変換した後だけ。打つてゐる間は出ない"
+web.ari = "web/yatate.js: core.takeDaian"
+
+[[kinou]]
+na = "候補の由来（ふりがなと出典）"
+kuchi = ["yatate_yurai", "nativeYurai", "nativeCandidateYurai"]
+iphone.ari = "ios/YatateKeyboard/FutakudariView.swift: yuraiPanel"
+android.ari = "android/app/src/main/kotlin/jp/yatate/ime/FutakudariView.kt: drawYurai"
+web.ari = "web/yatate.js: showYurai("
+
+[[kinou]]
+na = "選び直した語を覚える・忘れる"
+kuchi = ["yatate_henkan_*oboe*", "yatate_henkan_set_learning", "yatate_henkan_forget_*", "yatate_henkan_*is_learned",
+  "nativeForget", "nativeIsLearned", "native*Oboe*", "nativeSetLearning", "yatate_*oboe*", "yatate_forget*"]
+iphone.ari = "ios/YatateCore/Sources/YatateCore/KeyboardState.swift: saveOboeIfNeeded"
+android.ari = "android/app/src/main/kotlin/jp/yatate/ime/YatateInputMethodService.kt: saveOboe()"
+web.ari = "web/yatate.js: takeOboeDirty"
+
+[[kinou]]
+na = "直前の確定を取り消して読みへ戻す"
+kuchi = []
+iphone.ari = "ios/YatateCore/Sources/YatateCore/KeyboardState.swift: func undoCommit"
+android.mada = "無い"
+android.shirushi = ["undoCommit", "onUndo"]
+web.ari = "web/yatate.js: takeBack("
+
+[[kinou]]
+na = "書いた段落を文語体へ書き直す"
+kuchi = ["yatate_bungoka"]
+iphone.ari = "ios/YatateCore/Sources/YatateCore/KeyboardState.swift: bungokaBeforeCursor"
+android.mada = "核には在る。橋にまだ出してゐない"
+android.shirushi = ["bungoka"]
+web.ari = "web/yatate.js: core.bungoka("
+
+[[kinou]]
+na = "直した所と、残つた口語を見せる"
+kuchi = ["yatate_bungoka_kaki", "yatate_kenten"]
+iphone.ari = "ios/Sources/View/SakubunView.swift: kenten("
+iphone.chu = "本体アプリの作文の画面"
+android.mada = "核には在る。橋にまだ出してゐない"
+android.shirushi = ["kenten"]
+web.ari = "web/yatate.js: core.kenten("
+
+[[kinou]]
+na = "約物・記号・踊り字の面と英数の面"
+kuchi = ["yatate_kigou_men", "nativeKigou", "yatate_kigou"]
+iphone.ari = "ios/YatateKeyboard/FutakudariView.swift: state.kigouRows"
+android.ari = "android/app/src/main/kotlin/jp/yatate/ime/FutakudariView.kt: Core.kigou()"
+web.ari = "web/kenban.js: core.kigou()"
+
+[[kinou]]
+na = "硝子の二行配列（滑らせて段・逸らして清濁）"
+kuchi = ["yatate_gojuon_*", "yatate_henkan_insert_kana", "nativeGojuon", "nativeLines", "nativeKana",
+  "yatate_gojuon", "yatate_lines", "yatate_kana"]
+iphone.ari = "ios/YatateKeyboard/FutakudariView.swift: struct KanaKeyView"
+android.ari = "android/app/src/main/kotlin/jp/yatate/ime/FutakudariView.kt: drawLadder"
+web.ari = "web/kenban.js: _gyo(gyo)"
+
+[[kinou]]
+na = "墨の氣配と筆脈（次に来やすい鍵）"
+kuchi = ["yatate_kehai*", "yatate_henkan_kehai"]
+iphone.ari = "ios/YatateKeyboard/FutakudariView.swift: hitsumyaku"
+android.mada = "核には在る。橋にまだ出してゐない"
+android.shirushi = ["kehai", "Kehai"]
+web.ari = "web/kenban.js: hitsumyaku"
+
+[[kinou]]
+na = "情緒の色"
+kuchi = ["yatate_iro", "nativeIro"]
+iphone.mada = "作つてゐる最中"
+iphone.shirushi = ["yatate_iro("]
+android.mada = "作つてゐる最中"
+android.shirushi = ["nativeIro"]
+web.mada = "作つてゐる最中"
+web.shirushi = ["x.yatate_iro"]
+
+[[kinou]]
+na = "原器（物理鍵盤）"
+kuchi = ["yatate_henkan_key", "yatate_genki_*", "yatate_kagi_table", "yatate_dakuten", "yatate_handakuten", "yatate_type_keys",
+  "nativeKey", "yatate_press", "yatate_layout"]
+iphone.ari = "ios/Sources/View/GenkiHardKeyboardView.swift: pressesBegan"
+iphone.chu = "本体アプリの中だけ（鍵盤の拡張は物理鍵を受けられない）"
+android.ari = "android/app/src/main/kotlin/jp/yatate/ime/YatateInputMethodService.kt: onKeyDown"
+android.chu = "出る字で引くので、英字配列では「し」が「さ」になり得る"
+web.ari = "web/yatate.js: core.press(ev.code)"
+
+[[kinou]]
+na = "康熙字典體の活字で候補を見せる"
+kuchi = []
+iphone.ari = "ios/YatateKeyboard/Kouki.swift: font"
+android.ari = "android/app/src/main/kotlin/jp/yatate/ime/Kouki.kt: typeface"
+web.mada = "書體が 26MB あり、頁で配るには重い。端末の明朝で出す"
+web.shirushi = ["@font-face"]
+
+[[kinou]]
+na = "通信無しで動く"
+kuchi = []
+iphone.ari = "ios/YatateKeyboard/Info.plist: <key>RequestsOpenAccess</key>"
+android.ari = "android/README.md: 権限"
+web.ari = "web/sw.js: caches.open"
+web.chu = "頁と辞書を一度取つた後"
+
+[[kinou]]
+na = "確定した字の手直しから覚える・覚えの書き出し"
+kuchi = ["yatate_naosu", "yatate_offer", "yatate_henkan_offer"]
+iphone.hoka = "他のアプリの欄に書くので、確定した後の直しは見えない"
+android.hoka = "同じ"
+web.ari = "web/yatate.js: harvest()"
+
+[[kinou]]
+na = "文机（五十音の紙面を指でなぞる稽古）"
+kuchi = []
+iphone.ari = "ios/Sources/View/FuzukueView.swift: struct FuzukueView"
+iphone.chu = "本体アプリの稽古"
+android.mada = "本体の画面を持たない"
+android.shirushi = ["Fuzukue"]
+web.mada = "大きい画面での稽古は、まだ iPhone・iPad だけ"
+web.shirushi = ["fuzukue"]

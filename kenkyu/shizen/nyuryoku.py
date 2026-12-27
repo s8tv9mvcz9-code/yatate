@@ -242,7 +242,13 @@ def score(path: str) -> None:
         # 当たつたかも別に数へる。禁: 禁の語が出力にも候補にも出ない
         hit = not wants or any(w in cands for w in wants)
         top = not wants or got in wants
-        leak = [n for n in ngs if any(n in c for c in cands)]
+        # 一字の組の禁は、その字が一語として出たかを見る（黄金 の 金 は きん の 金 ではない）。ほかの組は表記の中に
+        # 含まれるかで見る
+        if "一字" in g:
+            kanji = lambda t: any("\u4e00" <= ch <= "\u9fff" for ch in t)  # noqa: E731
+            leak = [n for n in ngs if any(c.startswith(n) and not kanji(c[len(n):]) for c in cands)]
+        else:
+            leak = [n for n in ngs if any(n in c for c in cands)]
         good = hit and not leak
         for k in [g] + ([g + "（印）"] if r["mark"] else []):
             tot[k] += 1

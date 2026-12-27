@@ -1,538 +1,531 @@
-// 矢立の web 殻 — 核（wasm）を呼び、原器で打ち、手修正を覚える。
+// 矢立の web 殻 — 紙（kami.js）と硝子の鍵盤（kenban.js）と物理鍵盤を、核（core.js）へ繋ぐ。
 //
-// ここに**頭脳は無い**。配列も旧字確定も辞書も文節分割も核の仕事で、
-// この頁がやるのは「鍵を取る・描く・覚えたことを仕舞ふ」だけである
-// （docs/ime/cross-platform.md §3「殻に頭脳を置かない」）。
+// 核の状態機械（Henkan）は iPhone・Android の鍵盤が使ふのと同じものである。ここがやるのは
+// 「鍵を取る・核の指示を描く・覚えたことを仕舞ふ」だけで、候補の並びも綴りの代案も由来も
+// 核が決める（docs/ime/web.md・三つの殻の揃ひ方は docs/ime/soroi.md）。
 //
-// 覚えたことの置き場は localStorage ひとつ。送信も同期もしない。
+// 覚えたことの置き場は localStorage だけ。送信も同期もしない。
 
-'use strict';
+import { Act, Core, Op } from './core.js';
+import { Kami } from './kami.js';
+import { Kenban } from './kenban.js';
 
-const STORE = 'yatate/manabi/v1';
+const OBOE = 'yatate/oboe/v1';       // 覚え（核の帳面そのまま）
+const OSHIE = 'yatate/oshie/v1';     // 教へた語（辞書に無い語）{読み: [表記, …]} 新しい順
+const MUKASHI = 'yatate/manabi/v1';  // 昔の頁の覚え。読むだけで、消さない
+const BOARD = 'yatate/kenban/v1';    // 硝子の鍵盤を出してゐるか
 
-// ── 核への繋ぎ ──────────────────────────────────────────────
-
-class Core {
-  static async load(url = 'yatate.wasm') {
-    const bytes = await (await fetch(url)).arrayBuffer();
-    // **入口を一つも渡さない。** 渡すものが無いのがこの殻の性質である
-    // （wasm 側に import section が無いことを CI が検めてゐる）。
-    const { instance } = await WebAssembly.instantiate(bytes, {});
-    return new Core(instance);
-  }
-
-  constructor(instance) {
-    this.x = instance.exports;
-    this.h = this.x.yatate_new();
-    this.enc = new TextEncoder();
-    this.dec = new TextDecoder();
-  }
-
-  // メモリは伸びることがあるので、その都度取り直す（掴んだまま持たない）
-  get mem() { return new Uint8Array(this.x.memory.buffer); }
-
-  _send(str, fn) {
-    const bytes = this.enc.encode(str);
-    const ptr = this.x.yatate_alloc(bytes.length);
-    this.mem.set(bytes, ptr);
-    try { return fn(ptr, bytes.length); }
-    finally { this.x.yatate_dealloc(ptr, bytes.length); }
-  }
-
-  _recv() {
-    const ptr = this.x.yatate_out_ptr(this.h);
-    const len = this.x.yatate_out_len(this.h);
-    if (!len) return '';
-    return this.dec.decode(this.mem.subarray(ptr, ptr + len));
-  }
-
-  // 0 = 素通し / 1 = 未確定が変はつた / 2 = 呑んだ
-  press(code) { return this._send(code, (p, n) => this.x.yatate_press(this.h, p, n)); }
-  backspace() { return this.x.yatate_backspace(this.h) === 1; }
-  cancel() { this.x.yatate_cancel(this.h); }
-  isShifted() { return this.x.yatate_is_shifted(this.h) === 1; }
-
-  preedit() { this.x.yatate_preedit(this.h); return this._recv(); }
-  commit() { this.x.yatate_commit(this.h); return this._recv(); }
-  kyuji(text) { this._send(text, (p, n) => this.x.yatate_kyuji(this.h, p, n)); return this._recv(); }
-
-  /** 読み → [[表記, 度数], …]。当たらなければ空 */
-  suggest(yomi) {
-    this._send(yomi, (p, n) => this.x.yatate_suggest(this.h, p, n));
-    return lines(this._recv()).map(l => l.split('\t'));
-  }
-
-  /** 読み → [{yomi, chosen, candidates:[表記,…]}, …] */
-  convert(yomi) {
-    this._send(yomi, (p, n) => this.x.yatate_convert(this.h, p, n));
-    return lines(this._recv()).map(l => {
-      const cols = l.split('\t');
-      return { yomi: cols[0], chosen: Number(cols[1]), candidates: cols.slice(2) };
-    });
-  }
-
-  /** code → {first, second} の表。頁は配列表を持たない */
-  layout() {
-    this.x.yatate_layout(this.h);
-    const out = new Map();
-    for (const l of lines(this._recv())) {
-      const [code, first, second] = l.split('\t');
-      out.set(code, { first, second });
-    }
-    return out;
-  }
-
-  /** code → 墨（0〜1） */
-  kehai() {
-    this.x.yatate_kehai(this.h);
-    const out = new Map();
-    for (const l of lines(this._recv())) {
-      const [code, ink] = l.split('\t');
-      out.set(code, Number(ink));
-    }
-    return out;
-  }
-}
-
-const lines = (s) => s ? s.split('\n').filter(Boolean) : [];
-
-// ── 覚えたこと ──────────────────────────────────────────────
-//
-// 形は { 読み: { 表記: 度数 } }。**消さない**——文語では「今日／けふ」の
-// 書き分けが普通に起きるので、同じ読みに複数の表記が付いてよい。
-
-const manabi = {
-  data: {},
-
-  load() {
-    try { this.data = JSON.parse(localStorage.getItem(STORE)) || {}; }
-    catch { this.data = {}; }          // 壊れてゐたら黙つて捨てる（頁ごと死なせない）
-    return this.data;
-  },
-  save() {
-    try { localStorage.setItem(STORE, JSON.stringify(this.data)); }
-    catch (e) { console.warn('矢立: 覚えを仕舞へなかつた', e); }
-  },
-  learn(yomi, surface) {
-    if (!yomi || !surface) return false;
-    const bucket = this.data[yomi] || (this.data[yomi] = {});
-    bucket[surface] = (bucket[surface] || 0) + 1;
-    this.save();
-    return true;
-  },
-  forgetOne(yomi, surface) {
-    if (!this.data[yomi]) return;
-    delete this.data[yomi][surface];
-    if (!Object.keys(this.data[yomi]).length) delete this.data[yomi];
-    this.save();
-  },
-  /** 読み → [[表記, 度数], …]（度数の多い順・同数は表記順） */
-  of(yomi) {
-    return Object.entries(this.data[yomi] || {})
-      .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
-  },
-  count() {
-    return Object.values(this.data).reduce((n, b) => n + Object.keys(b).length, 0);
-  },
-  merge(incoming) {
-    let added = 0;
-    for (const [yomi, bucket] of Object.entries(incoming || {})) {
-      if (typeof bucket !== 'object' || !bucket) continue;
-      const mine = this.data[yomi] || (this.data[yomi] = {});
-      for (const [surface, n] of Object.entries(bucket)) {
-        if (typeof n !== 'number' || n < 0) continue;
-        mine[surface] = (mine[surface] || 0) + n;
-        added++;
-      }
-    }
-    this.save();
-    return added;
-  },
-};
-
-// ── 頁 ──────────────────────────────────────────────────────
+const CONTEXT_LIMIT = 400;           // 文脈として核へ渡す字数（iPhone と同じ）
+const LONG_PRESS = 450;              // 長押しで由来（iPhone・Android と同じ 0.45 秒）
+const KANA_ODORIJI = ['ゝ', 'ゞ', 'ヽ', 'ヾ', '〳〵', '〴〵'];  // 打ちかけの読みへ積む字
 
 const $ = (sel) => document.querySelector(sel);
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+const setStatus = (text) => { $('#status').textContent = text; };
+const read = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+const write = (key, v) => {
+  try { localStorage.setItem(key, v); }
+  catch { setStatus('このブラウザの保存領域に書けないので、覚えたことは頁を閉ぢると消えます。'); }
+};
+const readJson = (key) => { try { return JSON.parse(read(key)) || {}; } catch { return {}; } };
 
-const paper = $('#paper');
-const bar = $('#bar');
-const barYomi = $('#bar-yomi');
-const candList = $('#cands');
-const board = $('#board');
+class Peji {
+  constructor(core) {
+    this.core = core;
+    this.kami = new Kami($('#paper'));
+    this.layout = core.layout();
+    this.oshie = readJson(OSHIE);
+    this.back = null;            // 直前の確定・文語化を戻す手
+    this.lastKey = null;         // 筆脈の起点
+    this.yurai = null;           // 見せてゐる由来
+    this.kenban = new Kenban($('#kenban'), core, {
+      tap: (kana, key) => { this.lastKey = key; this.run(() => core.kana(kana)); },
+      char: (c) => this.char(c),
+      erase: () => this.erase(),
+      space: (hankaku) => this.space(hankaku),
+      enter: () => this.enter(),
+    });
+    this.loadOboe();
+    this.drawBoard();
+    this.bind();
+    this.draw();
+  }
 
-// 物理鍵盤の段の並び。**これは QWERTY 型の機の形であつて、原器の中身ではない**
-// （どの鍵が何の仮名かは核が返す — Core#layout）。原器に無い鍵は空欄で描く。
-const ROWS = [
-  ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'],
-  ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP'],
-  ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyH', 'KeyJ', 'KeyK', 'KeyL', 'Semicolon', 'Quote'],
-  ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyN', 'KeyM'],
-];
+  // ── 核へ一手を渡し、返つた指示のとほりに描く。判断はここでしない ──
+  run(fn, { yomi } = {}) {
+    const { core, kami } = this;
+    const wasConverting = core.converting;
+    const segs = wasConverting ? core.segments : [];
+    const typed = yomi ?? core.yomi;
+    const act = fn();
+    if (act === Act.COMMIT || act === Act.COMMIT_UPDATE) {
+      this.lastKey = act === Act.COMMIT ? null : this.lastKey;
+      const text = core.committed;
+      if (text) this.put(this.split(segs, typed, text), typed);
+    }
+    if (core.composing) this.back = null;
+    if (!wasConverting && core.converting) this.offerOshie();
+    this.draw();
+    return act;
+  }
 
-let core = null;
-let layout = new Map();
-let cands = [];
-let sel = 0;
-let blockId = 0;
-let harvestTimer = null;
+  /** 確定した文を文節ごとの塊に分ける。正字への直しが文節を跨いだ時は一つのまま */
+  split(segs, yomi, text) {
+    const parts = segs.map((s) => ({ yomi: s.yomi, surface: this.core.seiji(s.surface) }));
+    return parts.length && parts.map((p) => p.surface).join('') === text ? parts : [{ yomi, surface: text }];
+  }
+  /** 紙へ置き、「取消」で読みへ戻す手を控へる */
+  put(parts, yomi) {
+    const nodes = this.kami.place(parts);
+    this.back = nodes.length ? () => {
+      if (!this.kami.takeBack(nodes)) return;
+      this.core.reset();
+      this.core.setContext(this.context());
+      this.core.kana(yomi);
+      this.core.op(Op.CONVERT);
+      this.offerOshie();
+    } : null;
+  }
+  context() { return this.kami.before().slice(-CONTEXT_LIMIT); }
 
-// ── 未確定の描画 ────────────────────────────────────────────
+  // ── 鍵の働き（iPhone の KeyboardState と同じ）──
+  op(n) { return this.run(() => this.core.op(n)); }
+  convert() {
+    // 同じ読みの語は、前に書いた文に在る方を選ぶ
+    if (!this.core.converting) this.core.setContext(this.context());
+    this.op(Op.CONVERT);
+  }
+  commit() { if (this.core.composing) this.op(Op.COMMIT); }
+  space(hankaku) {
+    if (this.core.composing) this.convert(); else this.insert(hankaku ? ' ' : '　');
+  }
+  enter() {
+    if (this.core.composing) { this.commit(); return; }
+    this.kami.newline(); this.back = null; this.draw();
+  }
+  erase() {
+    if (this.core.composing) { this.op(Op.BACKSPACE); return; }
+    this.kami.deleteBackward(); this.back = null; this.draw();
+  }
+  char(c) {
+    if (this.core.composing && KANA_ODORIJI.includes(c)) this.run(() => this.core.kana(c));
+    else this.insert(c);
+  }
+  insert(text) { this.commit(); this.kami.insert(text); this.back = null; this.draw(); }
 
-function preeditNode() {
-  return paper.querySelector('.preedit');
-}
+  /** 変換中の候補を押した — 選んで次の文節へ。最後の文節なら確定（iPhone と同じ手数） */
+  pick(i) {
+    this.run(() => this.core.choose(i));
+    if (this.core.focus + 1 >= this.core.segments.length) this.commit(); else this.op(Op.FOCUS_NEXT);
+  }
+  pickTeian(i, t) {
+    this.lastKey = null;
+    this.run(() => this.core.takeTeian(i), t.te === 'yosoku' ? { yomi: t.yomi } : {});
+  }
+  pickOshie(yomi, surface) {
+    this.core.reset();
+    this.put([{ yomi, surface }], yomi);
+    this.draw();
+  }
+  undo() { const back = this.back; this.back = null; back?.(); this.draw(); }
 
-/** 未確定の場所を作る（無ければキャレットの位置へ挿す） */
-function ensurePreedit() {
-  let node = preeditNode();
-  if (node) return node;
-  node = document.createElement('span');
-  node.className = 'preedit';
-  const range = caretRange();
-  range.insertNode(node);
-  return node;
-}
+  /** 文語 — カーソルの前の段落を文語体へ書き直す（作文。端末の中だけで決まる） */
+  bungo() {
+    this.commit();
+    const src = this.kami.before();
+    if (!src) { setStatus('カーソルの前に文がありません。'); return; }
+    const text = this.core.bungoka(src);
+    this.drawBungo(this.core.bungokaKaki(src), this.core.kenten(text));
+    if (text !== src) {
+      const undo = this.kami.rewriteBefore(text);
+      this.back = () => { undo(); $('#bungo').hidden = true; };
+    }
+    this.draw();
+  }
 
-function caretRange() {
-  const s = window.getSelection();
-  if (s && s.rangeCount && paper.contains(s.anchorNode)) {
-    const r = s.getRangeAt(0);
-    r.deleteContents();
+  // ── 描く ──
+  draw() {
+    const { core, kami } = this;
+    this.save();
+    this.yurai = null;                       // 打てば由来は閉ぢる（見てゐた候補はもう無いかもしれない）
+    const converting = core.converting;
+    if (core.composing) {
+      const parts = converting ? core.segments.map((s) => s.surface) : [core.preedit];
+      kami.showPreedit(parts, converting ? core.focus : -1, core.shifted);
+    } else {
+      kami.clearPreedit();
+    }
+    if (!converting) core.setContext(this.context());
+    this.shown = kami.before();
+    this.drawBar();
+    this.kenban.label(converting ? 'henkan' : core.composing ? 'kana' : 'empty');
+    this.kenban.paint(core.kehai(), this.lastKey);
+    this.paintBoard();
+    $('#undo').disabled = !this.back;
+    $('#bungo-key').disabled = !this.shown && !core.composing;
+    // 情緒の色はここで塗る（core/src/iro.rs・yatate_iro。段落は this.shown、打ちかけは core.preedit）
+  }
+
+  drawBar() {
+    const { core } = this;
+    const bar = $('#cands');
+    const items = [];
+    const chip = (cls, text, onTake, onDetail, label) => {
+      const li = el('li');
+      const b = el('button', `cand ${cls}`);
+      b.type = 'button';
+      b.append(el('span', 'surface', text));
+      if (label) b.append(el('span', 'source', label));
+      this.press(b, onTake, onDetail);
+      li.append(b);
+      items.push(li);
+      return b;
+    };
+
+    // 綴りの代案 — 普通の候補とは別に、列の頭へ。押しても確定せず、読みを差し替へて変換し直す
+    const from = core.swappedFrom;
+    if (from) chip('tsuzuri', `↶ ${from}`, () => this.op(Op.REVERT_TSUZURI), null, '戻す');
+    core.daian().forEach((d, i) =>
+      chip('tsuzuri', d, () => { this.lastKey = null; core.setContext(this.context()); this.run(() => core.takeDaian(i)); }, null, '綴'));
+
+    if (core.converting) {
+      const yomi = core.segments[core.focus].yomi;
+      const chosen = core.chosen;
+      core.candidates.forEach((c, i) => {
+        const b = chip(i === chosen ? 'on' : '', c.surface, () => this.pick(i),
+          () => this.showYurai(yomi, c.surface, i), c.learned ? '覚え' : '');
+        if (i === chosen) b.setAttribute('aria-current', 'true');
+      });
+    } else {
+      const yomi = core.yomi;
+      const oshie = this.oshie[yomi] || [];
+      for (const s of yomi ? oshie : []) {
+        chip('', s, () => this.pickOshie(yomi, s), () => this.showYurai(yomi, s), '教へた語');
+      }
+      core.teian().forEach((t, i) => {
+        if (oshie.includes(t.surface)) return;
+        chip('', t.surface, () => this.pickTeian(i, t), () => this.showYurai(t.yomi, t.surface),
+          { yosoku: '補完', kana: '仮名' }[t.te]);
+      });
+    }
+    bar.replaceChildren(...items);
+    $('#bar').classList.toggle('empty', !items.length);
+    $('#bunsetsu').hidden = !core.converting;
+    for (const b of document.querySelectorAll('#bunsetsu .many')) b.hidden = core.segments.length < 2;
+    $('#hint').textContent = core.converting
+      ? 'Space 次候補・←→ 文節・Shift+←→ 区切り・Tab 由来・Shift+↓ 綴り・Enter 確定・Esc 戻す'
+      : core.composing ? 'Space 変換・Enter 仮名のまま確定・Esc やめる' : '';
+    bar.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (!core.converting) bar.scrollLeft = 0;
+    this.drawYurai();
+  }
+
+  /** 押せば採る・長押し（右押し）で由来 */
+  press(b, onTake, onDetail) {
+    let timer = 0, long = false;
+    b.addEventListener('mousedown', (ev) => ev.preventDefault());   // 紙から焦点を奪はない
+    b.addEventListener('click', () => { if (!long) onTake(); long = false; });
+    if (!onDetail) return;
+    const stop = () => clearTimeout(timer);
+    b.addEventListener('pointerdown', (ev) => {
+      long = false;
+      if (ev.button === 0) timer = setTimeout(() => { long = true; onDetail(); }, LONG_PRESS);
+    });
+    for (const e of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(e, stop);
+    b.addEventListener('contextmenu', (ev) => { ev.preventDefault(); stop(); if (!long) onDetail(); });
+  }
+
+  // ── 候補の由来（ふりがなと出典）──
+  showYurai(yomi, surface, index = -1) {
+    const y = this.core.yurai(yomi, surface);
+    if (!y) return;
+    this.yurai = { ...y, index, learned: index >= 0 && this.core.candidates[index].learned };
+    this.drawYurai();
+  }
+  drawYurai() {
+    const box = $('#yurai');
+    const y = this.yurai;
+    box.hidden = !y;
+    if (!y) return;
+    const ruby = el('p', 'rubi');
+    for (const [moji, yomi] of y.rubi) {
+      if (!yomi) { ruby.append(moji); continue; }
+      const r = el('ruby', '', moji);
+      r.append(el('rt', '', yomi));
+      ruby.append(r);
+    }
+    const dl = el('dl');
+    for (const [mei, naiyou] of y.shutten) dl.append(el('dt', '', mei), el('dd', '', naiyou));
+    if (!y.shutten.length) dl.append(el('dd', 'note', '辞書にも規則にも当たらない形（仮名のまま・打ち手の綴りのまま）'));
+    const acts = el('p', 'actions');
+    const button = (text, fn) => {
+      const b = el('button', '', text);
+      b.type = 'button';
+      b.addEventListener('mousedown', (ev) => ev.preventDefault());
+      b.addEventListener('click', fn);
+      acts.append(b);
+    };
+    if (y.learned) button('この語を忘れる', () => this.run(() => this.core.forget(y.index)));
+    button('閉ぢる', () => { this.yurai = null; this.drawYurai(); });
+    box.replaceChildren(ruby, acts, dl);
+  }
+
+  // ── 文語（作文）で直した所と、残つた口語 ──
+  drawBungo(kaki, left) {
+    $('#bungo').hidden = false;
+    const list = (sel, rows, none) => $(sel).replaceChildren(...(rows.length ? rows : [none]).map((t) => el('li', '', t)));
+    list('#kaki', kaki.map((k) => `${k.from} → ${k.to}　${k.note}${k.count > 1 ? `（${k.count}箇所）` : ''}`),
+      '直す所はありませんでした。');
+    const rest = left.filter((k) => k.rule !== 'R1').map((k) => `「${k.found}」　${k.note}`);
+    $('#nokori-wrap').hidden = !rest.length;
+    list('#nokori', rest, '');
+  }
+
+  // ── 原器の図 ──
+  drawBoard() {
+    // 物理鍵盤の段の並び。**これは QWERTY 型の機の形であつて、原器の中身ではない**
+    // （どの鍵が何の仮名かは核が返す）。原器に無い鍵は空欄で描く。
+    const rows = [
+      [...'1234567890'].map((d) => `Digit${d}`).concat('Minus', 'Equal'),
+      [...'QWERTYUIOP'].map((k) => `Key${k}`),
+      [...'ASDFGHJKL'].map((k) => `Key${k}`).concat('Semicolon', 'Quote'),
+      [...'ZXCVBNM'].map((k) => `Key${k}`).concat('Comma', 'Period', 'Slash'),
+    ];
+    // 面を替へる鍵は仮名を持たないので、図では名で示す
+    const label = { Equal: '前置', KeyB: '濁', KeyV: '半濁' };
+    $('#board').replaceChildren(...rows.map((row) => {
+      const div = el('div', 'row');
+      for (const code of row) {
+        const e = this.layout.get(code);
+        const key = el('kbd', e ? (e.first || e.second ? '' : 'mod') : 'dead');
+        key.dataset.code = code;
+        if (e) key.append(el('b', '', e.first || label[code] || ''), el('i', '', e.second));
+        div.append(key);
+      }
+      return div;
+    }));
+  }
+  paintBoard() {
+    if (!$('#board-wrap').open) return;
+    $('#board').classList.toggle('shifted', this.core.shifted);
+    const ink = this.core.kehaiGenki();
+    for (const key of $('#board').querySelectorAll('kbd')) key.style.setProperty('--ink', ink.get(key.dataset.code) || 0);
+  }
+
+  // ── 覚え ──
+  loadOboe() {
+    const tsv = read(OBOE);
+    if (tsv !== null) this.core.loadOboe(tsv);
+    else {
+      // 昔の頁が覚えた対を、いまの規則を通して引き継ぐ（現代仮名遣ひの読みは通らない）
+      const old = Object.entries(readJson(MUKASHI));
+      this.teachAll(old.flatMap(([yomi, m]) => Object.keys(m || {}).map((s) => [yomi, s])));
+      write(OBOE, this.core.oboeTsv);
+    }
+    this.drawOboe();
+  }
+  save() {
+    if (!this.core.takeOboeDirty()) return;
+    write(OBOE, this.core.oboeTsv);
+    this.drawOboe();
+  }
+  /** 一つ教はる。{kind, daian} を返す */
+  teach(yomi, surface) {
+    const r = this.core.naosu(yomi, surface);
+    if (r.kind === 'jisho-ni-nai') {
+      this.oshie[yomi] = [surface, ...(this.oshie[yomi] || []).filter((s) => s !== surface)];
+      write(OSHIE, JSON.stringify(this.oshie));
+    }
     return r;
   }
-  const r = document.createRange();
-  r.selectNodeContents(paper);
-  r.collapse(false);
-  return r;
-}
-
-function caretAfter(node) {
-  const r = document.createRange();
-  r.setStartAfter(node);
-  r.collapse(true);
-  const s = window.getSelection();
-  s.removeAllRanges();
-  s.addRange(r);
-}
-
-function render() {
-  const yomi = core.preedit();
-  const node = yomi ? ensurePreedit() : preeditNode();
-  if (!yomi) {
-    if (node) { caretAfter(node); node.remove(); }
-    hideBar();
-    paintBoard();
-    return;
+  teachAll(pairs) {
+    const n = pairs.filter(([y, s]) => y && s && this.teach(y, s).kind !== 'gendai').length;
+    this.save();
+    this.drawOboe();
+    return n;
   }
-  node.textContent = yomi;
-  node.classList.toggle('shifted', core.isShifted());
-  caretAfter(node);
-  showCandidates(yomi);
-  paintBoard();
-}
-
-// ── 候補 ────────────────────────────────────────────────────
-
-function candidatesFor(yomi) {
-  const out = [];
-  const seen = new Set();
-  const add = (surface, source) => {
-    if (!surface || seen.has(surface)) return;
-    seen.add(surface);
-    out.push({ surface, source });
-  };
-
-  // ① 学んだ対（使つた回数の多い順）— どこから来た提案かを示す
-  for (const [surface, n] of manabi.of(yomi)) add(surface, `あなたが ${n} 度書いた`);
-  // ② 辞書
-  for (const [surface] of core.suggest(yomi)) add(surface, '辞書');
-  // ③ 文節に分けての変換（二字以上のとき）
-  if ([...yomi].length >= 2) {
-    const segs = core.convert(yomi);
-    if (segs.length) add(segs.map(s => s.candidates[s.chosen]).join(''), '変換');
+  offerOshie() {
+    const rows = this.core.segments.filter((s) => this.oshie[s.yomi]).map((s) => [s.yomi, ...this.oshie[s.yomi]]);
+    if (rows.length) this.core.offer(rows);
   }
-  // ④ 仮名のまま
-  add(yomi, '仮名のまま');
-  return out;
-}
-
-function showCandidates(yomi) {
-  cands = candidatesFor(yomi);
-  sel = 0;
-  // 覚えが無ければ何も出さない（空の候補窓を出さない）
-  if (cands.length <= 1) { hideBar(); return; }
-  barYomi.textContent = yomi;
-  candList.replaceChildren(...cands.map((c, i) => {
-    const li = document.createElement('li');
-    li.className = i === sel ? 'on' : '';
-    li.innerHTML = '';
-    const s = document.createElement('span');
-    s.className = 'surface';
-    s.textContent = c.surface;
-    const src = document.createElement('span');
-    src.className = 'source';
-    src.textContent = c.source;
-    li.append(s, src);
-    li.addEventListener('mousedown', (ev) => { ev.preventDefault(); sel = i; take(); });
-    return li;
-  }));
-  bar.hidden = false;
-}
-
-function hideBar() {
-  bar.hidden = true;
-  candList.replaceChildren();
-  cands = [];
-  sel = 0;
-}
-
-function advance(step) {
-  if (!cands.length) return;
-  sel = (sel + step + cands.length) % cands.length;
-  [...candList.children].forEach((li, i) => li.classList.toggle('on', i === sel));
-}
-
-// ── 確定 ────────────────────────────────────────────────────
-
-/** 読みを持つた塊として紙へ置く */
-function place(yomi, surface) {
-  const node = preeditNode();
-  const block = document.createElement('span');
-  block.className = 'kata';
-  block.dataset.yomi = yomi;
-  block.dataset.id = String(++blockId);
-  // いま見えてゐる字を控へておく。次に見たとき違つてゐたら、それが教はつた内容である。
-  block.dataset.taught = surface;
-  block.textContent = surface;
-
-  if (node) node.replaceWith(block);
-  else caretRange().insertNode(block);
-  caretAfter(block);
-}
-
-function take() {
-  const yomi = core.commit();          // 仮名（＝読み）を貰ひ、作業帯を空ける
-  if (!yomi) { hideBar(); return; }
-  const chosen = cands[sel] ? cands[sel].surface : yomi;
-  // **旧字は差し込むときに機械で決まる。** 使ひ手が旧字を覚える必要は無い。
-  place(yomi, core.kyuji(chosen));
-  hideBar();
-  paintBoard();
-}
-
-/**
- * 未確定を**仮名のまま**置いて終はる。
- *
- * 欄から焦点が外れたときに使ふ。打つた仮名を捨てるのは論外だが、
- * 選んでもゐない候補を勝手に採るのも違ふ——だから仮名のまま置く。
- * （実物を動かして分かつた穴。塞がないと、欄の外を触つた瞬間に
- *  未確定の一続きが宙に浮いたまま残る。）
- */
-function commitKana() {
-  const yomi = core.commit();
-  if (!yomi) { hideBar(); return; }
-  place(yomi, core.kyuji(yomi));
-  hideBar();
-  paintBoard();
-}
-
-// ── 打鍵 ────────────────────────────────────────────────────
-
-paper.addEventListener('keydown', (ev) => {
-  if (!core) return;
-  // 短絡キー（Ctrl+C 等）は食はない。判断は殻が先にする。
-  if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-
-  const composing = core.preedit().length > 0;
-  if (composing) {
-    switch (ev.code) {
-      case 'Escape':
-        core.cancel(); ev.preventDefault(); render(); return;
-      case 'Backspace':
-        core.backspace(); ev.preventDefault(); render(); return;
-      case 'Space':
-        ev.preventDefault();
-        if (cands.length) advance(ev.shiftKey ? -1 : 1); else take();
-        return;
-      case 'Enter':
-        ev.preventDefault(); take(); return;
-      case 'ArrowDown': case 'ArrowRight':
-        if (cands.length) { ev.preventDefault(); advance(1); return; }
-        break;
-      case 'ArrowUp': case 'ArrowLeft':
-        if (cands.length) { ev.preventDefault(); advance(-1); return; }
-        break;
-    }
+  /** 紙の上の手直しを拾つて覚える */
+  harvest() {
+    this.kami.harvest((yomi, now) => {
+      const r = this.teach(yomi, now);
+      if (r.kind !== 'gendai') { setStatus(`「${yomi}」を「${now}」と覚えました。`); return; }
+      const hint = r.daian.length ? `「${r.daian[0]}」と打てば候補に出ます。` : '歴史的仮名遣ひで打つてください。';
+      setStatus(`「${yomi}」は現代の綴りなので覚えません。${hint}`);
+    });
+    this.save();
+    this.drawOboe();
   }
-
-  // ここから先は原器の領分か否か。判定は核が持つ地図で決まる（頁は写しを持たない）。
-  const r = core.press(ev.code);
-  if (r === 0) return;                 // 素通し（Space・Enter・記号・機能キー）
-  ev.preventDefault();
-  render();
-});
-
-// ── 学習の収穫 ──────────────────────────────────────────────
-//
-// 契機は input の落ち着き（デバウンス）と、欄から離れたとき。
-
-paper.addEventListener('input', () => {
-  clearTimeout(harvestTimer);
-  harvestTimer = setTimeout(harvest, 600);
-});
-paper.addEventListener('blur', () => {
-  clearTimeout(harvestTimer);
-  if (core && core.preedit()) commitKana();   // 未確定を宙に浮かせない
-  harvest();
-});
-
-function harvest() {
-  mendSplitBlocks();
-  let learned = 0;
-  for (const el of paper.querySelectorAll('.kata')) {
-    const yomi = el.dataset.yomi;
-    const now = el.textContent;
-    if (!yomi || !now || now === el.dataset.taught) continue;
-    if (manabi.learn(yomi, now)) { el.dataset.taught = now; learned++; }
+  oboePairs() {
+    return this.core.oboeTsv.split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.split('\t'))
+      .map(([yomi, surface, n]) => ({ yomi, surface, n })).reverse();
   }
-  if (learned) drawManabi();
-}
-
-/**
- * contenteditable の癖の手当て。
- *
- * 塊の中で改行したり貼り付けたりすると、ブラウザは span を**複製して割る**ことがある。
- * 割れたまま収穫すると、一つの読みに対して半端な表記を二つ覚えてしまふ。
- * 同じ id を持つ span が複数居たら、隣り合ふものを繋ぎ直してから収穫する。
- *
- * （§9「編輯欄の実体」は contenteditable と textarea の二択で未決だつたが、
- *  読みを塊に貼り付けたまま編輯させられるのは前者だけなので採つた。
- *  代償がこの手当てで、実物を見て分かつた癖はここに集めてある。）
- */
-function mendSplitBlocks() {
-  const byId = new Map();
-  for (const el of paper.querySelectorAll('.kata')) {
-    const id = el.dataset.id;
-    if (!id) continue;
-    if (!byId.has(id)) { byId.set(id, el); continue; }
-    const first = byId.get(id);
-    first.textContent += el.textContent;
-    el.remove();
-  }
-}
-
-// ── 原器の図 ────────────────────────────────────────────────
-
-function drawBoard() {
-  board.replaceChildren(...ROWS.map((row) => {
-    const div = document.createElement('div');
-    div.className = 'row';
-    for (const code of row) {
-      const key = document.createElement('kbd');
-      key.dataset.code = code;
-      const entry = layout.get(code);
-      if (!entry) { key.className = 'dead'; div.append(key); continue; }
-      const kana = document.createElement('b');
-      kana.textContent = entry.first || '';
-      const alt = document.createElement('i');
-      alt.textContent = entry.second || '';
-      if (!entry.first && !entry.second) key.classList.add('mod');
-      key.append(kana, alt);
-      div.append(key);
-    }
-    return div;
-  }));
-  // 面と逸らしの鍵に名前を付ける（仮名を持たないので図では読めない）
-  const label = { Equal: '前置', KeyB: '濁', KeyV: '半濁' };
-  for (const [code, text] of Object.entries(label)) {
-    const el = board.querySelector(`[data-code="${code}"] b`);
-    if (el) el.textContent = text;
-  }
-}
-
-function paintBoard() {
-  const shifted = core.isShifted();
-  board.classList.toggle('shifted', shifted);
-  const ink = core.kehai();
-  for (const key of board.querySelectorAll('kbd[data-code]')) {
-    key.style.setProperty('--ink', String(ink.get(key.dataset.code) || 0));
-  }
-}
-
-// ── 覚えたことの一覧・持ち運び ──────────────────────────────
-
-function drawManabi() {
-  $('#manabi-count').textContent = String(manabi.count());
-  const tbody = $('#manabi tbody');
-  const rows = [];
-  for (const yomi of Object.keys(manabi.data).sort()) {
-    for (const [surface, n] of manabi.of(yomi)) {
-      const tr = document.createElement('tr');
-      for (const text of [yomi, surface, String(n)]) {
-        const td = document.createElement('td');
-        td.textContent = text;
-        tr.append(td);
-      }
-      const td = document.createElement('td');
-      const b = document.createElement('button');
+  drawOboe() {
+    const rows = [];
+    const row = (yomi, surface, kind, forget) => {
+      const tr = el('tr');
+      const td = el('td');
+      const b = el('button', '', '忘れる');
       b.type = 'button';
-      b.textContent = '忘れる';
-      b.addEventListener('click', () => { manabi.forgetOne(yomi, surface); drawManabi(); });
+      b.addEventListener('click', () => { forget(); this.save(); this.drawOboe(); });
       td.append(b);
-      tr.append(td);
+      tr.append(el('td', '', yomi), el('td', '', surface), el('td', '', kind), td);
       rows.push(tr);
+    };
+    for (const p of this.oboePairs()) {
+      row(p.yomi, p.surface, `${p.n} 度`, () => this.core.forgetPair(p.yomi, p.surface));
     }
+    for (const [yomi, list] of Object.entries(this.oshie)) {
+      for (const s of list) {
+        row(yomi, s, '教へた語', () => {
+          this.oshie[yomi] = this.oshie[yomi].filter((x) => x !== s);
+          if (!this.oshie[yomi].length) delete this.oshie[yomi];
+          write(OSHIE, JSON.stringify(this.oshie));
+        });
+      }
+    }
+    $('#oboe tbody').replaceChildren(...rows);
+    $('#oboe-count').textContent = String(rows.length);
   }
-  tbody.replaceChildren(...rows);
+
+  // ── 鍵を取る ──
+  onKey(ev) {
+    const { core } = this;
+    // 端末の日本語入力が先に受けてゐると、鍵は矢立へ届かない
+    if (ev.isComposing || ev.keyCode === 229) {
+      setStatus('端末の日本語入力が入つてゐます。英数に切り替へると矢立で打てます。');
+      return;
+    }
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;   // 短絡キーは食はない
+    const take = (fn) => { ev.preventDefault(); fn(); };
+    if (core.composing) {
+      const shift = ev.shiftKey;
+      const act = {
+        Space: () => this.convert(),
+        Enter: () => this.commit(), NumpadEnter: () => this.commit(),
+        Escape: () => (this.yurai ? (this.yurai = null, this.drawYurai()) : this.op(Op.CANCEL)),
+        Backspace: () => this.op(Op.BACKSPACE),
+        ArrowLeft: () => this.op(shift ? Op.SHRINK : Op.FOCUS_PREV),
+        ArrowRight: () => this.op(shift ? Op.GROW : Op.FOCUS_NEXT),
+        // Shift+↓↑ は綴りの代案を送る・戻す（macOS・Windows と同じ）
+        ArrowDown: () => (core.converting ? this.op(shift ? Op.CYCLE_TSUZURI : Op.NEXT_CAND) : this.convert()),
+        ArrowUp: () => this.op(shift ? Op.REVERT_TSUZURI : Op.PREV_CAND),
+        Tab: () => { if (core.converting) this.showYurai(core.segments[core.focus].yomi, core.candidates[core.chosen].surface, core.chosen); },
+        Delete: shift ? () => this.op(Op.FORGET_CHOSEN) : undefined,
+      }[ev.code];
+      if (act) { take(act); return; }
+    } else if (ev.code === 'Enter') { take(() => this.enter()); return; }
+    // ここから先は原器の領分か否か。判定は核が持つ地図で決まる（頁は写しを持たない）
+    if (this.layout.has(ev.code)) { this.lastKey = null; take(() => this.run(() => core.press(ev.code))); }
+  }
+
+  bind() {
+    const paper = this.kami.el;
+    paper.addEventListener('keydown', (ev) => this.onKey(ev));
+    let timer = 0;
+    paper.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => this.harvest(), 600);
+      if (!this.core.composing) this.draw();
+    });
+    paper.addEventListener('blur', () => {
+      clearTimeout(timer);
+      // 未確定を宙に浮かせない。選んでもゐない候補を採るのも違ふので、変換中でなければ仮名のまま
+      this.commit();
+      this.harvest();
+    });
+    // カーソルを動かした — 確定した直後の続きを出し直す
+    document.addEventListener('selectionchange', () => {
+      if (!this.core.composing && getSelection().rangeCount && paper.contains(getSelection().anchorNode)
+        && this.kami.before() !== this.shown) this.draw();
+    });
+
+    const tool = (sel, fn) => {
+      $(sel).addEventListener('mousedown', (ev) => ev.preventDefault());
+      $(sel).addEventListener('click', fn);
+    };
+    tool('#undo', () => this.undo());
+    tool('#bungo-key', () => this.bungo());
+    tool('#prev', () => this.op(Op.FOCUS_PREV));
+    tool('#next', () => this.op(Op.FOCUS_NEXT));
+    tool('#shrink', () => this.op(Op.SHRINK));
+    tool('#grow', () => this.op(Op.GROW));
+
+    // 硝子の鍵盤 — 触れる端末では初めから出す。出してゐる間は端末の鍵盤を呼ばない
+    const board = (on) => {
+      $('#kenban').hidden = !on;
+      $('#dock').classList.toggle('garasu', on);
+      $('#kenban-key').setAttribute('aria-pressed', String(on));
+      paper.inputMode = on ? 'none' : 'text';
+      if (on) this.kenban.paint();
+    };
+    const saved = read(BOARD);
+    board(saved ? saved === '1' : matchMedia('(pointer: coarse)').matches);
+    tool('#kenban-key', () => {
+      const on = $('#kenban').hidden;
+      board(on);
+      write(BOARD, on ? '1' : '0');
+    });
+    $('#board-wrap').addEventListener('toggle', () => this.paintBoard());
+
+    // 別の窓で覚えた・忘れた
+    addEventListener('storage', (ev) => {
+      if (ev.key === OBOE && !this.core.composing) this.core.loadOboe(ev.newValue || '');
+      if (ev.key === OSHIE) this.oshie = readJson(OSHIE);
+      if (ev.key === OBOE || ev.key === OSHIE) this.drawOboe();
+    });
+    $('#export').addEventListener('click', () => {
+      const body = JSON.stringify({ v: 2, oboe: this.oboePairs().reverse().map((p) => [p.yomi, p.surface]), oshie: this.oshie }, null, 1);
+      const a = el('a');
+      a.href = URL.createObjectURL(new Blob([body], { type: 'application/json' }));
+      a.download = 'yatate-oboe.json';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+    $('#import-file').addEventListener('change', async (ev) => {
+      const file = ev.target.files[0];
+      ev.target.value = '';
+      if (!file) return;
+      try {
+        const d = JSON.parse(await file.text());
+        const pairs = d.v === 2
+          ? [...d.oboe, ...Object.entries(d.oshie).flatMap(([y, l]) => l.toReversed().map((s) => [y, s]))]
+          : Object.entries(d).flatMap(([y, m]) => Object.keys(m).map((s) => [y, s]));   // 昔の形
+        const n = this.teachAll(pairs);
+        setStatus(`${n} 対を読み込みました。${n < pairs.length ? `現代の綴りの ${pairs.length - n} 対は外しました。` : ''}`);
+      } catch {
+        setStatus('読み込めませんでした（JSON が壊れてゐます）。');
+      }
+    });
+    $('#forget').addEventListener('click', () => {
+      if (!confirm('覚えた対を全部忘れます。よろしいですか。')) return;
+      this.core.clearOboe();
+      this.oshie = {};
+      write(OSHIE, '{}');
+      this.save();
+      this.drawOboe();
+    });
+  }
 }
-
-$('#export').addEventListener('click', () => {
-  // 書き出しは端末の中で完結する（cross-platform.md §9-2 の A 案）
-  const blob = new Blob([JSON.stringify(manabi.data, null, 1)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'yatate-manabi.json';
-  a.click();
-  URL.revokeObjectURL(a.href);
-});
-
-$('#import-file').addEventListener('change', async (ev) => {
-  const file = ev.target.files && ev.target.files[0];
-  if (!file) return;
-  try {
-    const added = manabi.merge(JSON.parse(await file.text()));
-    drawManabi();
-    setStatus(`${added} 対を読み込みました。`);
-  } catch {
-    setStatus('読み込めませんでした（JSON が壊れてゐます）。');
-  }
-  ev.target.value = '';
-});
-
-$('#forget').addEventListener('click', () => {
-  if (!confirm('覚えた対を全部忘れます。よろしいですか。')) return;
-  manabi.data = {};
-  manabi.save();
-  drawManabi();
-});
-
-function setStatus(text) { $('#status').textContent = text; }
 
 // ── 起動 ────────────────────────────────────────────────────
 
-(async () => {
-  try {
-    core = await Core.load();
-  } catch (e) {
-    setStatus('核を読み込めませんでした。web/build.sh を走らせて yatate.wasm を置いてください。');
-    console.error(e);
-    return;
-  }
-  layout = core.layout();
-  manabi.load();
-  drawBoard();
-  paintBoard();
-  drawManabi();
-  setStatus(`原器 ${layout.size} 鍵・覚えた対 ${manabi.count()}。通信はこの頁と核の取得だけです。`);
-  paper.focus();
-})();
+try {
+  const core = await Core.load('yatate.wasm', (n) => setStatus(`辞書を読み込んでゐます… ${(n / 1e6).toFixed(0)}MB`));
+  const peji = new Peji(core);
+  setStatus('用意が出来ました。打つた字は、このブラウザの外へ出ません。');
+  if (!matchMedia('(pointer: coarse)').matches) peji.kami.el.focus();
+  // 二度目からは通信無しでも開ける（頁と辞書を端末に置いておく）
+  if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+} catch (e) {
+  setStatus('辞書を読み込めませんでした。頁を開き直してください。');
+  console.error(e);
+}

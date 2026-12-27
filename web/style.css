@@ -8,6 +8,8 @@
   --shu: #9c3a2c;          /* 朱 — 選ばれてゐるもの */
   --ai: #3a4a6b;           /* 藍 — 未確定 */
   --line: #d8d1c2;
+  --kagi: #fffdf8;         /* 行の鍵・候補 */
+  --fuchi: #ece6d9;        /* 機能の鍵 */
   color-scheme: light dark;
 }
 
@@ -20,6 +22,8 @@
     --shu: #c8695a;
     --ai: #8ea6d0;
     --line: #38343d;
+    --kagi: #2b2930;
+    --fuchi: #222027;
   }
 }
 
@@ -36,7 +40,7 @@ body {
 main {
   max-width: 46rem;
   margin: 0 auto;
-  padding: 2.5rem 1.25rem 5rem;
+  padding: 1.6rem 1.25rem 4rem;
 }
 
 h1 {
@@ -69,13 +73,15 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
 
 #paper {
   min-height: 9rem;
-  padding: 1.1rem 1.2rem;
+  padding: .9rem 1.1rem;
   border: 1px solid var(--line);
   border-radius: 2px;
   background: color-mix(in srgb, var(--paper) 92%, #fff);
   font-size: 1.35rem;
-  line-height: 2.1;
+  line-height: 2.3;
   outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 #paper:focus-within { border-color: var(--usu); }
 #paper:empty::before {
@@ -84,13 +90,10 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
   opacity: .6;
 }
 
-/* 未確定 — 淡く、下線で「まだ決まつてゐない」ことを示す */
-.preedit {
-  color: var(--ai);
-  border-bottom: 2px solid var(--ai);
-  padding-bottom: 1px;
-}
+/* 未確定 — 淡く、下線で「まだ決まつてゐない」ことを示す。変換中は注目文節に下地を差す */
+.preedit { color: var(--ai); border-bottom: 2px solid var(--ai); padding-bottom: 1px; }
 .preedit.shifted { border-bottom-style: double; }
+.preedit .focus { background: color-mix(in srgb, var(--ai) 22%, transparent); }
 
 /* 読みを持つた塊。読みは薄く上に振る（ルビのやうに） */
 .kata {
@@ -110,54 +113,136 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
   opacity: .75;
 }
 
-/* ── 候補 ───────────────────────────────────────────────── */
+/* ── 候補と硝子の鍵盤（下に付いて来る）───────────────────── */
 
-/* `display: flex` は UA の `[hidden] { display: none }` に勝つてしまふ。
-   明示的に消さないと、確定した後も空の候補窓が残る（実物を見て分かつた）。 */
-#bar[hidden] { display: none; }
+[hidden] { display: none !important; }
 
-#bar {
-  margin-top: .6rem;
-  padding: .5rem .7rem;
-  border: 1px solid var(--line);
-  border-radius: 2px;
-  background: var(--keshi);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .6rem;
+#dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin: .6rem -.35rem 0;
+  padding: .35rem .35rem calc(.35rem + env(safe-area-inset-bottom));
+  background: var(--paper);
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
 }
-#bar-yomi {
-  font-size: .85rem;
-  color: var(--usu);
-  border-right: 1px solid var(--line);
-  padding-right: .6rem;
-}
+#dock.garasu { border-top: 1px solid var(--line); }
+#tools { display: flex; align-items: center; gap: .4rem; min-height: 2rem; }
+#hint { flex: 1; min-width: 0; line-height: 1.4; font-size: .74rem; }
+@media (pointer: coarse) { #hint { visibility: hidden; } }
+#tools button:disabled { opacity: .4; cursor: default; }
+#kenban-key[aria-pressed="true"] { background: var(--keshi); }
+
+#bar { display: flex; align-items: center; gap: .3rem; min-height: 2.9rem; }
+#dock:not(.garasu) #bar.empty { visibility: hidden; }
+#bunsetsu { display: flex; gap: .2rem; flex: none; }
+#bunsetsu button { padding: 0; width: 2rem; height: 2rem; background: var(--keshi); }
 #cands {
   list-style: none;
   display: flex;
-  flex-wrap: wrap;
-  gap: .35rem;
+  gap: .3rem;
   margin: 0;
-  padding: 0;
+  padding: .2rem 0;
   flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
-#cands li {
+#cands li { flex: none; }
+.cand {
   display: flex;
   align-items: baseline;
-  gap: .4rem;
-  padding: .15rem .5rem;
-  border: 1px solid transparent;
-  border-radius: 2px;
-  cursor: pointer;
+  gap: .35rem;
+  min-width: 2.6rem;
+  justify-content: center;
+  padding: .3rem .6rem;
+  white-space: nowrap;
+  background: var(--kagi);
+  touch-action: pan-x;
 }
-#cands li.on {
-  border-color: var(--shu);
-  background: color-mix(in srgb, var(--shu) 12%, transparent);
+.cand .surface { font-size: 1.15rem; line-height: 1.5; }
+.cand .source { font-size: .66rem; color: var(--usu); }
+.cand.on { border-color: var(--shu); background: color-mix(in srgb, var(--shu) 14%, var(--kagi)); }
+.cand.tsuzuri { border-style: dashed; border-color: var(--usu); background: transparent; }
+
+#yurai {
+  max-height: min(16rem, 40vh);
+  overflow-y: auto;
+  padding: .7rem .9rem;
+  margin-bottom: .4rem;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--keshi);
 }
-#cands .surface { font-size: 1.05rem; }
-#cands .source { font-size: .68rem; color: var(--usu); }
-.hint { font-size: .72rem; color: var(--usu); }
+#yurai .rubi { font-size: 1.6rem; line-height: 1.9; margin: 0; }
+#yurai rt { font-size: .5em; color: var(--usu); }
+#yurai .actions { margin: .2rem 0 .5rem; }
+#yurai dl { margin: 0; font-size: .85rem; line-height: 1.7; }
+#yurai dt { font-weight: 600; }
+#yurai dd { margin: 0 0 .5em; }
+
+#kenban { display: grid; gap: 5px; margin: 0 auto; max-width: 30rem; }
+#kenban .area { position: relative; height: 15.5rem; display: flex; gap: 5px; }
+#kenban .area:not(.kana) { flex-direction: column; }
+#kenban .col { flex: 1; display: grid; grid-auto-rows: 1fr; gap: 5px; }
+#kenban .fn { flex: 0 0 4rem; }
+#kenban .row { flex: 1; display: flex; gap: 4px; }
+#kenban .bottom { display: flex; gap: 5px; height: 2.6rem; }
+.key {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  font-size: 1rem;
+  border-radius: 8px;
+  background:
+    linear-gradient(color-mix(in srgb, var(--sumi) calc(var(--ink, 0) * 30%), transparent) 0 0),
+    var(--fuchi);
+  touch-action: none;
+}
+.key.gyo {
+  font-size: 1.4rem;
+  background:
+    linear-gradient(color-mix(in srgb, var(--sumi) calc(var(--ink, 0) * 30%), transparent) 0 0),
+    var(--kagi);
+}
+.key:active, .key.on { border-color: var(--usu); }
+.key.men { flex: 0 0 4rem; font-size: .9rem; }
+.row .key.men { flex-basis: 3rem; font-size: .8rem; }
+.key.enter { flex: 0 0 6rem; background: color-mix(in srgb, var(--ai) 22%, var(--paper)); }
+/* 梯子 — 指で隠れないやう、鍵の左へ降ろす（iPhone と同じ） */
+.ladder {
+  position: absolute;
+  left: 50%;
+  top: -4px;
+  transform: translateX(calc(-50% - 4.2rem));
+  z-index: 10;
+  display: grid;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 7px;
+  background: var(--paper);
+  box-shadow: 0 2px 8px #0005;
+  pointer-events: none;
+}
+.ladder span {
+  width: 2.4rem;
+  height: 32px;
+  line-height: 32px;
+  font-size: 1.2rem;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--sumi) calc(var(--ink, 0) * 30%), var(--keshi));
+}
+.ladder .on { background: var(--ai); color: var(--paper); }
+#kenban .hitsumyaku { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#kenban .hitsumyaku path { fill: none; stroke: var(--sumi); stroke-opacity: .28; stroke-width: 2; stroke-linecap: round; }
+
+/* 文語に直した所 */
+#bungo ul { margin: 0; padding-left: 1.2rem; font-size: .92rem; }
+h3 { font-size: .9rem; margin: 1.2rem 0 .2rem; }
+
 kbd {
   font-family: inherit;
   border: 1px solid var(--line);
@@ -217,19 +302,19 @@ summary {
 
 /* ── 覚えたこと ─────────────────────────────────────────── */
 
-#manabi {
+#oboe {
   width: 100%;
   border-collapse: collapse;
   font-size: .9rem;
   margin: .8rem 0;
 }
-#manabi th, #manabi td {
+#oboe th, #oboe td {
   text-align: left;
   padding: .3em .5em;
   border-bottom: 1px solid var(--line);
 }
-#manabi th { font-weight: 600; color: var(--usu); font-size: .8rem; }
-#manabi td:nth-child(3) { text-align: right; color: var(--usu); }
+#oboe th { font-weight: 600; color: var(--usu); font-size: .8rem; }
+#oboe td:nth-child(3) { text-align: right; color: var(--usu); }
 
 .actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
 button, .button {
@@ -244,7 +329,7 @@ button, .button {
 }
 button:hover, .button:hover { border-color: var(--usu); }
 button.danger { color: var(--shu); border-color: color-mix(in srgb, var(--shu) 40%, var(--line)); }
-#manabi td button { font-size: .72rem; padding: .1em .5em; color: var(--usu); }
+#oboe td button { font-size: .72rem; padding: .1em .5em; color: var(--usu); }
 
 @media (max-width: 34rem) {
   #board kbd { width: 2.1rem; height: 2.1rem; }

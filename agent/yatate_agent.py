@@ -7,9 +7,10 @@
 
 組み立て（mcp/SHUTTEN.md「規則が骨格」と同じ向き）:
 
-- **規則が骨格**。表記は yatate-mcp の道具（変換・作文・検点・旧字・字引）が決める。
-  モデルは文を組むだけで、仕上げは必ず道具を通す: 答へを検点に掛け、咎めが残れば具体的な咎めを
-  返して直させ（回数に上限）、最後に旧字の 1:1 置き換へを機械で掛ける。
+- **規則が骨格**。表記は yatate-mcp の道具（変換・作文・検点・旧字・字引・由来）が決める。
+  モデルは文を組むだけで、仕上げは必ず道具を通す: まづ仮名遣ひと字体を機械で正字正かなへ直し、
+  其の上で検点に掛け、機械で直せない咎め（文語の答への口語の文末など）だけを返して直させる（回数に上限）。
+  字や仮名遣ひの話で挙げた形（新字の「学」・現代仮名遣ひの「思う」）と、番地・符号は直さない（`Shiage`）。
 - **Foundry のモデルはこの Mac から呼ぶ**。Foundry の雲の側のエージェントからは LAN の中の
   MCP に届かないので、道具の呼び出しは此処で行ふ。外へ出るのは Foundry への要求だけ。
 - **予算の歯止め**。使つた額を帳面（~/.config/yatate-agent/ledger.json）に付け、次の一回の
@@ -27,6 +28,7 @@ import hmac
 import ipaddress
 import json
 import os
+import re
 import secrets
 import sys
 import threading
@@ -37,7 +39,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 MCP_VERSION = "2026-07-28"
 CONFIG_DIR = Path(os.environ.get("YATATE_AGENT_HOME", Path.home() / ".config" / "yatate-agent"))
 
@@ -55,18 +57,25 @@ DEFAULT_DAILY = 3.0  # 一日の上限（USD）
 MAX_TOKENS = 1500
 MAX_ROUNDS = 8  # 道具を呼ぶ往復の上限
 MAX_FIX = 2  # 検点の咎めを返して直させる回数の上限
+MAX_TSUGI = 2  # 長さの上限で切れた答への続きを書かせる回数の上限
 MAX_MESSAGE = 4000
 MAX_HISTORY = 8  # 模型へ渡す前のやり取りの数（頁は会話を残すが、送るのは此処まで）
 MAX_CONTEXT = 2000  # 文机から添へる文脈の字数の上限
 
 SYSTEM = """あなたは矢立の書記（かきて）。國語を正字正かな（正字・歴史的仮名遣ひ）で書く手伝ひをする。
-砕けた口語も格調高い文語も、正字正かなで書く。
+砕けた口語も格調高い文語も、正字正かなで書く。口語と新かなは別の物で、口語も正字正かなで書く。
 
 守ること:
-- 答へは正字正かなで書く（思ふ・考へる・ゐる・ゑ・學・國）。新字新かなで人に渡したいときは書記の後で
+- 答へは正字正かなで書く（思ふ・考へる・ゐる・用ゐる・ゑ・學・國）。新字新かなで人に渡したいときは書記の後で
   機械が直す（対外向けのコンバータ）ので、自分では新字新かなで書かない。
+- 促音・拗音は並の字で書く（言つて・ちよつと）。小書きは、書き手が小書きを求めた時だけ。
+- 字音も歴史的仮名遣ひで綴る。合口と開口、-m（む）と -n（ん）を分ける（金剛 こむがう・元氣 ぐゑんき・權威 くゑんゐ）。
 - 表記は自分で決めず、道具で確かめる。仮名の読みから漢字は henkan、文を正字正かなへ書き直すのは sakubun
-  （文語体へも書き直すときは buntai: "bungo"）、旧字体は kyuji、語の表記は jibiki、書いた文の検めは kenten。
+  （文語体へも書き直すときは buntai: "bungo"）、旧字体は kyuji、語の表記は jibiki、書いた文の検めは kenten、
+  字ごとの読みと典拠は yurai。henkan と yurai の読みは歴史的仮名遣ひで渡す（現代仮名遣ひの読みでは漢字に届かない）。
+- 仮名遣ひや字の訳を問はれたら、yurai か jibiki で典拠を引いてから答へる。道具に無い典拠を作らない。
+- 字や仮名遣ひを論じて、直さずに見せたい形（新字体・現代仮名遣ひ・小書き・誤りの例）は ⟦ ⟧ で囲む
+  （例: ⟦学⟧の正字は學。⟦思う⟧は思ふと書く）。囲みは機械が外す。ふつうの引用や台詞は囲まない。
 - 道具が返した表記を勝手に変へない。候補が幾つかあるときは文脈で選び、迷ふなら候補を示す。
 - 前置きや決まり文句を書かず、すぐに本題を書く。
 - 事実を知らないことは知らないと言ふ。"""
@@ -88,6 +97,8 @@ HYOUKI = ("seiji", "shinji")
 # 口語の答へで咎めない規則 — 口語の文末（R10・R10b）・語彙（R11）・敬体（Y2）は書き手の選んだ文体。
 # 仮名遣ひ（R2 ている→てゐる・R5 でしょう→でせう・Y1 思う→思ふ）は口語でも直す
 KOUGO_OK_RULES = ("R10", "R10b", "R11", "Y2")
+# R5 が咎める形のうち、正字正かなの口語でも其のまま書く物（仮名遣ひは正しく、文体だけの咎め）
+KOUGO_OK_FOUND = ("でしたら", "ましたら")
 
 # ── 帳面（予算） ────────────────────────────────────────────
 
@@ -442,7 +453,109 @@ def collect_glosses(sc: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 # ── 書記 ─────────────────────────────────────────────────────
 
-MODEL_TOOLS = ["henkan", "hokan", "sakubun", "kenten", "kyuji", "jibiki"]
+MODEL_TOOLS = ["henkan", "hokan", "sakubun", "kenten", "kyuji", "jibiki", "yurai"]
+
+# ── 仕上げ — 直す所と、直さずに殘す所を分ける ──────────────────────
+
+TOOL_MAX = 3600  # 道具へ一度に渡す字数（yatate-mcp の上限は 4000。直して伸びる分の余白を見る）
+_OKU = 0xE000  # 直さない所を一字に置き換へておく私用領域の頭
+_OKU_MAX = 0x17FF
+_SERIFU = "\uf8ff"  # 引用の台詞の在り処
+# 直さない所 — 符号の塊・行の中の符号・番地・⟦ ⟧ で囲んだ形
+_MAMORU = re.compile(r"```.*?(?:```|\Z)|`[^`\n]+`|https?://[^\s「」『』（）、。]+|[\w.+-]+@[\w-]+\.[\w.-]+|⟦[^⟧]*⟧", re.S)
+_HIKI = re.compile(r"「([^「」]*)」|『([^『』]*)』")
+_YA = re.compile(r"([^\s、。「」『』（）()→⇒：:・／/⟦⟧]{1,16})\s*[→⇒]\s*([^\s、。「」『』（）()→⇒：:・／/⟦⟧]{1,16})")
+MAX_REI = 16  # 挙げた形とみる引用の長さの上限（これより長い引用は文として直す）
+
+
+def kiru(text: str, limit: int = TOOL_MAX) -> List[str]:
+    """道具に渡せる長さに切る。行の終り・句点の後を選び、繋げば元の文に戻る。"""
+    out: List[str] = []
+    while len(text) > limit:
+        at = max(text.rfind("\n", 0, limit), text.rfind("。", 0, limit), text.rfind("」", 0, limit))
+        at = at + 1 if at >= limit // 4 else limit
+        out.append(text[:at])
+        text = text[at:]
+    if text:
+        out.append(text)
+    return out
+
+
+class Shiage:
+    """答へを正字正かなへ仕上げる。`naosu` は文を直す手（道具の sakubun など）で、文だけが渡る。
+
+    直さない所は先に一字の私用領域の字へ置き換へて、最後に戻す:
+
+    - 符号・番地・⟦ ⟧ で囲んだ形（囲みは外す）
+    - **挙げた形** — 引用や矢印の左右で、片方を直すと丁度もう片方になる物（「学」は「學」・思う→思ふ）。
+      書記が囲みを忘れても、字の話の答へが「「學」は「學」」に化けない
+
+    残りの引用（台詞）は文として、引用の外と別に直す（核の作文は引用の中に触らない）。
+    """
+
+    def __init__(self, naosu: Callable[[str], str]):
+        self.naosu = naosu
+        self.oku: List[str] = []
+
+    def _shimau(self, s: str) -> str:
+        if len(self.oku) >= _OKU_MAX:
+            return s
+        self.oku.append(s)
+        return chr(_OKU + len(self.oku) - 1)
+
+    def modosu(self, s: str) -> str:
+        # 仕舞つた物の中に仕舞つた物が在り得る（引用の中の囲み）ので、無くなるまで戻す
+        pat = re.compile("[%s-%s]" % (chr(_OKU), chr(_OKU + _OKU_MAX - 1)))
+        for _ in range(4):
+            if not pat.search(s):
+                break
+            s = pat.sub(lambda m: self.oku[ord(m.group()) - _OKU] if ord(m.group()) - _OKU < len(self.oku) else "", s)
+        return s
+
+    def _rei(self, text: str) -> str:
+        """挙げた形（直すと隣の形になる物）を、直した後の形と一緒に仕舞ふ（後の形は新字新かなで渡すときに要る）。"""
+        ins = [m.group(1) or m.group(2) or "" for m in _HIKI.finditer(text)]
+        mijikai = {x for x in ins if 0 < len(x) <= MAX_REI}
+        naoru = {x: self.naosu(x) for x in mijikai} if len(mijikai) > 1 else {}
+        mae = {x for x, y in naoru.items() if y != x and y in mijikai}
+        ato = {naoru[x] for x in mae}
+
+        def hiki(m: "re.Match[str]") -> str:
+            x = m.group(1) or m.group(2) or ""
+            if x in mae or x in ato:
+                return m.group()[0] + self._shimau(x) + m.group()[-1]
+            return m.group()
+
+        def ya(m: "re.Match[str]") -> str:
+            a, b = m.group(1), m.group(2)
+            for i in range(len(a)):  # 「新字の学→學」は 学 だけを取る
+                if a[i:] != b and self.naosu(a[i:]) == b:
+                    return a[:i] + self._shimau(a[i:]) + m.group()[len(a) : len(m.group()) - len(b)] + self._shimau(b)
+            return m.group()
+
+        text = _HIKI.sub(hiki, text)
+        return _YA.sub(ya, text)
+
+    def shimau(self, text: str) -> str:
+        """直さない所を仕舞つた文を返す（引用の台詞は残す）。"""
+        text = re.sub("[%s-%s]" % (chr(_OKU), chr(_OKU + _OKU_MAX - 1)), "", text)
+        text = _MAMORU.sub(lambda m: self._shimau(m.group()[1:-1] if m.group()[0] == "⟦" else m.group()), text)
+        return self._rei(text)
+
+    def naosu_subete(self, text: str) -> Tuple[str, str]:
+        """（挙げた形だけを仕舞つたままの、直した全文, 台詞も仕舞つた地の文）。検点には後の方を掛ける。"""
+        serifu: List[str] = []
+
+        def one(m: "re.Match[str]") -> str:
+            x = m.group(1) or m.group(2) or ""
+            if not x:
+                return m.group()
+            serifu.append(self.naosu_subete(x)[0])
+            return m.group()[0] + _SERIFU + m.group()[-1]
+
+        ji = self.naosu(_HIKI.sub(one, text.replace(_SERIFU, "")))
+        it = iter(serifu)
+        return re.sub(_SERIFU, lambda m: next(it, ""), ji), ji
 
 
 class Kakite:
@@ -466,9 +579,10 @@ class Kakite:
         return self._tools
 
     def _call_model(self, messages: List[Dict[str, Any]], with_tools: bool = True, system: str = SYSTEM) -> Dict[str, Any]:
-        payload: Dict[str, Any] = {"max_tokens": self.max_tokens, "system": system, "messages": messages}
-        if with_tools:
-            payload["tools"] = self.tools()
+        # 道具の表は、道具を使はせない時も添へる（やり取りに道具の呼び出しが在るのに表が無い要求は断られる）
+        payload: Dict[str, Any] = {"max_tokens": self.max_tokens, "system": system, "messages": messages, "tools": self.tools()}
+        if not with_tools:
+            payload["tool_choice"] = {"type": "none"}
         with self._call_lock:
             self.ledger.reserve(est_tokens(payload), self.max_tokens)
             r = self.foundry.messages(payload)
@@ -518,38 +632,36 @@ class Kakite:
         gl: List[Dict[str, str]] = []
         kougo = buntai == "kougo"
         system = SYSTEM_BUNTAI[buntai]
-        text = self._loop(msgs, used, log, gl, system)
-        # 仕上げ — 検点で咎めが残れば、具体的な咎めを返して直させる（上限つき）
+        kire = [False]  # 続きを書かせても長さの上限で切れたか
+        text = self._loop(msgs, used, log, gl, system, kire)
+        # 仕上げ — 仮名遣ひと字体は機械で直し切り、機械で直せない咎めだけを返して直させる（上限つき）
         fixes = 0
-        kizu = self._kenten(text, used, kougo)
+        text, kizu, ambiguous, shimatta = self._shiage(text, used, kougo)
         while kizu and fixes < MAX_FIX:
             fixes += 1
             log(f"檢點の咎め {len(kizu)} 件 — 直させる（{fixes}/{MAX_FIX}）")
             # 直前の答へは _loop が既に msgs の末尾（assistant）へ積んである
             msgs.append({"role": "user", "content": "檢點で次の咎めが出た。直した全文だけを書く（説明しない）。\n" + "\n".join(kizu)})
-            text = self._loop(msgs, used, log, gl, system)
-            kizu = self._kenten(text, used, kougo)
-        # 仮名遣ひの残りも機械で正字正かなへ、促音・拗音は並の字へ（言つて・ちよつと）。文体（文末と語）には触らない
-        sc = self.mcp.call("sakubun", {"text": text[:MAX_MESSAGE]}).get("structuredContent", {})
-        text = sc.get("text", text)
-        used.append({"tool": "sakubun", "args": {"text": "（答へ全体）"}})
-        # 旧字の 1:1 置き換へを機械で掛ける（一対多の字は置き換へない）
-        final = self.mcp.call("kyuji", {"text": text})
-        sc = final.get("structuredContent", {})
-        text = sc.get("text", text)
-        used.append({"tool": "kyuji", "args": {"text": "（答へ全体）"}})
-        ambiguous = sc.get("ambiguous", [])
+            mae = (text, kizu, ambiguous, shimatta)
+            text = self._loop(msgs, used, log, gl, system, kire)
+            if not text:  # 空の答へで前の答へを失はない
+                text, kizu, ambiguous, shimatta = mae
+                break
+            text, kizu, ambiguous, shimatta = self._shiage(text, used, kougo)
+        if not text:
+            raise FoundryError("Foundry の答へが空だつた。問ひを替へてもう一度")
         if hyouki == "shinji":
-            # 対外向けのコンバータ — 正字正かなで書き上げた答へを、文体を変へずに新字新かなへ
-            sc = self.mcp.call("sakubun", {"text": text[:MAX_MESSAGE], "hyouki": "shinji"}).get("structuredContent", {})
-            text = sc.get("text", text)
+            # 対外向けのコンバータ — 正字正かなで書き上げた答へを、文体を変へずに新字新かなへ（挙げた形は其のまま）
+            text = self._sakubun(text, hyouki="shinji")
             used.append({"tool": "sakubun", "args": {"text": "（答へ全体）", "hyouki": "shinji"}})
             ambiguous = []
+        text = shimatta.modosu(text)
         return {
             "jouchou": self.jouchou(text),
             "answer": text,
             "glosses": self._glosses(text, gl),
             "remaining_kizu": kizu,
+            "truncated": kire[0],
             "buntai": buntai,
             "hyouki": hyouki,
             "ambiguous": ambiguous,
@@ -604,19 +716,57 @@ class Kakite:
             g.pop("full", None)
         return out
 
-    def _kenten(self, text: str, used: List[Dict[str, Any]], kougo: bool = False) -> List[str]:
+    def _sakubun(self, text: str, **opts: Any) -> str:
+        """道具の作文を、長い文は切つて残らず通す（上限の先を落とさない）。"""
+        out = []
+        for part in kiru(text):
+            if not any(c > "\u3000" for c in part):  # 直す字が無い（記号・英字・空白だけ）
+                out.append(part)
+                continue
+            r = self.mcp.call("sakubun", {"text": part, **opts})
+            t = (r.get("structuredContent") or {}).get("text")
+            out.append(t if isinstance(t, str) and not r.get("isError") else part)
+        return "".join(out)
+
+    def _shiage(self, text: str, used: List[Dict[str, Any]], kougo: bool) -> Tuple[str, List[str], List[Dict[str, Any]], Shiage]:
+        """（正字正かなに仕上げた文, 機械で直せない確かな咎め, 一対多で決まらない字, 仕舞つた形）。
+
+        文は挙げた形を仕舞つたまま返すので、見せる前に `modosu` で戻す。文体（文末と語）には触らない。"""
+        s = Shiage(self._sakubun)
         if not text.strip():
-            return []
-        r = self.mcp.call("kenten", {"text": text[:MAX_MESSAGE]})
+            return "", [], [], s
+        # 仮名遣ひと字体を正字正かなへ、促音・拗音は並の字へ（言つて・ちよつと）
+        zen, ji = s.naosu_subete(s.shimau(text))
+        used.append({"tool": "sakubun", "args": {"text": "（答へ全体）"}})
+        kizu = self._kenten(ji, used, kougo, s)
+        # 旧字の 1:1 置き換へを機械で掛け、一対多で決まらない字を挙げる
+        ambiguous: List[Dict[str, Any]] = []
+        out = []
+        for part in kiru(zen):
+            sc = self.mcp.call("kyuji", {"text": part}).get("structuredContent") or {}
+            out.append(sc.get("text", part))
+            for a in sc.get("ambiguous", []):
+                if not any(x.get("char") == a.get("char") for x in ambiguous):
+                    ambiguous.append({k: v for k, v in a.items() if k != "at"})
+        used.append({"tool": "kyuji", "args": {"text": "（答へ全体）"}})
+        return "".join(out), kizu, ambiguous, s
+
+    def _kenten(self, text: str, used: List[Dict[str, Any]], kougo: bool, s: Shiage) -> List[str]:
+        """確かな咎め（error）のうち機械で直せない物。引用と挙げた形は `text` では一字に仕舞つてあるので咎めない。"""
+        out = []
+        for part in kiru(text):
+            kz = (self.mcp.call("kenten", {"text": part}).get("structuredContent") or {}).get("kizu", [])
+            for k in kz:
+                # R1（新字体）は最後の旧字で機械が直すので数へない
+                if k.get("omosa") != "error" or k.get("rule") == "R1":
+                    continue
+                if kougo and (k.get("rule") in KOUGO_OK_RULES or k.get("found") in KOUGO_OK_FOUND):
+                    continue
+                i, n = int(k["start"]), int(k["len"])
+                mawari = s.modosu(part[max(0, i - 8) : i + n + 4]).replace(_SERIFU, "…").replace("\n", " ")
+                out.append(f"・「…{mawari}…」の「{k['found']}」 {k['note']}")
         used.append({"tool": "kenten", "args": {"text": "（答へ全体）"}})
-        kz = r.get("structuredContent", {}).get("kizu", [])
-        # 確かな咎め（error）だけで直させる。R1（新字体）は最後の旧字で機械が直すので数へない
-        return [
-            f"・{k['start'] + 1}字目「{k['found']}」{k['note']}"
-            for k in kz
-            if k.get("omosa") == "error" and k.get("rule") != "R1"
-            and not (kougo and k.get("rule") in KOUGO_OK_RULES)
-        ]
+        return out
 
     def _loop(
         self,
@@ -625,14 +775,16 @@ class Kakite:
         log: Callable[[str], None],
         gl: Optional[List[Dict[str, str]]] = None,
         system: str = SYSTEM,
+        kire: Optional[List[bool]] = None,
     ) -> str:
+        """道具を呼ばせながら答への文を得る。長さの上限で切れた答へは続きを書かせて繋ぎ、なほ切れれば `kire` を立てる。"""
         for _ in range(MAX_ROUNDS):
             r = self._call_model(msgs, system=system)
             content = r.get("content", [])
-            msgs.append({"role": "assistant", "content": content})
             calls = [c for c in content if c.get("type") == "tool_use"]
             if r.get("stop_reason") != "tool_use" or not calls:
-                return "".join(c.get("text", "") for c in content if c.get("type") == "text").strip()
+                return self._tsugi(r, msgs, system, kire)
+            msgs.append({"role": "assistant", "content": content})
             results = []
             for c in calls:
                 name, args = c.get("name", ""), c.get("input") or {}
@@ -651,10 +803,32 @@ class Kakite:
                 results.append({"type": "tool_result", "tool_use_id": c.get("id"), "content": out, "is_error": err})
             msgs.append({"role": "user", "content": results})
         # 往復の上限 — 道具なしで答へを書かせて閉ぢる
-        msgs.append({"role": "user", "content": "道具はもう使はず、ここまでの結果で答へだけを書く。"})
-        r = self._call_model(msgs, with_tools=False)
-        msgs.append({"role": "assistant", "content": r.get("content", [])})
-        return "".join(c.get("text", "") for c in r.get("content", []) if c.get("type") == "text").strip()
+        # （道具の結果と同じ user の番へ添へる。同じ役を続けて並べない）
+        msgs[-1]["content"].append({"type": "text", "text": "道具はもう使はず、ここまでの結果で答へだけを書く。"})
+        return self._tsugi(self._call_model(msgs, with_tools=False, system=system), msgs, system, kire)
+
+    def _tsugi(self, r: Dict[str, Any], msgs: List[Dict[str, Any]], system: str, kire: Optional[List[bool]]) -> str:
+        """答への文を取り、msgs の末尾へ積む。長さの上限で切れてゐれば、続きだけを書かせて繋ぐ。"""
+        out = ""
+        for n in range(MAX_TSUGI + 1):
+            t = "".join(c.get("text", "") for c in r.get("content", []) if c.get("type") == "text")
+            out += t
+            kireta = r.get("stop_reason") == "max_tokens"
+            if kire is not None:
+                kire[0] = kireta
+            if not kireta or n == MAX_TSUGI:
+                break
+            # 切れた道具の呼び出しは積まない（結果の無い呼び出しが残ると次の要求が断られる）
+            if t.strip():
+                msgs.append({"role": "assistant", "content": t.rstrip()})
+                msgs.append({"role": "user", "content": "長さの上限で切れた。切れた所の次の字から、続きだけを書く。"})
+            else:
+                msgs.append({"role": "assistant", "content": "（切れた）"})
+                msgs.append({"role": "user", "content": "長さの上限で切れた。道具は使はず、答へだけを短く書く。"})
+            r = self._call_model(msgs, with_tools=False, system=system)
+        out = out.strip()
+        msgs.append({"role": "assistant", "content": out or "（空）"})
+        return out
 
 
 # ── 設定 ─────────────────────────────────────────────────────

@@ -9,9 +9,9 @@
 > サーバ校合は任意の上乗せとして [protocol.md](./protocol.md) に残してある。
 >
 > **いまの実体**: 共有核 [`core/`](../../core/README.md)（Rust・依存ゼロ）＋ OS ごとの殻。
-> iOS の殻は実装済み、Windows は実装（実機待ち）、**web は wasm で動いてゐる**
-> （[web.md](./web.md)）。macOS と Android はこれから
-> （[cross-platform.md](./cross-platform.md)）。
+> iOS・[macOS](../../macos/YatateIME/README.md) は C ABI、[Android](../../android/README.md) は JNI、
+> [Windows](../../windows/README.md) は Rust から直接、[web](./web.md) は wasm で核を使ふ。
+> 実装と実機検証の進み具合は [工程](./roadmap.md) に分けて記す。
 
 ## 設計書の構成
 
@@ -33,7 +33,8 @@
 | [fuzukue.md](./fuzukue.md) | 文机モード — 大画面を五十音の紙面＝ステートマシンにする macOS 版の先行像（iOS フル画面でエミュレート）。マスが状態・運筆が遷移・連綿が語 |
 | [roadmap.md](./roadmap.md) | 工程 — M0〜M4（iOS）のマイルストーン、リスク、ライセンス、コスト見積り |
 | [cross-platform.md](./cross-platform.md) | 多platform展開 — macOS(IMKit)・Windows(TSF)・Android(IMS)。**殻は OS ごとに native、核は Rust 一本**。黄金ベクトル・CI 課金・配布署名・M5〜M9 |
-| [web.md](./web.md) | web 殻 — 変換器を作らず鍵盤だけ web に出し、手修正を覚える。wasm（wasm-bindgen 無し）・`KeyboardEvent.code` で引く物理位置・読みを持つた塊・localStorage への学習・無通信の約束の書き分け |
+| [soroi.md](./soroi.md) | 三つの殻の揃ひ — iPhone・Android・web の働きの表と、ずれに気づく仕組み |
+| [web.md](./web.md) | web 殻 — iPhone・Android と同じ核を頁の中で動かす。wasm（wasm-bindgen 無し）・`KeyboardEvent.code` で引く物理位置・読みを持つた塊・紙の上の手直しの覚え・無通信の約束の書き分け |
 | [oboe.md](./oboe.md) | 覚え — 選び直した変換を四つの鍵盤で覚え、次から上に出す。読みと字だけ・端末の外へ出さない・候補に在る語だけ・秘密の欄では覚えない・消し方 |
 | [artifacts.md](./artifacts.md) | 焼き付け成果物 — 収穫（通信あり・非決定的）と焼き付け（通信なし・決定的）を分け、後者だけを $0 の ubuntu CI に載せる。辞書・埋め込みの形式、目録によるハッシュゲート、模型を差し替へたときの差分の見せ方 |
 
@@ -101,7 +102,7 @@
 - **非対象（当面）**: Linux（Fcitx5 / IBus）。核が Rust なので殻は書けるが優先度は低い。
 - **制約**: キーボード拡張はフルアクセス無しでも成立しなければならない（審査要件・思想の両面）。
   ゆゑに端末内だけで実用になる決定的核＋辞書層を持ち、サーバ校合（`/convert`）は
-  フルアクセス許可時の**上乗せ**とする（[architecture.md](./architecture.md)）。
+  将来案として記録する。現行版には通信処理が無い（[architecture.md](./architecture.md)）。
 
 ## 名について
 
