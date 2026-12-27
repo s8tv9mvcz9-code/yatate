@@ -84,7 +84,7 @@ yatate-mcp は `--mcp-url`（既定 `http://127.0.0.1:8787/mcp`）。yatate-mcp 
 
 組んだものは GitHub Releases の
 [macos-latest](https://github.com/s8tv9mvcz9-code/yatate/releases/tag/macos-latest) に
-`yatate-shoki-macos.zip` として在る（yatate-mcp・書體も入り。`bash okosu.sh --lan` で二つとも起きる。
+`yatate-shoki-macos.zip` として在る（yatate-mcp・書體・鍵盤の web 版も入り。`bash okosu.sh --lan` で二つとも起きる。
 作り方は `scripts/shoki-haifu.sh`）。ここから直に起こすなら、先に `mcp/README.md` のとほり yatate-mcp を起こして:
 
 ```bash
@@ -141,7 +141,7 @@ iPhone に合はせて 16px・safe-area の余白・`100dvh` を取る。答へ�
 ブラウザの中で済み、打つた字は書記へも Foundry へも送らない（費用 0）。
 
 ```bash
-./web/build.sh          # Mac で一度（web/ か core/ を新しくしたら、もう一度）。書記の起こし直しは要らない
+./web/build.sh          # 元から起こす時に一度（web/ か core/ を新しくしたら、もう一度）。zip には組んだ物が入つてゐる
 ```
 
 - 出すのは `web/dist`（`YATATE_AGENT_IME` で替へられる）の平らな file だけ。型は書記が決め（`.wasm` は `application/wasm`）、

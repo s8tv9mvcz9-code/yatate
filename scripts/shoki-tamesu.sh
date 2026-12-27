@@ -19,9 +19,14 @@ tool() { curl -fsS -H 'Content-Type: application/json' -d "$1" "$U/tool"; }
 tool '{"name":"henkan","arguments":{"yomi":"けふはよきてんきなり"}}' | tee "$HOME/henkan.json" | head -c 300; echo
 grep -q '天氣' "$HOME/henkan.json" || { echo "✗ 変換が答へない"; cat "$LOG"; exit 1; }
 curl -fsS "$U/fudezukue" | grep -q '<html' || { echo "✗ 文机が開かない"; exit 1; }
+# 鍵盤の web 版 — 頁と、型の正しい wasm が出るか
+curl -fsS "$U/ime/" | grep -q '矢立' || { echo "✗ /ime/ が開かない"; exit 1; }
+T=$(curl -fsS -o "$HOME/yatate.wasm" -w '%{content_type}' "$U/ime/yatate.wasm")
+[[ "$T" == application/wasm && "$(head -c 4 "$HOME/yatate.wasm" | od -An -tx1 | tr -d ' ')" == 0061736d ]] \
+  || { echo "✗ /ime/ の wasm が出ない（$T）"; exit 1; }
 kill "$PID"; wait "$PID" || true
 sleep 1
 for PORT in 8787 8788; do
   if curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$PORT/"; then echo "✗ 止めても港 $PORT が動いてゐる"; exit 1; fi
 done
-echo "✓ 書記の頁・変換・文机が答へ、止めれば二つとも止まる"
+echo "✓ 書記の頁・変換・文机・鍵盤が答へ、止めれば二つとも止まる"
