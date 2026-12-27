@@ -379,13 +379,14 @@ fn ten(segs: &mut [Bunsetsu], oboe: &mut Oboe) -> Option<i32> {
             .unwrap_or(0);
         let ima = kanji_dake(seg.surface());
         let kata = kata_nagasa(seg.surface());
-        // 助詞に續く言ひ切りの用言（人が咲く・電車は歸る）を、送り假名の無い漢字だけの語（作・蛙）へは替へない
+        // 助詞に續く言ひ切りの用言（花が咲く・朝に待つ）を、送り假名の無い漢字だけの語（作・松）へは替へない
         let iikiri = i > 0
             && (i + 1 == segs.len() || segs[i + 1].yomi.starts_with('。'))
             && segs[i - 1]
                 .surface()
-                .ends_with(['が', 'を', 'に', 'へ', 'は', 'も', 'と', 'で'])
+                .ends_with(['が', 'を', 'に', 'へ', 'で'])
             && !ima.is_empty()
+            && seg.surface().chars().any(kanji)
             && !seg.surface().ends_with(kanji);
         let mut nx: Vec<(Mae, i32, usize, usize)> = Vec::new();
         for &k in &kouho {

@@ -328,9 +328,9 @@ pub(crate) mod kakari {
 
     /// 格助詞（azooKey の品詞 ID）— から・が・で・と・に・にて・へ・より・を。「の」（153）は
     /// 体言に係るので入れない。
-    /// 副詞化の「に」（329）と引用の「と」（164）も用言が受けるので、同じに數へる
+    /// 副詞化の「に」（329）も用言が受けるので、同じに數へる
     /// ——數へないと、格助詞の「に」では通らない道（朝に松）が、副詞化の「に」で拔ける。
-    const KAKU_CIDS: [u16; 11] = [147, 148, 149, 150, 151, 152, 154, 155, 156, 164, 329];
+    const KAKU_CIDS: [u16; 10] = [147, 148, 149, 150, 151, 152, 154, 155, 156, 329];
 
     /// ID を持たない文語の付属語のうち、格助詞として係るもの。
     const KAKU_BUNGO: [&str; 6] = ["を", "に", "へ", "より", "から", "にて"];
@@ -408,8 +408,8 @@ pub(crate) mod kakari {
 
 /// 助詞に續く用言が、同じ讀みの名詞や、助詞ごと呑んだ漢語に化けるのを止める。
 ///
-/// 連接の表は隣の二語しか見ないので、名詞どうしの繋がり（道｜配布）と、助詞の後の名詞（電車は｜蛙）を安く見積もる。
-/// どちらも、助詞で切つて用言で讀む道（道は｜言ふ・電車は｜歸る）が在る時だけ、名詞の側を少し重くする。
+/// 連接の表は隣の二語しか見ないので、名詞どうしの繋がり（道｜配布）と、助詞の後の名詞（朝に｜松）を安く見積もる。
+/// どちらも、助詞で切つて用言で讀む道（道は｜言ふ・朝に｜待つ）が在る時だけ、名詞の側を少し重くする。
 /// 重しは切り方を比べる幅（[`KIRI_HABA`]）に收まる大きさで、終ひの判斷は語の三つ組がする（資料｜配布 は殘る）。
 mod magire {
     use super::{gendai, Pos, State, Word, NOUN_CID_MIN};
@@ -417,9 +417,11 @@ mod magire {
 
     /// 名詞の直後で、助詞＋用言とも讀める漢語（學區・配布・模索）。
     const NOMI: i32 = 2000;
-    /// 「は」「も」の後の言ひ切りの、用言とも讀める名詞（蛙・北・松）。
+    /// 格助詞（が・を・に・へ・で）の後の言ひ切りの、用言とも讀める名詞（朝に｜松）。用言の方が普段よく出る時だけ數へる
+    /// ——稀な用言（往ぬ）の爲に普段の名詞（犬）を重くしない。「は」「も」「と」の後は名詞止め（これは服・晝と夜）と
+    /// 五分五分なので數へない。數へると名詞止めの自作の 920 文で、當たりが 542 から 404 へ落ちた。
     const IIKIRI: i32 = 1500;
-    /// 同じく、過去の「た」で言ひ切る形とも讀める名詞（來た と 北）。連接の表は「は」から「來た」へを特に重く見る。
+    /// 同じく、過去の「た」で言ひ切る形とも讀める名詞（來た と 北）。
     const IIKIRI_TA: i32 = 3000;
     const JOSHI: [char; 8] = ['が', 'を', 'に', 'は', 'も', 'と', 'で', 'へ'];
 
@@ -427,8 +429,8 @@ mod magire {
         w.pos == Pos::Jiritsu && w.lcid != gendai::NO_CID && w.lcid as usize >= NOUN_CID_MIN
     }
 
-    /// 言ひ切れる用言（書く・來た・白い）が、漢字と送り假名の形で辭書に在るか。
-    fn yougen(yomi: &str) -> bool {
+    /// 言ひ切れる用言（書く・來た・白い）が、漢字と送り假名の形で、費用 `made` 以下で辭書に在るか。
+    fn yougen(yomi: &str, made: i32) -> bool {
         yomi.chars().count() >= 2
             && yomi
                 .chars()
@@ -436,6 +438,7 @@ mod magire {
                 .is_some_and(|c| "うくぐすつぬふぶむゆるただい".contains(c))
             && jisho::lookup(yomi).iter().any(|w| {
                 w.pos == Pos::Jiritsu
+                    && w.cost() <= made
                     && ((13..=146).contains(&w.lcid) || (561..=1280).contains(&w.lcid))
                     && w.surface.chars().last() == yomi.chars().last()
                     && w.surface.chars().any(super::is_kanji_char)
@@ -447,10 +450,10 @@ mod magire {
             return (0, 0);
         }
         let mut c = yomi.chars();
-        let nomu = c.next().is_some_and(|c| JOSHI.contains(&c)) && yougen(c.as_str());
+        let nomu = c.next().is_some_and(|c| JOSHI.contains(&c)) && yougen(c.as_str(), i32::MAX);
         (
             if nomu { NOMI } else { 0 },
-            if !owari || !yougen(yomi) {
+            if !owari || !yougen(yomi, w.cost()) {
                 0
             } else if yomi.ends_with(['た', 'だ']) {
                 IIKIRI_TA
@@ -466,11 +469,7 @@ mod magire {
         };
         if meishi(&p) {
             nomi
-        } else if p.pos == Pos::Fuzoku
-            && matches!(
-                p.surface,
-                "は" | "も" | "が" | "を" | "に" | "へ" | "と" | "で" | "とか"
-            )
+        } else if p.pos == Pos::Fuzoku && matches!(p.surface, "が" | "を" | "に" | "へ" | "で")
         {
             iikiri
         } else {
