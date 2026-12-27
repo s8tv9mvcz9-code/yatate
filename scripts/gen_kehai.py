@@ -35,7 +35,10 @@ import subprocess
 import sys
 from collections import Counter, defaultdict
 
-import numpy as np
+try:
+    import numpy as np
+except ImportError:            # harvest_kehai.py（字の決まりだけを借りる）は numpy 無しで回る
+    np = None
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "ssot"))
@@ -413,6 +416,8 @@ def main() -> None:
     ap.add_argument("--chains", type=int, default=50000)
     ap.add_argument("--seed", type=int, default=1)
     args = ap.parse_args()
+    if np is None:
+        sys.exit("numpy が要る（python3 -m pip install numpy）")
 
     goi = args.goi
     if not goi:
