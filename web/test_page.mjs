@@ -72,7 +72,7 @@ async function touch(sel, { dx = 0, dy = 0, hold = 0, nth = 0, button = 0, yubi 
   const [x, y] = await js(`const e = all(arguments[0])[arguments[1]];
     e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     const r = e.getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)]`, sel, nth);
-  await wd('POST', `${S}/actions`, { actions: [{ type: 'pointer', id: 'm', parameters: { pointerType: yubi ? 'touch' : 'mouse' }, actions: [
+  await wd('POST', `${S}/actions`, { actions: [{ type: 'pointer', id: yubi ? 'yubi' : 'm', parameters: { pointerType: yubi ? 'touch' : 'mouse' }, actions: [
     { type: 'pointerMove', x, y, duration: 0 },
     { type: 'pointerDown', button },
     ...(hold ? [{ type: 'pause', duration: hold }] : []),
