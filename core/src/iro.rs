@@ -443,16 +443,16 @@ pub fn some(j: &Jouchou, yoru: bool) -> Option<Someiro> {
             men: nuri(yose(0.29, 0.33 + 0.05 * m), sai(0.040, 0.45, 0.070)),
             fuchi: nuri(yose(0.25, 0.26 + 0.05 * m), sai(0.045, 0.55, 0.085)),
             sumi: nuri(0.86, sai(0.060, 0.8, 0.110)),
-            sashi: nuri(0.76, sai(0.080, 1.0, 0.150)),
+            sashi: nuri(0.76, sai(0.110, 1.0, 0.150)),
             sashi_moji: "#141210".to_string(),
         }
     } else {
         Someiro {
-            ji: nuri(yose(0.94, 0.80 + 0.11 * m), sai(0.050, 0.6, 0.095)),
+            ji: nuri(yose(0.94, 0.80 + 0.11 * m), sai(0.060, 0.65, 0.105)),
             men: nuri(yose(0.99, 0.95 + 0.025 * m), sai(0.018, 0.2, 0.035)),
-            fuchi: nuri(yose(0.89, 0.75 + 0.10 * m), sai(0.055, 0.65, 0.105)),
+            fuchi: nuri(yose(0.89, 0.75 + 0.10 * m), sai(0.065, 0.7, 0.115)),
             sumi: nuri(0.36, sai(0.060, 0.8, 0.110)),
-            sashi: nuri(0.50, sai(0.080, 1.0, 0.170)),
+            sashi: nuri(0.50, sai(0.120, 1.0, 0.170)),
             sashi_moji: "#FFFFFF".to_string(),
         }
     })

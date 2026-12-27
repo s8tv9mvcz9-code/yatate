@@ -82,6 +82,29 @@ class Core {
     return out;
   }
 
+  /**
+   * 情緒の色。iPhone・Android と同じ核の答へ（core/src/iro.rs）なので、同じ文なら同じ色が出る。
+   * kaki はこの頁で書いた文、uchi は打ちかけの読み（核が変換した形にして量る）。
+   * 色が立たなければ some は null（無地のまま）。
+   */
+  iro(kaki, uchi = '') {
+    this._send(kaki, (kp, kn) => this._send(uchi, (up, un) =>
+      this.x.yatate_iro(this.h, kp, kn, up, un, 0)));
+    const out = { hex: '', mei: '', jouchou: [], some: null };
+    const some = {};
+    for (const l of lines(this._recv())) {
+      const c = l.split('\t');
+      if (c[0] === 'iro') { out.hex = c[1]; out.mei = c[2]; }
+      if (c[0] === 'jouchou') out.jouchou.push(c[2]);
+      if (c[0] === 'some') {
+        const [ji, men, fuchi, sumi, sashi, moji] = c.slice(2);
+        some[c[1]] = { ji, men, fuchi, sumi, sashi, moji, kosa: Number(c[8]) };
+      }
+    }
+    if (some.hiru && some.yoru) out.some = some;
+    return out;
+  }
+
   /** code → 墨（0〜1） */
   kehai() {
     this.x.yatate_kehai(this.h);
@@ -229,6 +252,34 @@ function render() {
   caretAfter(node);
   showCandidates(yomi);
   paintBoard();
+}
+
+// ── 情緒の色 ────────────────────────────────────────────────
+//
+// 核の返した一揃ひを CSS の変数（--iro-*）に移すだけ。塗るのは style.css で、
+// どの色かは頁では決めない。無地の文では変数を外し、もとの紙と墨に戻る。
+
+const IRO_YAKU = ['ji', 'men', 'fuchi', 'sumi', 'sashi', 'moji'];
+
+function someru(iro, fuda = $('#iro')) {
+  const root = document.documentElement;
+  root.classList.toggle('iro', !!iro.some);
+  for (const k of IRO_YAKU) {
+    if (iro.some) root.style.setProperty(`--iro-${k}`, `light-dark(${iro.some.hiru[k]}, ${iro.some.yoru[k]})`);
+    else root.style.removeProperty(`--iro-${k}`);
+  }
+  if (iro.some) root.style.setProperty('--iro', iro.hex);
+  if (!fuda) return;
+  fuda.hidden = !iro.some;
+  fuda.textContent = iro.some ? `${iro.mei}（${iro.jouchou[0]}）` : '';
+}
+
+/** 紙に書いた文（未確定は除く）と打ちかけから、頁を染め直す */
+function paintIro() {
+  const pre = preeditNode();
+  let kaki = '';
+  for (const n of paper.childNodes) if (n !== pre) kaki += n.textContent;
+  someru(core.iro(kaki, core.preedit()));
 }
 
 // ── 候補 ────────────────────────────────────────────────────
@@ -379,6 +430,7 @@ paper.addEventListener('keydown', (ev) => {
 paper.addEventListener('input', () => {
   clearTimeout(harvestTimer);
   harvestTimer = setTimeout(harvest, 600);
+  if (core) paintIro();                // 塊の字を手で直しても、消しても染め直す
 });
 paper.addEventListener('blur', () => {
   clearTimeout(harvestTimer);
@@ -457,6 +509,7 @@ function paintBoard() {
   for (const key of board.querySelectorAll('kbd[data-code]')) {
     key.style.setProperty('--ink', String(ink.get(key.dataset.code) || 0));
   }
+  paintIro();
 }
 
 // ── 覚えたことの一覧・持ち運び ──────────────────────────────
