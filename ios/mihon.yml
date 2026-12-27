@@ -1,0 +1,40 @@
+name: IroMihon
+include:
+  - project.yml
+targets:
+  IroMihon:
+    type: application
+    platform: iOS
+    sources:
+      - IroMihon
+      - path: YatateKeyboard/FutakudariView.swift
+      - path: YatateKeyboard/Kouki.swift
+      - path: YatateKeyboard/Fonts
+        optional: true
+      - Sources/View
+    dependencies:
+      - package: YatateCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bungo.IroMihon
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+  Toru:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [IroMihonTest]
+    dependencies:
+      - target: IroMihon
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bungo.IroMihon.Toru
+        TEST_TARGET_NAME: IroMihon
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Toru:
+    build:
+      targets:
+        IroMihon: all
+        Toru: [test]
+    test:
+      targets: [Toru]

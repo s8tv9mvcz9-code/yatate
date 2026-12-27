@@ -1,0 +1,75 @@
+name: 情緒色の見本（一時）
+on:
+  push:
+    branches: ["claude/jouchou-iro-6np71m"]
+    paths: ["ios/IroMihon/**", "ios/IroMihonTest/**", "ios/mihon.yml", ".github/workflows/iro-mihon.yml"]
+permissions:
+  contents: write
+jobs:
+  toru:
+    strategy:
+      fail-fast: false
+      matrix:
+        toki: [mae, ato]
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 前の版へ戻す
+        if: matrix.toki == 'mae'
+        run: |
+          git checkout -q origin/main
+          git checkout "$GITHUB_SHA" -- ios/IroMihon ios/IroMihonTest ios/mihon.yml
+      - name: Select latest available Xcode
+        run: |
+          LATEST=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1)
+          sudo xcode-select -s "$LATEST/Contents/Developer"
+      - run: brew install xcodegen
+      # ios-ci.yml と同じ流儀（rustup の終了コードには頼らず、cargo が動くかで見る）
+      - name: Rust ツールチェーン
+        run: |
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+              | sh -s -- -y --profile minimal --default-toolchain stable
+          fi
+          export PATH="$HOME/.cargo/bin:$PATH"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          if command -v brew >/dev/null 2>&1 && [ -d "$(brew --prefix)/opt/rustup/bin" ]; then
+            echo "$(brew --prefix)/opt/rustup/bin" >> "$GITHUB_PATH"
+            export PATH="$(brew --prefix)/opt/rustup/bin:$PATH"
+          fi
+          rustup toolchain install stable --profile minimal || true
+          rustup default stable || true
+          cargo --version
+      - name: 核を Apple の静的ライブラリへ組む
+        run: ./scripts/build-apple-ffi.sh --release
+      - name: 候補の書體（一點明體）を取る
+        run: ios/scripts/fetch-font.sh
+      - name: 撮る
+        run: |
+          set -euo pipefail
+          W="$RUNNER_TEMP/w"; mkdir -p "$W/raw"; cd ios
+          xcodegen generate --spec mihon.yml
+          UDID=$(xcrun simctl create mihon "iPhone 17 Pro")
+          xcodebuild build-for-testing -project IroMihon.xcodeproj -scheme Toru -destination "id=$UDID" -derivedDataPath "$W/dd" CODE_SIGN_IDENTITY=- > "$W/build.log" 2>&1 || { grep -E "error:" "$W/build.log" | sort -u | head -40; exit 1; }
+          xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl spawn "$UDID" defaults write .GlobalPreferences AppleLanguages -array ja-JP
+          xcrun simctl shutdown "$UDID"; xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100
+          TEST_RUNNER_SATSUEI_DIR="$W/raw" xcodebuild test-without-building -project IroMihon.xcodeproj -scheme Toru -destination "id=$UDID" -derivedDataPath "$W/dd" -parallel-testing-enabled NO > "$W/test.log" 2>&1 || { grep -E "error:|Test Case" "$W/test.log" | head -40; }
+          ls -l "$W/raw"
+      - name: 枝へ積む
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          ls "$RUNNER_TEMP"/w/raw/*.png || exit 0
+          for i in 1 2 3 4 5; do
+            git checkout -q -f -B tsumu && git fetch -q origin "$GITHUB_REF_NAME" && git reset -q --hard FETCH_HEAD
+            mkdir -p mihon-tmp/${{ matrix.toki }}
+            for f in "$RUNNER_TEMP"/w/raw/*.png; do sips -Z 1400 "$f" --out "mihon-tmp/${{ matrix.toki }}/$(basename "$f")" >/dev/null; done
+            git add mihon-tmp && git commit -qm "見本（一時）: ${{ matrix.toki }}" && git push origin "HEAD:$GITHUB_REF_NAME" && break
+            sleep 5
+          done
