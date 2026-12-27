@@ -318,6 +318,13 @@ def tamesu(page, base, kind, tag, out, bad):
         shin = page.evaluate("""() => { const F = window.genkou.fude, m = [...F.root.querySelectorAll('#cands .surface')].map((e) => e.textContent).join(' ') + document.getElementById('kami').textContent;
           return m.includes('淺から') && m === F.core.seiji(m) ? '' : m; }""")
         must(not shin, f"確定の前に新字體が見える {shin}")
+        yoko = page.evaluate("""() => { const o = [], w = (n) => { for (const e of n.querySelectorAll('*')) {
+        if (e.shadowRoot) w(e.shadowRoot);
+        const t = [...e.childNodes].filter((c) => c.nodeType === 3).map((c) => c.data.trim()).join('');
+        if ([...t].length < 2 || ['SCRIPT', 'STYLE', 'TITLE'].includes(e.tagName) || e.closest('#board')) continue;
+        if (!getComputedStyle(e).writingMode.startsWith('vertical') && e.getBoundingClientRect().width) o.push(e.tagName + ' ' + t.slice(0, 14));
+      } }; w(document); return o; }""")
+        must(not yoko, f"橫の文字が殘る {yoko}")
         kagi("確定")
         g = page.evaluate(GENKOU)
         must(g["dan"][0]["m"] == "朝から", f"鍵盤で あさから を一度で {g['dan']}")

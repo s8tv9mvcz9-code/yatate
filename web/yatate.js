@@ -58,7 +58,7 @@ function drawOboe(fude) {
     b.type = 'button';
     b.addEventListener('click', () => forget(p.yomi, p.surface));
     td.append(b);
-    tr.append(el('td', '', p.yomi), el('td', '', p.surface), el('td', '', kind), td);
+    tr.append(el('td', '', p.yomi), el('td', '', fude.core.seiji(p.surface)), el('td', '', kind), td);
     return tr;
   };
   const { oboe, oshie } = fude.oboe();
@@ -105,6 +105,9 @@ function ou() {
   if (p.contains(document.activeElement)) {
     const kakure = p.getBoundingClientRect().bottom + 8 - $('#dai').getBoundingClientRect().top;
     if (kakure > 0) scrollBy(0, kakure);
+    // 頁を左へ讀み進めた先から打ち始めたら、紙へ戻る
+    const m = $('main').getBoundingClientRect(), w = p.getBoundingClientRect();
+    if (w.right > m.right + 1 || w.left < m.left - 1) p.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   if (p.scrollWidth <= p.clientWidth) return;
   const sel = getSelection();

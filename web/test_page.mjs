@@ -324,15 +324,31 @@ try {
     await keys('Escape', 'Escape');
   });
 
+  await test('頁も台も縦書きで、横の文字が残らない（鍵盤の図の他は）', async () => {
+    await clear();
+    await keys(HARE, 'Space');
+    assert.deepEqual(await js(`document.querySelectorAll('details').forEach((d) => { d.open = true; });
+      const o = [], w = (n) => { for (const e of n.querySelectorAll('*')) {
+        if (e.shadowRoot) w(e.shadowRoot);
+        const t = [...e.childNodes].filter((c) => c.nodeType === 3).map((c) => c.data.trim()).join('');
+        if ([...t].length < 2 || ['SCRIPT', 'STYLE', 'TITLE'].includes(e.tagName) || e.closest('#board')) continue;
+        if (!getComputedStyle(e).writingMode.startsWith('vertical') && e.getBoundingClientRect().width) o.push(e.tagName + ' ' + t.slice(0, 14));
+      } }; w(document);
+      document.querySelectorAll('details').forEach((d) => { d.open = false; }); return o;`), []);
+    const x = await js("return all('#cands .cand').slice(0, 2).map((e) => e.getBoundingClientRect().left)");
+    assert.ok(x[0] > x[1], '候補は一番目が右端');
+    await keys('Escape', 'Escape');
+  });
+
   await test('細い画面でも横へはみ出さない', async () => {
     await kaku('春風に櫻の花びら散る');                 // 色の札も出した姿で見る
     await keys('u');
     assert.equal(await js("return all('#iro')[0].hidden"), false);
     const wide = await js(`const d = document.documentElement;
-      document.querySelector('main').style.width = '375px';
-      const m = document.querySelector('main').getBoundingClientRect().right;
+      document.body.style.width = '375px';
+      const m = document.body.getBoundingClientRect().right;
       const over = ['#dock', '#kenban .key', '#paper', '#tools > *'].flatMap(all).filter(e => e.getBoundingClientRect().right > m + 1).map(e => e.id || e.textContent);
-      document.querySelector('main').style.width = ''; return over;`);
+      document.body.style.width = ''; return over;`);
     assert.deepEqual(wide, []);
   });
 

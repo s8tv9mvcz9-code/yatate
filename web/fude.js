@@ -304,6 +304,7 @@ export class Fude {
     if (parts.length) kami.showPreedit(parts, focus, core.shifted); else kami.clearPreedit();
     if (!converting) core.setContext(this.context());
     this.shown = kami.before();
+    this.$('#dock').classList.toggle('tate', this.tate);   // 縦の欄には、台も縦で
     // 欄の中に下線を引けない textarea では、文節の切れ目を台に出す
     this.$('#uchikake').hidden = !(kami.muji && converting);
     this.$('#uchikake').replaceChildren(...parts.map((t, i) => el('span', i === focus ? 'focus' : '', t)));
