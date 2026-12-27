@@ -356,10 +356,16 @@ function fudeTsukeru(on) {
   awaseru();
 }
 async function fudeYobu() {
+  const matsu = "筆（矢立の變換）を用意してゐる…";
+  jotai = matsu; miseruShirase();
   try {
     const { Fude } = await import("/ime/fude.js");
     fude = await Fude.load();
-  } catch { return; }      // 組んでゐない。端末の日本語入力で書ける
+  } catch {                // 組んでゐないか、讀み込みが途切れた。端末の日本語入力では書ける
+    shiraseru("筆を讀み込めなかつた。頁を開き直すと、もう一度試す");
+    return;
+  }
+  if (jotai === matsu) { jotai = ""; miseruShirase(); }
   new ResizeObserver(awaseru).observe(fude.dai);
   $("fude").hidden = false;
   document.querySelector('[data-hiku="suikou"]').hidden = false;

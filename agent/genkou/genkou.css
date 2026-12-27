@@ -149,7 +149,9 @@ body[data-kunten="0"] .kt.tate { background: none; padding: 0; }
 .uchikake { border-right: 1.5px solid var(--ai); }
 .uchikake.focus { border-right-width: 3px; background: color-mix(in srgb, var(--ai) 20%, transparent); }
 .uchikake.shifted { opacity: .6; }
-yatate-fude { --fude-paper: var(--dai); --fude-sumi: var(--sumi); --fude-usu: var(--usu); --fude-keshi: var(--waku); --fude-shu: var(--shu); --fude-ai: var(--ai);
+/* 根で渡す。yatate-fude 自身に書くと、台の中の --ai: var(--fude-ai) と互ひを指して輪になり、
+   墨・朱・藍が皆無効になる（梯子の選んでゐる段が白地に白で見えなかつた） */
+:root { --fude-paper: var(--dai); --fude-sumi: var(--sumi); --fude-usu: var(--usu); --fude-keshi: var(--waku); --fude-shu: var(--shu); --fude-ai: var(--ai);
   --fude-line: var(--waku); --fude-kagi: var(--kami); --fude-font: var(--mincho); }
 yatate-fude[hidden] { display: none; }
 body.garasu #obi { max-block-size: none; }   /* 紙が低くなると帶の列が増える */
