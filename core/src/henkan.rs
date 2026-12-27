@@ -258,6 +258,19 @@ impl Henkan {
         }
     }
 
+    /// 「゛」の鍵 — 打ちかけの末尾の字を、濁點・半濁點・小書きの次の形へ替へる。
+    ///
+    /// 變換中と、打ちかけの無い時は何もしない（確定した字には觸らない）。
+    pub fn nigori(&mut self) -> Act {
+        if self.phase == Phase::Henkan {
+            return Act::Swallow;
+        }
+        match self.session.nigori() {
+            KeyAction::Update => Act::Update,
+            _ => Act::Swallow,
+        }
+    }
+
     /// Space —— 未変換なら**変換し**、変換中なら**次の候補へ**。
     pub fn convert(&mut self) -> Act {
         match self.phase {
@@ -1442,5 +1455,24 @@ mod tests {
             Act::Swallow,
             "仮名の段では送らない"
         );
+    }
+
+    #[test]
+    fn 濁點の鍵は打ちかけの末尾だけを替へる() {
+        let mut h = Henkan::new();
+        assert_eq!(h.nigori(), Act::Swallow, "打ちかけが無い");
+        h.insert_kana("あさか");
+        assert_eq!(h.nigori(), Act::Update);
+        assert_eq!(h.preedit(), "あさが");
+        h.nigori();
+        assert_eq!(h.preedit(), "あさか");
+        h.insert_kana("な");
+        assert_eq!(h.nigori(), Act::Swallow, "な は濁らない");
+        assert_eq!(h.preedit(), "あさかな");
+        h.backspace();
+        h.convert();
+        let mae = h.preedit();
+        assert_eq!(h.nigori(), Act::Swallow, "變換中は觸らない");
+        assert_eq!(h.preedit(), mae);
     }
 }

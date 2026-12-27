@@ -301,13 +301,13 @@ def tamesu(page, base, kind, tag, out, bad):
         # 鍵盤を指の動きで打つ。変換は一度で出て、下の行の遠い段（の）も画面の内で届き、選んでゐる段が見える
         page.evaluate("() => { const G = window.genkou; G.fude.commit(); G.kaeru([G.yomuDan('')], { p: 0, o: 0 }); }")
 
-        def kagi(na, dy=0, toru_=None):
-            x, y = page.evaluate("""(na) => { const b = [...window.genkou.fude.root.querySelectorAll('.key')].find((e) => e.firstChild.data === na);
+        def kagi(na, michi=(), toru_=None):
+            x, y = page.evaluate("""(na) => { const b = [...window.genkou.fude.root.querySelectorAll('.key')].find((e) => e.textContent === na);
               b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }""", na)
             page.mouse.move(x, y)
             page.mouse.down()
-            if dy:
-                page.mouse.move(x, y + dy, steps=3)
+            for dx, dy in michi:
+                page.mouse.move(x + dx, y + dy, steps=3)
             r = page.evaluate(toru_) if toru_ else None
             page.mouse.up()
             return r
@@ -328,10 +328,12 @@ def tamesu(page, base, kind, tag, out, bad):
         kagi("確定")
         g = page.evaluate(GENKOU)
         must(g["dan"][0]["m"] == "朝から", f"鍵盤で あさから を一度で {g['dan']}")
-        iro = kagi("な", -36, """() => { const o = window.genkou.fude.root.querySelector('.ladder .on'), c = getComputedStyle(o);
-          return { ji: o.textContent, ato: c.color, shita: c.backgroundColor }; }""")
-        must(iro["ji"] == "の" and iro["ato"] != iro["shita"] and iro["shita"] != "rgba(0, 0, 0, 0)", f"選んでゐる段が見えない {iro}")
-        must(page.evaluate("() => window.genkou.fude.core.yomi") == "の", "な の鍵を上へ滑らせて の")
+        # 星の線を左上の角まで、其處から右へ折り返して お段
+        iro = kagi("な", ((-60, -44), (0, -44)), """() => { const R = window.genkou.fude.root, c = R.querySelector('.hoshi .ji').getBoundingClientRect();
+          return { ji: R.querySelector('.hoshi .kana.on').textContent, kado: getComputedStyle(R.querySelector('.hoshi .kado.on')).fill,
+            uchi: c.left >= 0 && c.top >= 0 && c.right <= innerWidth && c.bottom <= innerHeight }; }""")
+        must(iro == {"ji": "の", "kado": "rgb(163, 35, 44)", "uchi": True}, f"星が見えない {iro}")
+        must(page.evaluate("() => window.genkou.fude.core.yomi") == "の", "な の鍵で星をなぞつて の")
         page.evaluate("() => { const G = window.genkou; G.fude.commit(); G.kaeru([G.yomuDan('')], { p: 0, o: 0 }); G.kami.view.focus(); }")
         for k in ("KeyD", "KeyG"):
             page.keyboard.press(k)

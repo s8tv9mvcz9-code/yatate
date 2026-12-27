@@ -87,7 +87,7 @@ impl Session {
     ///
     /// 二行配列（iOS・Android）は行を押して段へ滑らせるので、**指が離れた時点で
     /// 既に仮名が決まつてゐる**——原器の「鍵の文字 → 仮名」の写像を経ない。
-    /// 濁音・半濁音も逸らしで直に出るので、後置打鍵も通らない。
+    /// 濁音・半濁音・小書きは、後から [`Self::nigori`] で替へる。
     ///
     /// 硝子には前置シフトが無いので、ここで立つてゐたシフトは降ろす
     /// （物理鍵盤と硝子を行き来したときに持ち越さないため）。
@@ -112,6 +112,17 @@ impl Session {
             || ch == HANDAKUTEN
             || crate::genki::FIRST_PLANE.iter().any(|(k, _)| *k == ch)
             || crate::genki::KUTOU_PLANE.iter().any(|(k, _)| *k == ch)
+    }
+
+    /// 「゛」の鍵 — 末尾の字を、濁點・半濁點・小書きの次の形へ替へる（[`crate::hoshi::meguru`]）。
+    pub fn nigori(&mut self) -> KeyAction {
+        let Some((kesu, kana)) = crate::hoshi::meguru(self.preedit()) else {
+            return KeyAction::Swallow;
+        };
+        for _ in 0..kesu {
+            self.composer.delete_last();
+        }
+        self.insert_kana(kana)
     }
 
     /// 一字消す。未確定文字列が空になつたら `false`（殻は composition を閉ぢる）。

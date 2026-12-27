@@ -32,6 +32,8 @@ object Op {
     const val UNCONVERT = 10
     /** 注目文節で選んでゐる表記を覚えから忘れる（外付け鍵盤の Shift+Delete）。 */
     const val FORGET_CHOSEN = 13
+    /** 「゛」の鍵 — 打ちかけの末尾の字を、濁點・半濁點・小書きの次の形へ替へる。 */
+    const val NIGORI = 14
     /** 直前の綴りの差し替へを取り消し、元の読みへ戻す（変換中のまま）。 */
     const val REVERT_YOMI = 11
     /** 綴りの代案を順に送る（外付け鍵盤の Shift+↓）。尽きたら元の読みへ戻る。 */
@@ -90,6 +92,8 @@ object Core {
     private external fun nativeGojuon(): String
     private external fun nativeLines(): String
     private external fun nativeYurai(yomi: String, surface: String): String
+    private external fun nativeSeiji(text: String): String
+    private external fun nativeHoshi(joutai: Int, dx: Float, dy: Float): Int
     private external fun nativeCandidateYurai(ptr: Long, index: Int): String
     private external fun nativeKigou(): String
     private external fun nativeIro(kakareta: String, uchikake: String, henkanChu: Boolean): String
@@ -115,6 +119,12 @@ object Core {
     /// （`henkanChu` が偽）なら、核が変換した形にして量る。
     fun iro(kakareta: String, uchikake: String, henkanChu: Boolean): Iro =
         parseIro(nativeIro(kakareta, uchikake, henkanChu))
+
+    /// 星の運筆 — 觸れた所からの差（dp、下と右が正）を順に渡す。初めは 0、返る數の下の三ビットが段。
+    fun hoshi(joutai: Int, dx: Float, dy: Float): Int = nativeHoshi(joutai, dx, dy)
+
+    /// 確定した時と同じ正字へ。候補と打ちかけを、確定の前から正字で見せる。
+    fun seiji(text: String): String = nativeSeiji(text)
 
     /// 読み `yomi` で表記 `surface` の候補の由来（ふりがなと出典）。表記が空なら null。
     fun yurai(yomi: String, surface: String): Yurai? = parseYurai(nativeYurai(yomi, surface))

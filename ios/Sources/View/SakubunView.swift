@@ -19,7 +19,7 @@ struct SakubunView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("現代の文を書くと、文末・仮名遣ひ・語彙・旧字体を文語へ直します。"
+                    Text("現代の文を書くと、文末・假名遣ひ・語彙・舊字體を文語へ直します。"
                          + "端末の中だけで決まる直しで、言ひ換へはしません。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -57,7 +57,7 @@ struct SakubunView: View {
                 Text("文語").font(.headline)
                 IroFuda(iro)
                 Spacer()
-                Button(copied ? "写した" : "写す") {
+                Button(copied ? "寫した" : "寫す") {
                     UIPasteboard.general.string = r.text
                     copied = true
                 }
@@ -95,8 +95,8 @@ struct SakubunView: View {
         let left = kenten(r.text).filter { $0.rule != "R1" }
         if !left.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("口語が残つてゐる所").font(.headline)
-                Text("語の見分けが要る形は、文語を壊さないやう機械では直しません。")
+                Text("口語が殘つてゐる所").font(.headline)
+                Text("語の見分けが要る形は、文語を壞さないやう機械では直しません。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 ForEach(Array(left.enumerated()), id: \.offset) { _, k in

@@ -61,6 +61,18 @@ public enum Tategaki {
         return TategakiGlyph(text: String(ch), placement: .plain)
     }
 
+    /// 鍵の札を縱の字形で見せる字。英字と半角は横のままで正しいので入れない。
+    static let fuda: Set<Character> = [
+        "ー", "〜", "―", "…", "‥", "、", "。", "，", "「", "」", "『", "』", "（", "）", "〔", "〕", "【", "】",
+        "〈", "〉", "《", "》", "［", "］", "｛", "｝",
+    ]
+
+    /// 鍵の札の置き方。縱の字形で見せる字でなければ `nil`（そのまま描く）。
+    public static func fuda(_ label: String) -> TategakiGlyph? {
+        guard label.count == 1, let ch = label.first, fuda.contains(ch) else { return nil }
+        return glyph(ch)
+    }
+
     /// 文を縦書きの字の並びへ。
     public static func glyphs(_ text: String) -> [TategakiGlyph] {
         text.map(glyph)

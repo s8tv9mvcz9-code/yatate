@@ -56,6 +56,7 @@ class YatateInputMethodService : InputMethodService() {
         v.onConvert = { op(Op.CONVERT) }
         v.onCommit = { op(Op.COMMIT) }
         v.onDelete = { deleteOrBackspace() }
+        v.onNigori = { op(Op.NIGORI) }
         v.onNextCandidate = { op(Op.NEXT_CAND) }
         v.onChooseCandidate = { i -> session?.let { apply(it.choose(i)) } }
         // 綴りの代案 — 確定せずに注目文節の読みを差し替へ、変換し直す。戻す鍵で元の読みへ
@@ -230,9 +231,10 @@ class YatateInputMethodService : InputMethodService() {
         val s = session ?: return
         saveOboe()
         board?.let {
-            it.preedit = s.preedit
+            // 核は候補を新字體で持つ。見える所は、確定した時の正字を先に見せる
+            it.preedit = Core.seiji(s.preedit)
             it.focusRange = s.focusRange
-            it.candidates = s.candidates
+            it.candidates = s.candidates.map(Core::seiji)
             it.chosenCandidate = s.chosen
             it.kehai = s.kehai
             it.daian = s.daian

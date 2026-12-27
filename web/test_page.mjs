@@ -68,7 +68,7 @@ async function keys(...list) {
   await wd('POST', `${S}/actions`, { actions: [{ type: 'key', id: 'k', actions }] });
 }
 /** 要素を押す・滑らせる・長押しする */
-async function touch(sel, { dx = 0, dy = 0, hold = 0, nth = 0, button = 0, yubi = false } = {}) {
+async function touch(sel, { michi = [], hold = 0, nth = 0, button = 0, yubi = false } = {}) {
   const [x, y] = await js(`const e = all(arguments[0])[arguments[1]];
     e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     const r = e.getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)]`, sel, nth);
@@ -76,7 +76,7 @@ async function touch(sel, { dx = 0, dy = 0, hold = 0, nth = 0, button = 0, yubi 
     { type: 'pointerMove', x, y, duration: 0 },
     { type: 'pointerDown', button },
     ...(hold ? [{ type: 'pause', duration: hold }] : []),
-    ...(dx || dy ? [{ type: 'pointerMove', x: x + dx, y: y + dy, duration: 60 }] : []),
+    ...michi.map(([dx, dy]) => ({ type: 'pointerMove', x: x + dx, y: y + dy, duration: 60 })),
     { type: 'pointerUp', button },
   ] }] });
 }
@@ -86,9 +86,22 @@ const cand = async (word) => {
   await touch('#cands .cand', { nth: i });
 };
 const key = async (label, o) => {
-  const i = await js("return all('#kenban .key').findIndex(e => (e.firstChild?.data ?? e.textContent) === arguments[0])", label);
+  const i = await js("return all('#kenban .key').findIndex(e => e.textContent === arguments[0])", label);
   assert.ok(i >= 0, `硝子に「${label}」の鍵が無い`);
   await touch('#kenban .key', { nth: i, ...o });
+};
+/** 星の線 — 觸れた所（右下の角）から、あ・い・う・え・お の段へなぞる道 */
+const UE = [-22, -70], HIDARI = [-60, -44];
+const SEN = [[], [UE], [HIDARI], [UE, [-45, -5]], [HIDARI, [0, -44]]];
+const GYO = ['あいうえお', 'かきくけこ', 'さしすせそ', 'たちつてと', 'なにぬねの', 'はひふへほ', 'まみむめも', 'やいゆえよ', 'らりるれろ', 'わゐ＿ゑを'];
+/** 硝子の鍵盤で假名を打つ。濁點の字は、清音を打つてから「゛」 */
+const utsu = async (bun, o) => {
+  for (const c of bun) {
+    const [sei, ten] = c.normalize('NFD');
+    const g = GYO.find((g) => g.includes(sei));
+    await key(g ? g[0] : c, { ...o, michi: g ? SEN[g.indexOf(sei)] : [] });
+    if (ten) await key('゛');
+  }
 };
 async function shot(name) {
   if (!SHOTS) return;
@@ -124,7 +137,7 @@ async function test(name, fn) {
 const HARE = 'udg=yo2==ot=4';
 
 try {
-  // 台は画面の下端に付く。下の行から「お段」へ滑らせる指（136px 下）が窓の外へ出ない高さにする
+  // 台は画面の下端に付く。候補と由來まで一目に入る高さにする
   await wd('POST', `${S}/window/rect`, { width: 900, height: 1180 });
   await open();
   await js('localStorage.clear()');
@@ -160,13 +173,10 @@ try {
     assert.equal(await paper(), 'けふは');
   });
 
-  await test('硝子の鍵盤で、滑らせて段・逸らして清濁を打てる', async () => {
+  await test('硝子の鍵盤で、星をなぞつて段を、゛の鍵で清濁を打てる', async () => {
     await clear();
     if (await js("return all('#kenban')[0].hidden")) await touch('#kenban-key');
-    await key('か', { dy: 4 * 35 });          // こ
-    await key('ま', { dy: 2 * 35 });          // む
-    await key('か', { dx: 40 });              // が
-    await key('あ', { dy: 2 * 35 });          // う
+    await utsu('こむがう');
     assert.equal(await paper(), 'こむがう');
     await shot('3-garasu');
     await key('變換');
@@ -197,7 +207,7 @@ try {
 
   await test('現代の綴りは代案を通つて漢字へ届く', async () => {
     await clear();
-    for (const [k, o] of [['か', { dy: 140 }], ['ん'], ['か', { dy: 140, dx: 40 }], ['あ', { dy: 70 }]]) await key(k, o);
+    await utsu('こんごう');
     assert.equal(await paper(), 'こんごう');
     assert.ok(!(await cands()).includes('金剛'), '直には届かない');
     await cand('こむがう');
@@ -219,7 +229,7 @@ try {
     await clear();
     await keys('y=5');                        // こ・む…（読みは問はない）
     await keys('Escape');
-    for (const [k, o] of [['か', { dy: 140 }], ['ま', { dy: 70 }], ['か', { dx: 40 }], ['あ', { dy: 70 }]]) await key(k, o);
+    await utsu('こむがう');
     const i = (await cands()).indexOf('金剛');
     await touch('#cands .cand', { nth: i, hold: 600 });
     assert.match(await text('#yurai'), /金こむ剛がう/);
@@ -234,7 +244,7 @@ try {
 
   await test('選び直した語を覚え、開き直しても上に出る', async () => {
     await clear();
-    const kisya = async () => { await key('か', { dy: 35 }); await key('さ', { dy: 35 }); await key('や'); };
+    const kisya = () => utsu('きしや');
     await kisya();
     assert.notEqual((await cands())[0], '記者');
     await cand('記者');
@@ -257,7 +267,7 @@ try {
     assert.match(await naosu('きょう', 'きょう', '今日'), /現代の綴り.*けふ/);
     assert.match(await naosu('ひろ', '広', '緋呂'), /覺えました/);
     await clear();
-    await key('は', { dy: 35 }); await key('ら', { dy: -35 });
+    await utsu('ひろ');
     assert.equal((await cands())[0], '緋呂', '教へた語が先に出る');
     await key('變換');
     assert.equal((await cands()).at(-1), '緋呂', '変換中は末尾');
@@ -279,12 +289,12 @@ try {
 
   await test('記号の面から約物を打ち、踊り字は読みへ積む', async () => {
     await clear();
-    await key('か', { dy: 140 });
+    await utsu('こ');
     await key('英數'); await key('記號');
     await shot('7-kigou');
     await key('ゝ');
     await key('かな');
-    await key('ら', { dy: -35 });
+    await utsu('ろ');
     assert.equal(await paper(), 'こゝろ');
     await cand('心');
     await key('英數'); await key('⇧'); await key('A'); await key('記號'); await key('「'); await key('かな');
@@ -297,15 +307,52 @@ try {
     assert.equal(await paper(), '心A\nあ');
   });
 
-  await test('下の行の遠い段（の・を・ろ）も、指が画面を出ずに打てる', async () => {
+  await test('どの行のどの段も、星をなぞつて打てる（指でも）', async () => {
     await clear();
-    // 本物の触れる指で。上へ一段が お、二段が え。下への並びは変はらない
-    for (const [k, dy] of [['な', -35], ['わ', -35], ['ら', -35], ['た', -70], ['か', 35], ['か', 0]]) await key(k, { dy, yubi: true });
-    assert.equal(await paper(), 'のをろてきか');
-    const deru = await js(`const b = all('#kenban .key').find((e) => e.textContent === 'わ');
-      const r = b.getBoundingClientRect(); return innerHeight - (r.top + r.height / 2)`);
-    assert.ok(deru > 0, '鍵が画面の外');
-    await key('確定');
+    const bun = 'あいうえおさしすせそなにぬねのはひふへほやゆよらりるれろわゐゑを';
+    await utsu(bun, { yubi: true });
+    assert.equal(await paper(), bun);
+    await keys('Escape', 'Escape');
+  });
+
+  await test('゛の鍵は濁點・半濁點・小書きを巡り、變換中の字には觸らない', async () => {
+    await clear();
+    await utsu('は');
+    for (const k of ['ば', 'ぱ', 'は']) { await key('゛'); assert.equal(await paper(), k); }
+    await utsu('つ');
+    await key('゛'); await key('゛');
+    assert.equal(await paper(), 'はっ');
+    await keys('Escape', 'Escape');
+    await utsu('かは'); await key('變換');
+    const mae = await paper();
+    await key('゛');
+    assert.equal(await paper(), mae);
+    await keys('Escape', 'Escape', 'Escape');
+  });
+
+  await test('觸れてゐる間、星が鍵の側に畫面から切れずに出る', async () => {
+    await clear();
+    for (const g of 'あなはわ') {
+      const i = await js("return all('#kenban .key').findIndex(e => e.textContent === arguments[0])", g);
+      const [on, haba] = await js(`const b = all('#kenban .key')[arguments[0]], r = b.getBoundingClientRect();
+        const at = (t, x, y) => b.dispatchEvent(new PointerEvent(t, { pointerId: 1, clientX: x, clientY: y, bubbles: true }));
+        b.setPointerCapture = () => {};
+        const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
+        at('pointerdown', x, y); at('pointermove', x - 22, y - 70); at('pointermove', x - 45, y - 5);
+        const c = all('.hoshi .ji')[0].getBoundingClientRect();
+        const out = [all('.hoshi .kana.on').map(e => e.textContent).join(), [c.left >= 0, c.top >= 0, c.right <= innerWidth, c.bottom <= innerHeight]];
+        at('pointercancel', x, y); return [...out, all('.hoshi *').length]`, i);
+      assert.equal(on, { あ: 'え', な: 'ね', は: 'へ', わ: 'ゑ' }[g]);
+      assert.deepEqual(haba, [true, true, true, true], g);
+    }
+    assert.equal(await paper(), '', '取り上げられた指は打たない');
+  });
+
+  await test('長音符と句讀點の鍵は、縱の字形で見せる', async () => {
+    const wm = await js("return all('#kenban .key').filter(e => ['ー', '、', '。'].includes(e.textContent)).map(e => getComputedStyle(e.firstChild).writingMode)");
+    assert.deepEqual(wm, ['vertical-rl', 'vertical-rl', 'vertical-rl']);
+    // 消す鍵の矢は、前の字の在る上を向く（九十度右へ回す）
+    assert.equal(await js("return getComputedStyle(all('#kenban .kesu')[0]).transform.replace(/e-\\d+/g, '').split(',')[1].trim()"), '1');
   });
 
   await test('紙は縦書きで、長く書いても書いてゐる所が見える', async () => {

@@ -52,6 +52,44 @@ final class KeyboardStateTests: XCTestCase {
         XCTAssertEqual(f.text, "", "確定までは欄へ送らない")
     }
 
+    func testNigoriKeyCyclesOnlyTheLastKanaBeforeConversion() {
+        let s = KeyboardState()
+        let f = Field()
+        f.attach(s)
+        s.nigori()
+        XCTAssertEqual(f.marked, "", "打ちかけが無ければ何もしない")
+        s.tap("は", from: .gyo("は"))
+        for k in ["ば", "ぱ", "は"] {
+            s.nigori()
+            XCTAssertEqual(f.marked, k)
+        }
+    }
+
+    func testStarStrokesChooseTheDan() {
+        func dan(_ kado: [(Double, Double)]) -> Int {
+            var h = Hoshi()
+            var (x, y) = (0.0, 0.0)
+            for (tx, ty) in kado {
+                for i in 1...20 {
+                    h.susumu(dx: x + (tx - x) * Double(i) / 20, dy: y + (ty - y) * Double(i) / 20)
+                }
+                (x, y) = (tx, ty)
+            }
+            return h.dan
+        }
+        XCTAssertEqual(dan([]), 0)
+        XCTAssertEqual(dan([(-31, -94)]), 1)
+        XCTAssertEqual(dan([(-80, -58)]), 2)
+        XCTAssertEqual(dan([(-31, -94), (-61, 0)]), 3)
+        XCTAssertEqual(dan([(-80, -58), (19, -58)]), 4)
+    }
+
+    func testKeyLabelsStandUpright() {
+        XCTAssertEqual(Tategaki.fuda("ー")?.placement, .rotated)
+        XCTAssertEqual(Tategaki.fuda("。")?.text, "\u{FE12}")
+        for k in ["ん", "あ", "-", "(", "英數"] { XCTAssertNil(Tategaki.fuda(k), k) }
+    }
+
     func testSecondSegmentCanBeFocusedAndChosen() throws {
         let (s, f) = typed()
         let ref = Henkan()
@@ -203,7 +241,7 @@ final class KeyboardStateTests: XCTestCase {
 
     func testKigouPagesComeFromTheCore() {
         let men = Kigou.men
-        XCTAssertEqual(men.map(\.name), ["約物", "記号", "数", "半角"])
+        XCTAssertEqual(men.map(\.name), ["約物", "記號", "數", "半角"])
         XCTAssertTrue(men.allSatisfy { $0.rows.count == 4 }, "どの頁も四段（鍵盤の高さを変へない）")
         let yakumono = men[0].rows.flatMap { $0 }
         for s in ["、", "。", "「", "」", "ゝ", "ゞ", "〳〵", "〴〵", "々", "〻"] {
@@ -217,7 +255,7 @@ final class KeyboardStateTests: XCTestCase {
         s.switchMen()
         XCTAssertEqual(s.men, .kigou)
         XCTAssertEqual(s.kigouPage, 0, "記号の面は約物から")
-        XCTAssertEqual(s.nextKigouLabel, "記号")
+        XCTAssertEqual(s.nextKigouLabel, "記號")
         XCTAssertEqual(s.kigouRows, Kigou.men[0].rows)
         for _ in 0..<Kigou.men.count - 1 { s.nextKigouPage() }
         XCTAssertEqual(s.nextKigouLabel, "約物", "最後の頁の次は一頁目")

@@ -1,6 +1,6 @@
 // 二行（ふたくだり）配列 — docs/ime/layout.md §2 の実装（楷）＋ VLA 層 A0。
 // 右列＝第一の行（あかさたな）、左列＝第二の行（はまやらわ）。
-// 段は「書き下ろし」: 押へて下へ滑らせると梯子が降り、右肩への逸らしが濁点になる。
+// 段は「星の運筆」: 觸れると金の星が出て、線をなぞつて選ぶ。濁點・半濁點・小書きは「゛」の鍵。
 // 鍵には「墨の気配」（次の一打の分布）が滲み、最有力の一手へ「筆脈」が走る
 // （docs/ime/vla.md — コーパス bigram の決定的射影。訓練なし・端末内）。
 //
@@ -55,6 +55,8 @@ private let eisuRows: [[String]] = [
 struct FutakudariView: View {
     @ObservedObject var state: KeyboardState
     @State private var frames: [KeyID: CGRect] = [:]
+    /// 觸れてゐる間の一筆（金の星を描く）。
+    @State private var fude: Hitofude? = nil
     @Environment(\.colorScheme) private var scheme
 
     /// 書いてゐる文の情緒の色で染める一揃ひ。色が立たなければ `nil`（紙と墨のまま）。
@@ -97,9 +99,15 @@ struct FutakudariView: View {
         .background(zome?.ji ?? Sumi.paper(scheme).opacity(0.6))
         // 染まつた鍵の上では、鍵の字を系統の青でなく墨にする（青のままでは色に沈んで読みにくい）
         .tint(zome == nil ? nil : Color.primary)
+        .overlay {
+            if let fude {
+                HoshiView(fude: fude, danInk: state.field.dan[fude.gyo] ?? [0, 0, 0, 0, 0])
+            }
+        }
+        .coordinateSpace(name: "dai")
     }
 
-    // 作業帯 — 確定前の文。変換中は**新字体の表記**が出て、確定で旧字体になる。
+    // 作業帯 — 確定前の文。核は候補を新字體で持つが、確定した時の正字を先に見せる。
     // 注目してゐる文節には下地を差す（どこを選び直してゐるかが見える）。
     private var workingStrip: some View {
         HStack(spacing: 6) {
@@ -130,11 +138,11 @@ struct FutakudariView: View {
         if state.isEmpty {
             return Text("矢立 ─ 楷").foregroundColor(.secondary)
         }
-        let chars = Array(state.preedit)
+        let chars = Array(toSeiji(state.preedit))
         let start = min(state.focusStart, chars.count)
         let end = min(start + state.focusLength, chars.count)
         guard state.converting, state.multiSegment, end > start else {
-            return Text(state.preedit)
+            return Text(toSeiji(state.preedit))
         }
         var mark = AttributedString(String(chars[start..<end]))
         mark.backgroundColor = sashi.opacity(0.28)
@@ -190,7 +198,7 @@ struct FutakudariView: View {
             HStack(spacing: 6) {
                 tsuzuriKeys
                 ForEach(Array(words.enumerated()), id: \.offset) { i, surface in
-                    Text(surface)
+                    Text(toSeiji(surface))
                         .font(Kouki.font(size: 19))
                         .padding(.horizontal, 10).padding(.vertical, 5)
                         .frame(minWidth: 40, minHeight: 34)
@@ -220,7 +228,7 @@ struct FutakudariView: View {
             tsuzuriKey("↶ " + back, mark: "戻", hint: "元の綴り \(back) へ戻す", action: state.revertDaian)
         }
         ForEach(Array(state.daian.enumerated()), id: \.offset) { i, spelling in
-            tsuzuriKey(spelling, mark: "綴", hint: "綴りの代案。押すと読みを差し替へて変換し直す") {
+            tsuzuriKey(spelling, mark: "綴", hint: "綴りの代案。押すと讀みを差し替へて變換し直す") {
                 state.pickDaian(i)
             }
         }
@@ -259,7 +267,7 @@ struct FutakudariView: View {
                         Text(r.yomi.isEmpty ? " " : r.yomi)
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
-                        Text(r.moji).font(Kouki.font(size: 24))
+                        Text(toSeiji(r.moji)).font(Kouki.font(size: 24))
                     }
                 }
                 Spacer()
@@ -269,7 +277,7 @@ struct FutakudariView: View {
                 }
                 if state.oboeCount > 0 {
                     yuraiButton(
-                        state.clearArmed ? "もう一度で全部消す" : "覚えを消す（\(state.oboeCount)）",
+                        state.clearArmed ? "もう一度で全部消す" : "覺えを消す（\(state.oboeCount)）",
                         action: state.clearOboe)
                 }
                 Button(action: state.closeYurai) {
@@ -284,13 +292,13 @@ struct FutakudariView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(Array(y.shutten.enumerated()), id: \.offset) { _, s in
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(s.mei).font(.system(size: 12, weight: .semibold))
-                            Text(s.naiyou).font(.system(size: 13))
+                            Text(toSeiji(s.mei)).font(.system(size: 12, weight: .semibold))
+                            Text(toSeiji(s.naiyou)).font(.system(size: 13))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     if y.shutten.isEmpty {
-                        Text("辞書にも規則にも当たらない形（仮名のまま・打ち手の綴りのまま）")
+                        Text("辭書にも規則にも當たらない形（假名のまま・打ち手の綴りのまま）")
                             .font(.system(size: 13)).foregroundStyle(.secondary)
                     }
                 }
@@ -328,9 +336,9 @@ struct FutakudariView: View {
                 KanaKeyView(
                     gyo: gyo,
                     ink: state.field.ink[.gyo(gyo.name)] ?? 0,
-                    danInk: state.field.dan[gyo.name] ?? [0, 0, 0, 0, 0],
                     scheme: scheme,
-                    zome: zome
+                    zome: zome,
+                    fude: $fude
                 ) { state.tap($0, from: .gyo(gyo.name)) }
                 .trackFrame(.gyo(gyo.name))
             }
@@ -340,6 +348,8 @@ struct FutakudariView: View {
     private var functionColumn: some View {
         VStack(spacing: 5) {
             RepeatKey(label: "⌫", scheme: scheme, zome: zome) { state.delete() }
+            functionKey("゛", id: nil) { state.nigori() }
+                .accessibilityLabel("濁點・半濁點・小書き")
             functionKey("ん", id: .moji("ん")) { state.tap("ん", from: .moji("ん")) }
             functionKey("ー", id: .moji("ー")) { state.tap("ー", from: .moji("ー")) }
             functionKey("、", id: .moji("、")) { state.tap("、", from: .moji("、")) }
@@ -383,12 +393,12 @@ struct FutakudariView: View {
             }
             functionKey(state.men.nextLabel, id: nil) { state.switchMen() }
                 .frame(width: 64)
-            functionKey(state.isEmpty ? "空白" : (state.converting ? "次候補" : "変換"), id: nil) {
+            functionKey(state.isEmpty ? "空白" : (state.converting ? "次候補" : "變換"), id: nil) {
                 state.space()
             }
             Button(action: state.returnKey) {
-                Text(state.isEmpty ? state.returnName : "確定")
-                    .font(.system(size: 16, weight: .semibold))
+                FudaText(label: state.isEmpty ? state.returnName : "確定")
+                    .fontWeight(.semibold)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(
                         zome?.sashi ?? Color.accentColor.opacity(0.22),
@@ -407,8 +417,7 @@ struct FutakudariView: View {
     ) -> some View {
         let ink = id.flatMap { state.field.ink[$0] } ?? 0
         return Button(action: action) {
-            Text(label)
-                .font(.system(size: 16))
+            FudaText(label: label)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Sumi.fringe(scheme, zome), in: RoundedRectangle(cornerRadius: 8))
                 .overlay(
@@ -455,8 +464,7 @@ private struct RepeatKey: View {
     @State private var pressed = false
 
     var body: some View {
-        Text(label)
-            .font(.system(size: 16))
+        FudaText(label: label)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(
                 pressed ? (zome?.sashi ?? .accentColor).opacity(0.3) : Sumi.fringe(scheme, zome),
@@ -496,33 +504,20 @@ private struct TrackIfPresent: ViewModifier {
     }
 }
 
-// 行キー — 押下で梯子（五段の縦列）が現れ、下へ滑つて段を選ぶ。
-// 右への逸らし＝濁点、左＝半濁・小書き。タップはあ段（楷の既定）。
-// 鍵の墨（ink）は次の一打の気配、梯子の段にも段レベルの気配が差す。
+// 行の鍵 — 觸れると金の星が出て、線をなぞつて段を選ぶ（core/src/hoshi.rs）。觸れて離せば あ段。
+// 星は鍵の中でなく、鍵盤全體の一番上に描く（鍵の中に描くと、後に竝ぶ鍵の下に隱れる）。
 struct KanaKeyView: View {
     let gyo: Gyo
     let ink: Double
-    let danInk: [Double]
     let scheme: ColorScheme
     let zome: Someiro?
+    @Binding var fude: Hitofude?
     let onCommit: (String) -> Void
 
-    @State private var translation: CGSize? = nil
-
-    private let stepH: CGFloat = 34  // 梯子一段の高さ
-    private let deflectW: CGFloat = 26  // 逸らしの閾値
-
-    private var currentDan: Int {
-        guard let t = translation else { return 0 }
-        return min(4, max(0, Int(t.height / stepH)))
-    }
-
-    private var currentDeflect: Deflect {
-        guard let t = translation else { return .none }
-        if t.width > deflectW { return .daku }
-        if t.width < -deflectW { return .ko }
-        return .none
-    }
+    /// 此の鍵が受けてゐる一筆。星を描く爲の `fude` とは別に持つ（二本目の指が別の鍵に觸れても混ざらない）。
+    @State private var mine: Hitofude? = nil
+    /// 指が觸れてゐるか。端末に指を取り上げられた時も、必ず降りる。
+    @GestureState private var fureteiru = false
 
     var body: some View {
         Text(gyo.name)
@@ -533,44 +528,69 @@ struct KanaKeyView: View {
                 RoundedRectangle(cornerRadius: 8)
                     .fill(Sumi.ink(scheme, ink, zome))
             )  // 墨の気配（暗所は白抜き）
-            .overlay(alignment: .topLeading) { ladder }
             .contentShape(Rectangle())
             .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { translation = $0.translation }
-                    .onEnded { _ in
-                        if let kana = gyo.kana(dan: currentDan, deflect: currentDeflect) {
-                            onCommit(kana)
-                        }
-                        translation = nil
+                DragGesture(minimumDistance: 0, coordinateSpace: .named("dai"))
+                    .updating($fureteiru) { _, s, _ in s = true }
+                    .onChanged { v in
+                        mine = susunda(v)
+                        fude = mine
+                    }
+                    .onEnded { v in
+                        let owari = susunda(v)
+                        mine = nil
+                        if fude?.gyo == gyo.name { fude = nil }
+                        if let kana = gyo.kana(dan: owari.hoshi.dan) { onCommit(kana) }
                     }
             )
+            .onChange(of: fureteiru) { on in
+                if !on && fude?.gyo == gyo.name { fude = nil }
+            }
+            .accessibilityLabel("\(gyo.name)行")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onCommit(gyo.name) }
     }
 
-    // 梯子 — その行の五段（逸らし面に追随）。空きスロットは灰点で残す。
-    // 段の下地にも気配が差す（か行を押えた瞬間、け の段が既に濃い — vla.md §2）。
-    @ViewBuilder private var ladder: some View {
-        if translation != nil {
-            VStack(spacing: 2) {
-                ForEach(0..<5, id: \.self) { dan in
-                    Text(gyo.kana(dan: dan, deflect: currentDeflect) ?? "・")
-                        .font(.system(size: 19))
-                        .frame(width: 36, height: 30)
-                        .background(
-                            dan == currentDan
-                                ? (zome?.sashi ?? .accentColor).opacity(0.35)
-                                : Sumi.ladderStep(scheme, ink: danInk[dan], zome),
-                            in: RoundedRectangle(cornerRadius: 5))
-                        .background(
-                            zome?.men ?? .clear, in: RoundedRectangle(cornerRadius: 5))
+    /// 觸れ始めが違へば新しい一筆（前の指が取り上げられて、終はりが來なかつた時）。
+    private func susunda(_ v: DragGesture.Value) -> Hitofude {
+        var f = mine.flatMap { $0.ato[0] == v.startLocation ? $0 : nil }
+            ?? Hitofude(gyo: gyo, at: v.startLocation)
+        f.susumu(v.location)
+        return f
+    }
+}
+
+// 鍵の札 — 縱書きの向きで見せる（打つ字は元のまま）。「ー」「、」「。」と括弧は縱の字形、
+// 二字より長い名は上から下へ積み、消す鍵の矢は前の字の在る上を向く。
+private struct FudaText: View {
+    let label: String
+
+    var body: some View {
+        if label == "⌫" {
+            Text(label).font(.system(size: 16)).rotationEffect(.degrees(90))
+        } else if label.count > 1 && label.allSatisfy({ $0 > "\u{3000}" }) {
+            VStack(spacing: 0) {
+                ForEach(Array(label.enumerated()), id: \.offset) { _, c in
+                    Text(String(c)).font(.system(size: label.count > 2 ? 12 : 15)).fixedSize()
+                        .frame(height: label.count > 2 ? 12.5 : 16)
                 }
             }
-            .padding(3)
-            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 7))
-            .shadow(radius: 3)
-            .offset(x: -46, y: -4)
-            .allowsHitTesting(false)
-            .zIndex(10)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+        } else {
+            hitoji
+        }
+    }
+
+    @ViewBuilder private var hitoji: some View {
+        if label == "゛" {
+            // 濁點は字の右肩の形なので、札では眞中へ寄せる
+            Text(label).font(.system(size: 26)).offset(x: 7, y: 6)
+        } else if let g = Tategaki.fuda(label) {
+            Text(g.text).font(.system(size: 18))
+                .rotationEffect(.degrees(g.placement == .rotated ? 90 : 0))
+        } else {
+            Text(label).font(.system(size: 16))
         }
     }
 }
