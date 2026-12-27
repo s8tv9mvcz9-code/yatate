@@ -120,7 +120,11 @@ assert.equal(K.kiyomeru(null).dan.length, 1);
   for (const yoshi of Object.keys(YOSHI)) for (const [jizume, gyou] of [[20, 10], [40, 18], [5, 3], [60, 30]]) {
     const s = sunpou({ yoshi, jizume, gyou }), mm = 96 / 25.4;
     assert.ok(s.okuri * gyou <= (s.w - 2 * s.soba) * mm + 0.01 && s.ji * (jizume + 0.62) + 6 <= (s.h - s.ten - s.chi) * mm + 0.01, `${yoshi} ${jizume}×${gyou} が餘白へはみ出す`);
+    // 和裝 — 折り目には版心の半分、喉には綴ぢ代を殘す。紙は倍の幅
+    const o = sunpou({ yoshi, jizume, gyou, taisai: "wasou" });
+    assert.ok((2 * o.okuri * gyou) / mm + o.hanshin <= o.w - 2 * o.soba && (o.ji * (jizume + 0.62) + 6) / mm <= o.h - o.ten - o.chi, `和裝 ${yoshi} ${jizume}×${gyou}`);
   }
+  assert.deepEqual([sunpou({ yoshi: "b5", jizume: 20, gyou: 10, taisai: "wasou" }).w, sunpou({ yoshi: "a4yoko", jizume: 20, gyou: 10, taisai: "wasou" }).w], [364, 296]);
 }
 
 // 文語への書き換へ — 變はらない所の印は殘る

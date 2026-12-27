@@ -178,6 +178,19 @@ body.garasu #obi { max-block-size: none; }   /* 紙が低くなると帶の列�
 #suri .tobira { writing-mode: vertical-rl; inline-size: 70%; display: flex; flex-direction: column; justify-content: center; gap: 12mm; font-family: var(--mincho); }
 #suri .tobira .dai { font-size: 26pt; line-height: 1.5; letter-spacing: .2em; }
 #suri .tobira .saku { font-size: 14pt; letter-spacing: .2em; text-align: end; }
+/* 和裝 — 紙一枚の右が表、左が裏。間の版心で折る。天を地より廣く取る */
+#suri .kyou { position: relative; top: 3mm; border: 1.5pt solid var(--keiro); padding: .7mm; }
+#suri .uchi { display: flex; flex-direction: row-reverse; align-items: stretch; border: .5pt solid var(--keiro); }
+body[data-kyoukaku="tanpen"] #suri .kyou { padding: 0; border-width: 1pt; } body[data-kyoukaku="tanpen"] #suri .uchi { border: none; }
+body[data-kyoukaku="nashi"] #suri :is(.kyou, .uchi) { border-color: transparent; }
+#suri .kyou .han { flex: none; block-size: calc(var(--gyou) * var(--okuri)); position: relative; background: none; outline: none !important; }
+#suri .hanshin { flex: none; box-sizing: border-box; width: var(--hanshin); border-inline: .5pt solid var(--keiro); display: flex; flex-direction: column; align-items: center; padding-block: calc(var(--jizume) * var(--ji) * .14);
+  position: relative; font: 9pt/1.2 var(--mincho); letter-spacing: .12em; white-space: nowrap; }
+#suri .hanshin .gyobi { flex: none; width: 100%; height: calc(var(--hanshin) * .7); }
+#suri .gyobi svg { display: block; width: 100%; height: 100%; fill: var(--keiro); } #suri .gyobi.shita svg { transform: scaleY(-1); }
+#suri .hanshin :is(.hashira, .chou) { writing-mode: vertical-rl; margin: 2.5mm 0; } #suri .hanshin .hashira { flex: 1 1 0; min-height: 0; max-inline-size: none; }
+#hikidashi [data-han][hidden] { display: none; }
+#suri .omotemen { width: 50%; height: 100%; margin-left: auto; display: flex; align-items: center; justify-content: center; }
 /* 刷る直前に組む時、下見が閉ぢてゐても寸法を量れるやうにする */
 body.suru #suri[hidden] { display: block !important; visibility: hidden; }
 @media print {

@@ -5,28 +5,35 @@
 //   一. 紙と字詰と行數から、刷る字の大きさを決める（畫面の字の大きさには拘らない）
 //   二. 段の行數を量り、頁を跨ぐ段だけ字の場所を量つて行の頭で切る
 //   三. 改丁は次の丁の表から。見出しは次の行と離さない
+// 和裝（袋綴ぢ）では、倍の幅の紙の片面に、右へ表・左へ裏を並べ、間に版心を立てる。字を外に二つに折れば其のまま一丁になる。
 // 柱と丁付は @page の餘白の欄に頼らず（瀏覽器ごとに違ふ）、頁の中の字として置く。
 
-/** 紙 — 名・幅・高さ（mm）と餘白（天・地・小口と喉） */
+/** 紙 — 名・幅・高さ（mm）と餘白（天・地・小口と喉）。ori は和裝の時に刷る紙（折つて仕上がりの大きさになる） */
 export const YOSHI = {
-  a4yoko: { na: "Ａ四橫", w: 297, h: 210, ten: 18, chi: 18, soba: 22 },
-  a4: { na: "Ａ四縱", w: 210, h: 297, ten: 24, chi: 24, soba: 20 },
-  b5: { na: "Ｂ五", w: 182, h: 257, ten: 22, chi: 22, soba: 18 },
-  a5: { na: "Ａ五", w: 148, h: 210, ten: 18, chi: 18, soba: 16 },
-  b6: { na: "Ｂ六", w: 128, h: 182, ten: 15, chi: 15, soba: 14 },
+  a4yoko: { na: "Ａ四橫", w: 297, h: 210, ten: 18, chi: 18, soba: 22, ori: "Ａ四橫" },
+  a4: { na: "Ａ四縱", w: 210, h: 297, ten: 24, chi: 24, soba: 20, ori: "Ａ三橫" },
+  b5: { na: "Ｂ五", w: 182, h: 257, ten: 22, chi: 22, soba: 18, ori: "Ｂ四橫" },
+  a5: { na: "Ａ五", w: 148, h: 210, ten: 18, chi: 18, soba: 16, ori: "Ａ四橫" },
+  b6: { na: "Ｂ六", w: 128, h: 182, ten: 15, chi: 15, soba: 14, ori: "Ｂ五橫" },
 };
 const MM = 96 / 25.4;
 export const OKURI = 2.1;         // 行の送り（字の何倍か）。紙と同じ
+const WAKU = 2;                   // 匡郭の太さと隙間（mm、片側）
 const BURASAGE = 0.62;            // 行末の外へぶら下げた句讀點の分
 
 /** 刷る字の大きさと行の送り（px）。字詰と行數が餘白の内に收まる一番大きい字 */
 export function sunpou(han) {
-  const y = YOSHI[han.yoshi] || YOSHI.a5;
-  const takasa = (y.h - y.ten - y.chi) * MM, haba = (y.w - 2 * y.soba) * MM;
+  const wasou = han.taisai === "wasou";
+  // 和裝のＡ四橫は、折ればＡ五
+  const y = YOSHI[wasou && han.yoshi === "a4yoko" ? "a5" : han.yoshi] || YOSHI.a5;
+  // 和裝は、折り目の側に版心の半分、喉の側に綴ぢ代。匡郭の分も引く
+  const hanshin = wasou ? Math.round(y.w * 0.08) : 0;
+  const takasa = (y.h - y.ten - y.chi - (wasou ? WAKU * 2 : 0)) * MM;
+  const haba = (wasou ? y.w - y.soba - hanshin / 2 - WAKU : y.w - 2 * y.soba) * MM;
   const ji = Math.min((takasa - 6) / (han.jizume + BURASAGE), haba / (han.gyou * OKURI));
   // 行の送りは割り切れる幅にして、界線と字の列がずれないやうにする
   const okuri = Math.floor(ji * OKURI * 8) / 8;
-  return { ...y, ji: Math.floor((okuri / OKURI) * 64) / 64, okuri };
+  return { ...y, w: wasou ? y.w * 2 : y.w, hanshin, ji: Math.floor((okuri / OKURI) * 64) / 64, okuri };
 }
 
 /**
@@ -94,6 +101,25 @@ function kei(han, s) {
   return k;
 }
 
+/** 版心 — 折り目に當たる柱。魚尾の刻みが折る目印になり、題と丁付は折れて半分づつ表と裏に出る */
+function hanshin(g, chou, kansuu) {
+  const h = el("hanshin"), { gyobi, hashira, chou: tsukeru } = g.han;
+  // 背景は刷る窓の設定で落ちるので、魚尾は SVG の塗りで描く（形は index.html の template）
+  const uo = (na) => { const x = el("gyobi " + na); x.append(document.getElementById("gyobi").content.cloneNode(true)); return x; };
+  h.append(gyobi === "nashi" ? el("gyobi") : uo("ue"));
+  h.append(el("hashira", hashira === "dai" ? g.dai : ""), el("chou", tsukeru === "aru" ? kansuu(chou) : ""));
+  h.append(gyobi === "sou" ? uo("shita") : el("gyobi"));
+  return h;
+}
+
+/** 和裝の一丁（紙一枚の片面）。右が表、左が裏 */
+function icchou(g, omote, ura, chou, kansuu) {
+  const kyou = el("kyou"), uchi = el("uchi");
+  uchi.append(omote, hanshin(g, chou, kansuu), ura);
+  kyou.append(uchi);
+  return kyou;
+}
+
 /**
  * moto（紙の段の要素の並び）を頁に組んで、su（置き場）の中に並べる。頁の數を返す。
  * kansuu は丁付の數の書き方。
@@ -106,6 +132,8 @@ export function kumu(su, moto, g, kansuu) {
   su.style.setProperty("--gyou", String(gyou));
   su.style.setProperty("--w", s.w + "mm");
   su.style.setProperty("--h", s.h + "mm");
+  su.style.setProperty("--hanshin", s.hanshin + "mm");
+  const wasou = g.han.taisai === "wasou";
 
   // 一度流して、行を數へる
   const nagare = el("han nagare");
@@ -142,14 +170,26 @@ export function kumu(su, moto, g, kansuu) {
     }
   }
 
-  const mais = wari.map((xs) => { const h = el("han"); h.append(...xs.map((x) => hen[x.p].shift())); if (xs.length) h.append(kei(g.han, s)); return h; });
+  const mais = wari.map((xs) => { const h = el("han"); h.append(...xs.map((x) => hen[x.p].shift())); if (xs.length || wasou) h.append(kei(g.han, s)); return h; });
+  let tobira = null;
   if (g.han.tobira === "aru") {
-    const t = el("tobira"), d = el("dai", g.dai || "無題");
-    t.append(d);
-    if (g.saku) t.append(el("saku", g.saku));
-    mais.unshift(t, el("han"));   // 扉の裏は白く、本文は次の丁の表から
+    tobira = el("tobira");
+    tobira.append(el("dai", g.dai || "無題"));
+    if (g.saku) tobira.append(el("saku", g.saku));
   }
-  su.replaceChildren(...mais.map((h, i) => {
+  if (tobira && !wasou) mais.unshift(tobira, el("han"));   // 扉の裏は白く、本文は次の丁の表から
+  if (wasou) {
+    const tsutsumu = (x) => { const m = el("mai"), men = el("men wasou"); men.append(x); m.append(men); return m; };
+    const chou = [];
+    if (tobira) { const o = el("omotemen"); o.append(tobira); chou.push(tsutsumu(o)); }
+    for (let i = 0; i < mais.length; i += 2) {
+      let ura = mais[i + 1];
+      if (!ura) { ura = el("han"); ura.append(kei(g.han, s)); }
+      chou.push(tsutsumu(icchou(g, mais[i], ura, i / 2 + 1, kansuu)));
+    }
+    mais.splice(0, mais.length, ...chou);   // 返す數は丁の數
+    su.replaceChildren(...chou);
+  } else su.replaceChildren(...mais.map((h, i) => {
     const m = el("mai " + (i % 2 ? "ura" : "omote")), men = el("men");
     men.append(h);
     if (h.classList.contains("han") && h.firstChild) {
