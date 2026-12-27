@@ -30,7 +30,7 @@ codesign --force --sign - "$D/yatate-mcp"
 # 書記の本体。試験・撮影の道具・開発の覚え書きは配らない
 git ls-files agent | while read -r F; do
   case "$F" in
-    agent/test_*|agent/shots.py|agent/README.md) ;;
+    agent/test_*|agent/genkou/test_*|agent/shots*.py|agent/saiten*|agent/README.md) ;;
     *) mkdir -p "$D/$(dirname "$F")"; cp "$F" "$D/$F" ;;
   esac
 done
