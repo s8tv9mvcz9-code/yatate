@@ -50,6 +50,8 @@ jobs:
           cp -R web/dist/. "$D/"
           cp web/haifu-README.txt "$D/README.txt"
           cp LICENSE NOTICE.md "$D/"
+          # 同梱する辞書の許諾（Apache-2.0 の全文）
+          cp core/data/azookey/LICENSE "$D/LICENSE-azooKey.txt"
           printf 'commit: %s\n' "$GITHUB_SHA" > "$D/VERSION.txt"
           (cd "$RUNNER_TEMP/stage" && zip -qr "$GITHUB_WORKSPACE/yatate-web.zip" yatate-web)
           ls -l yatate-web.zip
