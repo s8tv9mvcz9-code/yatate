@@ -2,9 +2,9 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>矢立 — 鍵盤だけの web 版</title>
-<meta name="description" content="原器（縦組五十音配列）で歴史的仮名遣ひを打ち、手で直したところを覚える。通信しない。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>矢立 — web 版</title>
+<meta name="description" content="歴史的仮名遣ひで打ち、正字で書く。iPhone・Android の矢立と同じ変換が、頁の中だけで動く。">
 <!-- 空の favicon。置かないとブラウザが /favicon.ico を取りに行き、
      「この頁は何も取りに行かない」といふ約束に穴が開いたやうに見える。 -->
 <link rel="icon" href="data:,">
@@ -15,43 +15,60 @@
 
 <header>
   <h1>矢立<span class="yomi">やたて</span></h1>
-  <p class="lead">
-    原器（縦組五十音配列）で仮名を打ち、漢字は<strong>手で直す</strong>。
-    直したところはこのブラウザが覚えて、二度目から候補に出る。
-  </p>
-  <p class="note" id="status">核（wasm）を読み込んでゐます…</p>
+  <p class="lead">歴史的仮名遣ひで打ち、正字で書く。変換は iPhone・Android の矢立と同じです。</p>
+  <p class="note" id="status" role="status">辞書を読み込んでゐます…</p>
 </header>
 
-<section aria-labelledby="paper-h">
-  <h2 id="paper-h">紙</h2>
-  <div id="paper" contenteditable="true" spellcheck="false"
-       aria-label="編輯欄" data-placeholder="ここへ打つ（例: u d g で「けふは」）"></div>
+<section aria-label="紙">
+  <div id="paper" contenteditable="true" spellcheck="false" autocapitalize="off" autocorrect="off"
+       role="textbox" aria-multiline="true" aria-label="編輯欄"
+       data-placeholder="ここへ書く"></div>
+  <p class="note">確定した字は、紙の上で直に書き換へられます。直した字は覚えて、次から先に出します。</p>
+</section>
 
-  <div id="bar" hidden>
-    <span id="bar-yomi"></span>
-    <ol id="cands"></ol>
-    <span class="hint"><kbd>Space</kbd> 送る　<kbd>Enter</kbd> 採る　<kbd>Esc</kbd> やめる</span>
+<div id="dock">
+  <div id="yurai" hidden aria-label="候補の由来"></div>
+  <div id="tools">
+    <button type="button" id="undo" disabled>取消</button>
+    <button type="button" id="bungo-key" disabled>文語</button>
+    <span id="hint" class="note"></span>
+    <button type="button" id="kenban-key" aria-pressed="false">鍵盤</button>
   </div>
+  <div id="bar" class="empty">
+    <span id="bunsetsu" hidden>
+      <button type="button" id="prev" class="many" aria-label="前の文節">◀</button>
+      <button type="button" id="next" class="many" aria-label="次の文節">▶</button>
+      <button type="button" id="shrink" aria-label="文節を縮める">縮</button>
+      <button type="button" id="grow" aria-label="文節を伸ばす">伸</button>
+    </span>
+    <ol id="cands" aria-label="候補"></ol>
+  </div>
+  <div id="kenban" hidden aria-label="硝子の鍵盤"></div>
+</div>
 
-  <p class="note">
-    確定した仮名は<strong>読みを持つた塊</strong>として置かれる。
-    塊の中の字を書き換へると、読みはそのままで表記だけが変はり、その差分が教へた内容になる。
-  </p>
+<section id="bungo" hidden aria-labelledby="bungo-h">
+  <h2 id="bungo-h">文語に直した所</h2>
+  <ul id="kaki"></ul>
+  <div id="nokori-wrap" hidden>
+    <h3>口語が残つてゐる所</h3>
+    <p class="note">語の見分けが要る形は、文を壊さないやう機械では直しません。</p>
+    <ul id="nokori"></ul>
+  </div>
 </section>
 
 <details id="board-wrap">
-  <summary>原器の図（稽古の補助輪）</summary>
+  <summary>物理鍵盤の配列（原器）</summary>
   <div id="board" aria-hidden="true"></div>
   <p class="note">
-    濃淡は<strong>墨の氣配</strong>——直前の一字から見た次の一打の分布である。
-    図は核が返す表をそのまま描いてゐるので、図と実際の打鍵はずれやうが無い。
+    鍵は刻印ではなく位置で決まります。大きい字がそのままの面、小さい字が「前置」を押した後の面です。
+    色の濃い鍵ほど、次に来やすい字です。
   </p>
 </details>
 
-<details id="manabi-wrap">
-  <summary>覚えたこと（<span id="manabi-count">0</span> 対）</summary>
-  <table id="manabi">
-    <thead><tr><th>読み</th><th>表記</th><th>度数</th><th></th></tr></thead>
+<details id="oboe-wrap">
+  <summary>覚えたこと（<span id="oboe-count">0</span>）</summary>
+  <table id="oboe">
+    <thead><tr><th>読み</th><th>字</th><th>使つた数</th><th></th></tr></thead>
     <tbody></tbody>
   </table>
   <p class="actions">
@@ -61,27 +78,24 @@
     <button type="button" id="forget" class="danger">全部忘れる</button>
   </p>
   <p class="note">
-    同じ読みに複数の表記が付いたら、使つた回数の多い順に並べる（消さない——
-    文語では「今日／けふ」の書き分けが普通に起きる）。
-    書き出した JSON は他の機へ持つて行ける。
+    読みと字の対だけを、このブラウザの中に置きます。書き出したファイルは別の機のブラウザへ持つて行けます。
   </p>
 </details>
 
 <footer>
   <h2>通信について</h2>
   <p>
-    この頁と wasm を取りに行くところ<strong>だけ</strong>が通信である。
-    打鍵・変換・旧字確定・学習は、すべてブラウザの中で終はる。
+    通信するのは、この頁と辞書を取りに行くとき（と、新しい版が出てゐないかを見るとき）だけです。
+    二度目からは通信が無くても開けます。
+    打つた字・変換・覚えたことは、ブラウザの外へ出ません。
   </p>
-  <p>
-    根拠は作文ではない。組み上がつた wasm には <code>import</code> が<strong>一つも無い</strong>
-    ——外の世界の関数を一つも呼べないので、通信も保存も出来ない。
-    これは <code>web/check_wasm.py</code> が CI で毎回検めてゐる。
-    覚えた対はこのブラウザの <code>localStorage</code> にだけ残り、送信も同期もしない。
+  <p class="note">
+    変換を受け持つ wasm には <code>import</code> が一つも無く、外の働きを呼べない造りです
+    （<code>web/check_wasm.py</code> が毎回検めます）。
   </p>
 </footer>
 
 </main>
-<script src="yatate.js"></script>
+<script type="module" src="yatate.js"></script>
 </body>
 </html>

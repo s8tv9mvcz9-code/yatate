@@ -368,6 +368,7 @@ yatate が公開リポである限り無料枠だが、この原則は課金の�
 Web と iOS が置いていかれた」事故が起きてゐる）。**機能パリティ表を CI に持たせる**——
 `test_client_parity.py` の「機能パリティ 3 モード × 3 クライアント」の表と同じ形で、
 OS が増えたら行を足すだけにする。
+iPhone・Android・web の三つについては置いた（[soroi.md](./soroi.md)・`scripts/check_soroi.py`）。
 
 ### 9-2. 利用者データの同期（設定・辞書・学習）
 

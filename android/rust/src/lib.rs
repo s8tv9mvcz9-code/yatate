@@ -161,35 +161,12 @@ pub fn yurai_tsv(yomi: &str, surface: &str) -> String {
 ///   面 = sei | daku | ko、空きスロットは空文字
 /// ```
 pub fn gojuon_tsv() -> String {
-    let mut out = String::new();
-    // 五十音の 10 行と、機能列に置く踊り字の行（ゝ・ヽ・〳〵、濁れば ゞ・ヾ・〴〵）
-    for gyo in gojuon::all().chain(std::iter::once(&gojuon::ODORI)) {
-        for (plane, slots) in [("sei", Some(gyo.seion)), ("daku", gyo.daku), ("ko", gyo.ko)] {
-            let Some(slots) = slots else { continue };
-            out.push_str(gyo.name);
-            out.push('\t');
-            out.push_str(plane);
-            for s in slots.iter() {
-                out.push('\t');
-                out.push_str(s.unwrap_or(""));
-            }
-            out.push('\n');
-        }
-    }
-    out
+    gojuon::chizu_tsv()
 }
 
 /// 行の並び（第一の行・第二の行）。鍵盤の列を核の順で並べるために使ふ。
 pub fn lines_tsv() -> String {
-    let first: Vec<&str> = gojuon::FIRST_LINE.iter().map(|g| g.name).collect();
-    let second: Vec<&str> = gojuon::SECOND_LINE.iter().map(|g| g.name).collect();
-    // extra は機能列に置く行（踊り字）。古い殻は知らない行を捨てるので足しても落ちない
-    format!(
-        "first\t{}\nsecond\t{}\nextra\t{}\n",
-        first.join("\t"),
-        second.join("\t"),
-        gojuon::ODORI.name
-    )
+    gojuon::narabi_tsv()
 }
 
 /// 記号の面（約物・記号・数・半角）。一行一段: `頁の名\t字\t字…`（核の表をそのまま）。

@@ -1,15 +1,17 @@
 //! 表記の度数（`core/data/hyouki.tsv`）を焼く前に、閾値ごとに測る。
 //!
 //! ```text
-//! cargo run --release --example hyouki_eval -- ../core/data/hyouki.tsv [--bai 2,3,4,8] [--min 10]
+//! python3 ../scripts/gen_hyouki_tables.py --tsv /tmp/hyouki.tsv   # 読みごとに割り振つた表
+//! cargo run --release --example hyouki_eval -- /tmp/hyouki.tsv [--bai 2,3,4,8] [--min 10] [--sk 正かなの口語.tsv]
 //! ```
 //!
 //! 表を空にした変換（いまの変換）を基準に、倍（`--bai`）ごとに四つの採点表を回し、
 //! **基準で当たつてゐて外れた文（落）** と **新たに当たつた文（得）** を数へる。落が 0 の閾値の中で得の
 //! いちばん多いものを [`yatate_core::hyouki::BAI`] に置く。落の文は先頭のいくつかを示す。
 //!
-//! - 見てゐない旧字旧仮名（`tests/data/heldout_bungo.tsv`）・見てゐない普段（`heldout_gendai.tsv`）: 表記を旧字体へ直して一致
-//! - 普段（`gendai_cases.tsv`）・関門の文語（`bungo_cases.tsv`）: 期待のどれかに一致
+//! - 見てゐない旧字旧仮名（`tests/data/heldout_bungo.tsv`）・見てゐない普段（`heldout_gendai_rekishi.tsv`）: 表記を旧字体へ直して一致
+//! - 普段（`gendai_cases_rekishi.tsv`）・関門の文語（`bungo_cases.tsv`）: 期待のどれかに一致
+//! - 正かなの口語（`--sk`。倉には置かない 1,004 文）: 偶数行（値を選ぶ側）と奇数行（読む側）を分けて示す
 use std::collections::BTreeSet;
 use yatate_core::{bunsetsu, hyouki, kyuji::to_kyuji};
 
@@ -17,6 +19,8 @@ struct Set {
     name: &'static str,
     path: &'static str,
     commit: bool,
+    /// 行の偶奇で半分だけを見る（`None` は全部）。
+    han: Option<usize>,
 }
 
 const SETS: [Set; 4] = [
@@ -24,21 +28,25 @@ const SETS: [Set; 4] = [
         name: "見てゐない旧字旧仮名",
         path: "tests/data/heldout_bungo.tsv",
         commit: false,
+        han: None,
     },
     Set {
         name: "見てゐない普段",
-        path: "tests/data/heldout_gendai.tsv",
+        path: "tests/data/heldout_gendai_rekishi.tsv",
         commit: false,
+        han: None,
     },
     Set {
         name: "普段",
-        path: "tests/data/gendai_cases.tsv",
+        path: "tests/data/gendai_cases_rekishi.tsv",
         commit: false,
+        han: None,
     },
     Set {
         name: "関門の文語",
         path: "tests/data/bungo_cases.tsv",
         commit: true,
+        han: None,
     },
 ];
 
@@ -47,10 +55,14 @@ fn run(set: &Set) -> (BTreeSet<String>, usize) {
     let text = std::fs::read_to_string(set.path).expect("採点表が読めない（core で回す）");
     let mut hit = BTreeSet::new();
     let mut n = 0;
-    for line in text
+    for (i, line) in text
         .lines()
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .enumerate()
     {
+        if set.han.is_some_and(|h| i % 2 != h) {
+            continue;
+        }
         let mut c = line.split('\t');
         let (q, want) = (c.next().unwrap_or(""), c.next().unwrap_or(""));
         let segs = bunsetsu::segment(q);
@@ -69,7 +81,7 @@ fn run(set: &Set) -> (BTreeSet<String>, usize) {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let path = args.first().expect("hyouki.tsv のパス");
+    let path = args.first().expect("gen_hyouki_tables.py --tsv の表のパス");
     let opt = |k: &str| {
         args.iter()
             .position(|a| a == k)
@@ -85,10 +97,23 @@ fn main() {
         .unwrap_or(hyouki::MIN);
     let text = std::fs::read_to_string(path).expect("hyouki.tsv が読めない");
 
+    let mut sets: Vec<Set> = SETS.into();
+    if let Some(sk) = opt("--sk") {
+        let path: &'static str = Box::leak(sk.clone().into_boxed_str());
+        for (name, h) in [("正かなの口語（選）", 0), ("正かなの口語（読）", 1)] {
+            sets.push(Set {
+                name,
+                path,
+                commit: false,
+                han: Some(h),
+            });
+        }
+    }
+
     hyouki::set(Some(hyouki::Hyouki::from_tsv("", 1, u32::MAX)));
-    let base: Vec<_> = SETS.iter().map(run).collect();
+    let base: Vec<_> = sets.iter().map(run).collect();
     let line = |r: &[(BTreeSet<String>, usize)]| {
-        SETS.iter()
+        sets.iter()
             .zip(r)
             .map(|(s, (h, n))| format!("{} {}/{n}", s.name, h.len()))
             .collect::<Vec<_>>()
@@ -99,7 +124,7 @@ fn main() {
         let h = hyouki::Hyouki::from_tsv(&text, bai, min);
         let words = h.rows.len();
         hyouki::set(Some(h));
-        let got: Vec<_> = SETS.iter().map(run).collect();
+        let got: Vec<_> = sets.iter().map(run).collect();
         let ochi: Vec<String> = base
             .iter()
             .zip(&got)
@@ -115,7 +140,10 @@ fn main() {
             line(&got),
             ochi.len()
         );
-        for q in ochi.iter().take(5) {
+        for q in ochi
+            .iter()
+            .take(opt("--ochi").and_then(|s| s.parse().ok()).unwrap_or(5))
+        {
             println!("    落 {q} → {}", bunsetsu::compose(&bunsetsu::segment(q)));
         }
     }

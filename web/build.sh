@@ -26,7 +26,10 @@ echo "[*] dist/ へ揃へる"
 rm -rf dist
 mkdir -p dist
 cp "$WASM" dist/yatate.wasm
-cp index.html yatate.js style.css dist/
+cp index.html style.css yatate.js core.js kami.js kenban.js dist/
+# 端末に置く一揃ひ（sw.js）の名は中身から付ける。変はれば取り直され、変はらねばそのまま
+VERSION="yatate-$(cat dist/* | sha256sum | cut -c1-12)"
+sed "s/__VERSION__/$VERSION/" sw.js > dist/sw.js
 
 printf '[OK] dist/ (%s)\n' "$(du -sh dist | cut -f1)"
 

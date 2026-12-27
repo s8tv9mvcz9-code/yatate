@@ -1734,37 +1734,39 @@ fn joshi_sakai(segs: &mut Vec<Bunsetsu>) {
     }
 }
 
-/// 表記の度数（[`crate::hyouki`]）— 選んだ候補の頭の語（表に在るいちばん長い頭）より、同じ尻を持つ別の候補の
-/// 頭の語の方が、青空文庫の本文で倍以上（[`crate::hyouki::BAI`]）書かれてゐれば、そちらを選ぶ
-/// （わからない／分からない）。いまの語が表に無ければ触らない——数へられてゐない語は、使はれなかつた証にならない。
-/// 度数は同じ文節の候補、つまり同じ読みの語の間でだけ比べる。
+/// 表記の度数（[`crate::hyouki`]）— 漢字で選んだ頭の語が、青空文庫の書き手が仮名で書いた形の語なら仮名へ戻す
+/// （流石に → さすがに・良く → よく）。頭の語は表に在るいちばん長い頭で、尻（後の付属語）は変へない。
+/// 仮名書きが漢字書きの倍以上（[`crate::hyouki::BAI`]）のときだけ。表に無い語には触らない。
 fn hyouki_erabi(segs: &mut [Bunsetsu]) {
-    crate::hyouki::with(|count, bai, min| {
+    crate::hyouki::with(|hiku, bai, min| {
         for seg in segs.iter_mut() {
-            let cur = seg.surface().to_string();
-            let Some((head_len, n_cur)) = cur
-                .char_indices()
-                .map(|(i, c)| i + c.len_utf8())
-                .rev()
-                .find_map(|end| count(&cur[..end]).map(|n| (end, n)))
-            else {
+            let cur = seg.surface();
+            // 頭 = cur から、読みの尻と同じ仮名の尻を除いたもの（長い頭から）
+            let found = std::iter::once(cur.len())
+                .chain(cur.char_indices().rev().map(|(i, _)| i))
+                .filter(|&end| end > 0)
+                .map_while(|end| Some((end, seg.yomi.strip_suffix(&cur[end..])?)))
+                .filter(|&(end, y)| y.chars().count() <= 8 && &cur[..end] != y)
+                .find_map(|(end, y)| {
+                    let key = crate::kyuji::to_kyuji(&cur[..end]);
+                    crate::jisho::to_modern(y, true)
+                        .iter()
+                        .find_map(|m| hiku(&crate::hyouki::kagi(m), &key))
+                        .map(|n| (end, y, n))
+                });
+            let Some((end, y, (kanji, kana))) = found else {
                 continue;
             };
-            let tail = &cur[head_len..];
-            let best = seg
+            if kana < min || kana < kanji.saturating_mul(bai) {
+                continue;
+            }
+            let tail = &cur[end..];
+            if let Some(k) = seg
                 .candidates
                 .iter()
-                .enumerate()
-                .filter(|&(k, _)| k != seg.chosen)
-                .filter_map(|(k, c)| {
-                    let h = c.surface.strip_suffix(tail)?;
-                    (!h.is_empty()).then(|| count(h).map(|n| (n, k)))?
-                })
-                .max();
-            if let Some((n, k)) = best {
-                if n >= min && n >= n_cur.saturating_mul(bai) {
-                    seg.chosen = k;
-                }
+                .position(|c| c.surface.strip_suffix(tail) == Some(y))
+            {
+                seg.chosen = k;
             }
         }
     });
@@ -2911,8 +2913,8 @@ mod tests {
     fn 表記の度数で同じ読みの語を選ぶ() {
         use crate::hyouki::{set, Hyouki};
         let base = compose(&segment("わからない"));
-        let kana_ga_ooi = format!("わからない\tわからない\t200\nわからない\t{base}\t10\n");
-        let kanji_ga_ooi = format!("わからない\tわからない\t200\nわからない\t{base}\t100\n");
+        let kana_ga_ooi = format!("わからない\t{base}\t10\t200\n");
+        let kanji_ga_ooi = format!("わからない\t{base}\t100\t200\n");
         set(Some(Hyouki::from_tsv(&kana_ga_ooi, 4, 10)));
         let got = compose(&segment("わからない"));
         set(Some(Hyouki::from_tsv(&kanji_ga_ooi, 4, 10)));

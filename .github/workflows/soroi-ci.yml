@@ -1,0 +1,44 @@
+name: 三つの殻の揃ひ
+
+# iPhone・Android・web の働きが、黙つて離れていかないかを見る（docs/ime/soroi.md）。
+#
+# どの殻を触つても、核の口を足しても走る。python3 だけで数秒（ubuntu・課金 1 倍）。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - "apple/**"
+      - "android/**"
+      - "web/**"
+      - "core/src/**"
+      - "ssot/soroi.toml"
+      - "scripts/check_soroi.py"
+      - "docs/ime/soroi.md"
+      - ".github/workflows/soroi-ci.yml"
+  pull_request:
+    paths:
+      - "ios/**"
+      - "apple/**"
+      - "android/**"
+      - "web/**"
+      - "core/src/**"
+      - "ssot/soroi.toml"
+      - "scripts/check_soroi.py"
+      - "docs/ime/soroi.md"
+      - ".github/workflows/soroi-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  soroi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: 三つの殻の揃ひを検める
+        run: python3 scripts/check_soroi.py
