@@ -53,11 +53,11 @@ button[aria-pressed="true"], button[aria-expanded="true"] { background: var(--su
   background-color: var(--kami); box-shadow: 0 0 0 14px var(--kami), 0 2px 14px 10px light-dark(rgba(60, 40, 20, .16), rgba(0, 0, 0, .5));
   /* 界線は行と行の間に引く。行の送りと同じ幅で右の端から繰り返すので、字の列と必ず合ふ。
      ふりがな（右）の方が返り點（左）より張り出すので、少し右へ寄せる */
-  background-repeat: no-repeat; background-origin: padding-box, content-box; background-clip: padding-box, content-box;
-  background-position: calc(var(--ji) * .05) 0, 0 0;
+  background-repeat: no-repeat; background-origin: content-box, padding-box; background-clip: content-box, padding-box;
+  background-position: 0 0, right calc(var(--ji) * -.05) top 0; background-size: auto, calc(100% - 4px) auto;   /* 左の端の一本は枠が受け持つ */
   background-image:
-    repeating-linear-gradient(to left, transparent 0, transparent calc(var(--okuri) - 1px), var(--kei) calc(var(--okuri) - 1px), var(--kei) var(--okuri)),
-    repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--ji) - 1px), var(--masu) calc(var(--ji) - 1px), var(--masu) var(--ji)); }
+    repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--ji) - 1px), var(--masu) calc(var(--ji) - 1px), var(--masu) var(--ji)),
+    repeating-linear-gradient(to left, transparent 0, transparent calc(var(--okuri) - 1px), var(--kei) calc(var(--okuri) - 1px), var(--kei) var(--okuri)); }
 body[data-keiro="sumi"] { --keiro: var(--kei-sumi); } body[data-keiro="shu"] { --keiro: var(--kei-shu); } body[data-keiro="ai"] { --keiro: var(--kei-ai); }
 body[data-kei="gyou"] #kami, body[data-kei="masu"] #kami { --kei: var(--keiro); outline: 1px solid var(--keiro); outline-offset: 2px; }
 body[data-kei="masu"] #kami { --masu: color-mix(in srgb, var(--keiro) 55%, transparent); }

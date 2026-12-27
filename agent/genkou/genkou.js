@@ -271,7 +271,7 @@ function awaseru() {
   if (innerWidth !== haba) { haba = innerWidth; takasa = 0; }
   takasa = Math.max(takasa, h);
   const c = getComputedStyle(t);
-  const ji = Math.max(12, Math.min(g.han.ji, Math.floor((takasa - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom)) / g.han.jizume)));
+  const ji = Math.max(12, Math.min(g.han.ji, Math.floor((takasa - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom) - 7) / (g.han.jizume + 0.62))));
   const r = document.documentElement.style;
   r.setProperty("--ji", ji + "px");
   const okuri = Math.round(ji * 2.1);
