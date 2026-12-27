@@ -1,0 +1,20 @@
+{
+  "name": "yatate-genkou-oss",
+  "private": true,
+  "type": "module",
+  "description": "原稿の頁の使ふ OSS（ProseMirror）を一つの oss/prosemirror.js に束ねる。束ね直しは npm ci && npm run tabane",
+  "scripts": {
+    "tabane": "esbuild prosemirror.entry.js --bundle --minify --format=esm --legal-comments=none --outfile=prosemirror.js && node kyodaku.mjs"
+  },
+  "dependencies": {
+    "prosemirror-commands": "1.7.3",
+    "prosemirror-history": "1.5.3",
+    "prosemirror-keymap": "1.2.3",
+    "prosemirror-model": "1.26.0",
+    "prosemirror-state": "1.4.4",
+    "prosemirror-view": "1.45.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

@@ -162,6 +162,7 @@
 <header>
   <h1>矢立の書記</h1>
   <span class="sp"></span>
+  <button type="button" id="genkou" title="縱書きの原稿の頁へ（書く・直す・殘す・出す）">原稿</button>
   <button type="button" id="buntai" aria-pressed="false" title="答への文体。口語（です・ます・だ）か文語（なり・たり・けり）か。どちらも正字正かなで書く">口語</button>
   <button type="button" id="shinji" aria-pressed="false" title="対外向けのコンバータ — 答へを新字新かな（常用漢字表・現代仮名遣い）で見せる。文体は変へない">新字新かなで見せる</button>
   <button type="button" id="ruby" aria-pressed="true" title="ふりがなを出す・隠す">ふりがな</button>
@@ -595,6 +596,7 @@
     $("ruby").setAttribute("aria-pressed", String(!off));
   });
   $("ctx").addEventListener("click", () => setCtx(""));
+  $("genkou").addEventListener("click", () => { location.href = "/genkou"; });
   // 白紙 — 新しい會話（殘したやり取りも消す）
   $("clear").addEventListener("click", () => {
     saved = [];

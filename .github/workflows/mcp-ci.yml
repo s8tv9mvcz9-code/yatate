@@ -85,7 +85,9 @@ jobs:
 
       # 書記の頁（縦書きのチャット）を node だけで走らせる（npm を使はない）
       - name: 書記の頁の試験
-        run: node agent/test_page.mjs
+        run: |
+          node agent/test_page.mjs
+          node agent/genkou/test_genkou.mjs
 
   # 書記の頁と文机を本物の瀏覽器（WebKit・Chromium）で iPhone の縱置き・橫置き、iPad、机の上の畫面に開いて撮り、
   # 畫面の外へはみ出す所が無いかを測る（agent/shots.py）。撮つた繪は成果物「yatate-shots」に上げる。
@@ -125,6 +127,11 @@ jobs:
         env:
           YATATE_MCP_BIN: mcp/target/debug/yatate-mcp
         run: python agent/shots.py --out shots
+
+      # 原稿の頁 — 本物の瀏覽器で打ち、禁則・ふりがな・訓點・カーソルの往復を檢める
+      - name: 原稿の頁を打つて撮る
+        if: always()
+        run: python agent/shots_genkou.py --out shots
 
       - name: 撮つた繪を上げる
         if: always()
