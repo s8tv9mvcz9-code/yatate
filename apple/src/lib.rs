@@ -1045,7 +1045,7 @@ pub extern "C" fn yatate_kehai_min_evidence() -> u32 {
     kehai::MIN_EVIDENCE
 }
 
-/// 墨の氣配 — 直前の一字（空なら連なりの開始）からの分布。
+/// 墨の氣配 — カーソルより前の文（空なら文の頭）の続きとしての、次の一字の分布。
 ///
 /// 一行一項の TSV で、行頭の札で種類を分ける:
 ///
@@ -1062,8 +1062,8 @@ pub extern "C" fn yatate_kehai_min_evidence() -> u32 {
 /// `prev` は NUL 終端の UTF-8 か `NULL`。返り値は [`yatate_string_free`] へ。
 #[no_mangle]
 pub unsafe extern "C" fn yatate_kehai_field(prev: *const c_char) -> *mut c_char {
-    let prev = unsafe { as_str(prev) }.unwrap_or("").chars().next();
-    out(field_tsv(&kehai::field(prev)))
+    let prev = unsafe { as_str(prev) }.unwrap_or("");
+    out(field_tsv(&kehai::field_after(prev)))
 }
 
 /// [`ActionField`] を TSV へ。
