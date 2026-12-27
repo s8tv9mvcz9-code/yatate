@@ -5,9 +5,7 @@ package jp.yatate.ime
 // 打鍵の意味・変換・旧字確定はすべて `yatate_core` が決める。Kotlin 側は
 // 描くことと Android の作法だけを引き受ける（docs/ime/cross-platform.md §4）。
 //
-// Android は iOS / macOS と違ひ、核を手で写さない。共有ライブラリを読めるので、
-// henkan・bunsetsu・jisho が丸ごと載る——**初日から漢字変換が使へる**のは
-// この一点による。
+// Android は JNI、iOS / macOS は C ABI を通して同じ核を呼ぶ。
 
 /// 核が返す指示。**番号は `android/rust/src/lib.rs` の `ACT_*` と一致する。**
 object Act {
@@ -240,6 +238,39 @@ internal fun barItems(
     candidates.take(maxCandidates).forEachIndexed { i, c ->
         add(BarItem(c, BarItem.Kind.CANDIDATE, i))
     }
+}
+
+/// 作業帯の一つと、その場所（作業帯の左端からの画素）。
+data class BarSlot(val item: BarItem, val left: Float, val right: Float)
+
+/// 綴りの鍵を頭に、続けて選んでゐる候補の組（四件づつ。[ConversionBar.slots]）を並べる。
+///
+/// 選んでゐる候補の場所（長くても幅の半分まで）を先に取り置き、綴りの鍵はその残りに入る分だけ出す。
+/// 最初の鍵は幅が足りなくても出す（表示だけ縮める）——硝子の上ではここからしか綴りを替へられない。
+internal fun barSlots(
+    candidates: List<String>,
+    chosen: Int,
+    daian: List<String>,
+    swappedFrom: String,
+    width: Float,
+    gap: Float,
+    measure: (String) -> Float,
+): List<BarSlot> {
+    if (width <= 0f) return emptyList()
+    val active = candidates.getOrNull(chosen) ?: candidates.firstOrNull()
+    val room = width - (active?.let { minOf(measure(it), width / 2f) + gap } ?: 0f)
+    val out = ArrayList<BarSlot>()
+    var x = 0f
+    for (item in barItems(emptyList(), daian, swappedFrom)) {
+        val end = x + measure(item.label)
+        if (end > room && (out.isNotEmpty() || room <= 0f)) break
+        out.add(BarSlot(item, x, minOf(end, room)))
+        x = minOf(end, room) + gap
+    }
+    for (s in ConversionBar.slots(candidates, chosen, width - x, gap) { measure(it) }) {
+        out.add(BarSlot(BarItem(candidates[s.index], BarItem.Kind.CANDIDATE, s.index), x + s.left, x + s.right))
+    }
+    return out
 }
 
 // ── TSV の読み取り（**Kotlin 側で唯一の論理**なので試験で縛る）──────

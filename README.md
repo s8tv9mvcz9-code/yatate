@@ -1,6 +1,6 @@
 # 矢立（Yatate）— 文語 IME
 
-**歴史的仮名遣ひをそのまま打ち、旧字体で書くための iOS キーボード。**
+**歴史的仮名遣ひをそのまま打ち、旧字体で書くための 文語入力システム。**
 青空文庫の著作権満了作品から作つた統計と辞書を同梱し、**すべて端末の中だけで動く**。
 通信するコードを持たない（[プライバシーポリシー](docs/privacy.md)）。
 
@@ -26,8 +26,15 @@
   アプリの「作文」の頁と、鍵盤の作業帯の「文語」（矢立で書いた今の段落を書き直す）から使へる。
 - **文机（ふづくえ）** — 画面全体を五十音の紙面とし、一筆で連ねて書く稽古場。
 - **普段の言葉も変換できる** — 文語の収穫辞書に加へ、azooKey の既定辞書（Apache-2.0）から
-  起こした現代語の辞書（約 24 万語）と品詞の繋がりの表を同梱する。「わたし」「きょうはいいてんきです」
-  も端末の中だけで変換でき、確定で旧字体になる（今日はいい天氣です）。
+  起こした現代語の辞書（約 24 万語）と品詞の繋がりの表を同梱する。漢字を引く鍵は歴史的仮名遣ひである。
+  「きょう」から「今日」へは直に飛ばない。核は綴りの代案「けふ」を返し、
+  「けふ」で引けば「今日」に届く（[核の試験](core/tests/gendai.rs)）。
+
+## 各版の入口
+
+- iOS・macOS は [Apple 共通の橋](apple/README.md) と [macOS 入力方式](macos/YatateIME/README.md)。iOS の手順は下記。
+- [Android](android/README.md) は二行配列と外付け鍵盤に対応。APK の導入手順もここにある。
+- [Windows](windows/README.md) は TSF、[web](web/README.md) は wasm を使ふ。
 
 ## 設計
 
@@ -111,6 +118,7 @@ core/               共有核（Rust・依存ゼロ）→ core/README.md
                     data/    仮名 bigram と辞書の元データ（核の表の出所）
                     vectors/ 黄金ベクトル（表は Python が、ロジックは核が書く）
 apple/              核を Apple へ出す束縛（素の C ABI）→ apple/README.md
+android/            Android の殻（Kotlin IMS）と JNI の橋 → android/README.md
 windows/            Windows の殻（TSF）→ windows/README.md
 web/                web の殻（wasm）→ web/README.md
 macos/
@@ -120,7 +128,7 @@ ios/
   Sources/          ホストアプリ（有効化の案内・文机・原器の稽古場）。通信コードは無い
   YatateCore/       核への入口（Swift）。**表もロジックも持たない**。アプリ・拡張・macOS が共有
   YatateKeyboard/   キーボード拡張（com.apple.keyboard-service）
-ssot/               新字体→旧字体 288 字の対応表（Swift・Rust 双方の生成元）
+ssot/               新字体→旧字体 288 字の対応表（Rust の表と黄金ベクトルの生成元）
 scripts/            テーブル生成・黄金ベクトル生成・アイコン生成・リリース仕込み
 docs/ime/           設計一式
 ```
@@ -130,7 +138,7 @@ docs/ime/           設計一式
 [MIT](LICENSE)。コーパスは青空文庫の著作権保護期間満了作品——
 帰属と第三者ソフトウェアの扱ひは [NOTICE](NOTICE.md)、免責は [DISCLAIMER](DISCLAIMER.md)。
 
-## リリース
+## iOS のリリース
 
 タグを打つだけで App Store Connect まで無人で上がる:
 

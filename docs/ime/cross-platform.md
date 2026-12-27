@@ -1,4 +1,4 @@
-# 多platform展開 — macOS・Windows へ広げ、iOS だけ native に残す
+# 多platform展開 — Rust の共有核と OS ごとの入力方式
 
 > **問ひ**: 「今の時代クロスプラットフォーム開発はできるか。iOS ネイティブさへ残せたら、
 > ほかは標準化したい」——本書はこれに答へる設計である。
@@ -197,7 +197,7 @@ graph TD
 
 ### Android（IMS）
 
-最も素直。`InputMethodService` を Kotlin で書き、核は JNI 経由で呼ぶ。
+[Android の手順](../../android/README.md)。`InputMethodService` を Kotlin で書き、核は JNI 経由で呼ぶ。
 二行配列の UI 資産（ジェスチャ規約）は iOS の設計がそのまま図面になる。
 
 ### Linux（Fcitx5 / IBus）
@@ -234,7 +234,7 @@ Fcitx5 は「エンジンを差す」構造で、Rust 製の日本語 IME 先行
        `web/`（wasm）が既に素の C ABI で核に触つてゐたので、`apple/` もそれに揃へた。
        いま**四つの殻（web・Windows・macOS・iOS）が同じ形で核に触る**——
        Windows は Rust なので直に、他は C ABI で。**道具立ては cargo だけ**である。
-       Android（M8）の JNI も同じ判断で通せる。
+       Android（M8）の JNI も同じ判断で実装した。
 3. **キーボード拡張のメモリ予算に合ふ。** `staticlib` で iOS へ静的リンクでき、
    ランタイムを持ち込まない。GC も VM も無い。
 4. **決定的核はまさに Rust が得意な仕事である。** 純関数・表・状態機械・パーサ。
@@ -397,7 +397,7 @@ M0〜M4 は [roadmap.md](./roadmap.md) の通り（iOS）。本書はその先�
 | **M7-a Windows の骨組み**（**済**） | `windows/` に TSF 殻の枠。`session`（OS 非依存の頭脳）＋ `registration`（登録の値）＋ `tip`（COM の入口）。ubuntu で test / clippy / fmt ＋ `--target x86_64-pc-windows-gnu` の型検査 | ✅ `cargo test` 11 件 green・Windows ターゲットで check 通過 |
 | **M7-b Windows の実装**（**機械検証まで済・実機待ち**） | クラスファクトリ・DLL エクスポート・レジストリ登録・`ITfKeyEventSink`・`ITfComposition`。**JIS 物理鍵盤の翻訳（`keymap`）を新設**し、配列で意味の変はる 3 鍵を走査符号で引く。x64/ARM64 の配布物を CI が組む | ✅ `cargo test` 18 件・実 DLL のリンク・**エクスポート表の検査**が green。**残るは実機で打つこと**（候補窓・署名は未了） |
 | **W web 殻**（**済**） | `web/`（wasm）。核を素の `extern "C"` で出し、`KeyboardEvent.code` で原器を打つ。鍵の物理位置は核の `kagi` へ一本化し、Windows 殻と一枚の地図を共有する。手修正を `localStorage` へ覚える | ✅ `cargo test` 13 件・wasm の出口検査・**import が一つも無いこと**の検査が green。実ブラウザで打鍵→変換→学習まで通した |
-| **M8 Android** | IMS 殻（Kotlin）＋uniffi Kotlin 束縛。二行配列は iOS の写し | iOS と同等の手数 |
+| **M8 Android**（実装済み） | Kotlin IMS ＋ JNI。二行配列・原器・候補の由来 | [ビルドと実機確認](../../android/README.md)。Play 配布は未了 |
 | **M9 同期** | 設定・辞書・学習の JSON スキーマと書き出し／読み込み | 端末を替へても稽古の蓄積が続く |
 
 **M5 を最初に置くことが肝である。** macOS を先に Swift で作ると、
@@ -419,18 +419,17 @@ M0〜M4 は [roadmap.md](./roadmap.md) の通り（iOS）。本書はその先�
 **この設計が決めたこと**
 
 1. 殻は OS ごとに native で書く（標準化しない）。iOS は Swift のまま変はらない
-2. 核は **Rust 一本**にし、Swift/Kotlin 束縛は uniffi で生成する
+2. 核は **Rust 一本**にし、Swift は C ABI、Kotlin は JNI で呼ぶ（§5 の uniffi は比較時の案）
 3. 核の SSOT は **yatate** に置き、bungo-rag は黄金ベクトルで従属する
 4. パリティは**機械ゲート**で守る（手書きの期待値を書かない）
 5. データ同期は**書き出し／読み込みから**。無通信の約束を壊さない
 6. 着手順は **M5（核）→ M6（macOS）→ M7（Windows）→ M8（Android）**
 
-**判断が要ること**
+**決着した点と残る検証**
 
-- **M5 をやるか**（＝Rust を導入するか）。やらない場合、macOS までは Swift で行けるが
-  **Windows は事実上諦める**ことになる。ここが分水嶺である
-- AzooKey（Swift・T1）を採り続けるか、辞書層も Rust で書くか（§5 の脚注）
-- 設計書と `ssot/kyuji.py` の二重化を、いつ・どちら向きに解消するか
+M5 で Rust を導入し、azooKey 由来の辞書も核から引く。
+旧字表の正本は [ssot/kyuji.py](../../ssot/kyuji.py)。各 OS には生成表を複製しない。
+残る検証は Windows での実打、Android 外付け鍵盤の配列差、各版の配布署名である。
 
 ## 出典
 

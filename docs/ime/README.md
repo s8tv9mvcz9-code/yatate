@@ -9,9 +9,9 @@
 > サーバ校合は任意の上乗せとして [protocol.md](./protocol.md) に残してある。
 >
 > **いまの実体**: 共有核 [`core/`](../../core/README.md)（Rust・依存ゼロ）＋ OS ごとの殻。
-> iOS の殻は実装済み、Windows は実装（実機待ち）、**web は wasm で動いてゐる**
-> （[web.md](./web.md)）。macOS と Android はこれから
-> （[cross-platform.md](./cross-platform.md)）。
+> iOS・[macOS](../../macos/YatateIME/README.md) は C ABI、[Android](../../android/README.md) は JNI、
+> [Windows](../../windows/README.md) は Rust から直接、[web](./web.md) は wasm で核を使ふ。
+> 実装と実機検証の進み具合は [工程](./roadmap.md) に分けて記す。
 
 ## 設計書の構成
 
@@ -101,7 +101,7 @@
 - **非対象（当面）**: Linux（Fcitx5 / IBus）。核が Rust なので殻は書けるが優先度は低い。
 - **制約**: キーボード拡張はフルアクセス無しでも成立しなければならない（審査要件・思想の両面）。
   ゆゑに端末内だけで実用になる決定的核＋辞書層を持ち、サーバ校合（`/convert`）は
-  フルアクセス許可時の**上乗せ**とする（[architecture.md](./architecture.md)）。
+  将来案として記録する。現行版には通信処理が無い（[architecture.md](./architecture.md)）。
 
 ## 名について
 
