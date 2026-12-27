@@ -80,7 +80,7 @@ HAKARU = r"""
   const W = innerWidth, H = innerHeight;
   for (const e of document.querySelectorAll("#obi, #obi > *")) {
     const b = e.getBoundingClientRect();
-    if (b.width && (b.left < -1 || b.top < -1 || b.right > W + 1 || b.bottom > H + 1)) bad.push("帶の「" + (e.textContent || e.id).slice(0, 8) + "」が畫面の外へ");
+    if (b.width && (b.left < -1 || b.top < -1 || b.right > W + 1 || b.bottom > H + 1)) bad.push("帶の「" + (e.textContent || e.id).slice(0, 8) + "」が畫面の外へ " + [b.left, b.top, b.right, b.bottom].map(Math.round) + " / " + [W, H]);
   }
   const t = document.getElementById("tsukue");
   if (t.clientWidth < 120) bad.push("紙の幅が狹い " + t.clientWidth);
