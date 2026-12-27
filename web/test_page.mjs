@@ -124,7 +124,8 @@ async function test(name, fn) {
 const HARE = 'udg=yo2==ot=4';
 
 try {
-  await wd('POST', `${S}/window/rect`, { width: 900, height: 980 });
+  // 台は画面の下端に付く。下の行から「お段」へ滑らせる指（136px 下）が窓の外へ出ない高さにする
+  await wd('POST', `${S}/window/rect`, { width: 900, height: 1180 });
   await open();
   await js('localStorage.clear()');
   await open();
