@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>矢立の原稿</title>
+<link rel="stylesheet" href="/genkou/genkou.css">
+<link rel="icon" href="data:,">
+</head>
+<body data-kei="gyou" data-keiro="shu" data-kunten="1">
+<header id="obi">
+  <div id="dai" contenteditable="plaintext-only" role="textbox" aria-label="題" spellcheck="false" autocapitalize="off"></div>
+  <button type="button" data-hiku="tana" aria-expanded="false">棚</button>
+  <button type="button" id="modosu" disabled>戻す</button>
+  <button type="button" id="yarinaosu" disabled>やり直す</button>
+  <button type="button" data-hiku="tsukeru" aria-expanded="false">讀み・訓點</button>
+  <button type="button" data-hiku="hanmen" aria-expanded="false">版面</button>
+  <button type="button" data-hiku="sagasu" aria-expanded="false">探す</button>
+  <button type="button" data-hiku="dasu" aria-expanded="false">開く・出す</button>
+  <button type="button" id="kakite">書記へ</button>
+  <span id="shirase" role="status"></span>
+</header>
+<main id="tsukue">
+  <div id="kami" contenteditable="true" role="textbox" aria-multiline="true" aria-label="原稿" spellcheck="false" autocapitalize="off" autocorrect="off"></div>
+</main>
+<aside id="hikidashi" hidden>
+  <section data-na="tana" hidden>
+    <h2>棚</h2>
+    <div class="gyou"><button type="button" class="omo" id="atarashii">新しい原稿</button><button type="button" class="tojiru">閉ぢる</button></div>
+    <div id="tana-retsu"></div>
+    <p class="note" id="tana-note"></p>
+  </section>
+  <section data-na="tsukeru" hidden>
+    <h2>讀み・訓點</h2>
+    <div class="gyou"><span class="mei" id="eranda-ji">紙の上で字を選ぶ</span><button type="button" class="tojiru">閉ぢる</button></div>
+    <div class="gyou"><span class="mei">ふりがな</span><div class="hako" id="h-rubi" contenteditable="plaintext-only" role="textbox" aria-label="ふりがな" data-hint="正かなで"></div><button type="button" class="omo" data-tsuke="rubi">付ける</button></div>
+    <div class="gyou"><span class="mei">送り假名</span><div class="hako" id="h-okuri" contenteditable="plaintext-only" role="textbox" aria-label="送り假名" data-hint="片假名で"></div><button type="button" class="omo" data-tsuke="okuri">付ける</button></div>
+    <div class="gyou"><span class="mei">左の讀み</span><div class="hako" id="h-hidari" contenteditable="plaintext-only" role="textbox" aria-label="左の讀み" data-hint="再讀の字に"></div><button type="button" class="omo" data-tsuke="hidari">付ける</button></div>
+    <div class="gyou" id="kaeri-retsu"><span class="mei">返り點</span></div>
+    <div class="gyou"><span class="mei">其の他</span><button type="button" data-in="tate">竪點</button><button type="button" data-in="boten">傍點</button><button type="button" data-in="tcy">縱中橫</button><button type="button" id="hazusu">印を外す</button></div>
+    <div class="gyou"><span class="mei">段</span><button type="button" data-dan="sageru">字下げ</button><button type="button" data-dan="ageru">字上げ</button><button type="button" data-dan="chi">地付き</button><button type="button" data-dan="midashi">見出し</button><button type="button" data-dan="kai">改丁</button></div>
+  </section>
+  <section data-na="hanmen" hidden>
+    <h2>版面</h2>
+    <div class="gyou"><button type="button" class="tojiru">閉ぢる</button></div>
+    <div class="gyou" data-han="jizume"><span class="mei">一行の字詰</span></div>
+    <div class="gyou" data-han="gyou"><span class="mei">半丁の行數</span></div>
+    <div class="gyou" data-han="ji"><span class="mei">字の大きさ</span></div>
+    <div class="gyou" data-han="kei"><span class="mei">罫線</span></div>
+    <div class="gyou" data-han="keiro"><span class="mei">罫の色</span></div>
+    <div class="gyou" data-han="rubi"><span class="mei">ふりがな</span></div>
+    <div class="gyou"><span class="mei">訓點</span><button type="button" id="kunten" aria-pressed="true">見せる</button></div>
+  </section>
+  <section data-na="sagasu" hidden>
+    <h2>探す</h2>
+    <div class="gyou"><div class="hako" id="h-nani" contenteditable="plaintext-only" role="textbox" aria-label="探す字" data-hint="探す字"></div><button type="button" class="omo" id="tsugi">次</button><button type="button" id="mae">前</button><button type="button" class="tojiru">閉ぢる</button></div>
+    <div class="gyou"><div class="hako" id="h-to" contenteditable="plaintext-only" role="textbox" aria-label="置き換へる字" data-hint="置き換へる字"></div><button type="button" id="kaeru">之を換へる</button><button type="button" id="subete">全て換へる</button></div>
+    <p class="note" id="sagasu-note"></p>
+  </section>
+  <section data-na="dasu" hidden>
+    <h2>開く・出す</h2>
+    <div class="gyou"><button type="button" class="omo" id="hiraku">文のファイルを開く</button><input type="file" id="file" accept=".txt,text/plain" hidden><button type="button" class="tojiru">閉ぢる</button></div>
+    <div class="gyou"><button type="button" data-dasu="aozora">青空文庫の注記で出す</button><button type="button" data-dasu="unicode">返り點を漢文の字で出す</button><button type="button" data-dasu="sunao">本文だけ出す</button></div>
+    <div class="gyou"><span class="mei">作者</span><div class="hako" id="h-saku" contenteditable="plaintext-only" role="textbox" aria-label="作者" data-hint="名"></div></div>
+    <p class="note">開けるのは文（txt）と青空文庫のテキスト。ふりがな・返り點・送り假名の注記も讀む。出した物は此の端末に置かれ、何處へも送らない。</p>
+  </section>
+  <section data-na="yurusu" hidden>
+    <h2>此の端末を許す</h2>
+    <p class="note">原稿は Mac の中に在る。初めの一度だけ、Mac で開いた原稿の頁の「棚」に出る六つの數字を此處に打つ。</p>
+    <div class="gyou"><div class="hako" id="h-fuchou" contenteditable="plaintext-only" role="textbox" inputmode="numeric" aria-label="六つの數字" data-hint="六つの數字"></div><button type="button" class="omo" id="yurusu">許す</button></div>
+    <p class="note" id="yurusu-note"></p>
+  </section>
+</aside>
+<script type="module" src="/genkou/genkou.js"></script>
+</body>
+</html>
