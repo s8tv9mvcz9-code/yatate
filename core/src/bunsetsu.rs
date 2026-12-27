@@ -1689,6 +1689,8 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
     he_sakai(&mut out);
     // 同じ読みの語を書き手の習ひ（青空文庫の本文での表記の度数）で並べる。規則（仮名書き・語の組）はこの後に掛かる
     hyouki_erabi(&mut out);
+    // 同音の語を、本文での語の続きやすさで文として選ぶ（青空文庫の三つ組）
+    crate::mitsugumi::erabu(&mut out);
     kanagaki(&mut out);
     keishiki_meishi(&mut out);
     kandoushi(&mut out);

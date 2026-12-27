@@ -1,0 +1,401 @@
+//! 語の三つ組（青空文庫の本文で数へた、語の続きやすさ）で、文節の候補を文として選び直す。
+//!
+//! 語の費用と品詞の連接だけでは、同じ品詞の同音の語（天気に**関する**／冠する・帯に短し襷に**長し**／流し）が
+//! 分かれない。ここでは規則が作つた候補を**並べ替へるだけ**で、候補も綴りも足さない——字音・仮名遣ひ・
+//! 正字の決まりは、候補を作る側がすべて守つてゐる。いま選ばれてゐる候補から動かすには [`KAHERU`] を払ふので、
+//! 続き方にはつきりした差が無ければ規則の選びが残る。
+//!
+//! 表は新字新かなの語で数へてあるので、候補を [`crate::shinkana::naosu`] で畳んでから引く（語の境は表の見出しを
+//! 繋いで探す。形態素解析器は要らない）。表の作り方は `scripts/gen_mitsugumi.py`。点はすべて整数で、
+//! 端末によつて選びが変はることは無い。
+use crate::bunsetsu::Bunsetsu;
+
+/// 見る候補の数（いま選ばれてゐるものを先頭に）。
+const KOUHO: usize = 12;
+/// 文の途中で残す道の数。
+const MICHI: usize = 24;
+/// 一つの候補の中で、続きを延ばす道の数。
+const NAKA: usize = 6;
+/// 表の見出しの長さの上限（字）。
+const NAGASA: usize = 8;
+
+/// 点の刻み。確率の一刻み（1/32 桁）に [`OMOSA`]、語の費用の差に [`HIYOU`]/256 を掛ける。
+const OMOSA: i32 = 73;
+/// 候補の費用の差の重み。
+const HIYOU: i32 = 600;
+/// 費用の差の頭打ち（1/256 ビット）。
+const HIYOU_CAP: i32 = 12 * 256;
+/// いま選ばれてゐる候補から動かす費用。
+const KAHERU: i32 = 5000;
+/// 表に無い字の費用（刻み）。漢字とそれ以外。
+const SHIRANU_KANJI: i32 = 208;
+const SHIRANU: i32 = 176;
+
+/// 語の番号。文頭・文末・表に無い字。
+const BUNTOU: u32 = 0;
+const BUNMATSU: u32 = 1;
+const NASHI: u32 = u32::MAX;
+
+#[cfg(feature = "gendai")]
+const DATA: &[u8] = include_bytes!("../data/mitsugumi.bin");
+#[cfg(not(feature = "gendai"))]
+const DATA: &[u8] = &[];
+
+/// 焼いた表を引く。
+struct Hyou {
+    d: &'static [u8],
+    go: usize,
+    /// 塊の始まり・語の中身・語の値・二つ組の頭と中身・三つ組の頭と中身 の位置。
+    kado: usize,
+    naka: usize,
+    atai: usize,
+    ha: usize,
+    nh: usize,
+    hn: usize,
+    ga: usize,
+    ng: usize,
+    gn: usize,
+}
+
+impl Hyou {
+    fn new(d: &'static [u8]) -> Option<Hyou> {
+        if d.len() < 24 || &d[..4] != b"YMG1" {
+            return None;
+        }
+        let n = |i: usize| u32at(d, 4 + i * 4) as usize;
+        let (go, nh, nb, ng) = (n(0), n(1), n(2), n(3));
+        let blocks = go.div_ceil(16);
+        let kado = 24;
+        let naka = kado + (blocks + 1) * 4;
+        let atai = naka + u32at(d, kado + blocks * 4) as usize;
+        let ha = atai + go * 2;
+        let hn = ha + (nh + 1) * 6;
+        let ga = hn + nb * 5;
+        let gn = ga + (ng + 1) * 6;
+        Some(Hyou {
+            d,
+            go,
+            kado,
+            naka,
+            atai,
+            ha,
+            nh,
+            hn,
+            ga,
+            ng,
+            gn,
+        })
+    }
+
+    /// 語 → 番号。
+    fn go(&self, w: &str) -> Option<u32> {
+        let w = w.as_bytes();
+        let start = |b: usize| self.naka + u32at(self.d, self.kado + b * 4) as usize;
+        // 塊の先頭の語は丸ごと書いてある。先頭の塊は <s> </s> の空の見出しで始まる
+        let head = |b: usize| {
+            let p = start(b);
+            &self.d[p + 2..p + 2 + self.d[p + 1] as usize]
+        };
+        let (mut lo, mut hi) = (0, self.go.div_ceil(16));
+        while hi - lo > 1 {
+            let m = (lo + hi) / 2;
+            if head(m) <= w {
+                lo = m
+            } else {
+                hi = m
+            }
+        }
+        let mut p = start(lo);
+        let end = start(lo + 1);
+        // 前の語と同じ頭の長さだけで比べる: `same` は w と前の語の、一致してゐる長さ
+        let (mut i, mut same) = (lo * 16, 0usize);
+        while p < end {
+            let (n, len) = (self.d[p] as usize, self.d[p + 1] as usize);
+            let rest = &self.d[p + 2..p + 2 + len];
+            if n <= same {
+                let more = w[n..].iter().zip(rest).take_while(|(a, b)| a == b).count();
+                same = n + more;
+                if same == w.len() && more == len && i > 1 {
+                    return Some(i as u32);
+                }
+            }
+            p += 2 + len;
+            i += 1;
+        }
+        None
+    }
+
+    /// 頭の番号 → 中身の範囲。
+    fn hani(&self, at: usize, n: usize, key: u32) -> Option<(usize, usize)> {
+        let (mut lo, mut hi) = (0, n);
+        while lo < hi {
+            let m = (lo + hi) / 2;
+            if u24at(self.d, at + m * 6) < key {
+                lo = m + 1
+            } else {
+                hi = m
+            }
+        }
+        (lo < n && u24at(self.d, at + lo * 6) == key).then(|| {
+            (
+                u24at(self.d, at + lo * 6 + 3) as usize,
+                u24at(self.d, at + lo * 6 + 9) as usize,
+            )
+        })
+    }
+
+    fn sagasu(
+        &self,
+        at: usize,
+        size: usize,
+        (mut lo, mut hi): (usize, usize),
+        w: u32,
+    ) -> Option<usize> {
+        let end = hi;
+        while lo < hi {
+            let m = (lo + hi) / 2;
+            if u24at(self.d, at + m * size) < w {
+                lo = m + 1
+            } else {
+                hi = m
+            }
+        }
+        (lo < end && u24at(self.d, at + lo * size) == w).then_some(lo)
+    }
+
+    /// 二つ組の番号。
+    fn futatsu(&self, a: u32, b: u32) -> Option<usize> {
+        self.sagasu(self.hn, 5, self.hani(self.ha, self.nh, a)?, b)
+    }
+
+    /// 下がる重み（刻み・費用の向き。小さいほど下がりやすい）。
+    fn sagari1(&self, w: u32) -> i32 {
+        if w == NASHI {
+            0
+        } else {
+            192 - self.d[self.atai + w as usize * 2 + 1] as i32
+        }
+    }
+
+    /// 前の二語 `h` の後に `w` が来る費用（刻み）。
+    fn hiyou(&self, h: Mae, w: u32) -> i32 {
+        let mut c = 0;
+        if h.futatsu != NASHI {
+            let b = h.futatsu as usize;
+            if let Some(t) = self
+                .hani(self.ga, self.ng, b as u32)
+                .and_then(|r| self.sagasu(self.gn, 4, r, w))
+            {
+                return self.d[self.gn + t * 4 + 3] as i32;
+            }
+            c += 192 - self.d[self.hn + b * 5 + 4] as i32;
+        }
+        if h.go != NASHI {
+            if let Some(b) = self.futatsu(h.go, w) {
+                return c + self.d[self.hn + b * 5 + 3] as i32;
+            }
+        }
+        c + self.sagari1(h.go) + self.d[self.atai + w as usize * 2] as i32
+    }
+
+    /// `h` の後に語 `w` を置いた後の姿。
+    fn tsugi(&self, h: Mae, w: u32) -> Mae {
+        let futatsu = (h.go != NASHI)
+            .then(|| self.futatsu(h.go, w))
+            .flatten()
+            .map_or(NASHI, |b| b as u32);
+        Mae { go: w, futatsu }
+    }
+
+    /// 前の姿それぞれから、新字新かなの字面 `text` を読み終へたときの姿と費用。
+    fn nobasu(&self, h0: Mae, text: &[char]) -> Vec<(Mae, i32)> {
+        let n = text.len();
+        let mut at: Vec<Vec<(Mae, i32)>> = vec![Vec::new(); n + 1];
+        at[0].push((h0, 0));
+        let mut buf = String::new();
+        for i in 0..n {
+            if at[i].is_empty() {
+                continue;
+            }
+            let mut cur = std::mem::take(&mut at[i]);
+            cur.sort_by_key(|&(h, c)| (c, h));
+            cur.truncate(NAKA);
+            buf.clear();
+            for (j, &c) in text[i..].iter().take(NAGASA).enumerate() {
+                buf.push(c);
+                if let Some(w) = self.go(&buf) {
+                    for &(h, c) in &cur {
+                        oku(&mut at[i + j + 1], self.tsugi(h, w), c + self.hiyou(h, w));
+                    }
+                }
+            }
+            let c = text[i];
+            let shiranu = if kanji(c) { SHIRANU_KANJI } else { SHIRANU };
+            for &(h, c) in &cur {
+                oku(&mut at[i + 1], Mae::NASHI, c + shiranu + self.sagari1(h.go));
+            }
+        }
+        std::mem::take(&mut at[n])
+    }
+}
+
+/// 前の二語 — すぐ前の語と、（その前, すぐ前）の二つ組の番号。
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Mae {
+    go: u32,
+    futatsu: u32,
+}
+
+impl Mae {
+    const NASHI: Mae = Mae {
+        go: NASHI,
+        futatsu: NASHI,
+    };
+}
+
+/// 同じ姿は安い方だけを残す。
+fn oku(v: &mut Vec<(Mae, i32)>, h: Mae, c: i32) {
+    match v.iter_mut().find(|(k, _)| *k == h) {
+        Some(e) => e.1 = e.1.min(c),
+        None => v.push((h, c)),
+    }
+}
+
+fn u32at(d: &[u8], i: usize) -> u32 {
+    u32::from_le_bytes([d[i], d[i + 1], d[i + 2], d[i + 3]])
+}
+
+fn u24at(d: &[u8], i: usize) -> u32 {
+    u32::from_le_bytes([d[i], d[i + 1], d[i + 2], 0])
+}
+
+/// 表を引く字面（新字新かな）。
+fn jimen(s: &str) -> Vec<char> {
+    crate::shinkana::naosu(&crate::kyuji::to_kyuji(s))
+        .chars()
+        .collect()
+}
+
+/// 漢字だけを抜いた並び（旧字体）。
+fn kanji_dake(s: &str) -> String {
+    crate::kyuji::to_kyuji(s)
+        .chars()
+        .filter(|&c| kanji(c))
+        .collect()
+}
+
+fn kanji(c: char) -> bool {
+    ('\u{4e00}'..='\u{9fff}').contains(&c) || c == '々'
+}
+
+/// 文節ごとの候補を、文として続きのよいものへ選び直す。一文節だけのときは続きが無いので触らない。
+pub fn erabu(segs: &mut [Bunsetsu]) {
+    if segs.len() < 2 {
+        return;
+    }
+    let Some(hyou) = Hyou::new(DATA) else {
+        return;
+    };
+    // 道: 姿・費用・（前の道, この文節で選んだ候補）
+    let mut ato: Vec<Vec<(usize, usize)>> = Vec::with_capacity(segs.len());
+    let buntou = Mae {
+        go: BUNTOU,
+        futatsu: NASHI,
+    };
+    let mut michi: Vec<(Mae, i32)> = vec![(buntou, 0)];
+    for seg in segs.iter() {
+        let kouho: Vec<usize> = std::iter::once(seg.chosen)
+            .chain((0..seg.candidates.len()).filter(|&k| k != seg.chosen))
+            .take(KOUHO)
+            .collect();
+        let yasui = kouho
+            .iter()
+            .map(|&k| seg.candidates[k].cost)
+            .min()
+            .unwrap_or(0);
+        let ima = kanji_dake(seg.surface());
+        let mut nx: Vec<(Mae, i32, usize, usize)> = Vec::new();
+        for &k in &kouho {
+            let c = &seg.candidates[k];
+            let mut text = vec![jimen(&c.surface)];
+            if !ima.is_empty() {
+                if k == seg.chosen {
+                    // 送り仮名・字体だけの違ひ（聞こゆ・聞ゆ）は規則が決めた形のまま。本文に多い方の書き方で点を付ける
+                    text.extend(
+                        kouho[1..]
+                            .iter()
+                            .map(|&k| &seg.candidates[k].surface)
+                            .filter(|s| kanji_dake(s) == ima)
+                            .map(|s| jimen(s)),
+                    );
+                } else if kanji_dake(&c.surface) == ima
+                    || (ima.chars().count() > 1 && c.surface == seg.yomi)
+                {
+                    // 漢語（本当・電車）は仮名にしない
+                    continue;
+                }
+            }
+            let sa = c.cost.saturating_sub(yasui).min(HIYOU_CAP) * HIYOU / 256;
+            let bachi = sa + if k == seg.chosen { 0 } else { KAHERU };
+            for (m, &(h, t)) in michi.iter().enumerate() {
+                for (h2, v) in text.iter().flat_map(|t| hyou.nobasu(h, t)) {
+                    let t = t + bachi + v * OMOSA;
+                    match nx.iter_mut().find(|e| e.0 == h2) {
+                        Some(e) if e.1 <= t => {}
+                        Some(e) => *e = (h2, t, m, k),
+                        None => nx.push((h2, t, m, k)),
+                    }
+                }
+            }
+        }
+        nx.sort_by_key(|e| (e.1, e.0));
+        nx.truncate(MICHI);
+        michi = nx.iter().map(|e| (e.0, e.1)).collect();
+        ato.push(nx.iter().map(|e| (e.2, e.3)).collect());
+    }
+    let Some((mut m, _)) = michi
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, &(h, t))| (t + hyou.hiyou(h, BUNMATSU) * OMOSA, h))
+    else {
+        return;
+    };
+    for (seg, a) in segs.iter_mut().zip(&ato).rev() {
+        let (mae, k) = a[m];
+        seg.chosen = k;
+        m = mae;
+    }
+}
+
+#[cfg(all(test, feature = "gendai"))]
+mod tests {
+    use super::*;
+    use crate::bunsetsu::{compose, segment};
+
+    #[test]
+    fn 表が引ける() {
+        let h = Hyou::new(DATA).unwrap();
+        for w in ["天気", "関する", "と", "事故"] {
+            assert!(h.go(w).is_some(), "{w}");
+        }
+        assert!(h.go("").is_none());
+        assert!(h.go("ありもしない語").is_none());
+        // 「に」の後は「冠する」より「関する」
+        let ni = h.tsugi(Mae::NASHI, h.go("に").unwrap());
+        assert!(h.hiyou(ni, h.go("関する").unwrap()) < h.hiyou(ni, h.go("冠する").unwrap()));
+    }
+
+    #[test]
+    fn 語の続きで同音の語を選ぶ() {
+        for (yomi, want) in [
+            ("てんきにくわんするはなし", "天気に関する話"),
+            ("おびにみじかしたすきにながし", "帯に短し襷に長し"),
+            // 戦前の本文に少ない今の言葉と、仮名の方が多い語も守る
+            ("じこのときはれんらくする", "事故のときは連絡する"),
+            ("しやしんをとりました", "写真を撮りました"),
+            ("それはほんたうかい？", "それは本当かい？"),
+        ] {
+            assert_eq!(compose(&segment(yomi)), want, "{yomi}");
+        }
+    }
+}
