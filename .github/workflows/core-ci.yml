@@ -223,7 +223,7 @@ jobs:
   #
   # 核の入出力は「文字を入れる／文字列を貰ふ」だけなので wasm-bindgen が要らず、
   # 道具立ては cargo と python3 だけで済む（docs/ime/web.md §2）。
-  # ブラウザは要らない——頁に頭脳が無いので、試験する対象がすべて Rust 側にある。
+  # 頁に頭脳は無いので、変換の試験はすべて Rust 側にある。頁は配線だけを瀏覽器で見る。
   web-shell:
     runs-on: ubuntu-latest
     steps:
@@ -251,9 +251,9 @@ jobs:
           cargo clippy --all-targets -- -D warnings
           cargo fmt --check
 
-      - name: wasm を組む
+      - name: 頁を組む（wasm と dist/）
         working-directory: web
-        run: cargo build --release --target wasm32-unknown-unknown
+        run: ./build.sh
 
       # 組み上がつた物を検める。二つ見る:
       #   ① 出口が揃つてゐるか  — #[no_mangle] の書き忘れは頁が黙つて死ぬ
@@ -262,3 +262,22 @@ jobs:
       - name: wasm を検める（出口と、import が無いこと）
         working-directory: web
         run: python3 check_wasm.py
+
+      # 鍵・指・紙・保存の配線は、本物の瀏覽器で打つて見る。chromedriver と node は
+      # ランナーに初めから在るので、入れる道具は無い。
+      - name: 頁を瀏覽器で打つ
+        working-directory: web
+        env:
+          CHROME_HEADLESS: "1"
+        run: |
+          "$CHROMEWEBDRIVER/chromedriver" --port=4455 &
+          for _ in $(seq 50); do curl -sf localhost:4455/status >/dev/null && break; sleep 0.2; done
+          node test_page.mjs http://localhost:4455 shots
+
+      - name: 崩れた時の繪
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-shots
+          path: web/shots
+          if-no-files-found: ignore

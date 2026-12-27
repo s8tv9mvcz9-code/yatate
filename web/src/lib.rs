@@ -31,48 +31,78 @@
 use std::slice;
 use std::str;
 
-use yatate_core::bunsetsu;
 use yatate_core::genki::{FIRST_PLANE, SECOND_PLANE, SHIFT};
 use yatate_core::gojuon::{self, Deflect};
-use yatate_core::jisho;
+use yatate_core::henkan::naoshi::Naoshi;
+use yatate_core::henkan::teian::Teian;
+use yatate_core::henkan::{Act, Henkan, Phase};
 use yatate_core::kagi;
 use yatate_core::kehai::KeyId;
-use yatate_core::kyuji::to_kyuji;
-use yatate_core::session::{KeyAction, Session};
+use yatate_core::{sakubun, seiji, yakumono, yurai};
 
 /// 一つの入力欄ぶんの状態。JS は不透明な手綱として持つ。
+///
+/// 仮名も変換も核の [`Henkan`] が持つ。iOS（`apple/`）・Android（`android/rust`）と
+/// **同じ状態機械**なので、同じ読みからは同じ候補・同じ確定が出る。
+#[derive(Default)]
 pub struct Shell {
-    session: Session,
+    henkan: Henkan,
+    /// 直前に確定した文字列。[`yatate_committed`] で取りに来る。
+    committed: String,
+    /// 直前に並べた、打つてゐる間の候補（番号で採る）。
+    teian: Vec<Teian>,
+    /// 直前に並べた、打つてゐる間の綴りの代案。
+    daian: Vec<(usize, String)>,
     /// 直前の呼び出しが書いた文字列。JS が `out_ptr`/`out_len` で読む。
     out: String,
 }
 
-impl Default for Shell {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl Shell {
-    pub fn new() -> Self {
-        Self {
-            session: Session::new(),
-            out: String::new(),
-        }
-    }
-
     fn put(&mut self, s: String) -> usize {
         self.out = s;
         self.out.len()
     }
+
+    /// 核の指示を合図へ落とし、確定文字列を控へる。
+    fn absorb(&mut self, act: Act) -> i32 {
+        match act {
+            Act::Passthrough => ACT_PASSTHROUGH,
+            Act::Update => ACT_UPDATE,
+            Act::Swallow => ACT_SWALLOW,
+            Act::Commit(t) => {
+                self.committed = t;
+                ACT_COMMIT
+            }
+            Act::CommitThenUpdate(t) => {
+                self.committed = t;
+                ACT_COMMIT_THEN_UPDATE
+            }
+            Act::Cancel => ACT_CANCEL,
+        }
+    }
 }
+
+// ── 合図（番号は `apple/include/yatate_ffi.h` の `YATATE_ACT_*` と同じ）───────
+
+/// 矢立の鍵ではない。殻は既定の動作に任せる。
+pub const ACT_PASSTHROUGH: i32 = 0;
+/// 未確定文字列が変はつた（殻は描き直す）。
+pub const ACT_UPDATE: i32 = 1;
+/// 呑んだ（前置シフトが立つた等）。
+pub const ACT_SWALLOW: i32 = 2;
+/// 確定した。[`yatate_committed`] で文字列を取る。
+pub const ACT_COMMIT: i32 = 3;
+/// 確定した上で、続けて新しい未確定が立つてゐる。
+pub const ACT_COMMIT_THEN_UPDATE: i32 = 4;
+/// 捨てて閉ぢる。
+pub const ACT_CANCEL: i32 = 5;
 
 // ── 手綱と記憶 ──────────────────────────────────────────────
 
 /// 入力欄を一つ起こす。使ひ終へたら [`yatate_free`] へ渡すこと。
 #[no_mangle]
 pub extern "C" fn yatate_new() -> *mut Shell {
-    Box::into_raw(Box::new(Shell::new()))
+    Box::into_raw(Box::default())
 }
 
 /// 入力欄を畳む。
@@ -139,187 +169,406 @@ unsafe fn as_str<'a>(ptr: *const u8, len: usize) -> Option<&'a str> {
     str::from_utf8(unsafe { slice::from_raw_parts(ptr, len) }).ok()
 }
 
-// ── 打鍵 ────────────────────────────────────────────────────
-
-/// [`yatate_press`] の戻り値。
-pub const PRESS_PASSTHROUGH: i32 = 0;
-/// 未確定文字列が変はつた（殻は描き直す）。
-pub const PRESS_UPDATE: i32 = 1;
-/// 呑んだ（前置シフトが立つた等）。殻は既定の動作を止めるが、描き直しは要らない。
-pub const PRESS_SWALLOW: i32 = 2;
-
-/// `KeyboardEvent.code` を一つ食はせる。
-///
-/// 原器の鍵でなければ [`PRESS_PASSTHROUGH`] を返し、**状態に触れない**
-/// （Ctrl+C や Tab を食つてはいけない——判断は殻が先にする）。
+/// 手綱を借りて何かする。`NULL` なら既定値を返して**落ちない**（頁ごと死ぬのを防ぐ）。
 ///
 /// # Safety
-/// `h` は生きてゐる手綱、`code_ptr`/`code_len` は UTF-8 の並びであること。
-#[no_mangle]
-pub unsafe extern "C" fn yatate_press(h: *mut Shell, code_ptr: *const u8, code_len: usize) -> i32 {
-    let Some(shell) = (unsafe { h.as_mut() }) else {
-        return PRESS_PASSTHROUGH;
-    };
-    let Some(code) = (unsafe { as_str(code_ptr, code_len) }) else {
-        return PRESS_PASSTHROUGH;
-    };
-    // 位置の地図は核が持つ。ここに写しを置かない（置けば必ずずれる）。
-    let Some(ch) = kagi::genki_of_code(code) else {
-        return PRESS_PASSTHROUGH;
-    };
-    match shell.session.key(ch) {
-        KeyAction::Update => PRESS_UPDATE,
-        KeyAction::Swallow => PRESS_SWALLOW,
-        // 原器の鍵しか渡してゐないので、ここへは来ない
-        KeyAction::Passthrough | KeyAction::Commit(_) => PRESS_PASSTHROUGH,
-    }
-}
-
-/// 一字消す。まだ未確定文字列が残つてゐれば 1、空になつたら 0。
-///
-/// # Safety
-/// `h` は生きてゐる手綱であること。
-#[no_mangle]
-pub unsafe extern "C" fn yatate_backspace(h: *mut Shell) -> i32 {
+/// `h` は生きてゐる手綱か `NULL` であること。
+unsafe fn with<T: Default>(h: *mut Shell, f: impl FnOnce(&mut Shell) -> T) -> T {
     match unsafe { h.as_mut() } {
-        Some(s) => i32::from(s.session.backspace()),
-        None => 0,
+        Some(s) => f(s),
+        None => T::default(),
     }
 }
 
-/// 取り消し（Esc）。未確定文字列を捨てる。
-///
-/// # Safety
-/// `h` は生きてゐる手綱であること。
-#[no_mangle]
-pub unsafe extern "C" fn yatate_cancel(h: *mut Shell) {
-    if let Some(s) = unsafe { h.as_mut() } {
-        s.session.cancel();
-    }
-}
-
-/// いま未確定の仮名を `out` へ書き、長さを返す。
-///
-/// # Safety
-/// `h` は生きてゐる手綱であること。
-#[no_mangle]
-pub unsafe extern "C" fn yatate_preedit(h: *mut Shell) -> usize {
-    match unsafe { h.as_mut() } {
-        Some(s) => {
-            let t = s.session.preedit().to_string();
-            s.put(t)
+/// 手綱だけを受ける出口を並べる（中身の一行だけを書く）。
+macro_rules! deguchi {
+    ($($(#[$m:meta])* $name:ident($s:ident $(, $a:ident: $t:ty)*) -> $r:ty $body:block)*) => {$(
+        $(#[$m])*
+        ///
+        /// # Safety
+        /// `h` は生きてゐる手綱か `NULL` であること。
+        #[no_mangle]
+        pub unsafe extern "C" fn $name(h: *mut Shell $(, $a: $t)*) -> $r {
+            unsafe { with(h, |$s| $body) }
         }
-        None => 0,
-    }
+    )*};
 }
 
-/// 前置シフトが立つてゐるか（殻が面の表示を替へる手掛かり）。
-///
-/// # Safety
-/// `h` は生きてゐる手綱であること。
-#[no_mangle]
-pub unsafe extern "C" fn yatate_is_shifted(h: *mut Shell) -> i32 {
-    match unsafe { h.as_ref() } {
-        Some(s) => i32::from(s.session.is_shifted()),
-        None => 0,
-    }
-}
-
-/// 確定 — 未確定の仮名を `out` へ書き出し、作業帯を空ける。
-///
-/// **旧字体はここでは定めない。** web 殻は確定した仮名を「読みを持つた塊」として
-/// 編輯欄へ置き、使ひ手の手修正を読みごと覚える（`docs/ime/web.md` §4）。
-/// 読みを旧字へ潰してしまふと、覚えるべきものが失はれる。
-/// 表記を差し込むときは [`yatate_kyuji`] を通す。
-///
-/// # Safety
-/// `h` は生きてゐる手綱であること。
-#[no_mangle]
-pub unsafe extern "C" fn yatate_commit(h: *mut Shell) -> usize {
-    match unsafe { h.as_mut() } {
-        Some(s) => match s.session.commit() {
-            KeyAction::Commit(text) => s.put(text),
-            _ => s.put(String::new()),
-        },
-        None => 0,
-    }
-}
-
-// ── 変換と学習の助け ────────────────────────────────────────
-
-/// 新字体を旧字体へ（確定のときに機械で定まる部分）。
-///
-/// 覚えた表記に新字体が混じつてゐても、差し込むときにここを通せば旧字体へ直る。
-/// **使ひ手が旧字を覚える必要は無い。**
-///
-/// # Safety
-/// `h` は生きてゐる手綱、`ptr`/`len` は UTF-8 の並びであること。
-#[no_mangle]
-pub unsafe extern "C" fn yatate_kyuji(h: *mut Shell, ptr: *const u8, len: usize) -> usize {
-    let Some(shell) = (unsafe { h.as_mut() }) else {
-        return 0;
-    };
-    match unsafe { as_str(ptr, len) } {
-        Some(text) => {
-            let out = to_kyuji(text);
-            shell.put(out)
+/// 手綱と文字列を一つ受ける出口を並べる。壊れた並びは空として扱ふ。
+macro_rules! deguchi_str {
+    ($($(#[$m:meta])* $name:ident($s:ident, $text:ident) -> $r:ty $body:block)*) => {$(
+        $(#[$m])*
+        ///
+        /// # Safety
+        /// `h` は生きてゐる手綱か `NULL`、`ptr`/`len` は [`yatate_alloc`] で借りた並びであること。
+        #[no_mangle]
+        pub unsafe extern "C" fn $name(h: *mut Shell, ptr: *const u8, len: usize) -> $r {
+            let $text = unsafe { as_str(ptr, len) }.unwrap_or("");
+            unsafe { with(h, |$s| $body) }
         }
-        None => shell.put(String::new()),
+    )*};
+}
+
+// ── 打鍵と変換 ──────────────────────────────────────────────
+
+deguchi_str! {
+    /// `KeyboardEvent.code` を一つ食はせる（原器・物理鍵盤）。
+    ///
+    /// 位置の地図は核が持つ（[`kagi`]）。原器の鍵でなければ [`ACT_PASSTHROUGH`] を返し、
+    /// **状態に触れない**（Ctrl+C や Tab を食つてはいけない——判断は殻が先にする）。
+    yatate_press(s, code) -> i32 {
+        match kagi::genki_of_code(code) {
+            Some(ch) => {
+                let a = s.henkan.key(ch);
+                s.absorb(a)
+            }
+            None => ACT_PASSTHROUGH,
+        }
+    }
+
+    /// 仮名を直に積む（硝子の二行配列。原器の写像を経ない）。
+    yatate_kana(s, kana) -> i32 {
+        let a = s.henkan.insert_kana(kana);
+        s.absorb(a)
+    }
+
+    /// 前に書いた文を渡す（同じ読みの語はこの文に在る方を選び、補完はこの続きを出す）。
+    yatate_set_context(s, context) -> usize {
+        s.henkan.set_context(context);
+        0
+    }
+
+    /// 頁が別に持つ「教へた語」を、変換中の文節の末尾へ足す。一行一文節 `読み\t表記\t表記…`。
+    /// 足した数を返す（核の並びと選びは動かさない）。
+    yatate_offer(s, tsv) -> usize {
+        let rows: Vec<(&str, Vec<&str>)> = tsv
+            .lines()
+            .filter_map(|l| {
+                let mut c = l.split('\t');
+                Some((c.next().filter(|y| !y.is_empty())?, c.collect()))
+            })
+            .collect();
+        let yomi = s.henkan.yomi().to_string();
+        s.henkan.offer(&yomi, &rows)
     }
 }
 
-/// 読みで辞書を引く。**打つてゐる最中の提案**に使ふ。
-///
-/// 一行一候補の TSV（`表記\t費用`・費用の昇順）。当たらなければ空を返す
-/// ——覚えが無ければ何も出さない（空の候補窓を出さない）。
-///
-/// # Safety
-/// `h` は生きてゐる手綱、`ptr`/`len` は UTF-8 の並びであること。
-#[no_mangle]
-pub unsafe extern "C" fn yatate_suggest(h: *mut Shell, ptr: *const u8, len: usize) -> usize {
-    let Some(shell) = (unsafe { h.as_mut() }) else {
-        return 0;
-    };
-    let Some(yomi) = (unsafe { as_str(ptr, len) }) else {
-        return shell.put(String::new());
-    };
+deguchi! {
+    /// 引数を取らぬ操作。**番号は Android の `Op`（`Core.kt`）と同じ。**
+    yatate_op(s, op: i32) -> i32 {
+        let h = &mut s.henkan;
+        let a = match op {
+            0 => h.convert(),
+            1 => h.commit(),
+            2 => h.cancel(),
+            3 => h.backspace(),
+            4 => h.focus_prev(),
+            5 => h.focus_next(),
+            6 => h.shrink_focus(),
+            7 => h.grow_focus(),
+            8 => h.prev_candidate(),
+            9 => h.next_candidate(),
+            10 => h.unconvert(),
+            11 => h.revert_yomi(),
+            12 => h.cycle_tsuzuri(),
+            13 => h.forget_chosen(),
+            _ => Act::Swallow,
+        };
+        s.absorb(a)
+    }
+
+    /// 注目文節の候補を番号で選ぶ（確定はしない）。
+    yatate_choose(s, index: usize) -> i32 {
+        let a = s.henkan.choose(index);
+        s.absorb(a)
+    }
+
+    /// 全部捨てて仮名の段へ戻す。
+    yatate_reset(s) -> usize {
+        s.henkan.reset();
+        0
+    }
+
+    /// 未確定文字列（仮名の段では仮名、変換中は新字体の表記）を `out` へ。
+    yatate_preedit(s) -> usize {
+        let t = s.henkan.preedit();
+        s.put(t)
+    }
+
+    /// 抱へてゐる読み（段に依らず仮名）を `out` へ。
+    yatate_yomi(s) -> usize {
+        let t = s.henkan.yomi().to_string();
+        s.put(t)
+    }
+
+    /// 直前に確定した文字列（旧字体）を `out` へ。
+    yatate_committed(s) -> usize {
+        let t = s.committed.clone();
+        s.put(t)
+    }
+
+    /// 変換中か（1）、仮名を積んでゐる段か（0）。
+    yatate_is_henkan(s) -> i32 {
+        i32::from(s.henkan.phase() == Phase::Henkan)
+    }
+
+    /// 前置シフトが立つてゐるか（殻が面の表示を替へる手掛かり）。
+    yatate_is_shifted(s) -> i32 {
+        i32::from(s.henkan.is_shifted())
+    }
+
+    /// 変換中の文節。一行一文節 `読み\t選んでゐる表記`。
+    yatate_segments(s) -> usize {
+        let t = rows(s.henkan.segments().iter().map(|b| [b.yomi.as_str(), b.surface()]));
+        s.put(t)
+    }
+
+    /// 注目してゐる文節の番号。
+    yatate_focus(s) -> usize {
+        s.henkan.focus()
+    }
+
+    /// 注目文節の候補。一行一候補 `表記\t覚えてゐるか(1|0)`。
+    yatate_candidates(s) -> usize {
+        let h = &s.henkan;
+        let t = rows(h.candidates().iter().enumerate().map(|(i, c)| {
+            [c.surface.as_str(), if h.candidate_is_learned(i) { "1" } else { "0" }]
+        }));
+        s.put(t)
+    }
+
+    /// 注目文節で選んでゐる候補の番号。
+    yatate_chosen(s) -> usize {
+        s.henkan.chosen()
+    }
+
+    /// 打つてゐる間・確定した直後の候補。一行一候補 `表記\t手(henkan|yosoku|kana)\t読み`。
+    ///
+    /// 並べ方は核が決める（`core/src/henkan/teian.rs`。iOS と黄金ベクトルで縛る）。
+    yatate_teian(s) -> usize {
+        s.teian = s.henkan.teian();
+        let t = rows(s.teian.iter().map(|t| [t.surface.as_str(), t.te.tag(), &t.yomi]));
+        s.put(t)
+    }
+
+    /// 直前の [`yatate_teian`] の `index` 番で確定する。
+    yatate_take_teian(s, index: usize) -> i32 {
+        let Some(t) = s.teian.get(index).cloned() else {
+            return ACT_SWALLOW;
+        };
+        let a = s.henkan.take_teian(&t);
+        s.absorb(a)
+    }
+
+    /// 綴りの代案（歴史的仮名遣ひの綴りだけ。漢字は含まない）。一行一つ。
+    /// 変換中は注目文節の、仮名の段では打つてゐる読みの代案。
+    yatate_daian(s) -> usize {
+        s.daian = if s.henkan.phase() == Phase::Henkan {
+            let f = s.henkan.focus();
+            s.henkan.daian().into_iter().map(|d| (f, d)).collect()
+        } else {
+            s.henkan.daian_kana()
+        };
+        let t = rows(s.daian.iter().map(|(_, d)| [d.as_str()]));
+        s.put(t)
+    }
+
+    /// 直前の [`yatate_daian`] の `index` 番へ読みを差し替へて変換し直す。確定はしない。
+    yatate_take_daian(s, index: usize) -> i32 {
+        let Some((segment, d)) = s.daian.get(index).cloned() else {
+            return ACT_SWALLOW;
+        };
+        let a = if s.henkan.phase() == Phase::Henkan {
+            s.henkan.swap_yomi(&d)
+        } else {
+            s.henkan.take_daian_kana(segment, &d)
+        };
+        s.absorb(a)
+    }
+
+    /// 差し替へる前の綴り（戻す鍵の名）。戻せないなら空。戻すのは [`yatate_op`] の 11。
+    yatate_swapped_from(s) -> usize {
+        let t = s.henkan.swapped_from().unwrap_or("").to_string();
+        s.put(t)
+    }
+}
+
+// ── 覚え（選び直した変換・読みと字だけ）─────────────────────
+//
+// 覚え方は核に一つ（`core/src/oboe.rs`）。頁は `localStorage` へ仕舞ふだけである。
+
+deguchi! {
+    /// 覚えを仕舞ふ形（`読み\t表記\t回数\t順`）で `out` へ。
+    yatate_oboe_tsv(s) -> usize {
+        let t = s.henkan.oboe_tsv();
+        s.put(t)
+    }
+
+    /// 覚えが変はつたか（読むと降りる）。立つてゐたら頁が仕舞ひ直す。
+    yatate_oboe_dirty(s) -> i32 {
+        i32::from(s.henkan.take_oboe_dirty())
+    }
+
+    /// 覚えを全部忘れる。
+    yatate_clear_oboe(s) -> usize {
+        s.henkan.clear_oboe();
+        0
+    }
+
+    /// 注目文節の `index` 番の候補を覚えから忘れる。
+    yatate_forget(s, index: usize) -> i32 {
+        let a = s.henkan.forget_candidate(index);
+        s.absorb(a)
+    }
+}
+
+deguchi_str! {
+    /// 仕舞つておいた覚えを渡す（頁が開いたとき）。
+    yatate_load_oboe(s, tsv) -> usize {
+        s.henkan.load_oboe(tsv);
+        0
+    }
+
+    /// `読み\t表記` の対を一つ忘れる（覚えの一覧から）。
+    yatate_forget_pair(s, pair) -> i32 {
+        let (yomi, surface) = pair.split_once('\t').unwrap_or((pair, ""));
+        i32::from(s.henkan.forget_pair(yomi, surface))
+    }
+
+    /// 紙の上の手直し `読み\t書き直した字` を核へ渡す（`core/src/henkan/naoshi.rs`）。
+    ///
+    /// 1 = 候補に在る語なので覚えた／2 = 辞書に無い語（頁が「教へた語」に持つてよい）／
+    /// 0 = 読みが現代仮名遣ひなので受けない（`out` に歴史的仮名遣ひの綴りを一行一つ）。
+    yatate_naosu(s, pair) -> i32 {
+        let (yomi, surface) = pair.split_once('\t').unwrap_or((pair, ""));
+        match s.henkan.naosu(yomi, surface) {
+            Naoshi::Oboeta => 1,
+            Naoshi::JishoNiNai => 2,
+            Naoshi::Gendai(daian) => {
+                s.put(daian.join("\n"));
+                0
+            }
+        }
+    }
+}
+
+// ── 由来・作文・正字 ────────────────────────────────────────
+
+deguchi_str! {
+    /// 候補 `読み\t表記` の由来（ふりがなと出典）。形は iOS・Android の殻と同じ:
+    /// `表記\t読み`、続いて `ruby\t字\t読み` と `src\t種類\t出典の名\t中身`。
+    yatate_yurai(s, pair) -> usize {
+        let (yomi, surface) = pair.split_once('\t').unwrap_or(("", pair));
+        let t = if surface.is_empty() {
+            String::new()
+        } else {
+            yurai::to_tsv(&yurai::shiraberu(yomi, surface))
+        };
+        s.put(t)
+    }
+
+    /// 文を文語体へ書き直す（作文）。
+    yatate_bungoka(s, text) -> usize {
+        s.put(sakubun::bungoka(text).text)
+    }
+
+    /// 文語化で直した所。一行一箇所 `段\t前\t後\t説明\t数`。
+    yatate_bungoka_kaki(s, text) -> usize {
+        let r = sakubun::bungoka(text);
+        let t = rows(r.kaki.iter().map(|k| {
+            [k.rule.to_string(), cell(&k.from), cell(&k.to), cell(k.note), k.count.to_string()]
+        }));
+        s.put(t)
+    }
+
+    /// 口語・新字体・現代仮名遣ひの残り（検点）。一行一つ `規則\t重さ\t始まり\t長さ\t形\t説明`。
+    yatate_kenten(s, text) -> usize {
+        let t = rows(sakubun::kenten(text).iter().map(|k| {
+            [
+                k.rule.to_string(),
+                k.omosa.tag().to_string(),
+                k.start.to_string(),
+                k.len.to_string(),
+                cell(&k.found),
+                cell(&k.note),
+            ]
+        }));
+        s.put(t)
+    }
+
+    /// 新字体を正字へ。確定のときに核が掛けるのと同じ直し方（弁護 → 辯護）。
+    yatate_seiji(s, text) -> usize {
+        s.put(seiji::to_seiji(text))
+    }
+}
+
+// ── 鍵盤の図 ────────────────────────────────────────────────
+
+deguchi! {
+    /// 五十音の地図（硝子の行キーと梯子）。一行一面 `行\t面(sei|daku|ko)\t段0…段4`。
+    yatate_gojuon(s) -> usize {
+        s.put(gojuon::chizu_tsv())
+    }
+
+    /// 二行配列の列の並び。`first`・`second`・`extra` の三行。
+    yatate_lines(s) -> usize {
+        s.put(gojuon::narabi_tsv())
+    }
+
+    /// 記号の面（約物・記号・数・半角）。一行一段 `頁の名\t字\t字…`。
+    yatate_kigou(s) -> usize {
+        s.put(yakumono::men_tsv())
+    }
+
+    /// 墨の氣配を、硝子の鍵のまま返す（二行配列）。
+    ///
+    /// ```text
+    ///   gyo  \t 行 \t 墨 \t 段0の墨 … 段4の墨
+    ///   moji \t 字 \t 墨
+    ///   peak \t gyo|moji \t 名        筆脈の先（弱信号なら無い）
+    /// ```
+    yatate_kehai(s) -> usize {
+        let f = s.henkan.field();
+        let mut out = String::new();
+        for (id, ink) in &f.ink {
+            match id {
+                KeyId::Gyo(g) => {
+                    out.push_str(&format!("gyo\t{g}\t{ink:.3}"));
+                    for d in f.dan_of(g) {
+                        out.push_str(&format!("\t{d:.3}"));
+                    }
+                    out.push('\n');
+                }
+                KeyId::Moji(c) => out.push_str(&format!("moji\t{c}\t{ink:.3}\n")),
+            }
+        }
+        match f.peak {
+            Some(KeyId::Gyo(g)) => out.push_str(&format!("peak\tgyo\t{g}\n")),
+            Some(KeyId::Moji(c)) => out.push_str(&format!("peak\tmoji\t{c}\n")),
+            None => {}
+        }
+        s.put(out)
+    }
+}
+
+/// 欄を並べて TSV の行にする。
+fn rows<T: AsRef<str>, const N: usize>(it: impl Iterator<Item = [T; N]>) -> String {
     let mut out = String::new();
-    for w in jisho::lookup(yomi) {
-        out.push_str(w.surface);
-        out.push('\t');
-        out.push_str(&w.cost().to_string());
+    for r in it {
+        for (i, c) in r.iter().enumerate() {
+            if i > 0 {
+                out.push('\t');
+            }
+            out.push_str(c.as_ref());
+        }
         out.push('\n');
     }
-    shell.put(out)
+    out
 }
 
-/// 読みの列を文節へ分ける（変換）。
-///
-/// 一行一文節の TSV: `読み\t既定の候補番号\t候補1\t候補2\t…`。
-/// 候補は費用の昇順で、最後に必ず仮名のままの控へが入る。
-///
-/// # Safety
-/// `h` は生きてゐる手綱、`ptr`/`len` は UTF-8 の並びであること。
-#[no_mangle]
-pub unsafe extern "C" fn yatate_convert(h: *mut Shell, ptr: *const u8, len: usize) -> usize {
-    let Some(shell) = (unsafe { h.as_mut() }) else {
-        return 0;
-    };
-    let Some(yomi) = (unsafe { as_str(ptr, len) }) else {
-        return shell.put(String::new());
-    };
-    let mut out = String::new();
-    for seg in bunsetsu::segment(yomi) {
-        out.push_str(&seg.yomi);
-        out.push('\t');
-        out.push_str(&seg.chosen.to_string());
-        for c in &seg.candidates {
-            out.push('\t');
-            out.push_str(&c.surface);
-        }
-        out.push('\n');
-    }
-    shell.put(out)
+/// TSV の一欄に入れられるやう、タブと改行を空白へ。
+fn cell(s: &str) -> String {
+    s.replace(['\t', '\n', '\r'], " ")
 }
 
 /// 原器の図を描くための表。一行一鍵の TSV: `code\t第一面\t第二面`。
@@ -354,7 +603,7 @@ pub unsafe extern "C" fn yatate_layout(h: *mut Shell) -> usize {
     shell.put(out)
 }
 
-/// 墨の氣配 — 次の一打の濃淡。一行一鍵の TSV（`code\t墨`）。
+/// 墨の氣配を、原器の鍵へ落として返す。一行一鍵の TSV（`code\t墨`）。
 ///
 /// 核の氣配（`core/src/kehai.rs`）は**行の墨**と**行の中の段の墨**で来る
 /// ——二行配列（硝子）では行が一つの鍵だからである。原器では一鍵が一字なので、
@@ -371,12 +620,12 @@ pub unsafe extern "C" fn yatate_layout(h: *mut Shell) -> usize {
 /// # Safety
 /// `h` は生きてゐる手綱であること。
 #[no_mangle]
-pub unsafe extern "C" fn yatate_kehai(h: *mut Shell) -> usize {
+pub unsafe extern "C" fn yatate_kehai_genki(h: *mut Shell) -> usize {
     let Some(shell) = (unsafe { h.as_mut() }) else {
         return 0;
     };
-    let field = shell.session.field();
-    let shifted = shell.session.is_shifted();
+    let field = shell.henkan.field();
+    let shifted = shell.henkan.is_shifted();
 
     // 挿入順のまま持つ（核の氣配が正準順序で来るので、出力も決定的になる）
     let mut acc: Vec<(&'static str, f64)> = Vec::new();
@@ -468,40 +717,71 @@ mod tests {
     use super::*;
 
     /// C ABI を JS から呼ぶのと同じ形でなぞる小道具。
-    fn press(h: *mut Shell, code: &str) -> i32 {
-        unsafe { yatate_press(h, code.as_ptr(), code.len()) }
-    }
+    struct Peji(*mut Shell);
 
-    fn out(h: *mut Shell) -> String {
-        unsafe {
-            let ptr = yatate_out_ptr(h);
-            let len = yatate_out_len(h);
-            if ptr.is_null() || len == 0 {
-                return String::new();
+    type Moji = unsafe extern "C" fn(*mut Shell, *const u8, usize) -> i32;
+    type MojiOut = unsafe extern "C" fn(*mut Shell, *const u8, usize) -> usize;
+    type Yomidasu = unsafe extern "C" fn(*mut Shell) -> usize;
+
+    impl Peji {
+        fn new() -> Self {
+            Peji(yatate_new())
+        }
+        fn send(&self, f: Moji, s: &str) -> i32 {
+            unsafe { f(self.0, s.as_ptr(), s.len()) }
+        }
+        fn ask(&self, f: MojiOut, s: &str) -> String {
+            unsafe { f(self.0, s.as_ptr(), s.len()) };
+            self.out()
+        }
+        fn get(&self, f: Yomidasu) -> String {
+            unsafe { f(self.0) };
+            self.out()
+        }
+        fn op(&self, n: i32) -> i32 {
+            unsafe { yatate_op(self.0, n) }
+        }
+        fn out(&self) -> String {
+            unsafe {
+                let (ptr, len) = (yatate_out_ptr(self.0), yatate_out_len(self.0));
+                if len == 0 {
+                    return String::new();
+                }
+                str::from_utf8(slice::from_raw_parts(ptr, len))
+                    .unwrap()
+                    .to_string()
             }
-            str::from_utf8(slice::from_raw_parts(ptr, len))
-                .unwrap()
-                .to_string()
+        }
+        fn keys(&self, codes: &[&str]) {
+            for c in codes {
+                self.send(yatate_press, c);
+            }
+        }
+        /// 一欄目だけを並べる。
+        fn col0(&self, f: Yomidasu) -> Vec<String> {
+            self.get(f)
+                .lines()
+                .map(|l| l.split('\t').next().unwrap().to_string())
+                .collect()
+        }
+    }
+    impl Drop for Peji {
+        fn drop(&mut self) {
+            unsafe { yatate_free(self.0) }
         }
     }
 
-    fn shell() -> *mut Shell {
-        yatate_new()
-    }
+    /// けふはよきてんきなり = u d g ^y o 2 ^^ o t ^4
+    const HARE: [&str; 13] = [
+        "KeyU", "KeyD", "KeyG", "Equal", "KeyY", "KeyO", "Digit2", "Equal", "Equal", "KeyO",
+        "KeyT", "Equal", "Digit4",
+    ];
 
     #[test]
     fn 物理位置で原器が打てる() {
-        let h = shell();
-        // 「けふはよきてんきなり」= u d g ^y o 2 ^^ o t ^4
-        for code in [
-            "KeyU", "KeyD", "KeyG", "Equal", "KeyY", "KeyO", "Digit2", "Equal", "Equal", "KeyO",
-            "KeyT", "Equal", "Digit4",
-        ] {
-            press(h, code);
-        }
-        unsafe { yatate_preedit(h) };
-        assert_eq!(out(h), "けふはよきてんきなり");
-        unsafe { yatate_free(h) };
+        let p = Peji::new();
+        p.keys(&HARE);
+        assert_eq!(p.get(yatate_preedit), "けふはよきてんきなり");
     }
 
     #[test]
@@ -509,177 +789,190 @@ mod tests {
         // 「し」は刻印も物理位置も同じなのに配列で別物になる鍵。
         // key で引いてゐたら、ここが「さ」になる。
         for (code, want) in [("Quote", "さ"), ("Semicolon", "し")] {
-            let h = shell();
-            press(h, code);
-            unsafe { yatate_preedit(h) };
-            assert_eq!(out(h), want, "{code}");
-            unsafe { yatate_free(h) };
+            let p = Peji::new();
+            p.keys(&[code]);
+            assert_eq!(p.get(yatate_preedit), want, "{code}");
         }
         // Equal は前置シフト。単体では字を出さず、呑む
-        let h = shell();
-        assert_eq!(press(h, "Equal"), PRESS_SWALLOW);
-        assert_eq!(unsafe { yatate_is_shifted(h) }, 1);
-        unsafe { yatate_free(h) };
+        let p = Peji::new();
+        assert_eq!(p.send(yatate_press, "Equal"), ACT_SWALLOW);
+        assert_eq!(unsafe { yatate_is_shifted(p.0) }, 1);
     }
 
     #[test]
     fn 原器に無い鍵は素通しする() {
-        let h = shell();
+        let p = Peji::new();
         for code in ["Space", "Enter", "Tab", "KeyZ", "ControlLeft"] {
-            assert_eq!(press(h, code), PRESS_PASSTHROUGH, "{code}");
+            assert_eq!(p.send(yatate_press, code), ACT_PASSTHROUGH, "{code}");
         }
-        unsafe { yatate_preedit(h) };
-        assert_eq!(out(h), "", "素通しは状態に触れない");
-        unsafe { yatate_free(h) };
+        assert_eq!(p.get(yatate_preedit), "", "素通しは状態に触れない");
+    }
+
+    /// 変換 → 文節を移す → 区切り → 確定。iOS・Android と同じ手がすべて通る。
+    #[test]
+    fn 変換の手が一通り通る() {
+        let p = Peji::new();
+        p.keys(&HARE);
+        assert_eq!(p.op(0), ACT_UPDATE);
+        assert_eq!(unsafe { yatate_is_henkan(p.0) }, 1);
+        assert_eq!(p.col0(yatate_segments), ["けふは", "よき", "てんきなり"]);
+        assert!(p.get(yatate_candidates).starts_with("今日は\t0\n"));
+        p.op(5);
+        assert_eq!(unsafe { yatate_focus(p.0) }, 1, "注目を移す");
+        p.op(7);
+        assert_eq!(p.col0(yatate_segments)[1], "よきて", "区切りを伸ばす");
+        p.op(6);
+        p.op(4);
+        assert_eq!(p.op(1), ACT_COMMIT);
+        assert_eq!(
+            p.get(yatate_committed),
+            "今日は良き天氣なり",
+            "旧字は確定で定まる"
+        );
+        assert_eq!(p.get(yatate_preedit), "");
     }
 
     #[test]
-    fn 確定は仮名のまま返る() {
-        // 読みを持つた塊として編輯欄へ置くので、ここで旧字へ潰してはいけない
-        let h = shell();
-        for code in ["KeyU", "KeyD"] {
-            press(h, code);
-        }
-        unsafe { yatate_commit(h) };
-        assert_eq!(out(h), "けふ");
-        unsafe { yatate_preedit(h) };
-        assert_eq!(out(h), "", "確定で作業帯が空く");
-        unsafe { yatate_free(h) };
+    fn 打つてゐる間の候補を採れる() {
+        let p = Peji::new();
+        p.send(yatate_kana, "きしやの");
+        let ts = p.col0(yatate_teian);
+        assert_eq!(ts.last().unwrap(), "きしやの", "仮名のままが末尾");
+        let i = ts.iter().position(|t| t == "記者の").unwrap();
+        assert_eq!(unsafe { yatate_take_teian(p.0, i) }, ACT_COMMIT);
+        assert_eq!(p.get(yatate_committed), "記者の");
+        // 確定した文を渡せば、続きが並ぶ
+        p.ask(yatate_set_context, "雨が");
+        assert!(p
+            .get(yatate_teian)
+            .lines()
+            .all(|l| l.contains("\tyosoku\t")));
+        assert_eq!(unsafe { yatate_take_teian(p.0, 99) }, ACT_SWALLOW);
     }
 
     #[test]
-    fn 旧字は差し込むときに定まる() {
-        let h = shell();
-        let s = "今日は良き天気なり";
-        unsafe { yatate_kyuji(h, s.as_ptr(), s.len()) };
-        assert_eq!(out(h), "今日は良き天氣なり");
-        unsafe { yatate_free(h) };
+    fn 現代仮名遣ひは綴りの代案を通つて漢字へ届く() {
+        let p = Peji::new();
+        p.send(yatate_kana, "こんごう");
+        assert!(!p.get(yatate_teian).contains("金剛"), "直には届かない");
+        let i = p
+            .col0(yatate_daian)
+            .iter()
+            .position(|d| d == "こむがう")
+            .unwrap();
+        assert_eq!(
+            unsafe { yatate_take_daian(p.0, i) },
+            ACT_UPDATE,
+            "確定はしない"
+        );
+        assert_eq!(p.get(yatate_preedit), "金剛");
+        assert_eq!(p.get(yatate_swapped_from), "こんごう");
+        assert_eq!(p.op(11), ACT_UPDATE);
+        assert_eq!(p.get(yatate_yomi), "こんごう");
     }
 
     #[test]
-    fn 一字消せる() {
-        let h = shell();
-        press(h, "KeyU");
-        press(h, "KeyD");
-        assert_eq!(unsafe { yatate_backspace(h) }, 1);
-        assert_eq!(unsafe { yatate_backspace(h) }, 0, "空になつた");
-        unsafe { yatate_free(h) };
+    fn 覚えを仕舞つて渡し忘れられる() {
+        let p = Peji::new();
+        assert_eq!(p.send(yatate_naosu, "きしや\t記者"), 1);
+        assert_eq!(unsafe { yatate_oboe_dirty(p.0) }, 1);
+        assert_eq!(unsafe { yatate_oboe_dirty(p.0) }, 0, "読むと降りる");
+        let tsv = p.get(yatate_oboe_tsv);
+        let q = Peji::new();
+        q.ask(yatate_load_oboe, &tsv);
+        q.send(yatate_kana, "きしや");
+        q.op(0);
+        assert!(q.get(yatate_candidates).starts_with("記者\t1\n"));
+        assert_eq!(unsafe { yatate_forget(q.0, 0) }, ACT_UPDATE);
+        assert_eq!(p.send(yatate_forget_pair, "きしや\t記者"), 1);
+        assert_eq!(p.send(yatate_forget_pair, "きしや\t記者"), 0);
+        // 現代仮名遣ひは受けず、綴りを返す。辞書に無い語は頁へ任せる
+        assert_eq!(p.send(yatate_naosu, "きょう\t今日"), 0);
+        assert!(p.out().lines().any(|l| l == "けふ"), "{}", p.out());
+        assert_eq!(p.send(yatate_naosu, "ひろ\t緋呂"), 2);
     }
 
     #[test]
-    fn 取り消せる() {
-        let h = shell();
-        press(h, "KeyU");
-        press(h, "Equal");
-        unsafe { yatate_cancel(h) };
-        unsafe { yatate_preedit(h) };
-        assert_eq!(out(h), "");
-        assert_eq!(unsafe { yatate_is_shifted(h) }, 0);
-        unsafe { yatate_free(h) };
+    fn 教へた語は変換の候補の末尾へ足せる() {
+        let p = Peji::new();
+        p.send(yatate_kana, "ひろ");
+        p.op(0);
+        assert_eq!(p.ask(yatate_offer, "ひろ\t緋呂\n"), "");
+        assert_eq!(p.col0(yatate_candidates).last().unwrap(), "緋呂");
     }
 
     #[test]
-    fn 辞書を引ける() {
-        let h = shell();
-        let y = "けふ";
-        unsafe { yatate_suggest(h, y.as_ptr(), y.len()) };
-        assert_eq!(out(h), "今日\t3488\n"); // 度数 900 → 費用 6000 - log2(900)×256
-
-        // 覚えが無ければ何も出さない（空の候補窓を出さない）
-        let y = "ぷりん";
-        unsafe { yatate_suggest(h, y.as_ptr(), y.len()) };
-        assert_eq!(out(h), "");
-        unsafe { yatate_free(h) };
+    fn 由来と作文と検点が出る() {
+        let p = Peji::new();
+        let y = p.ask(yatate_yurai, "こむがう\t金剛");
+        assert!(y.starts_with("金剛\tこむがう\nruby\t金\tこむ\n"), "{y}");
+        assert!(y.contains("\nsrc\t"), "{y}");
+        assert_eq!(p.ask(yatate_yurai, "こむがう\t"), "");
+        let src = "今日はいい天気です。";
+        let b = p.ask(yatate_bungoka, src);
+        assert!(b.contains("天氣") && !b.contains("です"), "{b}");
+        assert!(p
+            .ask(yatate_bungoka_kaki, src)
+            .lines()
+            .all(|l| l.split('\t').count() == 5));
+        assert!(p
+            .ask(yatate_kenten, src)
+            .lines()
+            .all(|l| l.split('\t').count() == 6));
+        assert_eq!(p.ask(yatate_seiji, "弁護の予定"), "辯護の豫定");
     }
 
     #[test]
-    fn 変換が文節ごとに返る() {
-        let h = shell();
-        let y = "けふはよきてんきなり";
-        unsafe { yatate_convert(h, y.as_ptr(), y.len()) };
-        let text = out(h);
-        let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines.len(), 3);
-        assert!(lines[0].starts_with("けふは\t0\t今日は\t"), "{}", lines[0]);
-        // 仮名のままの控へが必ず在る（位置は末尾とは限らない——後ろに片仮名の控へ・記号が立つ）
-        for line in &lines {
-            let cols: Vec<&str> = line.split('\t').collect();
-            assert!(cols[2..].contains(&cols[0]), "{line}");
-        }
-        unsafe { yatate_free(h) };
-    }
-
-    #[test]
-    fn 氣配が鍵の位置で返る() {
-        let h = shell();
-        press(h, "KeyT"); // な
-        unsafe { yatate_kehai(h) };
-        let text = out(h);
-        assert!(!text.is_empty(), "「な」の後には次の一打の分布がある");
-        for line in text.lines() {
+    fn 墨の氣配が硝子と原器の両方へ落ちる() {
+        let p = Peji::new();
+        p.keys(&["KeyT"]); // な
+        let k = p.get(yatate_kehai);
+        assert!(
+            k.lines()
+                .any(|l| l.starts_with("gyo\t") && l.split('\t').count() == 8),
+            "{k}"
+        );
+        assert!(k.lines().any(|l| l.starts_with("peak\t")), "{k}");
+        let g = p.get(yatate_kehai_genki);
+        assert!(!g.is_empty());
+        for line in g.lines() {
             let (code, ink) = line.split_once('\t').expect("code\\tink");
-            assert!(
-                kagi::genki_of_code(code).is_some(),
-                "原器に無い鍵へ墨を流してゐる: {code}"
-            );
+            assert!(kagi::genki_of_code(code).is_some(), "原器に無い鍵: {code}");
             assert!(ink.parse::<f64>().is_ok(), "{ink}");
         }
-        unsafe { yatate_free(h) };
     }
 
     #[test]
-    fn 配列の図が核から出る() {
-        let h = shell();
-        unsafe { yatate_layout(h) };
-        let text = out(h);
-        let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines.len(), kagi::KAGI.len(), "33 鍵ちやうど");
-
-        let mut first = 0;
-        let mut second = 0;
-        for line in &lines {
-            let cols: Vec<&str> = line.split('\t').collect();
-            assert_eq!(cols.len(), 3, "{line}");
-            assert!(kagi::genki_of_code(cols[0]).is_some(), "{}", cols[0]);
-            if !cols[1].is_empty() {
-                first += 1;
-            }
-            if !cols[2].is_empty() {
-                second += 1;
-            }
-        }
-        assert_eq!(first, FIRST_PLANE.len(), "第一面 30 字");
-        assert_eq!(second, SECOND_PLANE.len(), "第二面 20 字");
-
+    fn 図と面が核から出る() {
+        let p = Peji::new();
+        let text = p.get(yatate_layout);
+        assert_eq!(text.lines().count(), kagi::KAGI.len());
+        assert!(text.lines().all(|l| l.split('\t').count() == 3));
         // 図が実際の打鍵と食ひ違はないこと（頁が写しを持たない理由がここ）
-        assert!(text.contains("Quote\tさ\t"), "Quote は さ");
-        assert!(text.contains("Semicolon\tし\t"), "Semicolon は し");
+        assert!(text.contains("Quote\tさ\t") && text.contains("Semicolon\tし\t"));
         assert!(text.contains("Equal\t\t\n"), "前置シフトは面に字を持たない");
-        unsafe { yatate_free(h) };
+        assert!(p.get(yatate_gojuon).contains("わ\tsei\tわ\tゐ\tう\tゑ\tを"));
+        assert!(p.get(yatate_lines).starts_with("first\tあ\tか"));
+        assert!(p.get(yatate_kigou).lines().count() > 4);
     }
 
     #[test]
-    fn 手綱が無くても落ちない() {
+    fn 手綱が無くても壊れた並びでも落ちない() {
         // JS 側の取り回しを誤つても wasm を落とさない（頁ごと死ぬのを防ぐ）
         let null: *mut Shell = std::ptr::null_mut();
-        assert_eq!(press(null, "KeyA"), PRESS_PASSTHROUGH);
-        assert_eq!(unsafe { yatate_preedit(null) }, 0);
-        assert_eq!(unsafe { yatate_out_len(null) }, 0);
-        assert_eq!(unsafe { yatate_backspace(null) }, 0);
-        unsafe { yatate_cancel(null) };
-        unsafe { yatate_free(null) };
-    }
-
-    #[test]
-    fn 壊れた並びを渡されても落ちない() {
-        let h = shell();
+        unsafe {
+            assert_eq!(yatate_preedit(null), 0);
+            assert_eq!(yatate_out_len(null), 0);
+            assert_eq!(yatate_op(null, 0), ACT_PASSTHROUGH);
+            yatate_free(null);
+        }
+        let p = Peji::new();
         let bad: [u8; 2] = [0xff, 0xfe];
-        assert_eq!(
-            unsafe { yatate_press(h, bad.as_ptr(), bad.len()) },
-            PRESS_PASSTHROUGH
-        );
-        assert_eq!(unsafe { yatate_kyuji(h, bad.as_ptr(), bad.len()) }, 0);
-        assert_eq!(unsafe { yatate_suggest(h, bad.as_ptr(), bad.len()) }, 0);
-        unsafe { yatate_free(h) };
+        unsafe {
+            assert_eq!(yatate_press(p.0, bad.as_ptr(), 2), ACT_PASSTHROUGH);
+            assert_eq!(yatate_bungoka(p.0, bad.as_ptr(), 2), 0);
+            assert_eq!(yatate_press(p.0, std::ptr::null(), 0), ACT_PASSTHROUGH);
+        }
+        assert_eq!(p.op(99), ACT_SWALLOW);
     }
 }

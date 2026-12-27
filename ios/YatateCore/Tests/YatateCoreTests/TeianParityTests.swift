@@ -29,6 +29,7 @@ final class TeianParityTests: XCTestCase {
 
             s.tap(yomi, from: .gyo("あ"))
             XCTAssertEqual(s.suggestions, c["teian"] as? [String], "\(yomi) を打つてゐる間の列")
+            XCTAssertEqual(s.daian, c["daian"] as? [String], "\(yomi) を打つてゐる間の綴りの代案")
             s.pickSuggestion(0)
             XCTAssertEqual(text, c["commit"] as? String, "\(yomi) の先頭を押した時の確定")
             XCTAssertEqual(s.suggestions, c["tsuzuki"] as? [String], "\(yomi) を確定した後の列")

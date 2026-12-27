@@ -11,8 +11,32 @@
 //! ここに在るのは、それを文節の読み（語＋助詞・送り）へ広げる [`bunsetsu_daian`] だけである。
 
 /// 語の読み → 歴史的仮名遣ひの綴りの代案（先頭ほど有力）。漢字は返さない。
+///
+/// 打つてゐる間は一打ごとに同じ文節の読みを何度も引くので、直前に引いた分を覚えておく
+/// （答へは読みだけで決まる。研究用に辞書を差し替へる組み立てでは覚えない）。
 pub fn word_daian(yomi: &str) -> Vec<String> {
-    crate::jisho::tsuzuri_daian(yomi)
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    /// 覚えておく読みの数。超えたら空けて引き直す。
+    const LIMIT: usize = 256;
+    thread_local! {
+        static HIITA: RefCell<HashMap<String, Vec<String>>> = RefCell::new(HashMap::new());
+    }
+    if cfg!(feature = "kenkyu") {
+        return crate::jisho::tsuzuri_daian(yomi);
+    }
+    if let Some(hit) = HIITA.with(|c| c.borrow().get(yomi).cloned()) {
+        return hit;
+    }
+    let out = crate::jisho::tsuzuri_daian(yomi);
+    HIITA.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.len() >= LIMIT {
+            c.clear();
+        }
+        c.insert(yomi.to_string(), out.clone());
+    });
+    out
 }
 
 /// 文節の頭の語の後ろに付く助詞（とその重なり）。代案の切れ目はこれに限る。

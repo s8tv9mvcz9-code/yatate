@@ -124,6 +124,43 @@ impl Henkan {
         out
     }
 
+    /// 打つてゐる間の**綴りの代案** — 何番目の文節の読みを、どの綴りへ差し替へるか。
+    ///
+    /// 変換中は [`Henkan::daian`]（注目文節の分）を見せるので、こちらは仮名の段でだけ立つ。
+    pub fn daian_kana(&self) -> Vec<(usize, String)> {
+        let mut out: Vec<(usize, String)> = Vec::new();
+        if self.phase != Phase::Kana || self.yomi().is_empty() {
+            return out;
+        }
+        let mut scout = Henkan::new();
+        scout.set_context(&self.context);
+        scout.insert_kana(self.yomi());
+        if scout.convert() != Act::Update {
+            return out;
+        }
+        for i in 0..scout.segs.len() {
+            scout.focus = i;
+            for d in scout.daian() {
+                if out.iter().all(|(_, x)| *x != d) {
+                    out.push((i, d));
+                }
+            }
+        }
+        out
+    }
+
+    /// 打つてゐる間の代案を採る — 変換してその文節の読みを差し替へる。**確定はしない**。
+    pub fn take_daian_kana(&mut self, segment: usize, spelling: &str) -> Act {
+        if self.phase != Phase::Kana || self.convert() != Act::Update {
+            return Act::Swallow;
+        }
+        for _ in 0..segment {
+            self.focus_next();
+        }
+        self.swap_yomi(spelling);
+        Act::Update
+    }
+
     /// 打つてゐる間の候補を採る — その形で確定する。`t` は直前の [`Henkan::teian`] の一つ。
     pub fn take_teian(&mut self, t: &Teian) -> Act {
         if self.phase != Phase::Kana {
@@ -223,6 +260,25 @@ mod tests {
         assert_eq!(h.teian()[0].surface, "記者", "選び直した語が頭に来る");
         h.set_learning(false);
         assert_ne!(h.teian()[0].surface, "記者");
+    }
+
+    #[test]
+    fn 打つてゐる間も綴りの代案が立ち押せば漢字へ届く() {
+        let mut h = typed("こんごう");
+        let d = h.daian_kana();
+        assert!(d.contains(&(0, "こむがう".to_string())), "{d:?}");
+        assert_eq!(h.take_daian_kana(0, "こむがう"), Act::Update);
+        assert_eq!((h.preedit().as_str(), h.phase()), ("金剛", Phase::Henkan));
+        // 二文節目の代案は、二文節目へ注目を移して差し替へる
+        let mut h = typed("けふのこんごう");
+        let (i, s) = h
+            .daian_kana()
+            .into_iter()
+            .find(|(_, s)| s == "こむがう")
+            .unwrap();
+        h.take_daian_kana(i, &s);
+        assert_eq!(h.commit(), Act::Commit("今日の金剛".to_string()));
+        assert!(typed("こむがう").daian_kana().is_empty());
     }
 
     #[test]

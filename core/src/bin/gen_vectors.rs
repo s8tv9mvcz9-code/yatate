@@ -418,6 +418,7 @@ fn teian_vectors() -> String {
         "かんがへ",
         "こむがう",
         "こんごう", // 現代仮名遣ひ — 漢字は出ない
+        "がっこうへ", // 同じく — 文節の割れる語
         "きしやの",
         "こゝろ", // 踊り字
         "あめが",
@@ -428,13 +429,19 @@ fn teian_vectors() -> String {
         let mut h = Henkan::new();
         h.insert_kana(yomi);
         let typed = list(&h);
+        let daian: Vec<String> = h
+            .daian_kana()
+            .iter()
+            .map(|(_, d)| format!("\"{}\"", esc(d)))
+            .collect();
+        let daian = daian.join(", ");
         let first = h.teian().swap_remove(0);
         let Act::Commit(text) = h.take_teian(&first) else {
             panic!("{yomi}: 先頭を押しても確定しない");
         };
         h.set_context(&text);
         format!(
-            "  {{\"yomi\": \"{}\",\n   \"teian\": [{typed}],\n   \"commit\": \"{}\",\n   \"tsuzuki\": [{}]}}",
+            "  {{\"yomi\": \"{}\",\n   \"teian\": [{typed}],\n   \"daian\": [{daian}],\n   \"commit\": \"{}\",\n   \"tsuzuki\": [{}]}}",
             esc(yomi),
             esc(&text),
             list(&h)
