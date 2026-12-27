@@ -1486,6 +1486,9 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
         // 古い送り仮名（終はる → 終る・静かに → 静に）を、今の送り方のすぐ後ろに並べる
         // （ssot/kokugo.tsv の「古送り」）。並びの頭は動かさないので、変換の当たり外れは変はらない。
         let furui = okuri::furui(&full).map(|(s, _)| s);
+        // 逆に、辞書が古い送り方しか持たない語（變る・終る。普段の言葉の辞書の「変わる」は わ が読みの は に合はず
+        // 立たない）には、読みに合ふ今の送り方（變はる・終はる）を並べる
+        let ima = okuri::ima_no_yomi(&full, &yomi);
         // 約物の書き方（こころ → こゝろ・色々 → 色〳〵）を、その形のすぐ後ろに並べる
         // （core/src/odoriji.rs・國語の規則表の「踊り字」）。頭の語の中だけで書く。並びの頭は動かさない。
         let odori: Vec<String> = crate::odoriji::kakikae(&surface, &head.yomi)
@@ -1506,7 +1509,7 @@ fn build(nodes: &[PathNode]) -> Bunsetsu {
                 });
             }
         }
-        if let Some(f) = furui {
+        for f in furui.into_iter().chain(ima) {
             let k = to_kyuji(&f);
             if !candidates.iter().any(|c| to_kyuji(&c.surface) == k) {
                 candidates.push(Cand {

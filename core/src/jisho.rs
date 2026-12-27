@@ -611,7 +611,15 @@ fn ka_hiraku(surface: &str) -> Option<String> {
 }
 
 /// 踊り字「々」を前の字に開く（蝶々 → 蝶蝶）。字音の表は字ごとなので。
+/// 新字の「欠」は缺（くゑつ）と欠（けむ・欠伸）を兼ねるので、語で決まる方の字にしてから引く（欠航 → 缺航）。
 fn odori_hiraku(surface: &str) -> String {
+    let seiji;
+    let surface = if surface.contains('欠') {
+        seiji = crate::seiji::to_seiji(surface);
+        seiji.as_str()
+    } else {
+        surface
+    };
     let mut out = String::new();
     let mut prev = None;
     for c in surface.chars() {
