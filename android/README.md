@@ -144,6 +144,9 @@ gh release download android-latest --repo s8tv9mvcz9-code/yatate --pattern 'yata
 adb install -r yatate-android.apk
 ```
 
+CI の debug 署名の鍵は組むたびに替はるので、前に落とした版の上へは入らない
+（`INSTALL_FAILED_UPDATE_INCOMPATIBLE`）。先に前の版を消す。**覚えた変換も一緒に消える。**
+
 そのあと 設定 → システム → 言語と入力 → 画面キーボード →「矢立（文語 IME）」を有効にし、
 入力欄で鍵盤の切替から選ぶ。
 

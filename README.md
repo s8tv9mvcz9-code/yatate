@@ -163,6 +163,7 @@ main に入るたび、GitHub Releases の同じ場所が新しくなる（ど�
 | web | [web-latest](https://github.com/s8tv9mvcz9-code/yatate/releases/tag/web-latest) | 要らない（静的なファイル一式） |
 | Windows | [windows-latest](https://github.com/s8tv9mvcz9-code/yatate/releases/tag/windows-latest) | 未署名 |
 | macOS | [macos-latest](https://github.com/s8tv9mvcz9-code/yatate/releases/tag/macos-latest) | 開発者署名・公証なし（ad-hoc） |
+| 書記（Mac で起こし、LAN の端末のブラウザで開く） | 同じ [macos-latest](https://github.com/s8tv9mvcz9-code/yatate/releases/tag/macos-latest) の `yatate-shoki-macos.zip` | 同上。Foundry の鍵は自分で用意する |
 
 変はつた所に関はる版だけが組まれるので、版ごとに元のコミットが違ふことがある（各リリースの説明に書いてある）。
 揃へるには、main で Android CI・Web Release・Windows CI・Apple CI を手で起こす。
