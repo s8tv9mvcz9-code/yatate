@@ -87,7 +87,9 @@ fn 現代仮名遣ひの読みでは漢字に届かず綴りの代案が出る()
     assert_eq!(compose(&segment("やま")), "山");
     // 月・玄 は合口なので ぐゑつ・ぐゑん だけ。助数詞の 箇月 も同じ
     assert_ne!(compose(&segment("さんかげつ")), "三箇月");
-    assert_eq!(compose(&segment("さんかぐゑつ")), "三箇月");
+    // 三 は -m なので さむ（2026-12-27）
+    assert_eq!(compose(&segment("さむかぐゑつ")), "三箇月");
+    assert_ne!(compose(&segment("さんかぐゑつ")), "三箇月");
     assert!(jisho::tsuzuri_daian("かげつ").contains(&"かぐゑつ".to_string()));
     // 一部だけが現代の綴りでも代案を出す。もう歴史的に書いた所（くわ）は残す
     assert_eq!(jisho::tsuzuri_daian("げんくわん"), ["ぐゑんくわん"]);
@@ -317,4 +319,32 @@ fn 綴りの誤りから語を立てない() {
     // 文語の辞書が別の読みで知つてゐる表記でも、読みが違へば誤りではない
     // （「居室」は「ゐま」で知られてゐるが、「きよしつ」もその読みである）
     assert_eq!(compose(&segment("きよしつ")), "居室");
+}
+
+/// 選べば届く: 古い送り方しか辞書に無い語の今の送り方・缺の合口・青空文庫のルビから足した語。
+/// 足した語は、前から在る語より前に立たない。
+#[test]
+fn 候補に出なかつた語が選べる() {
+    for (yomi, want) in [
+        ("かはる", "變はる"),
+        ("をはる", "終はる"),
+        ("くゑつかう", "缺航"),
+        ("くゑつかむ", "缺陷"),
+        ("ごきげむ", "御機嫌"),
+        ("りういむ", "溜飮"),
+        ("へうぜん", "飄然"),
+    ] {
+        let segs = segment(yomi);
+        assert!(
+            segs.len() == 1
+                && segs[0]
+                    .candidates
+                    .iter()
+                    .any(|c| to_seiji(&c.surface) == want),
+            "{yomi} に {want} が無い: {:?}",
+            segs
+        );
+    }
+    let segs = segment("くろうと");
+    assert_eq!(compose(&segs), "玄人");
 }

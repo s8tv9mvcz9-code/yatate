@@ -7,6 +7,7 @@ Foundry の鍵も費用も要らない。
 
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import socket
@@ -445,6 +446,44 @@ class TestServe(Base):
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read())
 
+    def test_ime(self):
+        # 鍵盤の web 版 — 型・狭い CSP・印での確かめ・縮めて配る・置き場の外へは出ない・LAN の守りは同じ
+        def get(path, headers=None):
+            req = urllib.request.Request(self.base + path, headers=headers or {})
+            try:
+                with urllib.request.urlopen(req) as r:
+                    return r.status, r.headers, r.read()
+            except urllib.error.HTTPError as e:
+                return e.code, e.headers, e.read()
+
+        with tempfile.TemporaryDirectory() as d:
+            old, ya.IME_DIR = ya.IME_DIR, Path(d) / "dist"
+            self.addCleanup(setattr, ya, "IME_DIR", old)
+            code, _, body = get("/ime/")
+            self.assertEqual(code, 404)
+            self.assertIn("web/build.sh", json.loads(body)["error"], "組んでゐなければ、どうすればよいかを返す")
+            ya.IME_DIR.mkdir()
+            (Path(d) / "himitsu.js").write_text("x")
+            (ya.IME_DIR / "index.html").write_text("<!doctype html>矢立", "utf-8")
+            (ya.IME_DIR / "fude.js").write_text("export {}")
+            (ya.IME_DIR / "memo.txt").write_text("x")
+            (ya.IME_DIR / "yatate.wasm").write_bytes(b"\0asm" * 1000)
+
+            code, h, body = get("/ime")   # 斜線の無い番地は /ime/ へ
+            self.assertEqual((code, body.decode("utf-8")), (200, "<!doctype html>矢立"))
+            self.assertNotIn("unsafe-inline", h["Content-Security-Policy"])
+            self.assertTrue(get("/ime/fude.js")[1]["Content-Type"].startswith("text/javascript"))
+            code, h, body = get("/ime/yatate.wasm")
+            self.assertEqual((h["Content-Type"], len(body)), ("application/wasm", 4000))
+            code, h2, small = get("/ime/yatate.wasm", {"Accept-Encoding": "gzip"})
+            self.assertEqual((h2["Content-Encoding"], gzip.decompress(small)), ("gzip", body))
+            self.assertEqual(get("/ime/yatate.wasm", {"If-None-Match": h["ETag"]})[0::2], (304, b""))
+            (ya.IME_DIR / "yatate.wasm").write_bytes(b"\0asm" * 1001)
+            self.assertEqual(get("/ime/yatate.wasm", {"If-None-Match": h["ETag"]})[0], 200, "組み直せば取り直す")
+            for bad in ("/ime/../himitsu.js", "/ime/%2e%2e/himitsu.js", "/ime//etc/passwd", "/ime/memo.txt", "/ime/nai.js"):
+                self.assertEqual(get(bad)[0], 404, bad)
+            self.assertEqual(get("/ime/", {"Host": "evil.example:8788"})[0], 403)
+
     def test_ask_and_guards(self):
         # LAN の私的な番地からは合言葉なしで通る（予算の歯止めはそのまま効く）
         self.ff.script = [text("けふは良き天氣なり。")]
@@ -580,6 +619,95 @@ class TestServe(Base):
         self.assertEqual(code, 200, j)
         self.assertEqual(j["jouchou"]["moods"][0]["id"], "aishu")
         self.assertGreater(j["jouchou"]["strength"], 0)
+
+    def test_genkou_tana(self):
+        # 原稿の頁と棚 — 書く・讀む・食ひ違ひ・消す・戻す。Foundry は呼ばない
+        code, h, body = self.get("/genkou")
+        self.assertEqual(code, 200)
+        self.assertIn("矢立の原稿", body)
+        self.assertIn("script-src 'self' 'wasm-unsafe-eval';", h["Content-Security-Policy"])
+        for n in ya.GENKOU_FILES:
+            code, h, body = self.get("/genkou/" + n)
+            self.assertEqual((code, h["Content-Type"]), (200, ya.GENKOU_FILES[n]))
+            for bad in ("http://", "innerHTML", "eval(") if not n.startswith("oss/") else ("eval(",):
+                self.assertNotIn(bad, body, n)
+        for ng in ("/genkou/../yatate_agent.py", "/genkou/tana.py", "/genkou/test_genkou.mjs"):
+            self.assertEqual(self.get(ng)[0], 404, ng)
+
+        def post(path, b, **hd):
+            req = urllib.request.Request(self.base + "/genkou/" + path, data=json.dumps(b).encode(), headers={"Content-Type": "application/json", **hd}, method="POST")
+            try:
+                with urllib.request.urlopen(req) as r:
+                    return r.status, json.loads(r.read())
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read())
+
+        g = {"v": 1, "dai": "春", "dan": [{"m": "春は曙。", "s": [{"t": "rubi", "s": 0, "e": 1, "y": "はる"}]}]}
+        code, a = post("nokosu", {"id": None, "rev": 0, "genkou": g})
+        self.assertEqual((code, a["rev"]), (200, 1), a)
+        self.assertEqual(json.loads(self.get("/genkou/yomu/" + a["id"])[2])["genkou"], g)
+        code, b = post("nokosu", {"id": a["id"], "rev": 1, "genkou": {**g, "dai": "夏"}})
+        self.assertEqual((code, b["rev"]), (200, 2))
+        # 古い版からは書き潰さない・前の姿は殘る
+        self.assertEqual(post("nokosu", {"id": a["id"], "rev": 1, "genkou": g}), (409, {"error": "別の端末で書き換へられてゐる", "rev": 2}))
+        d = Path(TMP) / "genkou"
+        mae = list((d / "ato" / a["id"]).glob("*.json"))
+        self.assertEqual([json.loads(p.read_text("utf-8"))["genkou"]["dai"] for p in mae], ["春"])
+        self.assertEqual((d / (a["id"] + ".json")).stat().st_mode & 0o777, 0o600)
+        t = json.loads(self.get("/genkou/tana")[2])
+        self.assertTrue(t["konoMac"])
+        self.assertIn(("夏", 4), [(x["dai"], x["ji"]) for x in t["genkou"]])
+        self.assertEqual(post("suteru", {"id": a["id"]})[0], 200)
+        t = json.loads(self.get("/genkou/tana")[2])
+        self.assertNotIn(a["id"], [x["id"] for x in t["genkou"]])
+        self.assertIn(a["id"], [x["id"] for x in t["sute"]])
+        self.assertEqual(post("hirou", {"id": a["id"]})[0], 200)
+        self.assertEqual(json.loads(self.get("/genkou/yomu/" + a["id"])[2])["genkou"]["dai"], "夏")
+        for ng in ("../../ledger", "", None, "0" * 15):
+            self.assertEqual(post("suteru", {"id": ng})[0], 404, ng)
+        self.assertEqual(post("nokosu", {"id": None, "genkou": "x"})[0], 400)
+        self.assertEqual(post("nokosu", {"genkou": g}, Origin="http://evil.example")[0], 403)
+        self.assertEqual(self.ff.seen, [])
+
+    def test_genkou_only_for_allowed_devices(self):
+        # 同じ LAN でも、書記の走る Mac か、一度許した端末しか原稿を開けない（他の頁は今まで通り通す）
+        H = ya.make_handler(lambda: self.k, self.agent_token, [])
+
+        class Yoso(H):  # よその端末から來た事にする
+            def _kono_mac(self):
+                return False
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), Yoso)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.servers.append(srv)
+        yoso = f"http://127.0.0.1:{srv.server_address[1]}"
+        self.assertEqual(self.get("/genkou", base=yoso)[0], 200)  # 頁そのものは開ける（原稿は載つてゐない）
+        self.assertEqual(self.get("/genkou/tana", base=yoso)[0], 401)
+        self.assertEqual(self.get("/genkou/yomu/" + "0" * 16, base=yoso)[0], 401)
+
+        def post(base, path, b):
+            req = urllib.request.Request(base + "/genkou/" + path, data=json.dumps(b).encode(), headers={"Content-Type": "application/json"}, method="POST")
+            try:
+                with urllib.request.urlopen(req) as r:
+                    return r.status, json.loads(r.read())
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read())
+
+        self.assertEqual(post(yoso, "nokosu", {"genkou": {"dan": []}})[0], 401)
+        self.assertEqual(post(yoso, "fuchou", {})[0], 403)  # 數字は Mac の上でだけ出せる
+        t = ya.Tanmatsu(Path(tempfile.mkdtemp(dir=TMP)) / "t.json")
+        f = t.fuchou()
+        self.assertRegex(f, r"^\d{6}$")
+        self.assertIsNone(t.yurusu("x"))
+        kagi = t.yurusu(f)
+        self.assertTrue(t.yoi(kagi))
+        self.assertIsNone(t.yurusu(f))  # 一度だけ
+        self.assertNotIn(kagi, t.path.read_text())  # 鍵そのものは書かない
+        f = t.fuchou()
+        for _ in range(t.AYAMARI):
+            self.assertIsNone(t.yurusu("nope"))
+        self.assertIsNone(t.yurusu(f))  # 誤りが重なれば其の數字は死ぬ
+        self.assertFalse(t.yoi("") or t.yoi(None) or t.yoi("x"))
 
     def test_require_token(self):
         base = self.start(require_token=True)

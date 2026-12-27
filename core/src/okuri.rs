@@ -127,6 +127,34 @@ pub fn imano(surface: &str) -> Vec<(String, usize)> {
     out
 }
 
+/// 古い送り方の表記 `surface` の、読み `yomi` に合ふ今の送り方の形（[`imano`] のうち、尻の仮名が読みの尻と
+/// ちやうど合ひ、漢字の受け持つ読みが残る物）。漢字は `surface` の字体のまま残す。
+///
+/// ```
+/// use yatate_core::okuri::ima_no_yomi;
+/// assert_eq!(ima_no_yomi("変る", "かはる"), ["変はる"]); // 変わる は読みに合はない
+/// assert_eq!(ima_no_yomi("變つて", "かはつて"), ["變はつて"]);
+/// assert!(ima_no_yomi("当てる", "あてる").is_empty()); // 当たてる にしない
+/// ```
+pub fn ima_no_yomi(surface: &str, yomi: &str) -> Vec<String> {
+    let s: Vec<char> = surface.chars().collect();
+    let mut out: Vec<String> = Vec::new();
+    for (m, _) in imano(surface) {
+        let mc: Vec<char> = m.chars().collect();
+        let kana: String = mc.iter().skip_while(|&&c| !is_hira(c)).collect();
+        // 漢字が間に入る形（浮かび上る）は、頭の漢字の後ろの仮名だけでは確かめられないので作らない
+        if kana.is_empty() || !kana.chars().all(is_hira) || !yomi.ends_with(&kana) || yomi == kana {
+            continue;
+        }
+        let k = mc.iter().take_while(|&&c| !is_hira(c)).count();
+        let m: String = s[..k].iter().chain(&mc[k..]).collect();
+        if !out.contains(&m) {
+            out.push(m);
+        }
+    }
+    out
+}
+
 /// 名詞として使つた語の送り仮名を付けない形（志しを → 志を）。
 ///
 /// 「送り仮名の付け方」通則4 の例外の語（`ssot/kokugo.tsv` の「名詞送らず」）で、後ろが助詞か何も無い時

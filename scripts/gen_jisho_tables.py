@@ -10,7 +10,7 @@ gen_jisho_tables.py — 辞書のテキスト成果物から Rust の表を焼�
 
 **このスクリプトはネットワークを使はない。** だから CI の鮮度ゲートで回せる
 （収穫の側 harvest_jisho.py は青空文庫へ通信するので CI では回さない）。
-gen_bigram_tables.py と同じ役回りで、辞書へ広げたものである。
+gen_rensetsu_tables.py と同じ役回りで、辞書へ広げたものである。
 
 ## 二つの出力
 
@@ -19,7 +19,7 @@ gen_bigram_tables.py と同じ役回りで、辞書へ広げたものである�
    CI が `git diff --exit-code` で拾ふ。差分が読める形（テキスト）を保つのが狙ひである。
 2. `core/src/generated/jisho_table.rs` — 実行時パースをしない静的配列。
    キーボード拡張・TSF の in-proc DLL では起動時の仕事を減らしたい
-   （gen_bigram_tables.py が Rust 側で同じ判断をしてゐる）。
+   （gen_rensetsu_tables.py が Rust 側で同じ判断をしてゐる）。
 """
 import os
 import re
@@ -31,6 +31,7 @@ OUT_RUST = os.path.join(ROOT, "core", "src", "generated", "jisho_table.rs")
 AZOOKEY = os.path.join(ROOT, "core", "data", "azookey", "jisho.tsv")
 UNIDIC = os.path.join(ROOT, "core", "data", "jisho_unidic.tsv")
 HOI = os.path.join(ROOT, "ssot", "jisho_hoi.tsv")
+RUBI = os.path.join(ROOT, "core", "data", "jisho_rubi.tsv")
 
 JIRITSU, FUZOKU = "自", "付"
 POS_RUST = {JIRITSU: "Pos::Jiritsu", FUZOKU: "Pos::Fuzoku"}
@@ -213,6 +214,22 @@ def load_unidic(path: str = UNIDIC) -> list:
     return out
 
 
+def load_rubi(path: str = RUBI) -> list:
+    """青空文庫のルビから足した語（scripts/harvest_rubi.py）。(読み, 表記, 品詞, 出所) の並び。"""
+    out = []
+    if not os.path.exists(path):
+        return out
+    with open(path, encoding="utf-8") as f:
+        for lineno, line in enumerate(f, 1):
+            if line.startswith("#") or not line.strip():
+                continue
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) != 4:
+                raise SystemExit(f"{path}:{lineno} 形が違ふ（読み・表記・作品の数・作品 ID）: {line!r}")
+            out.append((parts[0], parts[1], "自", "rubi"))
+    return out
+
+
 def load_hoi(path: str = HOI) -> list:
     """辞書の補遺（ssot/jisho_hoi.tsv・人が書く）。(読み, 表記, 品詞, 出典, 品詞の手本) の並び。
 
@@ -236,7 +253,8 @@ def load_hoi(path: str = HOI) -> list:
 def with_unidic(rows, unidic):
     """文語の辞書に無い UniDic の語を、最も稀な度数（1）で足す（並びは normalize と同じ）。"""
     have = {(y, s) for y, s, _, _ in rows}
-    extra = [(y, s, 1, p) for y, s, p, _ in unidic if (y, s) not in have]
+    # 青空文庫のルビから足した語は度数 0 ＝ 在る語より前に立てない印（core/src/jisho.rs の word_cost）
+    extra = [(y, s, 0 if src == "rubi" else 1, p) for y, s, p, src in unidic if (y, s) not in have]
     return normalize(list(rows) + extra)
 
 
@@ -326,7 +344,7 @@ def main() -> None:
     hoi = load_hoi()
     os.makedirs(os.path.dirname(OUT_RUST), exist_ok=True)
     with open(OUT_RUST, "w", encoding="utf-8") as f:
-        f.write(emit_rust(with_unidic(rows, unidic + [(y, s, p, "hoi") for y, s, p, _, _ in hoi]),
+        f.write(emit_rust(with_unidic(rows, unidic + load_rubi() + [(y, s, p, "hoi") for y, s, p, _, _ in hoi]),
                           meta, azookey_cids(), unidic, hoi))
     print("wrote %s" % os.path.relpath(DATA, ROOT))
     print("wrote %s" % os.path.relpath(OUT_RUST, ROOT))

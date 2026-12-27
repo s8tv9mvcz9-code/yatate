@@ -86,6 +86,7 @@ object Core {
     private external fun nativeFocusRange(ptr: Long): String
     private external fun nativeIsComposing(ptr: Long): Boolean
     private external fun nativeChosen(ptr: Long): Int
+    private external fun nativeKehai(ptr: Long): String
     private external fun nativeGojuon(): String
     private external fun nativeLines(): String
     private external fun nativeYurai(yomi: String, surface: String): String
@@ -166,6 +167,8 @@ object Core {
         val committed: String get() = nativeCommitted(alive())
         val isComposing: Boolean get() = nativeIsComposing(alive())
         val chosen: Int get() = nativeChosen(alive())
+        /// 墨の氣配 — 次の一打の濃淡（iOS・web と同じ核の分布）。
+        val kehai: Kehai get() = parseKehai(nativeKehai(alive()))
 
         /// 注目してゐる文節の候補。無ければ空。
         val candidates: List<String>
@@ -244,6 +247,34 @@ internal fun barItems(
     candidates.take(maxCandidates).forEachIndexed { i, c ->
         add(BarItem(c, BarItem.Kind.CANDIDATE, i))
     }
+}
+
+// ── 墨の氣配 ────────────────────────────────────────────────
+
+/// 次の一打の濃淡。鍵は行の名（あ〜わ）か ん・、・。 で指す。墨は 0…1。
+class Kehai(
+    val ink: Map<String, Float> = emptyMap(),
+    /// 行の中の五段の墨（梯子の下地）。
+    val dan: Map<String, List<Float>> = emptyMap(),
+    /// 筆脈の先（最も濃い鍵）。無地なら null。
+    val peak: String? = null,
+)
+
+/// 核の `ActionField::to_tsv` を読む（iOS の `Kehai.parse` と同じ書式）。知らない行は飛ばす。
+internal fun parseKehai(tsv: String): Kehai {
+    val ink = HashMap<String, Float>()
+    val dan = HashMap<String, List<Float>>()
+    var peak: String? = null
+    for (line in tsv.split('\n')) {
+        val c = line.split('\t')
+        when {
+            c[0] == "peak" && c.size == 3 -> peak = c[2]
+            c[0] == "ink" && c.size == 4 -> c[3].toFloatOrNull()?.let { ink[c[2]] = it }
+            c[0] == "dan" && c.size == 7 ->
+                dan[c[1]] = c.drop(2).map { it.toFloatOrNull() ?: 0f }
+        }
+    }
+    return Kehai(ink, dan, peak)
 }
 
 /// 作業帯の一つと、その場所（作業帯の左端からの画素）。

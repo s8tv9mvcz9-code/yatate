@@ -8,12 +8,16 @@ on:
       - "mcp/**"
       - "agent/**"
       - "core/**"
+      - "web/*.js"
+      - "web/*.css"
       - ".github/workflows/mcp-ci.yml"
   pull_request:
     paths:
       - "mcp/**"
       - "agent/**"
       - "core/**"
+      - "web/*.js"
+      - "web/*.css"
       - ".github/workflows/mcp-ci.yml"
   workflow_dispatch:
 
@@ -85,7 +89,9 @@ jobs:
 
       # 書記の頁（縦書きのチャット）を node だけで走らせる（npm を使はない）
       - name: 書記の頁の試験
-        run: node agent/test_page.mjs
+        run: |
+          node agent/test_page.mjs
+          node agent/genkou/test_genkou.mjs
 
   # 書記の頁と文机を本物の瀏覽器（WebKit・Chromium）で iPhone の縱置き・橫置き、iPad、机の上の畫面に開いて撮り、
   # 畫面の外へはみ出す所が無いかを測る（agent/shots.py）。撮つた繪は成果物「yatate-shots」に上げる。
@@ -126,6 +132,18 @@ jobs:
           YATATE_MCP_BIN: mcp/target/debug/yatate-mcp
         run: python agent/shots.py --out shots
 
+      # 原稿の頁に載る筆（web 版の部品）
+      - name: web 版を組む
+        if: always()
+        run: ./web/build.sh
+
+      # 原稿の頁 — 本物の瀏覽器で打ち、禁則・ふりがな・訓點・カーソルの往復を檢める
+      - name: 原稿の頁を打つて撮る
+        if: always()
+        env:
+          YATATE_SHOTS_FUDE: "1"
+        run: python agent/shots_genkou.py --out shots
+
       - name: 撮つた繪を上げる
         if: always()
         uses: actions/upload-artifact@v4
@@ -133,3 +151,25 @@ jobs:
           name: yatate-shots
           path: shots/
           if-no-files-found: warn
+
+  # 書記が /ime/ に出す鍵盤（web/）を、LAN の番地で本物のブラウザに開いて打つ。書記の頁の入力欄にも付けてみる。
+  ime:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust ツールチェーン（wasm ターゲットつき）
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add wasm32-unknown-unknown
+
+      - name: LAN の番地で開いて打つ
+        working-directory: web
+        env:
+          CHROME_HEADLESS: "1"
+        run: |
+          ./build.sh
+          "$CHROMEWEBDRIVER/chromedriver" --port=4455 &
+          for _ in $(seq 50); do curl -sf localhost:4455/status >/dev/null && break; sleep 0.2; done
+          python3 lan.py node test_page.mjs http://localhost:4455

@@ -118,29 +118,35 @@ fn kehai_vectors() -> String {
     );
     let _ = write!(out, " \"min_evidence\": {MIN_EVIDENCE},\n \"cases\": [\n");
 
-    // 開始（^）・高頻度の仮名・体系外の字・表に無い字、を代表として並べる
-    let probes: Vec<Option<char>> = vec![
-        None,
-        Some('か'),
-        Some('い'),
-        Some('な'),
-        Some('り'),
-        Some('つ'),
-        Some('ゐ'),
-        Some('が'),
-        Some('ん'),
-        Some('。'),
-        Some('々'),
-        Some('A'),
+    // 文の頭・正かなの道・確定した文の続き・句点の後・体系外の字、を代表として並べる
+    let probes = [
+        "",
+        "か",
+        "け",
+        "けふ",
+        "てふ",
+        "くわ",
+        "くわん",
+        "かんが",
+        "さう",
+        "こむが",
+        "してゐ",
+        "で",
+        "が",
+        "ん",
+        "ちょっ",
+        "こゝ",
+        "、",
+        "行く。",
+        "私",
+        "私は",
+        "A",
     ];
 
     let mut cases: Vec<String> = Vec::new();
     for p in probes {
-        let f = kehai::field(p);
-        let prev = match p {
-            Some(c) => format!("\"{}\"", esc(&c.to_string())),
-            None => "null".to_string(),
-        };
+        let f = kehai::field_after(p);
+        let prev = format!("\"{}\"", esc(p));
         let ink: Vec<String> = f
             .ink
             .iter()

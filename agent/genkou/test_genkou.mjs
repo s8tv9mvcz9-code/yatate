@@ -1,0 +1,136 @@
+// 原稿の形と青空文庫の注記の試験（node だけ）。  node agent/genkou/test_genkou.mjs
+import assert from "node:assert/strict";
+import * as K from "./katachi.js";
+import * as A from "./aozora.js";
+import { wariate, sunpou, YOSHI } from "./kumi.js";
+import { kakikaheru } from "./fudegami.js";
+
+const P = (p, o) => ({ p, o });
+
+// ── 印は字に付いて動く ──
+let d = K.dan("金剛の如し", [{ t: "rubi", s: 0, e: 2, y: "こむがう" }, { t: "okuri", s: 3, y: "キ" }]);
+assert.deepEqual(K.kaeru(d, 0, 0, "この").s, [{ t: "rubi", s: 2, e: 4, y: "こむがう" }, { t: "okuri", s: 5, y: "キ" }]);
+assert.deepEqual(K.kaeru(d, 2, 2, "石").s[0], { t: "rubi", s: 0, e: 2, y: "こむがう" }, "直後に打つてもふりがなは伸びない");
+assert.deepEqual(K.kaeru(d, 1, 1, "色").s.map((x) => x.t), ["okuri"], "中を割れば其の印は外れる");
+assert.deepEqual(K.kaeru(d, 3, 4).s.map((x) => x.t), ["rubi"], "字を消せば其の字の印も消える");
+let [a, b] = K.waru(d, 2);
+assert.deepEqual([a.m, a.s.length, b.m, b.s[0].s], ["金剛", 1, "の如し", 1]);
+assert.deepEqual(K.tsunagu(a, b), d);
+// 𠮟（サロゲートの組）でも字を割らない
+d = K.tsukeru(K.dan("𠮟責す"), 0, 3, { t: "tate" });
+assert.deepEqual(d.s, [{ t: "tate", s: 0 }]);
+assert.deepEqual(K.tsukeru(K.dan("𠮟責"), 0, 2, { t: "kaeri", k: "レ" }).s, [{ t: "kaeri", s: 0, k: "レ" }]);
+// 付け直しは置き換へ、空は外す
+d = K.tsukeru(K.dan("今日"), 0, 2, { t: "rubi", y: "けふ" });
+assert.equal(K.tsukeru(d, 0, 2, { t: "rubi", y: "こむにち" }).s[0].y, "こむにち");
+assert.equal(K.tsukeru(d, 0, 2, { t: "rubi", y: "" }).s.length, 0);
+assert.deepEqual(K.dan("a", [{ t: "rubi", s: 0, e: 9, y: "x" }, { t: "kaeri", s: 0, k: "変" }, { t: "zz", s: 0 }]).s, [], "壞れた印は落とす");
+
+// ── 範圍の置き換へ ──
+let ds = [K.dan("春はあけぼの"), K.dan("夏は夜")];
+let r = K.okikaheru(ds, P(0, 2), P(1, 2), "");
+assert.deepEqual([r.dan.map((x) => x.m), r.caret], [["春は夜"], P(0, 2)]);
+r = K.okikaheru(ds, P(0, 2), P(0, 2), "\n");
+assert.deepEqual([r.dan.map((x) => x.m), r.caret], [["春は", "あけぼの", "夏は夜"], P(1, 0)]);
+assert.equal(r.dan[2], ds[1], "觸らない段は同じ物のまま");
+r = K.okikaheru(ds, P(1, 3), P(1, 3), "。\n秋は夕暮。\n冬は");
+assert.deepEqual(r.dan.map((x) => x.m), ["春はあけぼの", "夏は夜。", "秋は夕暮。", "冬は"]);
+
+// ── 讀みの割り出し — 一通りに決まる時だけ ──
+const w = (h, y) => K.yomiwari(h, y).map((x) => [h.slice(x.s, x.e), x.y]);
+assert.deepEqual(w("今日は良い天氣", "けふはよいてんき"), [["今日", "けふ"], ["良", "よ"], ["天氣", "てんき"]]);
+assert.deepEqual(w("考へる", "かんがへる"), [["考", "かんが"]]);
+assert.deepEqual(w("コップの水", "こつぷのみづ"), [], "合はなければ付けない");
+assert.deepEqual(w("母は葉", "ははははは"), [], "二通りに割れるなら付けない");
+assert.deepEqual(w("かな", "かな"), []);
+
+// ── 數へる・探す ──
+assert.deepEqual(K.kazu([K.dan("あ".repeat(41)), K.dan("")]), { ji: 41, gyou: 4, mai: 1 });
+assert.deepEqual(K.sagasu([K.dan("花の花")], "花"), [{ p: 0, s: 0, e: 1 }, { p: 0, s: 2, e: 3 }]);
+assert.equal(K.sagashikaheru([K.dan("花の花")], "花", "櫻花").dan[0].m, "櫻花の櫻花");
+
+// ── 紙へ寫して讀み戻す（ProseMirror の文書との往復。畫面は要らない）──
+const { danNode, nodeDan } = await import("./shimen.js");
+for (const g of ["自［＃二］女王國［＃一］東度［＃レ］海千餘里。", "｜未《いま》［＃「未」の左に「ザル」のルビ］［＃（ダ）］［＃レ］知［＃（ラ）］。", "［＃２字下げ］山際《やまぎは》、少《すこ》し", "［＃地付き］令和八年12［＃「12」は縦中横］月"]) {
+  const d = A.yomuDan(g);
+  for (const rubi of ["nashi", "eranda", "sou"]) assert.deepEqual(nodeDan(danNode(d, rubi)), { d, naosu: false }, g);
+}
+const kon = danNode(A.yomuDan("金剛《こむがう》石"), "eranda");
+assert.deepEqual(nodeDan(kon.cut(1)), { d: K.dan("剛石"), naosu: true }, "字の缺けたふりがなは外れる");
+assert.deepEqual(nodeDan(kon.cut(0, 2)).d.s, [{ t: "rubi", s: 0, e: 2, y: "こむがう" }]);
+
+// ── 青空文庫の注記（『注記一覧』訓点の例のまま往復する）──
+for (const g of [
+  "自［＃二］女王國［＃一］東度［＃レ］海千餘里。",
+  "而敬‐［＃二］祭天神地祇［＃一］。",
+  "山城［＃（ノ）］國久世［＃（ノ）］郡水主［＃（ニ）］坐［＃（ス）］",
+  "噛［＃（テ）］［＃二］古人貧交行［＃（ノ）］之詩［＃（ヲ）］［＃一］吐［＃（テ）］而戯序［＃（ス）］",
+  "未［＃「未」の左に「ザル」のルビ］［＃（ダ）］［＃レ］若［＃（カ）］［＃二］",
+  "花不［＃一レ］見",
+  "青空文庫《あおぞらぶんこ》",
+  "霧の｜ロンドン警視庁《スコットランドヤード》",
+  "米機Ｂ29［＃「29」は縦中横］",
+  "［＃３字下げ］灰いろの抽象の世に住まんには",
+  "［＃地付き］（この日記終り）",
+  "知らない注記［＃ここに圖］は殘す",
+  "※［＃始め二重山括弧、1-1-52］括弧※［＃終わり二重山括弧、1-1-53］",
+]) assert.equal(A.kakuDan(A.yomuDan(g)), g);
+let t = A.yomuDan("而敬‐［＃二］祭天神地祇［＃一］。");
+assert.equal(t.m, "而敬祭天神地祇。");
+assert.deepEqual(t.s, [{ t: "kaeri", s: 1, k: "二" }, { t: "tate", s: 1 }, { t: "kaeri", s: 6, k: "一" }]);
+// Unicode の漢文の字でも出し入れできる
+assert.equal(A.kakuDan(t, { kanbun: "unicode" }), "而敬㆐㆓祭天神地祇㆒。");
+assert.deepEqual(A.yomuDan("而敬㆐㆓祭天神地祇㆒。"), t);
+assert.deepEqual(A.yomuDan("花不㆒㆑見").s, [{ t: "kaeri", s: 1, k: "一レ" }]);
+// ふりがなと訓點が同じ字に在つても別々に殘る
+t = A.yomuDan("｜未《いま》［＃「未」の左に「ザル」のルビ］［＃（ダ）］［＃レ］來《きた》［＃（ラ）］");
+assert.deepEqual(t.s.map((x) => x.t), ["rubi", "hidari", "okuri", "kaeri", "rubi", "okuri"]);
+assert.deepEqual(A.yomuDan(A.kakuDan(t)), t);
+// 竪點を熟語のふりがなの中に
+t = A.yomuDan("｜所‐［＃二］以《ゆゑん》走［＃（ル）］");
+assert.equal(t.m, "所以走");
+assert.deepEqual(A.yomuDan(A.kakuDan(t)), t);
+// 打つた讀みは、總ルビの時だけふりがなとして出る
+t = K.dan("今日も", [{ t: "yomi", s: 0, e: 2, y: "けふ" }]);
+assert.equal(A.kakuDan(t), "今日も");
+assert.equal(A.kakuDan(t, { yomi: true }), "今日《けふ》も");
+// 本文の頭・凡例・字下げの圍み・改丁
+const HAN = "-".repeat(55);
+t = A.yomu(`題\n作者\n\n${HAN}\n【テキスト中に現れる記号について】\n《》：ルビ\n${HAN}\n\n春《はる》は曙\n［＃ここから２字下げ］\n夏は夜\n［＃ここで字下げ終わり］\n［＃改丁］\n秋は夕暮\n`);
+assert.deepEqual([t.dai, t.saku, t.dan.map((x) => [x.m, x.j || 0, !!x.k])], ["題", "作者", [["春は曙", 0, false], ["夏は夜", 2, false], ["秋は夕暮", 0, true]]]);
+assert.equal(A.yomu("只の文\n二行目").dai, "");
+assert.equal(A.hodoku(new Uint8Array([0x8f, 0x74])), "春");
+assert.equal(A.hodoku(new TextEncoder().encode("春")), "春");
+
+// ── 仕舞ふ形 ──
+let g = K.kiyomeru({ dai: "試", han: { jizume: 999, kei: "x", keiro: "ai" }, dan: [{ m: "あ\nい", s: [null, { t: "rubi", s: 0, e: 1, y: "x" }], j: 2 }, 3] });
+assert.deepEqual([g.han.jizume, g.han.kei, g.han.keiro, g.dan.length, g.dan[0].m, g.dan[0].j], [60, "gyou", "ai", 1, "あい", 2]);
+assert.deepEqual(K.kiyomeru(JSON.parse(JSON.stringify(g))), g);
+assert.equal(K.kiyomeru(null).dan.length, 1);
+// 頁割り — 段の行數から頁へ。畫面は要らない
+{
+  const w = (ns, gyou) => wariate(ns.map((n) => (typeof n === "number" ? { n } : n)), gyou).map((m) => m.map((x) => [x.p, x.a, x.b]));
+  assert.deepEqual(w([3, 9, 1], 5), [[[0, 0, 3], [1, 0, 2]], [[1, 2, 7]], [[1, 7, 9], [2, 0, 1]]]);
+  assert.deepEqual(w([5, 5], 5), [[[0, 0, 5]], [[1, 0, 5]]]);                        // 丁度で白い頁を作らない
+  assert.deepEqual(w([4, { n: 1, h: true }, 3], 5), [[[0, 0, 4]], [[1, 0, 1], [2, 0, 3]]]);   // 見出しは次の行と離さない
+  assert.deepEqual(w([1, { n: 1, k: true }], 5), [[[0, 0, 1]], [], [[1, 0, 1]]]);    // 改丁は次の丁の表から
+  assert.deepEqual(w([{ n: 1, k: true }], 5), [[[0, 0, 1]]]);                         // 初めの改丁で白紙を出さない
+  assert.deepEqual(w([5, 5, { n: 1, k: true }], 5).length, 3);
+  for (const yoshi of Object.keys(YOSHI)) for (const [jizume, gyou] of [[20, 10], [40, 18], [5, 3], [60, 30]]) {
+    const s = sunpou({ yoshi, jizume, gyou }), mm = 96 / 25.4;
+    assert.ok(s.okuri * gyou <= (s.w - 2 * s.soba) * mm + 0.01 && s.ji * (jizume + 0.62) + 6 <= (s.h - s.ten - s.chi) * mm + 0.01, `${yoshi} ${jizume}×${gyou} が餘白へはみ出す`);
+  }
+}
+
+// 文語への書き換へ — 變はらない所の印は殘る
+{
+  const d = A.yomuDan("雪《ゆき》は白い。山《やま》も白い。後の文《ふみ》");
+  const mae = "雪は白い。山も白い。";
+  const r = kakikaheru(d, mae, "雪は白し。山も白し。");
+  assert.equal(r.m, "雪は白し。山も白し。後の文");
+  assert.deepEqual(r.s.map((x) => [r.m.slice(x.s, x.e), x.y]), [["雪", "ゆき"], ["山", "やま"], ["文", "ふみ"]]);
+  assert.equal(kakikaheru(d, mae, mae), d);
+  assert.equal(kakikaheru(d, mae, "雪白し").m, "雪白し後の文");      // 文の數が變はつても字は合ふ
+}
+
+console.log("原稿の形の試験: 全て通つた");

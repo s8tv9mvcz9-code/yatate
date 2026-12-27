@@ -1,7 +1,7 @@
 {
  "_comment": "自動生成（cargo run --bin gen-vectors）— 手で編集しないこと。核（core/src/bunsetsu.rs・core/src/jisho.rs）がロジックの SSOT である。",
  "source": "core/src/bunsetsu.rs",
- "jisho_entries": 11948, "max_yomi_chars": 16,
+ "jisho_entries": 13654, "max_yomi_chars": 16,
  "queries": [
   {"query": "けふはよきてんきなり",
    "yomi_list": ["けふは", "よき", "てんきなり"],
@@ -21,7 +21,7 @@
     {"yomi": "やまの", "chosen": 0,
      "candidates": [{"surface": "山の", "cost": 3019, "in_jisho": true}, {"surface": "病まの", "cost": 4645, "in_jisho": true}, {"surface": "止まの", "cost": 4836, "in_jisho": true}, {"surface": "やまの", "cost": 4904, "in_jisho": true}, {"surface": "ヤマの", "cost": 5295, "in_jisho": true}, {"surface": "耶麻の", "cost": 5410, "in_jisho": true}, {"surface": "疚の", "cost": 6544, "in_jisho": true}, {"surface": "山野", "cost": 6544, "in_jisho": true}, {"surface": "ヤマノ", "cost": 28000, "in_jisho": false}]},
     {"yomi": "うへに", "chosen": 0,
-     "candidates": [{"surface": "上に", "cost": 2933, "in_jisho": true}, {"surface": "うへに", "cost": 4835, "in_jisho": true}, {"surface": "ウヘニ", "cost": 28000, "in_jisho": false}]},
+     "candidates": [{"surface": "上に", "cost": 2933, "in_jisho": true}, {"surface": "うへに", "cost": 4835, "in_jisho": true}, {"surface": "上方に", "cost": 7101, "in_jisho": true}, {"surface": "ウヘニ", "cost": 28000, "in_jisho": false}]},
     {"yomi": "くも", "chosen": 1,
      "candidates": [{"surface": "組も", "cost": 4654, "in_jisho": true}, {"surface": "雲", "cost": 4694, "in_jisho": true}, {"surface": "蜘蛛", "cost": 5182, "in_jisho": true}, {"surface": "汲も", "cost": 5361, "in_jisho": true}, {"surface": "くも", "cost": 5850, "in_jisho": true}, {"surface": "曇", "cost": 6021, "in_jisho": true}, {"surface": "クモ", "cost": 6525, "in_jisho": true}, {"surface": "酌も", "cost": 7123, "in_jisho": true}]},
     {"yomi": "あり", "chosen": 0,
@@ -32,9 +32,9 @@
    "compose": "花の色は美しき", "commit": "花の色は美しき",
    "segments": [
     {"yomi": "はなの", "chosen": 0,
-     "candidates": [{"surface": "花の", "cost": 3101, "in_jisho": true}, {"surface": "鼻の", "cost": 3670, "in_jisho": true}, {"surface": "ハナの", "cost": 4581, "in_jisho": true}, {"surface": "はなの", "cost": 4647, "in_jisho": true}, {"surface": "春夏の", "cost": 4673, "in_jisho": true}, {"surface": "華の", "cost": 4720, "in_jisho": true}, {"surface": "端の", "cost": 5281, "in_jisho": true}, {"surface": "花野", "cost": 6395, "in_jisho": true}, {"surface": "ハナノ", "cost": 28000, "in_jisho": false}]},
+     "candidates": [{"surface": "花の", "cost": 3101, "in_jisho": true}, {"surface": "鼻の", "cost": 3670, "in_jisho": true}, {"surface": "ハナの", "cost": 4581, "in_jisho": true}, {"surface": "はなの", "cost": 4647, "in_jisho": true}, {"surface": "春夏の", "cost": 4673, "in_jisho": true}, {"surface": "華の", "cost": 4720, "in_jisho": true}, {"surface": "端の", "cost": 5281, "in_jisho": true}, {"surface": "鼻汁の", "cost": 8300, "in_jisho": true}, {"surface": "花野", "cost": 8300, "in_jisho": true}, {"surface": "ハナノ", "cost": 28000, "in_jisho": false}]},
     {"yomi": "いろは", "chosen": 1,
-     "candidates": [{"surface": "いろは", "cost": 2757, "in_jisho": true}, {"surface": "色は", "cost": 3525, "in_jisho": true}, {"surface": "居ろは", "cost": 4748, "in_jisho": true}, {"surface": "入ろは", "cost": 4812, "in_jisho": true}, {"surface": "情婦は", "cost": 5143, "in_jisho": true}, {"surface": "要ろは", "cost": 5206, "in_jisho": true}, {"surface": "射ろは", "cost": 5617, "in_jisho": true}, {"surface": "煎ろは", "cost": 6165, "in_jisho": true}, {"surface": "鋳ろは", "cost": 6216, "in_jisho": true}, {"surface": "炒ろは", "cost": 6253, "in_jisho": true}, {"surface": "イロは", "cost": 6414, "in_jisho": true}, {"surface": "情人は", "cost": 6544, "in_jisho": true}, {"surface": "辭は", "cost": 6544, "in_jisho": true}, {"surface": "色葉", "cost": 6842, "in_jisho": true}, {"surface": "彩葉", "cost": 6900, "in_jisho": true}, {"surface": "イロハ", "cost": 28000, "in_jisho": false}]},
+     "candidates": [{"surface": "いろは", "cost": 2757, "in_jisho": true}, {"surface": "色は", "cost": 3525, "in_jisho": true}, {"surface": "居ろは", "cost": 4748, "in_jisho": true}, {"surface": "入ろは", "cost": 4812, "in_jisho": true}, {"surface": "情婦は", "cost": 5143, "in_jisho": true}, {"surface": "要ろは", "cost": 5206, "in_jisho": true}, {"surface": "射ろは", "cost": 5617, "in_jisho": true}, {"surface": "煎ろは", "cost": 6165, "in_jisho": true}, {"surface": "鋳ろは", "cost": 6216, "in_jisho": true}, {"surface": "炒ろは", "cost": 6253, "in_jisho": true}, {"surface": "イロは", "cost": 6414, "in_jisho": true}, {"surface": "情人は", "cost": 6544, "in_jisho": true}, {"surface": "辭は", "cost": 6544, "in_jisho": true}, {"surface": "色彩は", "cost": 7237, "in_jisho": true}, {"surface": "顔色は", "cost": 7237, "in_jisho": true}, {"surface": "色葉", "cost": 7237, "in_jisho": true}, {"surface": "彩葉", "cost": 7237, "in_jisho": true}, {"surface": "イロハ", "cost": 28000, "in_jisho": false}]},
     {"yomi": "うつくしき", "chosen": 0,
      "candidates": [{"surface": "美しき", "cost": 4507, "in_jisho": true}, {"surface": "うつくしき", "cost": 6442, "in_jisho": true}, {"surface": "ウツクシキ", "cost": 42000, "in_jisho": false}]}
    ]},
@@ -129,9 +129,9 @@
    ]},
   {"query": "でんしゃがおくれています",
    "yomi_list": ["でんしゃが", "おくれています"],
-   "compose": "出んしゃが遅れています", "commit": "出んしゃが遲れています",
+   "compose": "でんしゃが遅れています", "commit": "でんしゃが遲れています",
    "segments": [
-    {"yomi": "でんしゃが", "chosen": 0,
+    {"yomi": "でんしゃが", "chosen": 1,
      "candidates": [{"surface": "出んしゃが", "cost": 3395, "in_jisho": true}, {"surface": "でんしゃが", "cost": 4774, "in_jisho": true}, {"surface": "殿しゃが", "cost": 7812, "in_jisho": true}, {"surface": "伝しゃが", "cost": 7936, "in_jisho": true}, {"surface": "デンしゃが", "cost": 8111, "in_jisho": true}, {"surface": "電しゃが", "cost": 8235, "in_jisho": true}, {"surface": "傅しゃが", "cost": 8891, "in_jisho": true}, {"surface": "田しゃが", "cost": 9515, "in_jisho": true}, {"surface": "デンシャガ", "cost": 42000, "in_jisho": false}]},
     {"yomi": "おくれています", "chosen": 0,
      "candidates": [{"surface": "遅れています", "cost": 4454, "in_jisho": true}, {"surface": "送れています", "cost": 6526, "in_jisho": true}, {"surface": "贈れています", "cost": 7195, "in_jisho": true}, {"surface": "後れています", "cost": 9505, "in_jisho": true}, {"surface": "起くれています", "cost": 11823, "in_jisho": true}, {"surface": "おくれています", "cost": 28000, "in_jisho": false}, {"surface": "オクレテイマス", "cost": 56000, "in_jisho": false}]}

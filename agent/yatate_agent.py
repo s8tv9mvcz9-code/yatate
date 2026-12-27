@@ -24,6 +24,8 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
+import gzip
+import hashlib
 import hmac
 import ipaddress
 import json
@@ -38,6 +40,9 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from tana import Kuichigai, Nai, Tana, Tanmatsu  # noqa: E402
 
 VERSION = "0.2.0"
 MCP_VERSION = "2026-07-28"
@@ -935,7 +940,54 @@ LAN_SUFFIXES = (".local", ".lan", ".home.arpa", ".internal", ".localhost")
 # 文机は画像を使はない（img-src も要らない）。sandbox の文机の起源は不透明（null）なので、connect-src 'self' が
 # 受け継がれても、/ask・/tool は Origin の検めで断る（文机の道具は必ず頁が取り次ぐ）。
 # font-src 'self' — 康熙字典の字形の書體（一點明體）を同じ番地の /font/kouki.ttf から讀む（#40）。
-CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'self'; font-src 'self'"
+# script-src・style-src の 'self' と 'wasm-unsafe-eval' は、筆（/ime/fude.js と其の形と核の wasm）の分。同じ番地が
+# 腳本として返すのは /ime/ の file だけで、/fudezukue は text/plain＋nosniff なので腳本にならない。
+CSP = "default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'self'; font-src 'self'"
+
+# 鍵盤の web 版（web/build.sh の組んだ web/dist）を /ime/ に出す。書記の頁も此処から筆（fude.js）を讀む。
+# 埋め込みの腳本は無いので 'unsafe-inline' は要らない。
+IME_DIR = Path(os.environ.get("YATATE_AGENT_IME") or Path(__file__).resolve().parent.parent / "web" / "dist")
+IME_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src 'self'; img-src data:; base-uri 'none'; form-action 'self'"
+# 型は自分で持つ — mimetypes は Mac の設定で變はり、wasm・js の型が違ふとブラウザは走らせない
+IME_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+             ".css": "text/css; charset=utf-8", ".wasm": "application/wasm"}
+_ime_cache: Dict[str, Tuple[Tuple[int, int], str, bytes, bytes]] = {}
+_ime_lock = threading.Lock()
+
+
+def ime_file(name: str) -> Optional[Tuple[str, str, bytes, bytes]]:
+    """/ime/ の file 一つ — (型, 印, 中身, gzip した中身)。無ければ None。
+
+    平らな置き場の決まつた型の名だけを通す（`..` や下の階へは行けない）。wasm は 18MB あるので、縮めた物と
+    印（ETag）を覚えておき、組み直されたら作り直す。
+    """
+    name = name or "index.html"
+    ctype = IME_TYPES.get(Path(name).suffix)
+    if ctype is None or not re.fullmatch(r"[a-z_]+\.[a-z]+", name):
+        return None
+    try:
+        with _ime_lock:
+            st = (IME_DIR / name).stat()
+            key = (st.st_mtime_ns, st.st_size)
+            hit = _ime_cache.get(name)
+            if hit is None or hit[0] != key:
+                raw = (IME_DIR / name).read_bytes()
+                hit = (key, '"' + hashlib.sha256(raw).hexdigest()[:20] + '"', raw, gzip.compress(raw, 6, mtime=0))
+                _ime_cache[name] = hit
+    except OSError:
+        return None
+    return ctype, hit[1], hit[2], hit[3]
+
+# 原稿の頁（agent/genkou/）。腳本は同じ番地のファイルだけで、埋め込みの腳本は走らせない
+# 'wasm-unsafe-eval' は筆（/ime/fude.js）の核の分。頁に腳本を埋め込まないので 'unsafe-inline' は要らない。
+GENKOU_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+GENKOU_DIR = Path(__file__).with_name("genkou")
+GENKOU_FILES = {
+    "genkou.css": "text/css; charset=utf-8",
+    **{n: "text/javascript; charset=utf-8" for n in ("genkou.js", "shimen.js", "katachi.js", "aozora.js", "oku.js", "kumi.js", "fudegami.js", "oss/prosemirror.js")},
+    "oss/LICENSES.txt": "text/plain; charset=utf-8",
+}
+MAX_GENKOU = 8 * 1024 * 1024
 
 # 文机（iframe）から頁を通して呼べる道具 — どれも核の中で決まる読むだけの道具で、費用は掛からない
 PAGE_TOOLS = ("henkan", "hokan", "sakubun", "kenten", "kyuji", "jibiki", "yurai", "kehai", "jouchou", "jigata", "fudezukue")
@@ -989,8 +1041,12 @@ def make_handler(
     extra: List[Any],
     require_token: bool = False,
     hosts: Optional[List[str]] = None,
+    genkou: Optional[Path] = None,
 ):
     hosts = hosts or []
+    genkou = genkou or Path(os.environ.get("YATATE_GENKOU") or CONFIG_DIR / "genkou").expanduser()
+    tana = Tana(genkou)
+    tanmatsu = Tanmatsu(genkou / ".tanmatsu.json")
 
     class H(BaseHTTPRequestHandler):
         server_version = "yatate-agent/" + VERSION
@@ -999,18 +1055,40 @@ def make_handler(
             sys.stderr.write(f"yatate-agent: {self.address_string()} {self.command} {self.path.split('?')[0]}\n")
 
         def _send(self, code: int, body: bytes, ctype: str = "application/json; charset=utf-8",
-                  cache: str = "no-store") -> None:
+                  cache: str = "no-store", csp: str = CSP, more: Optional[Dict[str, str]] = None) -> None:
             self.send_response(code)
             self.send_header("Content-Type", ctype)
-            self.send_header("Content-Length", str(len(body)))
+            if code != 304:
+                self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", cache)
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Security-Policy", CSP)
+            self.send_header("Content-Security-Policy", csp)
+            for k, v in (more or {}).items():
+                self.send_header(k, v)
             self.end_headers()
             self.wfile.write(body)
 
         def _json(self, code: int, obj: Any) -> None:
             self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"))
+
+        def _ime(self, name: str) -> None:
+            f = ime_file(name)
+            if f is None:
+                if (IME_DIR / "index.html").is_file():
+                    self._json(404, {"error": "無い"})
+                else:
+                    self._json(404, {"error": "鍵盤の web 版がまだ組まれてゐない（Mac で ./web/build.sh を一度走らせる）"})
+                return
+            ctype, tag, raw, small = f
+            # 開くたびに印だけを確かめ、變はつてゐなければ中身は送らない（LAN の http では service worker が使へない）
+            more = {"ETag": tag, "Vary": "Accept-Encoding"}
+            if tag in (self.headers.get("If-None-Match") or ""):
+                self._send(304, b"", ctype, "no-cache", IME_CSP, more)
+                return
+            if "gzip" in (self.headers.get("Accept-Encoding") or ""):
+                more["Content-Encoding"] = "gzip"
+                raw = small
+            self._send(200, raw, ctype, "no-cache", IME_CSP, more)
 
         def _guard(self) -> bool:
             if not peer_ok(self.client_address[0], extra):
@@ -1029,14 +1107,94 @@ def make_handler(
             given = a[7:].strip() if a[:7].lower() == "bearer " else ""
             return bool(given) and hmac.compare_digest(given.encode(), token.encode())
 
+        def _kono_mac(self) -> bool:
+            """書記の走る機械の上の瀏覽器からか。"""
+            try:
+                ip = ipaddress.ip_address(self.client_address[0])
+            except ValueError:
+                return False
+            if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+                ip = ip.ipv4_mapped
+            return ip.is_loopback
+
+        def _genkou_yoi(self) -> bool:
+            """原稿の讀み書き — LAN の内でも、此の Mac 自身か、一度許した端末だけ。"""
+            if self._authed() and (self._kono_mac() or tanmatsu.yoi(self.headers.get("X-Yatate-Tanmatsu"))):
+                return True
+            self._json(401, {"error": "此の端末は未だ許されてゐない"})
+            return False
+
+        def _genkou_get(self, path: str) -> None:
+            if path in ("", "index.html"):
+                self._send(200, (GENKOU_DIR / "index.html").read_bytes(), "text/html; charset=utf-8", csp=GENKOU_CSP)
+            elif path in GENKOU_FILES:
+                self._send(200, (GENKOU_DIR / path).read_bytes(), GENKOU_FILES[path], cache="no-cache", csp=GENKOU_CSP)
+            elif path == "tana":
+                if self._genkou_yoi():
+                    self._json(200, {**tana.tana(), "konoMac": self._kono_mac()})
+            elif path.startswith("yomu/"):
+                if self._genkou_yoi():
+                    try:
+                        self._json(200, tana.yomu(path[5:]))
+                    except Nai as e:
+                        self._json(404, {"error": str(e)})
+                    except ValueError as e:
+                        self._json(500, {"error": str(e)})
+            else:
+                self._json(404, {"error": "無い"})
+
+        def _genkou_post(self, path: str) -> None:
+            req = self._post_ok(MAX_GENKOU)
+            if req is None:
+                return
+            if path == "yurusu":
+                kagi = tanmatsu.yurusu(req.get("fuchou"))
+                if kagi:
+                    self._json(200, {"kagi": kagi})
+                else:
+                    self._json(403, {"error": "數字が違ふか、時が過ぎた。Mac の棚で新しい數字を出す"})
+                return
+            if path == "fuchou":
+                if not self._kono_mac():
+                    self._json(403, {"error": "數字は書記の走る Mac の上の頁でだけ出せる"})
+                    return
+                self._json(200, {"fuchou": tanmatsu.fuchou()})
+                return
+            if path not in ("nokosu", "suteru", "hirou"):
+                self._json(404, {"error": "無い"})
+                return
+            if not self._genkou_yoi():
+                return
+            try:
+                if path == "nokosu":
+                    self._json(200, tana.nokosu(req.get("id"), req.get("rev"), req.get("genkou")))
+                else:
+                    getattr(tana, path)(req.get("id"))
+                    self._json(200, {})
+            except Kuichigai as e:
+                self._json(409, {"error": str(e), "rev": e.rev})
+            except Nai as e:
+                self._json(404, {"error": str(e)})
+            except ValueError as e:
+                self._json(400, {"error": str(e)})
+            except OSError as e:
+                self._json(500, {"error": f"原稿を殘せない（{type(e).__name__}）"})
+
         def do_GET(self) -> None:
             if not self._guard():
                 return
             path = self.path.split("?")[0]
+            if path == "/genkou" or path.startswith("/genkou/"):
+                self._genkou_get(path[8:])
+                return
             if path == "/healthz":
                 self._send(200, b"ok\n", "text/plain")
             elif path == "/":
                 self._send(200, PAGE.encode("utf-8"), "text/html; charset=utf-8")
+            elif path == "/ime":
+                self._send(301, b"", "text/plain", more={"Location": "/ime/"})
+            elif path.startswith("/ime/"):
+                self._ime(path[len("/ime/"):])
             elif path == "/font/kouki.ttf":
                 if FONT_PATH.is_file():
                     self._send(200, FONT_PATH.read_bytes(), "font/ttf", cache="public, max-age=31536000, immutable")
@@ -1097,7 +1255,9 @@ def make_handler(
             if not self._guard():
                 return
             path = self.path.split("?")[0]
-            if path == "/ask":
+            if path.startswith("/genkou/"):
+                self._genkou_post(path[8:])
+            elif path == "/ask":
                 req = self._post_ok(256 * 1024)
                 if req is None:
                     return

@@ -7,7 +7,7 @@
 #               ios/scripts/fetch-font.sh（字形の書體）。
 #
 # **鍵・合言葉・Foundry の番地は入れない。** 入るのは git に在る書記の本体と、ここで組んだ
-# yatate-mcp、書體、導入の説明だけ。費用の歯止めは書記の既定のまま（agent/README.md）。
+# yatate-mcp・鍵盤の web 版、書體、導入の説明だけ。費用の歯止めは書記の既定のまま（agent/README.md）。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ZIP="${1:?出す zip の名を渡すこと}"
@@ -30,10 +30,14 @@ codesign --force --sign - "$D/yatate-mcp"
 # 書記の本体。試験・撮影の道具・開発の覚え書きは配らない
 git ls-files agent | while read -r F; do
   case "$F" in
-    agent/test_*|agent/shots.py|agent/README.md) ;;
+    agent/test_*|agent/genkou/test_*|agent/genkou/oss/*.json|agent/genkou/oss/*.mjs|agent/genkou/oss/*.entry.js|agent/shots*.py|agent/saiten*|agent/README.md) ;;
     *) mkdir -p "$D/$(dirname "$F")"; cp "$F" "$D/$F" ;;
   esac
 done
+echo "▸ 鍵盤の web 版（書記が /ime/ に出す。書記の頁の鍵盤と変換も此処から読む）"
+./web/build.sh
+mkdir -p "$D/web"
+cp -R web/dist "$D/web/dist"
 for F in I.Ming-8.10.ttf I.Ming-LICENSE.md; do
   [[ -f "$FONT/$F" ]] || { echo "✗ 書體の ${F} が無い（ios/scripts/fetch-font.sh を先に）" >&2; exit 1; }
   cp "$FONT/$F" "$D/font/"

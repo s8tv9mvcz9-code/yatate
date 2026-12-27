@@ -8,9 +8,15 @@
   --shu: #9c3a2c;          /* 朱 — 選ばれてゐるもの */
   --ai: #3a4a6b;           /* 藍 — 未確定 */
   --line: #d8d1c2;
-  --kagi: #fffdf8;         /* 行の鍵・候補 */
-  --fuchi: #ece6d9;        /* 機能の鍵 */
   color-scheme: light dark;
+  /* 台と紙の打ちかけ（fude.css・kami.css）へ、頁の色を渡す */
+  --fude-paper: var(--paper);
+  --fude-sumi: var(--sumi);
+  --fude-usu: var(--usu);
+  --fude-keshi: var(--keshi);
+  --fude-shu: var(--shu);
+  --fude-ai: var(--ai);
+  --fude-line: var(--line);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -22,8 +28,6 @@
     --shu: #c8695a;
     --ai: #8ea6d0;
     --line: #38343d;
-    --kagi: #2b2930;
-    --fuchi: #222027;
   }
 }
 
@@ -90,154 +94,10 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
   opacity: .6;
 }
 
-/* 未確定 — 淡く、下線で「まだ決まつてゐない」ことを示す。変換中は注目文節に下地を差す */
-.preedit { color: var(--ai); border-bottom: 2px solid var(--ai); padding-bottom: 1px; }
-.preedit.shifted { border-bottom-style: double; }
-.preedit .focus { background: color-mix(in srgb, var(--ai) 22%, transparent); }
-
-/* 読みを持つた塊。読みは薄く上に振る（ルビのやうに） */
-.kata {
-  position: relative;
-  border-bottom: 1px dotted color-mix(in srgb, var(--usu) 55%, transparent);
-}
-.kata::after {
-  content: attr(data-yomi);
-  position: absolute;
-  left: 0; right: 0; bottom: 100%;
-  font-size: .5em;
-  line-height: 1.2;
-  color: var(--usu);
-  text-align: center;
-  pointer-events: none;
-  white-space: nowrap;
-  opacity: .75;
-}
-
-/* ── 候補と硝子の鍵盤（下に付いて来る）───────────────────── */
+/* ── 台（候補と硝子の鍵盤。中は fude.css）───────────────────── */
 
 [hidden] { display: none !important; }
-
-#dock {
-  position: sticky;
-  bottom: 0;
-  z-index: 5;
-  margin: .6rem -.35rem 0;
-  padding: .35rem .35rem calc(.35rem + env(safe-area-inset-bottom));
-  background: var(--paper);
-  touch-action: manipulation;
-  -webkit-user-select: none;
-  user-select: none;
-}
-#dock.garasu { border-top: 1px solid var(--line); }
-#tools { display: flex; align-items: center; gap: .4rem; min-height: 2rem; }
-#hint { flex: 1; min-width: 0; line-height: 1.4; font-size: .74rem; }
-@media (pointer: coarse) { #hint { visibility: hidden; } }
-#tools button:disabled { opacity: .4; cursor: default; }
-#kenban-key[aria-pressed="true"] { background: var(--keshi); }
-
-#bar { display: flex; align-items: center; gap: .3rem; min-height: 2.9rem; }
-#dock:not(.garasu) #bar.empty { visibility: hidden; }
-#bunsetsu { display: flex; gap: .2rem; flex: none; }
-#bunsetsu button { padding: 0; width: 2rem; height: 2rem; background: var(--keshi); }
-#cands {
-  list-style: none;
-  display: flex;
-  gap: .3rem;
-  margin: 0;
-  padding: .2rem 0;
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-#cands li { flex: none; }
-.cand {
-  display: flex;
-  align-items: baseline;
-  gap: .35rem;
-  min-width: 2.6rem;
-  justify-content: center;
-  padding: .3rem .6rem;
-  white-space: nowrap;
-  background: var(--kagi);
-  touch-action: pan-x;
-}
-.cand .surface { font-size: 1.15rem; line-height: 1.5; }
-.cand .source { font-size: .66rem; color: var(--usu); }
-.cand.on { border-color: var(--shu); background: color-mix(in srgb, var(--shu) 14%, var(--kagi)); }
-.cand.tsuzuri { border-style: dashed; border-color: var(--usu); background: transparent; }
-
-#yurai {
-  max-height: min(16rem, 40vh);
-  overflow-y: auto;
-  padding: .7rem .9rem;
-  margin-bottom: .4rem;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  background: var(--keshi);
-}
-#yurai .rubi { font-size: 1.6rem; line-height: 1.9; margin: 0; }
-#yurai rt { font-size: .5em; color: var(--usu); }
-#yurai .actions { margin: .2rem 0 .5rem; }
-#yurai dl { margin: 0; font-size: .85rem; line-height: 1.7; }
-#yurai dt { font-weight: 600; }
-#yurai dd { margin: 0 0 .5em; }
-
-#kenban { display: grid; gap: 5px; margin: 0 auto; max-width: 30rem; }
-#kenban .area { position: relative; height: 15.5rem; display: flex; gap: 5px; }
-#kenban .area:not(.kana) { flex-direction: column; }
-#kenban .col { flex: 1; display: grid; grid-auto-rows: 1fr; gap: 5px; }
-#kenban .fn { flex: 0 0 4rem; }
-#kenban .row { flex: 1; display: flex; gap: 4px; }
-#kenban .bottom { display: flex; gap: 5px; height: 2.6rem; }
-.key {
-  position: relative;
-  flex: 1 1 0;
-  min-width: 0;
-  padding: 0;
-  font-size: 1rem;
-  border-radius: 8px;
-  background:
-    linear-gradient(color-mix(in srgb, var(--sumi) calc(var(--ink, 0) * 30%), transparent) 0 0),
-    var(--fuchi);
-  touch-action: none;
-}
-.key.gyo {
-  font-size: 1.4rem;
-  background:
-    linear-gradient(color-mix(in srgb, var(--sumi) calc(var(--ink, 0) * 30%), transparent) 0 0),
-    var(--kagi);
-}
-.key:active, .key.on { border-color: var(--usu); }
-.key.men { flex: 0 0 4rem; font-size: .9rem; }
-.row .key.men { flex-basis: 3rem; font-size: .8rem; }
-.key.enter { flex: 0 0 6rem; background: color-mix(in srgb, var(--ai) 22%, var(--paper)); }
-/* 梯子 — 指で隠れないやう、鍵の左へ降ろす（iPhone と同じ） */
-.ladder {
-  position: absolute;
-  left: 50%;
-  top: -4px;
-  transform: translateX(calc(-50% - 4.2rem));
-  z-index: 10;
-  display: grid;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 7px;
-  background: var(--paper);
-  box-shadow: 0 2px 8px #0005;
-  pointer-events: none;
-}
-.ladder span {
-  width: 2.4rem;
-  height: 32px;
-  line-height: 32px;
-  font-size: 1.2rem;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--sumi) calc(var(--ink, 0) * 30%), var(--keshi));
-}
-.ladder .on { background: var(--ai); color: var(--paper); }
-#kenban .hitsumyaku { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#kenban .hitsumyaku path { fill: none; stroke: var(--sumi); stroke-opacity: .28; stroke-width: 2; stroke-linecap: round; }
+#dai { position: sticky; bottom: 0; z-index: 5; margin: .6rem -.35rem 0; }
 
 /* 文語に直した所 */
 #bungo ul { margin: 0; padding-left: 1.2rem; font-size: .92rem; }
@@ -337,50 +197,21 @@ button.danger { color: var(--shu); border-color: color-mix(in srgb, var(--shu) 4
 }
 
 /* ── 情緒の色 ───────────────────────────────────────────────
-   書いてゐる文に情緒の色が立つと、頁の色を核の一揃ひ（--iro-*、yatate.js の paintIro）へ差し替へる。
-   色の役は iPhone・Android の鍵盤と同じ: 地・面・縁・墨・差し色。立たなければ紙と墨のまま。 */
+   書いてゐる文に情緒の色が立つと、頁の色を核の一揃ひ（--iro-*、fude.js の paintIro）へ差し替へる。
+   色の役は iPhone・Android の鍵盤と同じ: 地・面・縁・墨・差し色。立たなければ紙と墨のまま。
+   台（候補と鍵盤）の方は fude.css が塗る。 */
 
 :root.iro {
   --paper: var(--iro-ji);
-  --kagi: var(--iro-men);
-  --fuchi: var(--iro-fuchi);
   --keshi: var(--iro-fuchi);
   --shu: var(--iro-sashi);
   --ai: var(--iro-sashi);
   --usu: color-mix(in srgb, var(--sumi) 78%, var(--iro-ji));
   --line: color-mix(in srgb, var(--iro-sashi) 45%, var(--iro-ji));
 }
-body, #dock { transition: background-color .35s ease; }
+body { transition: background-color .35s ease; }
 .iro #paper { background: var(--iro-men); border: 2px solid var(--iro-sashi); }
-.iro .cand.on, .iro .key.enter, .iro .ladder .on { background: var(--iro-sashi); color: var(--iro-moji); }
-.iro .cand.on .source { color: inherit; }
-/* 墨の濃淡は確率のまま、墨の色だけ替へる */
-.iro .key:not(.enter), .iro #board kbd {
-  --iro-nuri: color-mix(in srgb, var(--iro-sumi) calc(var(--ink, 0) * 42%), transparent);
-  background: linear-gradient(var(--iro-nuri) 0 0), var(--iro-fuchi);
+.iro #board kbd {
+  background: linear-gradient(color-mix(in srgb, var(--iro-sumi) calc(var(--ink, 0) * 42%), transparent) 0 0), var(--iro-men);
 }
-.iro .key.gyo, .iro #board kbd { background: linear-gradient(var(--iro-nuri) 0 0), var(--iro-men); }
-.iro .ladder span:not(.on) { background: color-mix(in srgb, var(--iro-sumi) calc(var(--ink, 0) * 42%), var(--iro-men)); }
-.iro #kenban .hitsumyaku path { stroke: var(--iro-sashi); stroke-opacity: .85; stroke-width: 3; }
-#iro {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: .1em .7em .1em .5em;
-  border-radius: 999px;
-  background: var(--iro-fuchi);
-  font-size: .8rem;
-  line-height: 1.6;
-}
-#iro::before {
-  content: "";
-  display: inline-block;
-  width: .95em; height: .95em;
-  margin-right: .4em;
-  border-radius: 50%;
-  vertical-align: -.1em;
-  background: var(--iro);
-  box-shadow: 0 0 0 1.5px var(--iro-sashi);
-}
-@media (prefers-reduced-motion: reduce) { body, #dock { transition: none; } }
+@media (prefers-reduced-motion: reduce) { body { transition: none; } }

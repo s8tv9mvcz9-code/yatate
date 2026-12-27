@@ -27,3 +27,4 @@ DerivedData/
 ios/YatateKeyboard/Fonts/
 android/app/src/main/assets/fonts/
 /shots/
+node_modules/

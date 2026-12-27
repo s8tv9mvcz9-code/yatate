@@ -18,7 +18,7 @@
 | `kyuji` | 新字体→旧字体（1:1・ストリーム安全・【ポイント】素通し） | **Python**（`ssot/kyuji.py`） |
 | `gojuon` | 五十音の幾何 — 行×段×逸らし、逆引き | **核** |
 | `genki` | 原器（縦組五十音配列）— 前置シフト・後置濁点・`^^`＝ん | **核**（仕様は `docs/ime/layout.md` §1） |
-| `kehai` | 墨の氣配 — bigram を鍵の墨・段の墨・筆脈の峰へ | **核**（データは `core/data/`） |
+| `kehai` | 墨の氣配 — 読みの末尾四字から、次の一字を鍵の墨・段の墨・筆脈の峰へ | **核**（データは `core/data/`） |
 | `composer` | 作業帯（確定前の假名バッファ） | **核** |
 | `session` | 打鍵 → 未確定文字列の状態機械。**殻はこれを呼ぶ** | **核** |
 | `jisho` | 辞書引き — 読み → 表記・費用（整数の対数）。文語の収穫辞書と、普段の言葉の辞書（`gendai`・azooKey 由来・品詞の連接つき）を合はせて引く | **核**（表は `core/data/jisho.tsv` と `core/data/azookey/`） |
@@ -56,7 +56,7 @@ cargo run --bin gen-vectors   # 核 → vectors/{gojuon,kehai,genki,bunsetsu}.js
 |---|---|---|
 | `kyuji.json` | 旧字 288 字・境界例・ストリームの分割不変 | `scripts/gen_parity_vectors.py`（Python を実行して書く） |
 | `gojuon.json` | 全格子 150 通り・逆引き 85 字・読み順 | `cargo run --bin gen-vectors` |
-| `kehai.json` | 代表 12 例の墨・段・峰 | 同上 |
+| `kehai.json` | 代表 21 例の墨・段・峰 | 同上 |
 | `genki.json` | 両面 50 鍵・打鍵列 14 例 | 同上 |
 | `bunsetsu.json` | **golden query** — 分割・候補・費用・区切り修正 | 同上 |
 
@@ -69,7 +69,7 @@ Kotlin・C++ が増えても、**同じファイルを同じやうに流すだ�
 
 ```bash
 python3 scripts/gen_rust_tables.py      # ssot/kyuji.py            → src/generated/kyuji_table.rs
-python3 scripts/gen_bigram_tables.py    # core/data/kana_bigram.txt → Swift と Rust の bigram 表
+python3 scripts/gen_kehai.py --arpa …   # 辞書・規則・青空文庫の三つ組 → data/kehai.tsv（墨の氣配。CI では回さない）
 python3 scripts/gen_jisho_tables.py     # core/data/jisho.tsv       → src/generated/jisho_table.rs
 python3 scripts/gen_rensetsu_tables.py  # core/data/rensetsu.tsv    → src/generated/rensetsu_table.rs
 python3 scripts/gen_kokugo_tables.py    # ssot/kokugo.tsv           → src/generated/kokugo_table.rs（作文・字音の規則・出典つき）

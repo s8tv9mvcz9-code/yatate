@@ -1,0 +1,169 @@
+// 組み — 原稿を紙の寸法の頁に割る。刷る物も、畫面の下見も、同じ頁を使ふ。
+//
+// 行は自前で組まない。紙（shimen.js）が描いた段を其のまま寫し、刷る寸法で一度流して、行組み（禁則・ぶら下げ・
+// ふりがなの幅）は瀏覽器に任せる。此處でするのは、組まれた行を數へて頁に割る事だけ:
+//   一. 紙と字詰と行數から、刷る字の大きさを決める（畫面の字の大きさには拘らない）
+//   二. 段の行數を量り、頁を跨ぐ段だけ字の場所を量つて行の頭で切る
+//   三. 改丁は次の丁の表から。見出しは次の行と離さない
+// 柱と丁付は @page の餘白の欄に頼らず（瀏覽器ごとに違ふ）、頁の中の字として置く。
+
+/** 紙 — 名・幅・高さ（mm）と餘白（天・地・小口と喉） */
+export const YOSHI = {
+  a4yoko: { na: "Ａ四橫", w: 297, h: 210, ten: 18, chi: 18, soba: 22 },
+  a4: { na: "Ａ四縱", w: 210, h: 297, ten: 24, chi: 24, soba: 20 },
+  b5: { na: "Ｂ五", w: 182, h: 257, ten: 22, chi: 22, soba: 18 },
+  a5: { na: "Ａ五", w: 148, h: 210, ten: 18, chi: 18, soba: 16 },
+  b6: { na: "Ｂ六", w: 128, h: 182, ten: 15, chi: 15, soba: 14 },
+};
+const MM = 96 / 25.4;
+export const OKURI = 2.1;         // 行の送り（字の何倍か）。紙と同じ
+const BURASAGE = 0.62;            // 行末の外へぶら下げた句讀點の分
+
+/** 刷る字の大きさと行の送り（px）。字詰と行數が餘白の内に收まる一番大きい字 */
+export function sunpou(han) {
+  const y = YOSHI[han.yoshi] || YOSHI.a5;
+  const takasa = (y.h - y.ten - y.chi) * MM, haba = (y.w - 2 * y.soba) * MM;
+  const ji = Math.min((takasa - 6) / (han.jizume + BURASAGE), haba / (han.gyou * OKURI));
+  // 行の送りは割り切れる幅にして、界線と字の列がずれないやうにする
+  const okuri = Math.floor(ji * OKURI * 8) / 8;
+  return { ...y, ji: Math.floor((okuri / OKURI) * 64) / 64, okuri };
+}
+
+/**
+ * 頁割り — 畫面を知らない。gyou は一頁の行數、dans は [{ n: 行數, h: 見出しか, k: 改丁か }]。
+ * 頁の並び [[{ p: 段, a: 始めの行, b: 終りの次の行 }]] を返す。空の並びは白い頁。
+ */
+export function wariate(dans, gyou) {
+  const out = [];
+  let ima = [], l = 0;
+  const susumu = () => { out.push(ima); ima = []; l = 0; };
+  dans.forEach((d, p) => {
+    if (d.k && (out.length || ima.length)) {
+      if (ima.length) susumu();
+      if (out.length % 2) out.push([]);     // 丁の裏なら白く殘して、次の丁の表へ
+    }
+    // 見出しだけが頁の終りに殘らないやうに、次の一行と一緒に送る
+    if (d.h && l && l + d.n + 1 > gyou && p + 1 < dans.length && !dans[p + 1].k) susumu();
+    for (let a = 0; a < d.n;) {
+      if (l >= gyou) susumu();
+      const b = Math.min(d.n, a + gyou - l);
+      ima.push({ p, a, b });
+      l += b - a;
+      a = b;
+    }
+  });
+  if (ima.length || !out.length) susumu();
+  return out;
+}
+
+// ── 此處から畫面 ──
+const el = (cls, bun) => { const e = document.createElement("div"); e.className = cls; if (bun) e.textContent = bun; return e; };
+
+/** 段の i 番目の字の場所へ Range の端を置く爲の、文の節と其の始まり */
+function fushi(p) {
+  const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), out = [];
+  let n, s = 0;
+  while ((n = w.nextNode())) { out.push({ n, s }); s += n.length; }
+  return { fs: out, naga: s };
+}
+const tokoro = (fs, i) => { let k = fs.length - 1; while (k > 0 && fs[k].s > i) k--; return [fs[k].n, i - fs[k].s]; };
+
+/** 段の gyou 行目の頭の字の位置（二分して探す。全ての字は量らない） */
+function atama(p, fs, naga, gyou, okuri) {
+  const migi = p.getBoundingClientRect().right, r = document.createRange();
+  const naka = (i) => {
+    const [n, o] = tokoro(fs, i), c = n.data.charCodeAt(o);
+    const s = c >= 0xdc00 && c < 0xe000 && o ? o - 1 : o;
+    r.setStart(n, s); r.setEnd(n, Math.min(n.length, s + (n.data.codePointAt(s) > 0xffff ? 2 : 1)));
+    const bs = r.getClientRects(), b = bs[bs.length - 1];
+    return b ? Math.floor((migi - (b.left + b.right) / 2) / okuri) : 0;
+  };
+  let a = 0, b = naga;
+  while (a < b) { const m = (a + b) >> 1; if (naka(m) >= gyou) b = m; else a = m + 1; }
+  const [n, o] = a < naga ? tokoro(fs, a) : [null, 0];
+  return n && o && n.data.charCodeAt(o) >= 0xdc00 && n.data.charCodeAt(o) < 0xe000 ? a - 1 : a;
+}
+
+/** 界線と枡目。紙のやうに背景の濃淡で引くと、PDF では端數の所の線が落ちるので、刷る頁では一本づつ本物の線を置く */
+function kei(han, s) {
+  const k = el("kei");
+  if (han.kei === "nashi") return k;
+  const sen = (na, muki, at) => { const e = document.createElement("i"); e.className = na; e.style[muki] = at.toFixed(3) + "px"; k.append(e); };
+  for (let i = 1; i < han.gyou; i++) sen("tate", "right", i * s.okuri - s.ji * 0.05);
+  if (han.kei === "masu") for (let i = 1; i < han.jizume; i++) sen("yoko", "top", 6 + i * s.ji);
+  return k;
+}
+
+/**
+ * moto（紙の段の要素の並び）を頁に組んで、su（置き場）の中に並べる。頁の數を返す。
+ * kansuu は丁付の數の書き方。
+ */
+export function kumu(su, moto, g, kansuu) {
+  const s = sunpou(g.han), { gyou, jizume } = g.han;
+  su.style.setProperty("--ji", s.ji + "px");
+  su.style.setProperty("--okuri", s.okuri + "px");
+  su.style.setProperty("--jizume", String(jizume));
+  su.style.setProperty("--gyou", String(gyou));
+  su.style.setProperty("--w", s.w + "mm");
+  su.style.setProperty("--h", s.h + "mm");
+
+  // 一度流して、行を數へる
+  const nagare = el("han nagare");
+  nagare.append(...[...moto].map((p) => p.cloneNode(true)));
+  su.replaceChildren(nagare);
+  const ps = [...nagare.children];
+  const wari = wariate(ps.map((p, i) => {
+    const d = g.dan[i] || {};
+    return { n: Math.max(1, Math.round(p.getBoundingClientRect().width / s.okuri)), h: !!d.h, k: !!d.k };
+  }), gyou);
+
+  // 頁を跨ぐ段の切れ目を、動かす前に全て量る
+  const kire = new Map();
+  for (const x of wari.flat()) {
+    if (!x.a) continue;
+    if (!kire.has(x.p)) kire.set(x.p, { ...fushi(ps[x.p]), at: [] });
+    const k = kire.get(x.p);
+    k.at.push(atama(ps[x.p], k.fs, k.naga, x.a, s.okuri));
+  }
+  // 後ろから切り離す。ふりがなや訓點の span は瀏覽器が包み直す
+  const hen = ps.map((p) => [p]);
+  for (const [p, k] of kire) {
+    for (const at of k.at.toReversed()) {
+      const r = document.createRange();
+      r.setStart(...tokoro(k.fs, at)); r.setEnd(ps[p], ps[p].childNodes.length);
+      const q = ps[p].cloneNode(false);
+      q.append(r.extractContents());
+      // 切り口が span の端に當たると、字の無い殻が殘つて、ふりがなだけが二度描かれる
+      for (const e of [...ps[p].querySelectorAll("span"), ...q.querySelectorAll("span")]) if (!e.textContent) e.remove();
+      // 行末になつた字の後の空き（送り假名の分）は要らない。殘すと行を越えて、空の一行が出來る
+      for (let e = ps[p].lastChild; e && e.nodeType === 1; e = e.lastChild) { e.style.setProperty("--aki", "0"); e.style.setProperty("--ato", "0"); }
+      q.classList.add("tsuzuki");
+      hen[p].splice(1, 0, q);
+    }
+  }
+
+  const mais = wari.map((xs) => { const h = el("han"); h.append(...xs.map((x) => hen[x.p].shift())); if (xs.length) h.append(kei(g.han, s)); return h; });
+  if (g.han.tobira === "aru") {
+    const t = el("tobira"), d = el("dai", g.dai || "無題");
+    t.append(d);
+    if (g.saku) t.append(el("saku", g.saku));
+    mais.unshift(t, el("han"));   // 扉の裏は白く、本文は次の丁の表から
+  }
+  su.replaceChildren(...mais.map((h, i) => {
+    const m = el("mai " + (i % 2 ? "ura" : "omote")), men = el("men");
+    men.append(h);
+    if (h.classList.contains("han") && h.firstChild) {
+      const w = el("waki");
+      if (g.han.hashira === "dai" && g.dai) w.append(el("hashira", g.dai));
+      if (g.han.chou === "aru") w.append(el("chou", kansuu(i + 1)));
+      men.append(w);
+    } else if (h.classList.contains("han")) men.classList.add("shiro");
+    m.append(men);
+    return m;
+  }));
+  // 紙の寸法は瀏覽器の刷る仕組みへ渡す
+  let st = document.getElementById("yoshi-sunpou");
+  if (!st) { st = document.createElement("style"); st.id = "yoshi-sunpou"; document.head.append(st); }
+  st.textContent = `@page { size: ${s.w}mm ${s.h}mm; margin: 0; }`;
+  return mais.length;
+}

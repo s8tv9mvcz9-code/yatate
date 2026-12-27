@@ -84,7 +84,7 @@ yatate-mcp は `--mcp-url`（既定 `http://127.0.0.1:8787/mcp`）。yatate-mcp 
 
 組んだものは GitHub Releases の
 [macos-latest](https://github.com/s8tv9mvcz9-code/yatate/releases/tag/macos-latest) に
-`yatate-shoki-macos.zip` として在る（yatate-mcp・書體も入り。`bash okosu.sh --lan` で二つとも起きる。
+`yatate-shoki-macos.zip` として在る（yatate-mcp・書體・鍵盤の web 版も入り。`bash okosu.sh --lan` で二つとも起きる。
 作り方は `scripts/shoki-haifu.sh`）。ここから直に起こすなら、先に `mcp/README.md` のとほり yatate-mcp を起こして:
 
 ```bash
@@ -112,6 +112,16 @@ iPhone に合はせて 16px・safe-area の余白・`100dvh` を取る。答へ�
 開き直すと描き直して続ける。書記へ送る前のやり取りは新しい方から 8 件（書記の側も 8 で切る）。
 「白紙」で新しい会話（残したものも消す）。
 
+**原稿の頁。** `http://…:8788/genkou`（書記の頁の「原稿」からも）は、縱書きで打つて殘す原稿用紙。書記（モデル）を呼ばずに
+書く・戻す・やり直す・探して換へる・ふりがなと訓點を付ける・青空文庫の注記で出し入れする・刷る（PDF にする）事が出來る。
+
+- 原稿は此の Mac の `~/.config/yatate-agent/genkou/` に在る（`YATATE_GENKOU` で替へられる）。前の姿は `ato/`、**消した原稿は `sute/` に移るだけ**で、棚から戻せる。
+- 同じ LAN の他の人に讀まれないやう、原稿だけは**此の Mac 自身か、一度許した端末**からしか開けない。Mac で `http://127.0.0.1:8788/genkou` を開き、
+  「棚」の「別の端末を許す」で出る六つの數字を、iPhone などの頁に打つ（一度だけ）。
+- 鍵盤の web 版を組んで在れば（`./web/build.sh`）、紙の下に**筆**が載り、矢立の變換・候補・由來・文語・硝子の鍵盤で書ける。確定した漢字には打つた讀みが添ひ、版面の「總ルビ」で其のまま見せられる。端末の日本語入力で書きたい時は「筆」を押して外す。
+- 「刷る」で紙（Ａ四・Ｂ五・Ａ五・Ｂ六）・柱・丁付・扉を選び、「下見」で刷り上がりを見る。PDF は刷る窓の「PDF に保存」で。
+- 設計と典拠は [`docs/ime/genkou.md`](../docs/ime/genkou.md)。試験は `node agent/genkou/test_genkou.mjs` と、本物の瀏覽器で打つ `agent/shots_genkou.py`（CI）。
+
 **文机へ。** 答への吹き出しの「文机へ」で、yatate-mcp の文机（MCP Apps の View・`ui://yatate/fudezukue.html`）を
 全面の重ね窓に開く。書記は小さな MCP Apps のホストになる:
 
@@ -124,7 +134,7 @@ iPhone に合はせて 16px・safe-area の余白・`100dvh` を取る。答へ�
   `ui/initialize` に答へ、`tools/call` を `/tool` へ取り次ぎ、整つたら答へを `fudezukue` の道具に掛けて
   `ui/notifications/tool-result` で渡す。文机の「會話へ送る」（`ui/message`）は筆へ入つて重ね窓が閉ぢ、
   「文脈に添へる」（`ui/update-model-context`）は次の問ひ一つに `context` として添へる（書記は問ひの後に参考として足す。2,000 字まで）。
-- CSP は `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'self'`。
+- CSP は `default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'self'; font-src 'self'`。
   srcdoc の文机は此の CSP を受け継ぐ（埋め込みの腳本と形だけなので足りる）。`frame-src` は足さない —
   srcdoc は何も取りに行かないので検められず、番地のある iframe は `default-src 'none'` のまま一つも開けない。
   文机は画像を使はない（`img-src` も要らない）。文机の「寫す」は sandbox の中ではクリップボードを使へないことがある。
@@ -133,6 +143,24 @@ iPhone に合はせて 16px・safe-area の余白・`100dvh` を取る。答へ�
 （外の番地は切る）。合言葉が無くても、よその頁（Origin）・よその名（Host。DNS rebinding よけ）・JSON でない本文は断り、
 予算の上限に届けば 402 を返す。`--require-token` で起こすと書記の合言葉（yatate-mcp とは別。`token` で見る）を求め、
 頁は番地の後に `#tok=合言葉` を付けて一度開けば覚える。
+
+### 鍵盤の web 版（`/ime/`）
+
+書記は、矢立の web 版（[`web/`](../web/README.md)）も同じ番地の `/ime/` に出す。家の Wi-Fi の iPhone・Android から
+`http://Mac の番地:8788/ime/` を開けば、アプリを入れずに矢立の鍵盤と変換で書ける。変換はその端末の
+ブラウザの中で済み、打つた字は書記へも Foundry へも送らない（費用 0）。
+
+```bash
+./web/build.sh          # 元から起こす時に一度（web/ か core/ を新しくしたら、もう一度）。zip には組んだ物が入つてゐる
+```
+
+- 出すのは `web/dist`（`YATATE_AGENT_IME` で替へられる）の平らな file だけ。型は書記が決め（`.wasm` は `application/wasm`）、
+  gzip で 18MB を約 5MB に縮め、`ETag` で確かめて、変はつてゐなければ送り直さない。
+- LAN の番地・Host の守りは `/` と同じ。中身は公開の file だけなので、合言葉（`--require-token`）は求めない。
+- LAN の http では、ブラウザが使はせない働きが在る。矢立で障るのは**通信無しでの起動**だけで、開く時に Mac へ
+  届かなければ開けない。覚え（`localStorage`）・貼り付け・書き出しは http でも働く。クリップボードの API は使つてゐない。
+- 書記の頁の入力欄に同じ鍵盤と変換を付けるには `import('/ime/fude.js')`（使ひ方は `web/README.md` の「筆を付ける」）。
+  頁の CSP の `script-src 'self' 'wasm-unsafe-eval'` と `style-src 'self'` はそのために在る。
 
 ## 試験
 

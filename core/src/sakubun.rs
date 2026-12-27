@@ -304,6 +304,38 @@ fn buntou(s: &mut Chars, head: usize, book: &mut Book) {
 
 // ─────────────────────── 段二: 仮名遣ひ ───────────────────────
 
+/// 「〜がいる」の いる が 要る になる物（人や生き物でない、入用の物）。
+const YOUSURU_MONO: &[&str] = &[
+    "金",
+    "時間",
+    "手間",
+    "費用",
+    "許可",
+    "覚悟",
+    "覺悟",
+    "勇気",
+    "勇氣",
+    "証明",
+    "證明",
+    "説明",
+    "說明",
+    "準備",
+    "準備期間",
+    "根気",
+    "根氣",
+    "暇",
+    "注意",
+    "助け",
+    "支度",
+    "用意",
+    "手続き",
+    "手續き",
+    "切符",
+    "鍵",
+    "薬",
+    "藥",
+];
+
 fn kanazukai(s: &mut Chars, book: &mut Book) {
     // 1. 仮名の語
     for &(from, to, word_start) in hyou::KANA_GO {
@@ -351,7 +383,13 @@ fn kanazukai(s: &mut Chars, book: &mut Book) {
                 continue;
             };
             let after = s.get(i + p.len() + 1).copied();
-            let onbin = matches!(after, Some('て' | 'た' | 'だ'));
+            // 「会いたい・買いたく」の「たい」は助動詞で、前は連用形（イ音便ではない）
+            let tai = after == Some('た')
+                && matches!(
+                    s.get(i + p.len() + 2),
+                    Some('い' | 'く' | 'か' | 'け' | 'さ' | 'が')
+                );
+            let onbin = matches!(after, Some('て' | 'た' | 'だ')) && !tai;
             let repl = match (kind, next) {
                 // 「歩行いて」のやうな、別の動詞のイ音便（い＋て・た）は触らない
                 (0, 'い') if !onbin => Some('ひ'),
@@ -360,8 +398,9 @@ fn kanazukai(s: &mut Chars, book: &mut Book) {
                 (0, 'う') if !onbin => Some('ふ'),
                 (0 | 1, 'わ') => Some('は'),
                 (0 | 1, 'え') => Some('へ'),
-                (2, 'え') => Some('ゑ'),
-                (3, 'い') => Some('ゐ'),
+                // ワ行の語をハ行に綴つた物（植へる・用ひる）も、契沖の綴りへ一つに寄せる
+                (2, 'え' | 'へ') => Some('ゑ'),
+                (3, 'い' | 'ひ') => Some('ゐ'),
                 _ => None,
             };
             // 語幹に「わ」を含むもの（味わ・賑わ）は、後ろが何であれ語幹を書き直す
@@ -431,7 +470,13 @@ fn kanazukai(s: &mut Chars, book: &mut Book) {
         let prev = if i > 0 { Some(s[i - 1]) } else { None };
         let next = s.get(i + 1).copied();
         let after_te = matches!(prev, Some('て' | 'で'));
-        let after_ga = matches!(prev, Some('が' | 'も' | 'に'));
+        // 「金がいる・時間がいる」の いる は 要る（四段）で、居る（ゐる）ではない
+        let youru = prev == Some('が')
+            && matches!(next, Some('る'))
+            && YOUSURU_MONO
+                .iter()
+                .any(|w| ends(&s[..i.saturating_sub(1)], w));
+        let after_ga = matches!(prev, Some('が' | 'も' | 'に')) && !youru;
         let r = match c {
             'い' if after_te
                 && matches!(
@@ -558,9 +603,13 @@ fn verb_of_stem(stem: &[char]) -> Option<Verb> {
         if last == 'え' && !ends_with_any(body, hyou::YA_SHIMO2_GOKAN) {
             return None;
         }
+        //   ・仮名書きの四段（もらへ・つかへ・しまへ）も同じ
         if last == 'へ'
-            && ends_with_any(body, hyou::HA_YODAN_GOKAN)
-            && !ends_with_any(body, hyou::HA_SHIMO2_GOKAN)
+            && (ends_with_any(body, hyou::HA_YODAN_GOKAN)
+                && !ends_with_any(body, hyou::HA_SHIMO2_GOKAN)
+                || ["もら", "つか", "しま", "おも", "わら"]
+                    .iter()
+                    .any(|w| ends(body, w)))
         {
             return None;
         }
@@ -3071,7 +3120,7 @@ mod tests {
         assert_eq!(b("昨日は雨でございました。"), "昨日は雨なりき。");
         // ありがたうございます は規則の表で ありがたし。他の形容詞のウ音便＋ございます は書き換へない
         assert_eq!(b("ありがとうございます。"), "ありがたし。");
-        assert_eq!(b("おはようございます。"), "おはようございます。");
+        assert_eq!(b("おはようございます。"), "おはやうございます。");
         let rules = |t: &str| kenten(t).into_iter().map(|k| k.rule).collect::<Vec<_>>();
         assert!(rules("ご意見をお聞かせください。").contains(&"Y2"));
         assert!(rules("どうぞお入りくださいませ。").contains(&"Y2"));
@@ -3213,10 +3262,55 @@ mod tests {
     }
 
     #[test]
+    fn 仮名書きの語を正かなへ() {
+        let k = |s: &str| seiji_seikana(s, true).text;
+        for (a, b) in [
+            (
+                "かわいい猫が、おかしな顔でこちらを見た。",
+                "かはいい猫が、をかしな顏でこちらを見た。",
+            ),
+            (
+                "きのうは、ちいさな声であいさつした。",
+                "きのふは、ちひさな聲であいさつした。",
+            ),
+            (
+                "あるいは、もちいる道具をかえるとよい。",
+                "あるいは、もちゐる道具をかへるとよい。",
+            ),
+            (
+                "おはよう。きょうはしずかだね。",
+                "おはやう。けふはしづかだね。",
+            ),
+            (
+                "雨がやんだら、かえってしまうだろう。",
+                "雨がやんだら、かへつてしまふだらう。",
+            ),
+            // 紛れる形は動かさない
+            ("おもい荷を負ふ。", "おもい荷を負ふ。"),
+            ("お菓子を食べた。", "お菓子を食べた。"),
+            ("俳句とじっと向き合ふ。", "俳句とじつと向き合ふ。"),
+            // 要る と 居る
+            ("旅にはお金がいる。", "旅にはお金がいる。"),
+            ("庭に猫がいる。", "庭に猫がゐる。"),
+            // 会ひたい の「たい」の前は音便ではない
+            ("久しぶりに会いたいね。", "久しぶりに會ひたいね。"),
+            ("歩いた。", "歩いた。"),
+            // ワ行をハ行に綴つた物も一つに寄せる
+            (
+                "筆を用ひて書く。木を植へる。",
+                "筆を用ゐて書く。木を植ゑる。",
+            ),
+        ] {
+            assert_eq!(k(a), b);
+            assert_eq!(k(b), b, "正かなの文は動かさない");
+        }
+    }
+
+    #[test]
     fn 可能動詞を終止形に崩さない() {
         // 使へる（使ふの可能）・もらえる は下二段ではない
         assert_eq!(b("この道具は使える。"), "この道具は使へる。");
-        assert_eq!(b("見てもらえますか。"), "見てもらえますか。");
+        assert_eq!(b("見てもらえますか。"), "見てもらへますか。");
         // 表に在るヤ行下二段は直す
         assert_eq!(b("山が見えます。"), "山が見ゆ。");
         assert_eq!(b("鐘が聞こえる。"), "鐘が聞こゆ。");

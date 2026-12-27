@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""三つの殻（iPhone・Android・web）の揃ひを検める（通信なし・依存なし）。
+"""三つの殻（iPhone・Android・web）と書記の頁の揃ひを検める（通信なし・依存なし）。
 
     python3 scripts/check_soroi.py            検める（CI）
     python3 scripts/check_soroi.py --write    docs/ime/soroi.md の表を書き直してから検める
@@ -20,13 +20,17 @@ SSOT = ROOT / "ssot/soroi.toml"
 DOC = ROOT / "docs/ime/soroi.md"
 BEGIN, END = "<!-- soroi:begin（scripts/check_soroi.py --write が書く） -->", "<!-- soroi:end -->"
 SHELLS = {"iphone": "iPhone", "android": "Android", "web": "web"}
+# 書記の頁（Mac から LAN に出すチャット）は殻ではなく、web の筆（web/fude.js）を付けて使ふ。
+# 欄を書いてゐない働きは「筆が付いてゐれば web と同じ・付いてゐなければまだ」と読む
+COLUMNS = {**SHELLS, "shoki": "書記の頁"}
 # 「まだ無い」の印を探す所（説明書きは見ない）
 SOURCES = {
     "iphone": ["apple/src", "apple/include", "ios/YatateCore/Sources", "ios/YatateKeyboard", "ios/Sources"],
     "android": ["android/rust/src", "android/app/src/main"],
     "web": ["web"],
+    "shoki": ["agent"],
 }
-CODE = {".rs", ".h", ".swift", ".kt", ".java", ".js", ".css", ".html"}
+CODE = {".py", ".rs", ".h", ".swift", ".kt", ".java", ".js", ".css", ".html"}
 
 errors: list[str] = []
 
@@ -78,11 +82,27 @@ def check_ops() -> None:
         ng(f"操作の番号が Android と web で違ふ: {diff}")
 
 
+def fill_shoki(data: dict) -> None:
+    """書記の欄の省きを埋める。"""
+    path, _, mark = data["shoki"]["fude"].partition(": ")
+    tuketa = mark in text(path)
+    for k in data["kinou"]:
+        if "shoki" in k:
+            continue
+        web = k.get("web", {})
+        if "ari" not in web:
+            k["shoki"] = dict(web)
+        elif tuketa:
+            k["shoki"] = {"ari": data["shoki"]["fude"], "chu": "web の筆"}
+        else:
+            k["shoki"] = {"mada": data["shoki"]["mada"]}
+
+
 def check(data: dict) -> None:
-    files = {s: [(p, p.read_text(encoding="utf-8")) for p in sources(s)] for s in SHELLS}
+    files = {s: [(p, p.read_text(encoding="utf-8")) for p in sources(s)] for s in COLUMNS}
     for k in data["kinou"]:
         na = k["na"]
-        for shell, label in SHELLS.items():
+        for shell, label in COLUMNS.items():
             c = k.get(shell)
             if not c or sum(x in c for x in ("ari", "mada", "hoka")) != 1:
                 ng(f"「{na}」の {label} の欄: ari・mada・hoka のどれか一つを書くこと")
@@ -125,16 +145,17 @@ def table(data: dict) -> str:
             return "在る" + (f"（{c['chu']}）" if "chu" in c else "")
         return f"**まだ** — {c['mada']}" if "mada" in c else f"— {c['hoka']}"
 
-    rows = ["| 働き | iPhone | Android | web |", "|---|---|---|---|"]
-    rows += [f"| {k['na']} | " + " | ".join(cell(k[s]) for s in SHELLS) + " |" for k in data["kinou"]]
+    rows = [f"| 働き | {' | '.join(COLUMNS.values())} |", "|---" * (len(COLUMNS) + 1) + "|"]
+    rows += [f"| {k['na']} | " + " | ".join(cell(k[s]) for s in COLUMNS) + " |" for k in data["kinou"]]
     n = len(data["kinou"])
     counts = "・".join(
-        f"{label} {sum('ari' in k[s] for k in data['kinou'])}" for s, label in SHELLS.items())
+        f"{label} {sum('ari' in k[s] for k in data['kinou'])}" for s, label in COLUMNS.items())
     return "\n".join([BEGIN, "", *rows, "", f"働き {n} のうち、在るもの: {counts}。", "", END])
 
 
 def main() -> int:
     data = tomllib.loads(SSOT.read_text(encoding="utf-8"))
+    fill_shoki(data)
     check(data)
     check_ops()
     if not errors:
