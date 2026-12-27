@@ -7,10 +7,12 @@ gen_kehai.py — 墨の氣配の表（core/data/kehai.tsv）を起こす。**通
     azooKey の品詞の連接（connection.bin）---------+--> 文を無作為に起こす --> 読みの並びを数へる
     青空文庫の二つ組（rensetsu.tsv・語の釣り合ひ）--+                              |
     青空文庫の仮名連（kana_bigram.txt・漢字の後）--------------------------------+--> 刈つて焼く
-    青空文庫の本文から数へた並び（kehai_aozora.tsv・在れば）---------------------+
+    青空文庫の語の三つ組（枝 data/aozora-arpa）--(scripts/kehai_arpa.py)---------+
 
-    python3 scripts/gen_kehai.py                    # numpy と cargo が要る
-    python3 scripts/gen_kehai.py --goi goi.tsv      # 語の書き出しを使ひ回す
+    git fetch origin data/aozora-arpa
+    git show FETCH_HEAD:aozora.arpa.gz > /tmp/aozora.arpa.gz        # 本体へは入れない表
+    python3 scripts/gen_kehai.py --arpa /tmp/aozora.arpa.gz         # numpy と cargo が要る
+    python3 scripts/gen_kehai.py --arpa … --goi goi.tsv             # 語の書き出しを使ひ回す（一分ほど）
 
 ## なぜ辞書から起こすのか
 
@@ -19,8 +21,8 @@ gen_kehai.py — 墨の氣配の表（core/data/kehai.tsv）を起こす。**通
 すべて仮名で打つので、これでは語の頭から外れる。
 
 ここでは**規則を骨にする**。語の読みは核の規則（契沖の語ごとの綴り・『廣韻』から起こす字音・活用の行）で
-歴史的仮名遣ひに直し、現代仮名遣ひの綴りは一つも数へない。語がどう続くかは品詞の連接の表に、どの語が
-よく出るかは普段の言葉の辞書と青空文庫の度数の間に取る。
+歴史的仮名遣ひに直し、現代仮名遣ひの綴りは一つも数へない。語がどう続くかは、品詞の連接の表から起こした文
+（辞書の語をくまなく覆ふ）と、青空文庫の語の三つ組（実際の続き方）とを混ぜて取る。
 
 **小書きは数へない**（っゃゅょ も並の字へ）。見てゐない作品の採点表（core/tests/data/heldout_*.tsv）は数へる元に使はない。
 
@@ -35,13 +37,11 @@ import subprocess
 import sys
 from collections import Counter, defaultdict
 
-try:
-    import numpy as np
-except ImportError:            # harvest_kehai.py（字の決まりだけを借りる）は numpy 無しで回る
-    np = None
+import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "ssot"))
+import kehai_arpa  # noqa: E402
 from kyuji import to_kyuji  # noqa: E402
 
 DATA = os.path.join(ROOT, "core", "data")
@@ -60,13 +60,14 @@ NCID = 1319                       # azooKey の品詞 ID の数
 WORD_OFFSET = 2122                # 語の費用の底上げ（core/src/jisho.rs の gendai::WORD_OFFSET）
 KUTEN, TOUTEN, EOS, BOS = 8, 10, 1316, 0
 
+OMOSA = 3.0                       # 青空文庫の三つ組の重さ（起こした文を 1 として）
 ORDER = 5                         # 文脈四字 ＋ 次の一字
 MIN_EVIDENCE = 20                 # これより少ない文脈は載せない（core/src/kehai.rs の MIN_EVIDENCE）
 BUNGO = 0.5                       # 文語の収穫辞書の語の重み
 YOSE = 0.5                        # 語の出やすさを青空文庫の度数へ寄せる強さ（0 なら普段の言葉のまま）
 DISCOUNT, KATASA, EPS = 0.75, 20, 0.15   # 後退の割引・固さ・下の次数への最低の譲り
-TOP, FLOOR = 8, 0.015             # 三字以上の文脈に残す字の数と重みの下限
-GAIN = 120                        # 三字以上の文脈を載せる値打ち（度数×ビット）の下限。短い文脈は三分の一
+TOP, FLOOR = 5, 0.03              # 三字以上の文脈に残す字の数と重みの下限
+GAIN = 240                        # 三字以上の文脈を載せる値打ち（度数×ビット）の下限。短い文脈は三分の一
 
 KANJI_RUN = re.compile(r"^[一-鿿々㐀-䶿]+")
 HAS_KANJI = re.compile(r"[一-鿿々㐀-䶿]")
@@ -75,6 +76,11 @@ HIRA = re.compile(r"^[ぁ-ゖー]+$")
 
 def hira(s: str) -> str:
     return "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in s)
+
+
+def nami(s: str) -> str:
+    """打つ形（平仮名・小書きは並の字）。"""
+    return hira(s).translate(NAMI)
 
 
 # ── 語の読み ────────────────────────────────────────────────
@@ -155,15 +161,8 @@ def connection() -> np.ndarray:
     return 2.0 ** (-raw.reshape(NCID, NCID).astype(float) / 256)
 
 
-def yoseru(words: list[tuple], conn: np.ndarray) -> list[tuple]:
-    """漢字の語の出やすさを、青空文庫の二つ組の度数へ寄せる（普段の言葉との間を取る）。"""
-    freq: Counter = Counter()
-    with open(os.path.join(DATA, "rensetsu.tsv"), encoding="utf-8") as f:
-        for l in f:
-            if not l.startswith("#"):
-                a, b, n, _ = l.split("\t")
-                freq[a] += int(n)
-                freq[b] += int(n)
+def deyasusa(words: list[tuple], conn: np.ndarray) -> np.ndarray:
+    """語の出やすさ（品詞の連接の釣り合ひの中での割合）。"""
     l = np.array([w[2] for w in words])
     r = np.array([w[3] for w in words])
     p = np.array([w[1] for w in words])
@@ -175,7 +174,19 @@ def yoseru(words: list[tuple], conn: np.ndarray) -> list[tuple]:
     for _ in range(60):
         pi = pi @ trans @ out
         pi /= pi.sum()
-    share = (pi @ trans)[l] * p / mass[l]
+    return (pi @ trans)[l] * p / mass[l]
+
+
+def yoseru(words: list[tuple], conn: np.ndarray) -> list[tuple]:
+    """漢字の語の出やすさを、青空文庫の二つ組の度数へ寄せる（普段の言葉との間を取る）。"""
+    freq: Counter = Counter()
+    with open(os.path.join(DATA, "rensetsu.tsv"), encoding="utf-8") as f:
+        for l in f:
+            if not l.startswith("#"):
+                a, b, n, _ = l.split("\t")
+                freq[a] += int(n)
+                freq[b] += int(n)
+    share = deyasusa(words, conn)
     keys = []
     for w in words:
         m = KANJI_RUN.match(w[4])
@@ -279,24 +290,38 @@ def count_model(words: list[tuple], conn: np.ndarray, rounds: int, chains: int, 
     return {n: merge(c) for n, c in a.items()}, {n: merge(c) for n, c in b.items()}
 
 
-def add_aozora(counts: tuple[dict, dict], path: str, weight: float) -> tuple[dict, dict]:
-    """青空文庫の本文から数へた並び（scripts/harvest_kehai.py）を、起こした文と weight 対 1 の重さで混ぜる。"""
+def aozora_counts(path: str, words: list[tuple], conn: np.ndarray, goi: str) -> Counter:
+    """青空文庫の語の三つ組（ARPA）→ 読みの並びの度数。"""
+    ruby: Counter = Counter()
+    with open(os.path.join(DATA, "jisho.tsv"), encoding="utf-8") as f:
+        for l in f:
+            if not l.startswith("#"):
+                y, s, n, _ = l.rstrip("\n").split("\t")[:4]
+                ruby[nami(y), s] += int(n)
+    gendai = {}
+    with open(goi, encoding="utf-8") as f:
+        for l in f:
+            y, h, s = l.split("\t")[:3]
+            gendai[nami(h), s] = nami(y)
+    best = kehai_arpa.yomi_hyou(words, deyasusa(words, conn), ruby, to_kyuji, nami, gendai)
+    return kehai_arpa.kazoeru(path, lambda w: kehai_arpa.yomi(w, best, to_ji), ORDER)
+
+
+def mazeru(counts: tuple[dict, dict], aozora: Counter, weight: float) -> tuple[dict, dict]:
+    """青空文庫の並びを、起こした文と weight 対 1 の重さで混ぜる。"""
     rows: dict = {}
-    for l in open(path, encoding="utf-8"):
-        if l.startswith("#"):
+    for s, n in aozora.items():
+        if any(c not in IX for c in s):
             continue
-        s, n = l.rstrip("\n").split("\t")
         k = 0
         for c in s:
             k = k * B + IX[c]
         ks, vs = rows.setdefault((s[0] == JI, len(s)), ([], []))
         ks.append(k)
-        vs.append(int(n))
+        vs.append(n)
     out = []
     for ji, c in enumerate(counts):
-        mine = c[2][1].sum()
-        theirs = sum(rows.get((bool(ji), 2), ([], [0]))[1])
-        r = weight * mine / theirs if theirs else 0.0
+        r = weight * c[2][1].sum() / sum(rows[bool(ji), 2][1])
         out.append({n: merge([c[n], (np.array(rows[bool(ji), n][0]), np.array(rows[bool(ji), n][1]) * r)])
                     if (bool(ji), n) in rows else c[n] for n in c})
     return tuple(out)
@@ -410,14 +435,12 @@ def load_okuri() -> np.ndarray:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--goi", help="kehai_goi の書き出し（無ければ作る・八分ほど）")
-    ap.add_argument("--aozora", default=os.path.join(DATA, "kehai_aozora.tsv"), help="本文から数へた並び（在れば混ぜる）")
-    ap.add_argument("--omosa", type=float, default=1.0, help="本文の並びの重さ（起こした文を 1 として）")
+    ap.add_argument("--arpa", required=True, help="枝 data/aozora-arpa の aozora.arpa.gz")
+    ap.add_argument("--omosa", type=float, default=OMOSA, help="三つ組の重さ（起こした文を 1 として）")
     ap.add_argument("--rounds", type=int, default=3)
     ap.add_argument("--chains", type=int, default=50000)
     ap.add_argument("--seed", type=int, default=1)
     args = ap.parse_args()
-    if np is None:
-        sys.exit("numpy が要る（python3 -m pip install numpy）")
 
     goi = args.goi
     if not goi:
@@ -427,15 +450,14 @@ def main() -> None:
             subprocess.run(["cargo", "run", "-q", "--release", "--example", "kehai_goi"],
                            cwd=os.path.join(ROOT, "core"), stdout=f, check=True)
     conn = connection()
-    words = yoseru(load_words(goi), conn)
+    moto = load_words(goi)
+    words = yoseru(moto, conn)
     print(f"[goi] {len(words):,} 語")
     counts = count_model(words, conn, args.rounds, args.chains, args.seed)
-    aozora = os.path.exists(args.aozora)
-    if aozora:
-        counts = add_aozora(counts, args.aozora, args.omosa)
+    counts = mazeru(counts, aozora_counts(args.arpa, moto, conn, goi), args.omosa)
     t = bake(*counts, load_okuri())
     write(t, f"goi={len(words)} rounds={args.rounds} chains={args.chains} seed={args.seed} "
-             f"aozora={args.omosa if aozora else 0} rows={len(t.rows)}")
+             f"aozora={args.omosa} rows={len(t.rows)}")
     print(f"[out] core/data/kehai.tsv（{len(t.rows):,} 行・{os.path.getsize(OUT):,} バイト）")
     print("次: python3 scripts/check_artifacts.py --update・cargo run --bin gen-vectors・cargo run --example kehai_eval")
 
