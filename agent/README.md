@@ -107,6 +107,14 @@ iPhone に合はせて 16px・safe-area の余白・`100dvh` を取る。答へ�
 開き直すと描き直して続ける。書記へ送る前のやり取りは新しい方から 8 件（書記の側も 8 で切る）。
 「白紙」で新しい会話（残したものも消す）。
 
+**原稿の頁。** `http://…:8788/genkou`（書記の頁の「原稿」からも）は、縱書きで打つて殘す原稿用紙。書記（モデル）を呼ばずに
+書く・戻す・やり直す・探して換へる・ふりがなと訓點を付ける・青空文庫の注記で出し入れする事が出來る。
+
+- 原稿は此の Mac の `~/.config/yatate-agent/genkou/` に在る（`YATATE_GENKOU` で替へられる）。前の姿は `ato/`、**消した原稿は `sute/` に移るだけ**で、棚から戻せる。
+- 同じ LAN の他の人に讀まれないやう、原稿だけは**此の Mac 自身か、一度許した端末**からしか開けない。Mac で `http://127.0.0.1:8788/genkou` を開き、
+  「棚」の「別の端末を許す」で出る六つの數字を、iPhone などの頁に打つ（一度だけ）。
+- 設計と典拠は [`docs/ime/genkou.md`](../docs/ime/genkou.md)。試験は `node agent/genkou/test_genkou.mjs` と、本物の瀏覽器で打つ `agent/shots_genkou.py`（CI）。
+
 **文机へ。** 答への吹き出しの「文机へ」で、yatate-mcp の文机（MCP Apps の View・`ui://yatate/fudezukue.html`）を
 全面の重ね窓に開く。書記は小さな MCP Apps のホストになる:
 
