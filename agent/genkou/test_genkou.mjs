@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import * as K from "./katachi.js";
 import * as A from "./aozora.js";
+import { wariate, sunpou, YOSHI } from "./kumi.js";
 
 const P = (p, o) => ({ p, o });
 
@@ -105,4 +106,19 @@ let g = K.kiyomeru({ dai: "試", han: { jizume: 999, kei: "x", keiro: "ai" }, da
 assert.deepEqual([g.han.jizume, g.han.kei, g.han.keiro, g.dan.length, g.dan[0].m, g.dan[0].j], [60, "gyou", "ai", 1, "あい", 2]);
 assert.deepEqual(K.kiyomeru(JSON.parse(JSON.stringify(g))), g);
 assert.equal(K.kiyomeru(null).dan.length, 1);
+// 頁割り — 段の行數から頁へ。畫面は要らない
+{
+  const w = (ns, gyou) => wariate(ns.map((n) => (typeof n === "number" ? { n } : n)), gyou).map((m) => m.map((x) => [x.p, x.a, x.b]));
+  assert.deepEqual(w([3, 9, 1], 5), [[[0, 0, 3], [1, 0, 2]], [[1, 2, 7]], [[1, 7, 9], [2, 0, 1]]]);
+  assert.deepEqual(w([5, 5], 5), [[[0, 0, 5]], [[1, 0, 5]]]);                        // 丁度で白い頁を作らない
+  assert.deepEqual(w([4, { n: 1, h: true }, 3], 5), [[[0, 0, 4]], [[1, 0, 1], [2, 0, 3]]]);   // 見出しは次の行と離さない
+  assert.deepEqual(w([1, { n: 1, k: true }], 5), [[[0, 0, 1]], [], [[1, 0, 1]]]);    // 改丁は次の丁の表から
+  assert.deepEqual(w([{ n: 1, k: true }], 5), [[[0, 0, 1]]]);                         // 初めの改丁で白紙を出さない
+  assert.deepEqual(w([5, 5, { n: 1, k: true }], 5).length, 3);
+  for (const yoshi of Object.keys(YOSHI)) for (const [jizume, gyou] of [[20, 10], [40, 18], [5, 3], [60, 30]]) {
+    const s = sunpou({ yoshi, jizume, gyou }), mm = 96 / 25.4;
+    assert.ok(s.okuri * gyou <= (s.w - 2 * s.soba) * mm + 0.01 && s.ji * (jizume + 0.62) + 6 <= (s.h - s.ten - s.chi) * mm + 0.01, `${yoshi} ${jizume}×${gyou} が餘白へはみ出す`);
+  }
+}
+
 console.log("原稿の形の試験: 全て通つた");

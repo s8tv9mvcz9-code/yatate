@@ -3,7 +3,7 @@
 
     python3 agent/shots_genkou.py --out shots
 
-見る事: 打つた字が形に入る・ふりがなが打つた字へ伸びない・改行・戻す・やり直す・カーソルの往復・
+見る事: 刷る頁（頁割り・PDF）・打つた字が形に入る・ふりがなが打つた字へ伸びない・改行・戻す・やり直す・カーソルの往復・
 變換の讀みを控へる（Chromium）・閉ぢて開いても同じ・行頭行末の禁則・行の送りが揃ふ・帶のはみ出し。
 yatate-mcp も Foundry も要らない（原稿の頁は書記を呼ばずに動く）。
 """
@@ -108,8 +108,61 @@ OUFUKU = r"""
 }
 """
 
-NOSERU = "(gs) => { const G = window.genkou; G.kaeru(gs.map((x) => G.yomuDan(x)), { p: 0, o: 0 }); }"
+# 刷る頁 — 全ての頁を繋ぐと元の文に戻る（落ち・重なり無し）、行數を越えない、段が一度に流した時と同じ行に割れる
+SURI = r"""
+() => {
+  const G = window.genkou, bad = [], su = document.getElementById("suri"), { gyou } = G.g.han;
+  const men = [...su.querySelectorAll(".men")];
+  const okuri = parseFloat(su.style.getPropertyValue("--okuri"));
+  const bun = [], tsugi = [];
+  let hikaku = 0;
+  men.forEach((m, i) => {
+    const h = m.querySelector(":scope > .han");
+    if (!h) return;
+    const s = m.getBoundingClientRect().width / m.offsetWidth, b = h.getBoundingClientRect(), w = m.getBoundingClientRect();
+    if (b.left < w.left - 1 || b.right > w.right + 1 || b.top < w.top - 1 || b.bottom > w.bottom + 1) bad.push(`${i + 1}頁の組みが紙からはみ出す`);
+    let n = 0;
+    for (const p of h.querySelectorAll(":scope > p")) {
+      const g = p.getBoundingClientRect().width / s / okuri;
+      if (Math.abs(g - Math.round(g)) > 0.05) bad.push(`${i + 1}頁の行の送り ${g.toFixed(2)}`);
+      n += Math.round(g);
+      if (p.classList.contains("tsuzuki")) { bun[bun.length - 1] += p.textContent; tsugi.push(p); } else bun.push(p.textContent);
+    }
+    if (n > gyou) bad.push(`${i + 1}頁に${n}行（${gyou}行の筈）`);
+    const owari = [...h.querySelectorAll(":scope > p")].pop();
+    if (owari && owari.classList.contains("midashi") && i + 1 < men.length && !(G.g.dan[bun.length] || {}).k) bad.push(`${i + 1}頁の終りに見出しだけが殘る`);
+    for (const e of h.querySelectorAll("p")) {
+      const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), r = document.createRange();
+      const js = [];
+      let t;
+      while ((t = w.nextNode())) for (let k = 0; k < t.length;) {
+        const c = String.fromCodePoint(t.data.codePointAt(k));
+        r.setStart(t, k); r.setEnd(t, k + c.length); k += c.length;
+        const bs = r.getClientRects(), z = bs[bs.length - 1];
+        if (z && !t.parentElement.closest(".tcy")) js.push({ c, g: Math.floor((b.right - (z.left + z.right) / 2) / s / okuri) });
+      }
+      js.forEach((x, k) => {
+        if ((!k || js[k - 1].g !== x.g) && "」』）】〉》、。，．・：；？！ー々ゝゞヽヾ〵".includes(x.c)) bad.push(`${i + 1}頁の行頭に「${x.c}」`);
+        if (k + 1 < js.length && js[k + 1].g !== x.g && "「『（【〈《".includes(x.c)) bad.push(`${i + 1}頁の行末に「${x.c}」`);
+      });
+    }
+  });
+  const moto = G.g.dan.map((d) => d.m);
+  if (JSON.stringify(bun) !== JSON.stringify(moto)) bad.push("刷る頁の字が原稿と違ふ " + bun.findIndex((x, i) => x !== moto[i]) + "段目 " + bun.length + "/" + moto.length);
+  // 印（ふりがな・送り假名・返り點）も落ちず、重ならない
+  const kazu = (e, q) => e.querySelectorAll(q).length;
+  const kami = document.getElementById("kami");
+  for (const q of [".rb[data-f]", ".rb[data-l]", ".kt[data-o]", ".kt[data-k]", ".tcy"]) if (kazu(su, q) !== kazu(kami, q)) bad.push(`刷る頁の ${q} ${kazu(su, q)}（紙は ${kazu(kami, q)}）`);
+  return { bad: [...new Set(bad)], mai: men.length, kireta: tsugi.length };
+}
+"""
+
+NOSERU = "(gs) => { const G = window.genkou; G.kaeru(gs.map((x) => (x.startsWith('［＃改丁］') ? { ...G.yomuDan(x.slice(5)), k: true } : G.yomuDan(x))), { p: 0, o: 0 }); }"
 GENKOU = "() => JSON.parse(JSON.stringify(window.genkou.g))"
+
+
+# 長い見本 — 頁を跨ぐ段・終りに來る見出し・改丁
+NAGAI = [WABUN[0], WABUN[1] * 9, *(WABUN[1:3] * 4), "夏［＃「夏」は中見出し］", WABUN[2] * 12, "［＃改丁］" + KANBUN[0], *KANBUN[1:], "".join(KANBUN) * 5, WABUN[4]]
 
 
 def toru(page, michi):
@@ -192,6 +245,31 @@ def tamesu(page, base, kind, tag, out, bad):
     must(not o, f"漢文のカーソルの往復 {o}")
     page.evaluate("() => { document.getElementById('tsukue').scrollLeft = 0; getSelection().removeAllRanges(); }")
     toru(page, out / f"{tag}-g4-kanbun.png")
+
+    # 刷る — 紙と字詰を替へても、字が落ちず、行が溢れず、印が殘る
+    page.evaluate("() => { window.genkou.g.saku = '清少納言'; }")
+    page.evaluate(NOSERU, NAGAI)
+    page.evaluate(TOTONOU)
+    kazu = 0
+    for yoshi, ji, gyou, tobira in (("a4yoko", 20, 20, "nashi"), ("b6", 40, 16, "nashi"), ("b5", 30, 12, "aru"), ("a4", 17, 7, "nashi"), ("a5", 20, 10, "nashi")):
+        page.evaluate("([yoshi, jizume, gyou, tobira]) => { Object.assign(window.genkou.g.han, { yoshi, jizume, gyou, tobira }); window.genkou.shitami(true); }", [yoshi, ji, gyou, tobira])
+        m = page.evaluate(SURI)
+        bad += [f"{tag} 刷る {yoshi} {ji}×{gyou}: {b}" for b in m["bad"]]
+        kazu = m["mai"]
+    page.wait_for_timeout(150)
+    toru(page, out / f"{tag}-g6-shitami.png")
+    page.evaluate("() => window.genkou.shitami(false)")
+    if kind == "chromium":   # 本物の PDF にして、頁の數と紙の寸法を照らす
+        page.emulate_media(color_scheme="light")
+        pdf = page.pdf(prefer_css_page_size=True, print_background=True)
+        (out / f"{tag}-g6.pdf").write_bytes(pdf)
+        mai = len(re.findall(rb"/Type\s*/Page\b", pdf))
+        must(mai == kazu, f"PDF が {mai}頁（下見は {kazu}頁）")
+        hako = {tuple(round(float(x) * 25.4 / 72) for x in b.split()[2:]) for b in re.findall(rb"/MediaBox\s*\[([^\]]*)\]", pdf)}
+        must(hako == {(148, 210)}, f"PDF の紙の寸法 {hako}")
+        page.emulate_media(color_scheme="dark" if tag.endswith("dark") else "light")
+
+    page.evaluate(NOSERU, KANBUN)   # 版面を替へた後の一手（殘すのは紙が變はつた時）
 
     # 殘して、開き直しても同じ
     page.evaluate("() => window.genkou.nokosu()")

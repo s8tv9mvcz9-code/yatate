@@ -42,15 +42,15 @@ button[aria-pressed="true"], button[aria-expanded="true"] { background: var(--su
 
 /* 紙 */
 #tsukue { flex: 1; min-width: 0; overflow-x: auto; overflow-y: auto; writing-mode: vertical-rl; padding: 18px 22px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
-#kami { --masu: transparent;
-  writing-mode: vertical-rl; min-block-size: var(--haba, 100%); margin-inline: auto; inline-size: calc(var(--jizume) * var(--ji)); outline: none;
+/* 字の組みと界線は、紙（#kami）と刷る頁（.han）で同じ決まりを使ふ */
+#kami, #suri .han { --masu: transparent;
+  writing-mode: vertical-rl; inline-size: calc(var(--jizume) * var(--ji));
   font: var(--ji)/var(--okuri) var(--mincho); font-kerning: none; letter-spacing: 0;
   line-break: strict; word-break: normal; overflow-wrap: anywhere; text-spacing-trim: normal; hanging-punctuation: allow-end;
   text-orientation: mixed; text-align: start; box-sizing: content-box;
   /* くの字点の上下の半分を一字づつ積む（一點明體の合字は一字分に縮む） */
   font-variant-ligatures: none; font-feature-settings: "ccmp" 0, "liga" 0;
   padding-inline: 6px calc(var(--ji) * .62);   /* 行末の外へぶら下げた句讀點も枠の内に收める */
-  background-color: var(--kami); box-shadow: 0 0 0 14px var(--kami), 0 2px 14px 10px light-dark(rgba(60, 40, 20, .16), rgba(0, 0, 0, .5));
   /* 界線は行と行の間に引く。行の送りと同じ幅で右の端から繰り返すので、字の列と必ず合ふ。
      ふりがな（右）の方が返り點（左）より張り出すので、少し右へ寄せる */
   background-repeat: no-repeat; background-origin: content-box, padding-box; background-clip: content-box, padding-box;
@@ -58,12 +58,14 @@ button[aria-pressed="true"], button[aria-expanded="true"] { background: var(--su
   background-image:
     repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--ji) - 1px), var(--masu) calc(var(--ji) - 1px), var(--masu) var(--ji)),
     repeating-linear-gradient(to left, transparent 0, transparent calc(var(--okuri) - 1px), var(--kei) calc(var(--okuri) - 1px), var(--kei) var(--okuri)); }
+#kami { min-block-size: var(--haba, 100%); margin-inline: auto; outline: none;
+  background-color: var(--kami); box-shadow: 0 0 0 14px var(--kami), 0 2px 14px 10px light-dark(rgba(60, 40, 20, .16), rgba(0, 0, 0, .5)); }
 body[data-keiro="sumi"] { --keiro: var(--kei-sumi); } body[data-keiro="shu"] { --keiro: var(--kei-shu); } body[data-keiro="ai"] { --keiro: var(--kei-ai); }
-body[data-kei="gyou"] #kami, body[data-kei="masu"] #kami { --kei: var(--keiro); outline: 1px solid var(--keiro); outline-offset: 2px; }
-body[data-kei="masu"] #kami { --masu: color-mix(in srgb, var(--keiro) 55%, transparent); }
-#kami p.d { margin: 0; padding-inline-start: calc(var(--jisage, 0) * 1em); min-block-size: var(--okuri); position: relative; }
-#kami p.chitsuki { text-align: end; }
-#kami p.midashi { font-weight: 600; }
+body[data-kei="gyou"] :is(#kami, #suri .han), body[data-kei="masu"] :is(#kami, #suri .han) { --kei: var(--keiro); outline: 1px solid var(--keiro); outline-offset: 2px; }
+body[data-kei="masu"] :is(#kami, #suri .han) { --masu: color-mix(in srgb, var(--keiro) 55%, transparent); }
+:is(#kami, #suri) p.d { margin: 0; padding-inline-start: calc(var(--jisage, 0) * 1em); min-block-size: var(--okuri); position: relative; }
+:is(#kami, #suri) p.chitsuki { text-align: end; }
+:is(#kami, #suri) p.midashi { font-weight: 600; }
 #kami p.kaichou::before { content: "改丁"; position: absolute; inset-block-start: 0; inset-inline-start: calc(100% + 2px); font: 10px/1 var(--gothic); color: var(--shu); }
 #kami.kara p:first-child::after { content: attr(data-hint); color: var(--usu); position: absolute; inset-inline-start: 0; inset-block-start: 0; pointer-events: none; }
 
@@ -118,3 +120,38 @@ body[data-kunten="0"] .kt.tate { background: none; padding: 0; }
 }
 @media (max-width: 520px) { #tsukue { padding: 16px 18px; } #obi { padding: .7em .35em; max-block-size: 7.4em; } }
 @media (max-height: 480px) { #obi { padding: .5em .35em; max-block-size: 11em; gap: .4em; } #shirase { max-inline-size: 18em; } }
+
+/* 刷る頁（kumi.js が組む）。下見では縮めて右から並べ、刷る時は一枚づつ紙に出す */
+#suri { position: fixed; z-index: 4; inset: 0; overflow: auto; background: var(--dai); padding: 18px 22px; display: flex; flex-direction: row-reverse; justify-content: flex-start; gap: 18px; }
+#suri .mai { flex: none; width: calc(var(--w) * var(--shuku, 1)); height: calc(var(--h) * var(--shuku, 1)); box-shadow: 0 1px 10px light-dark(rgba(60, 40, 20, .25), rgba(0, 0, 0, .6)); }
+#suri .men { color-scheme: light; position: relative; width: var(--w); height: var(--h); overflow: hidden; background: #fff; color: var(--sumi);
+  transform: scale(var(--shuku, 1)); transform-origin: 0 0; display: flex; align-items: center; justify-content: center;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+#suri .men > .han { flex: none; block-size: calc(var(--gyou) * var(--okuri)); position: relative; background: none; }
+#suri .kei { position: absolute; inset: 0; pointer-events: none; }
+#suri .kei i { position: absolute; display: block; }
+#suri .kei .tate { top: 0; bottom: 0; border-left: .5pt solid var(--keiro); }
+#suri .kei .yoko { left: 0; right: 0; border-top: .4pt solid color-mix(in srgb, var(--keiro) 55%, transparent); }
+#suri .men.shiro > .han { visibility: hidden; }
+#suri .nagare { position: absolute; top: 0; right: 0; visibility: hidden; }
+/* 柱と丁付 — 小口（表は左、裏は右）に縱に置く */
+#suri .waki { position: absolute; top: 9%; bottom: 9%; width: 9mm; writing-mode: vertical-rl; display: flex; justify-content: space-between; align-items: center;
+  font: 8.5pt/1.2 var(--mincho); letter-spacing: .1em; white-space: nowrap; }
+#suri .omote .waki { left: 2.5mm; } #suri .ura .waki { right: 2.5mm; }
+#suri .hashira { overflow: hidden; max-inline-size: 80%; }
+#suri .chou { margin-inline-start: auto; }
+#suri .tobira { writing-mode: vertical-rl; inline-size: 70%; display: flex; flex-direction: column; justify-content: center; gap: 12mm; font-family: var(--mincho); }
+#suri .tobira .dai { font-size: 26pt; line-height: 1.5; letter-spacing: .2em; }
+#suri .tobira .saku { font-size: 14pt; letter-spacing: .2em; text-align: end; }
+/* 刷る直前に組む時、下見が閉ぢてゐても寸法を量れるやうにする */
+body.suru #suri[hidden] { display: block !important; visibility: hidden; }
+@media print {
+  :root { color-scheme: light; }
+  html, body { height: auto; }
+  body { display: block; overflow: visible; padding: 0; background: none; }
+  #obi, #tsukue, #hikidashi { display: none !important; }
+  #suri, body.suru #suri[hidden] { display: block !important; visibility: visible; position: static; overflow: visible; padding: 0; background: none; }
+  #suri .mai { width: var(--w); height: var(--h); box-shadow: none; break-inside: avoid; }
+  #suri .mai:not(:last-child) { break-after: page; }
+  #suri .men { transform: none; }
+}
