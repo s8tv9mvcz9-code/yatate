@@ -88,6 +88,10 @@ class YatateInputMethodService : InputMethodService() {
         return v
     }
 
+    /// 横に倒しても、欄を写した全画面の編集面には替へない。鍵盤は画面の六割までなので元の欄が見える。
+    /// （全画面の編集面は、欄の文を Android から取り寄せて写す。矢立は他のアプリの文を取り寄せない。）
+    override fun onEvaluateFullscreenMode(): Boolean = false
+
     /// 入力欄が替はつた。抱へてゐた未確定は持ち越さない。
     override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
         super.onStartInput(info, restarting)
