@@ -168,7 +168,7 @@ class Peji {
     this.paintBoard();
     $('#undo').disabled = !this.back;
     $('#bungo-key').disabled = !this.shown && !core.composing;
-    // 情緒の色はここで塗る（core/src/iro.rs・yatate_iro。段落は this.shown、打ちかけは core.preedit）
+    this.paintIro(converting);
   }
 
   drawBar() {
@@ -202,12 +202,13 @@ class Peji {
         if (i === chosen) b.setAttribute('aria-current', 'true');
       });
     } else {
+      const teian = this.teian = core.teian();
       const yomi = core.yomi;
       const oshie = this.oshie[yomi] || [];
       for (const s of yomi ? oshie : []) {
         chip('', s, () => this.pickOshie(yomi, s), () => this.showYurai(yomi, s), '教へた語');
       }
-      core.teian().forEach((t, i) => {
+      teian.forEach((t, i) => {
         if (oshie.includes(t.surface)) return;
         chip('', t.surface, () => this.pickTeian(i, t), () => this.showYurai(t.yomi, t.surface),
           { yosoku: '補完', kana: '仮名' }[t.te]);
@@ -223,6 +224,27 @@ class Peji {
     bar.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (!core.converting) bar.scrollLeft = 0;
     this.drawYurai();
+  }
+
+  /**
+   * 情緒の色 — 核の一揃ひを CSS の変数（--iro-*）へ移すだけ。塗るのは style.css で、無地の文では
+   * もとの紙と墨に戻る。打つてゐる間は、頭の候補（見えてゐる変換）で量る（iPhone と同じ）。
+   */
+  paintIro(converting) {
+    const { core } = this;
+    const uchi = converting ? core.preedit
+      : [...core.preedit].length >= 2 ? this.teian[0]?.surface ?? '' : '';
+    const iro = core.iro(this.shown, uchi, true);
+    const root = document.documentElement;
+    root.classList.toggle('iro', !!iro.some);
+    for (const k of ['ji', 'men', 'fuchi', 'sumi', 'sashi', 'moji']) {
+      if (iro.some) root.style.setProperty(`--iro-${k}`, `light-dark(${iro.some.hiru[k]}, ${iro.some.yoru[k]})`);
+      else root.style.removeProperty(`--iro-${k}`);
+    }
+    root.style.setProperty('--iro', iro.hex);
+    const fuda = $('#iro');
+    fuda.hidden = !iro.some;
+    fuda.textContent = iro.some ? `${iro.mei}（${iro.jouchou[0]}）` : '';
   }
 
   /** 押せば採る・長押し（右押し）で由来 */
