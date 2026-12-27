@@ -2,7 +2,7 @@ name: 情緒色の見本（一時）
 on:
   push:
     branches: ["claude/jouchou-iro-6np71m"]
-    paths: ["ios/IroMihon/**", "ios/IroMihonTest/**", "ios/mihon.yml", ".github/workflows/iro-mihon.yml"]
+    paths: ["mihon-src/**", "ios/IroMihon/**", "ios/IroMihonTest/**", "ios/mihon.yml", ".github/workflows/iro-mihon.yml"]
 permissions:
   contents: write
 jobs:
@@ -71,5 +71,81 @@ jobs:
             mkdir -p mihon-tmp/${{ matrix.toki }}
             for f in "$RUNNER_TEMP"/w/raw/*.png; do sips -Z 1400 "$f" --out "mihon-tmp/${{ matrix.toki }}/$(basename "$f")" >/dev/null; done
             git add mihon-tmp && git commit -qm "見本（一時）: ${{ matrix.toki }}" && git push origin "HEAD:$GITHUB_REF_NAME" && break
+            sleep 5
+          done
+
+  pages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: |
+          rustup default stable && rustup target add wasm32-unknown-unknown
+          python3 -m venv ~/v && ~/v/bin/pip -q install playwright==1.66.1 && ~/v/bin/python -m playwright install --with-deps webkit chromium
+          ios/scripts/fetch-font.sh "$HOME/yatate-fonts"
+      - run: |
+          set -x
+          for t in mae ato; do
+            D="$RUNNER_TEMP/$t"; git worktree add -q "$D" $([ $t = mae ] && echo origin/main || echo "$GITHUB_SHA")
+            O="$RUNNER_TEMP/o/$t"; mkdir -p "$O"
+            (cd "$D/mcp" && cargo build -q); (cd "$D/web" && ./build.sh)
+            (cd "$D" && YATATE_MCP_BIN="$D/mcp/target/debug/yatate-mcp" ~/v/bin/python agent/shots.py --out "$D/shots" --browsers webkit || true)
+            cp "$D"/shots/webkit-iphone-tate-*-1-kakite.png "$D"/shots/webkit-iphone-tate-*-3-genko.png "$D"/shots/webkit-tsukue-light-*-1-kakite.png "$D"/shots/webkit-tsukue-*-2-fudezukue.png "$O/" || true
+            ~/v/bin/python mihon-src/web_shots.py "$D/web/dist" "$O" || true
+          done
+      - name: 枝へ積む
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3 4 5 6; do
+            git fetch -q origin "$GITHUB_REF_頁" && git checkout -q -f -B tsumu FETCH_HEAD
+            mkdir -p mihon-tmp && cp -r "$RUNNER_TEMP"/o/* mihon-tmp/ && git add mihon-tmp && git commit -qm "見本（一時）: 頁" && git push origin "HEAD:$GITHUB_REF_頁" && break
+            sleep 5
+          done
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - run: |
+          set -e
+          rustup default stable && rustup target add x86_64-linux-android && cargo install -q cargo-ndk --locked
+          export ANDROID_NDK_HOME="${ANDROID_NDK_ROOT:-$ANDROID_NDK_LATEST_HOME}"
+          for t in mae ato; do
+            D="$RUNNER_TEMP/$t"; git worktree add -q "$D" $([ $t = mae ] && echo origin/main || echo "$GITHUB_SHA")
+            (cd "$D/android/rust" && cargo ndk -t x86_64 -o ../app/src/main/jniLibs build --release)
+            (cd "$D" && ios/scripts/fetch-font.sh android/app/src/main/assets/fonts)
+            (cd "$D/android" && gradle -q :app:assembleDebug --no-daemon)
+            cp "$D/android/app/build/outputs/apk/debug/app-debug.apk" "$RUNNER_TEMP/$t.apk"; mkdir -p "$RUNNER_TEMP/o/$t"
+          done
+          python3 -m venv ~/v && ~/v/bin/pip -q install pillow
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            for t in mae ato; do adb uninstall jp.yatate.ime; ~/v/bin/python mihon-src/android_shots.py "$RUNNER_TEMP/$t.apk" "$RUNNER_TEMP/o/$t"; done
+      - name: 枝へ積む
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3 4 5 6; do
+            git fetch -q origin "$GITHUB_REF_android" && git checkout -q -f -B tsumu FETCH_HEAD
+            mkdir -p mihon-tmp && cp -r "$RUNNER_TEMP"/o/* mihon-tmp/ && git add mihon-tmp && git commit -qm "見本（一時）: android" && git push origin "HEAD:$GITHUB_REF_android" && break
             sleep 5
           done
