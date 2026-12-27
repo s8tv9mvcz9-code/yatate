@@ -14,12 +14,22 @@ SHA=cba13b75b050d671b611d0063147262e421e14359ad4530948b070f56111f0f3
 DEST="${1:-$(cd "$(dirname "$0")/.." && pwd)/YatateKeyboard/Fonts}"
 F="$DEST/I.Ming-$VER.ttf"
 mkdir -p "$DEST"
+# 相手が一時的に答へない（503 など）ことがあるので、間を置いて取り直す
+TORU=(curl -fsSL --retry 5 --retry-delay 3 --retry-connrefused)
 sum() { shasum -a 256 "$1" | cut -d' ' -f1; }
 if [ -f "$F" ] && [ "$(sum "$F")" = "$SHA" ]; then
-  echo "書體は在る: $F"; exit 0
+  echo "書體は在る: $F"
+else
+  "${TORU[@]}" -o "$F.part" "https://github.com/ichitenfont/I.Ming/releases/download/$VER/I.Ming-$VER.ttf"
+  [ "$(sum "$F.part")" = "$SHA" ] || { echo "error: 書體の sha256 が合はない"; rm -f "$F.part"; exit 1; }
+  mv "$F.part" "$F"
+  echo "書體を置いた: $F"
 fi
-curl -fsSL -o "$F.part" "https://github.com/ichitenfont/I.Ming/releases/download/$VER/I.Ming-$VER.ttf"
-[ "$(sum "$F.part")" = "$SHA" ] || { echo "error: 書體の sha256 が合はない"; rm -f "$F.part"; exit 1; }
-mv "$F.part" "$F"
-curl -fsSL -o "$DEST/I.Ming-LICENSE.md" "https://raw.githubusercontent.com/ichitenfont/I.Ming/master/LICENSE.md" || true
-echo "書體を置いた: $F"
+# 許諾書は書體と必ず揃へる（IPA フォント使用許諾）。以前は取り損ねても黙つて進み、
+# 許諾書の無いまま組んでゐた（2026-12-27 に raw.githubusercontent の 503 で表に出た）。
+L="$DEST/I.Ming-LICENSE.md"
+if [ ! -s "$L" ]; then
+  "${TORU[@]}" -o "$L.part" "https://raw.githubusercontent.com/ichitenfont/I.Ming/master/LICENSE.md"
+  mv "$L.part" "$L"
+  echo "許諾書を置いた: $L"
+fi
