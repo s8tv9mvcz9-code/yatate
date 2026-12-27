@@ -4,6 +4,7 @@ import * as K from "./katachi.js";
 import * as A from "./aozora.js";
 import { wariate, sunpou, YOSHI } from "./kumi.js";
 import { kakikaheru } from "./fudegami.js";
+import { kiru, chigai, miru, kagi } from "./suikou.js";
 
 const P = (p, o) => ({ p, o });
 
@@ -131,6 +132,25 @@ assert.equal(K.kiyomeru(null).dan.length, 1);
   assert.deepEqual(r.s.map((x) => [r.m.slice(x.s, x.e), x.y]), [["雪", "ゆき"], ["山", "やま"], ["文", "ふみ"]]);
   assert.equal(kakikaheru(d, mae, mae), d);
   assert.equal(kakikaheru(d, mae, "雪白し").m, "雪白し後の文");      // 文の數が變はつても字は合ふ
+}
+
+// 推敲 — 直しを一つづつ拾ふ。核の代はりに、字を替へるだけの物を渡す
+{
+  assert.deepEqual(kiru("私は「行く。いや」と言つた。").map((x) => [x.s, x.m]), [[0, "私は"], [3, "行く。"], [6, "いや"], [9, "と言つた。"]]);
+  assert.deepEqual(chigai("行っていた", "行つてゐた"), [{ s: 1, e: 4, ins: "つてゐ" }]);           // て を挾む直しは一つ
+  assert.deepEqual(chigai("国の経済", "國の經濟"), [{ s: 0, e: 1, ins: "國" }, { s: 2, e: 4, ins: "經濟" }]);
+  assert.deepEqual(chigai("高い山", "高き山なり"), [{ s: 1, e: 2, ins: "き" }, { s: 3, e: 3, ins: "なり" }]);
+  assert.deepEqual(chigai("𠮟る学", "叱る學"), [{ s: 0, e: 2, ins: "叱" }, { s: 3, e: 4, ins: "學" }]);   // サロゲートの組を割らない
+  const kaku = (t) => ({ text: t.replaceAll("学", "學").replaceAll("思い", "思ひ"), kaki: [{ from: "思い", to: "思ひ", note: "仮名遣ひ" }, { from: "国学", to: "國學", note: "正字" }] });
+  const hs = miru("「学校」だと思います。", kaku);
+  assert.deepEqual(hs.map((h) => [h.s, h.e, h.kara, h.ins, h.mae, h.ato, h.wake]), [[1, 2, "学", "學", "「", "校」", "正字"], [7, 8, "い", "ひ", "と思", "ます", "仮名遣ひ"]]);
+  assert.equal(kagi(hs[1]), "思いま→ひ");
+  assert.equal(miru("思います学。", kaku, true).length, 1);                                         // 文語へは文ごとに一つ
+  // 表記だけの直しでは、ふりがなが殘る。長さの變はる直しでは、掛かつた印だけ外れる
+  const d = A.yomuDan("学校《がくかう》へ");
+  assert.deepEqual(K.naosu(d, 0, 1, "學").s, [{ t: "rubi", s: 0, e: 2, y: "がくかう" }]);
+  assert.deepEqual(K.naosu(d, 0, 1, "學び").s, []);
+  assert.deepEqual(K.kiyomeru({ dan: [], mama: ["あ→い", 3] }).mama, ["あ→い"]);
 }
 
 console.log("原稿の形の試験: 全て通つた");

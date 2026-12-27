@@ -128,6 +128,12 @@ export class Core {
     return table(this._ask(this.x.yatate_bungoka_kaki, text))
       .map(([, from, to, note, n]) => ({ from, to, note, count: Number(n) }));
   }
+  /** 正字正かなで書く（文体はそのまま）と、直した所 [{from, to, note, count}] */
+  seikana(text) { return this._ask(this.x.yatate_seikana, text); }
+  seikanaKaki(text) {
+    return table(this._ask(this.x.yatate_seikana_kaki, text))
+      .map(([, from, to, note, n]) => ({ from, to, note, count: Number(n) }));
+  }
   /** 口語・新字体の残り [{rule, found, note}] */
   kenten(text) {
     return table(this._ask(this.x.yatate_kenten, text)).map((r) => ({ rule: r[0], found: r[4], note: r[5] }));

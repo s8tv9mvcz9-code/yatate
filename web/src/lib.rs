@@ -491,6 +491,20 @@ deguchi_str! {
         s.put(t)
     }
 
+    /// 正字正かなで書く。文体はそのまま（思います → 思ひます・言った → 言つた）。
+    yatate_seikana(s, text) -> usize {
+        s.put(sakubun::seiji_seikana(text, true).text)
+    }
+
+    /// 正字正かなへ直した所。形は `yatate_bungoka_kaki` と同じ。
+    yatate_seikana_kaki(s, text) -> usize {
+        let r = sakubun::seiji_seikana(text, true);
+        let t = rows(r.kaki.iter().map(|k| {
+            [k.rule.to_string(), cell(&k.from), cell(&k.to), cell(k.note), k.count.to_string()]
+        }));
+        s.put(t)
+    }
+
     /// 口語・新字体・現代仮名遣ひの残り（検点）。一行一つ `規則\t重さ\t始まり\t長さ\t形\t説明`。
     yatate_kenten(s, text) -> usize {
         let t = rows(sakubun::kenten(text).iter().map(|k| {
@@ -957,6 +971,13 @@ mod tests {
             .lines()
             .all(|l| l.split('\t').count() == 6));
         assert_eq!(p.ask(yatate_seiji, "弁護の予定"), "辯護の豫定");
+        // 文体はそのまま、表記だけ
+        assert_eq!(
+            p.ask(yatate_seikana, "学校へ行っていたと思います。"),
+            "學校へ行つてゐたと思ひます。"
+        );
+        let kaki = p.ask(yatate_seikana_kaki, "学校へ行っていたと思います。");
+        assert!(kaki.contains("思い\t思ひ"), "{kaki}");
     }
 
     #[test]

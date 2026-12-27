@@ -15,6 +15,7 @@
   <button type="button" id="modosu" disabled>戻す</button>
   <button type="button" id="yarinaosu" disabled>やり直す</button>
   <button type="button" data-hiku="tsukeru" aria-expanded="false">讀み・訓點</button>
+  <button type="button" data-hiku="suikou" aria-expanded="false" hidden>推敲</button>
   <button type="button" data-hiku="hanmen" aria-expanded="false">版面</button>
   <button type="button" data-hiku="sagasu" aria-expanded="false">探す</button>
   <button type="button" data-hiku="dasu" aria-expanded="false">開く・出す</button>
@@ -43,6 +44,13 @@
     <div class="gyou" id="kaeri-retsu"><span class="mei">返り點</span></div>
     <div class="gyou"><span class="mei">其の他</span><button type="button" data-in="tate">竪點</button><button type="button" data-in="boten">傍點</button><button type="button" data-in="tcy">縱中橫</button><button type="button" id="hazusu">印を外す</button></div>
     <div class="gyou"><span class="mei">段</span><button type="button" data-dan="sageru">字下げ</button><button type="button" data-dan="ageru">字上げ</button><button type="button" data-dan="chi">地付き</button><button type="button" data-dan="midashi">見出し</button><button type="button" data-dan="kai">改丁</button></div>
+  </section>
+  <section data-na="suikou" hidden>
+    <h2>推敲</h2>
+    <div class="gyou"><button type="button" data-mite="seikana" aria-pressed="true">正字正かなへ</button><button type="button" data-mite="bungo" aria-pressed="false">文語へ</button><button type="button" class="tojiru">閉ぢる</button></div>
+    <div class="gyou"><button type="button" class="omo" id="toru-subete">全て採る</button><button type="button" id="mama-wasureru" hidden>殘した物も見る</button></div>
+    <p class="note" id="suikou-note"></p>
+    <div id="suikou-retsu"></div>
   </section>
   <section data-na="hanmen" hidden>
     <h2>版面</h2>

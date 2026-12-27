@@ -90,6 +90,7 @@ body[data-kunten="0"] .kt[data-o]::before, body[data-kunten="0"] .kt[data-k]::af
 body[data-kunten="0"] .kt { --aki: 0 !important; }
 body[data-kunten="0"] .kt.tate { background: none; padding: 0; }
 ::highlight(eranda) { background: light-dark(rgba(22, 94, 131, .26), rgba(127, 178, 214, .36)); }
+::highlight(suikou) { text-decoration: underline 2px light-dark(rgba(183, 40, 46, .75), rgba(224, 106, 106, .85)); background: light-dark(rgba(183, 40, 46, .1), rgba(224, 106, 106, .18)); }
 ::highlight(sagasu) { background: light-dark(rgba(230, 180, 34, .45), rgba(200, 150, 20, .5)); }
 
 /* 引出し — 左の端から紙の上に重なる */
@@ -111,6 +112,14 @@ body[data-kunten="0"] .kt.tate { background: none; padding: 0; }
 #tana-retsu button.gen { border-radius: .5em; padding: .5em .45em; text-align: start; font: 15px/1.5 var(--mincho); }
 #tana-retsu button.gen small { display: inline; margin-inline-start: .9em; font: 11px var(--gothic); opacity: .75; }
 #tana-retsu .gyou { flex-wrap: nowrap; }
+
+#suikou-retsu { display: flex; flex-direction: column; gap: .5em; }
+#suikou-retsu .nao { flex-wrap: nowrap; }
+#suikou-retsu .nao > button:not(.gen) { flex: none; white-space: nowrap; }
+#suikou-retsu .gen { max-inline-size: 26em; }
+#hikidashi button.gen { border-radius: .5em; padding: .5em .45em; text-align: start; font: 16px/1.5 var(--mincho); }
+#suikou-retsu small { margin-inline-start: .9em; font: 11px var(--gothic); color: var(--usu); }
+#suikou-retsu del { color: var(--usu); text-decoration: line-through; } #suikou-retsu ins { color: var(--shu); text-decoration: none; font-weight: 600; margin-inline: .15em; }
 
 /* 幅の狹い畫面の縱置き — 引出しは下に出し、上の紙を隱さない */
 @media (max-width: 520px) and (orientation: portrait) {
