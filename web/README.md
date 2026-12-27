@@ -75,5 +75,9 @@ python3 check_wasm.py
 `dist/` は静的な四つのファイルだけ（頁・JS・CSS・wasm）なので、
 GitHub Pages にそのまま置ける。サーバへ何も送らない。
 
+main の最新は、GitHub Releases の
+[web-latest](https://github.com/s8tv9mvcz9-code/yatate/releases/tag/web-latest) に zip で載る
+（`.github/workflows/web-release.yml`。解いた物をブラウザで開いて核が起きるところまで確かめる）。
+
 > `file://` では開けない。`fetch` が wasm を撥ねるので、`--serve` か
 > 任意の静的サーバを使ふこと。
