@@ -789,6 +789,55 @@ fn seisho(w0: &Word, hist: &str) -> bool {
     })
 }
 
+/// 綴り一つを引き直した結果（[`tsuzuri_daian`] が語ごとに使ひ回す）。
+struct Hikinaoshi {
+    /// 引いた語の表記（旧字へ畳み、踊り字を開いたもの）と、その頭の漢字だけ。
+    go: Vec<(String, String)>,
+    /// 格子で変換した既定の文。
+    bun: String,
+    /// 一文節になつたときの候補。
+    kouho: Vec<String>,
+}
+
+impl Hikinaoshi {
+    fn new(h: &str, fold: impl Fn(&str) -> String) -> Self {
+        let segs = crate::bunsetsu::segment(h);
+        let head = |s: &str| {
+            s.chars()
+                .take_while(|&c| is_kanji_ji(c))
+                .collect::<String>()
+        };
+        Self {
+            go: lookup(h)
+                .iter()
+                .map(|x| (fold(&odori_hiraku(x.surface)), fold(&head(x.surface))))
+                .collect(),
+            bun: fold(&odori_hiraku(&crate::bunsetsu::compose(&segs))),
+            kouho: match segs.as_slice() {
+                [one] => one
+                    .candidates
+                    .iter()
+                    .map(|c| fold(&odori_hiraku(&c.surface)))
+                    .collect(),
+                _ => Vec::new(),
+            },
+        }
+    }
+
+    /// 漢語（`all_kanji`）は表記ちやうどで、送り仮名の在る語は頭の漢字で見る。
+    fn reaches(&self, want: &str, all_kanji: bool) -> bool {
+        self.go
+            .iter()
+            .any(|(whole, head)| (if all_kanji { whole } else { head }) == want)
+            || self.bun.contains(want)
+            || self.kouho.iter().any(|c| c.contains(want))
+    }
+}
+
+fn is_kanji_ji(c: char) -> bool {
+    matches!(c, '\u{4E00}'..='\u{9FFF}' | '々' | '\u{3400}'..='\u{4DBF}')
+}
+
 /// 綴りの代案 — 現代仮名遣ひの読み `yomi`（こんごう）に当たる歴史的仮名遣ひの綴り（こむがう）を並べる。
 /// 漢字は見せない（打ち手は綴りを選び、選んだ綴りを読みとして引き直せば漢字に届く: [`lookup`]）。
 ///
@@ -797,10 +846,12 @@ fn seisho(w0: &Word, hist: &str) -> bool {
 /// 引き直して漢字の語が立つ綴りだけを、語の費用の安い順に返す。`yomi` が歴史的仮名遣ひのままでも正しい語しか
 /// 無ければ空。
 pub fn tsuzuri_daian(yomi: &str) -> Vec<String> {
-    let is_kanji = |c: char| matches!(c, '\u{4E00}'..='\u{9FFF}' | '々' | '\u{3400}'..='\u{4DBF}');
+    let is_kanji = is_kanji_ji;
     let fold = |s: &str| crate::kyuji::to_kyuji(s);
     // ふさいだ語（現代仮名遣ひの読み `yomi` で辞書が知つてゐた漢字の語）ごとに、その語に届く歴史的仮名遣ひの綴りを
     let mut found: Vec<(i32, usize, String)> = Vec::new();
+    let mut hikinaoshi: std::collections::HashMap<String, Hikinaoshi> =
+        std::collections::HashMap::new();
     for w in lookup_exact_raw(yomi) {
         if rekishi_ok(&w, yomi) {
             continue;
@@ -826,30 +877,13 @@ pub fn tsuzuri_daian(yomi: &str) -> Vec<String> {
         } else {
             fold(&head)
         };
-        let key = |x: &Word| {
-            if all_kanji {
-                fold(&odori_hiraku(x.surface))
-            } else {
-                fold(
-                    &x.surface
-                        .chars()
-                        .take_while(|&c| is_kanji(c))
-                        .collect::<String>(),
-                )
-            }
-        };
-        // 変換し直して届くか（一語で引けなくても、字ごとの語を格子が繋げば届く: てふてふ → 蝶蝶）
-        let reaches = |h: &str| {
-            lookup(h).iter().any(|x| key(x) == want) || {
-                let segs = crate::bunsetsu::segment(h);
-                let whole = fold(&odori_hiraku(&crate::bunsetsu::compose(&segs)));
-                whole.contains(want.as_str())
-                    || (segs.len() == 1
-                        && segs[0]
-                            .candidates
-                            .iter()
-                            .any(|c| fold(&odori_hiraku(&c.surface)).contains(want.as_str())))
-            }
+        // 変換し直して届くか（一語で引けなくても、字ごとの語を格子が繋げば届く: てふてふ → 蝶蝶）。
+        // 引き直しは綴りごとに一度だけ——同じ綴りに何十語も集まる読み（こう・しゃ）で打鍵が引つ掛かる
+        let mut reaches = |h: &str| {
+            hikinaoshi
+                .entry(h.to_string())
+                .or_insert_with(|| Hikinaoshi::new(h, fold))
+                .reaches(&want, all_kanji)
         };
         for (rank, h) in hs.into_iter().enumerate() {
             if h == yomi || !reaches(&h) {

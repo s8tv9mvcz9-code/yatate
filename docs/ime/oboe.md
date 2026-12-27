@@ -1,8 +1,8 @@
 # 覚え — 選び直した変換を覚え、次から上に出す
 
 打ち手が変換の候補を選び直したら、次から同じ読みでその語を候補の頭に出し、既定として選ぶ。
-覚え方は核（`core/src/oboe.rs`・`core/src/henkan.rs`）に一つだけ置き、iOS・Android・macOS・Windows の
-鍵盤が同じ規則で覚える（web の頁は前から `localStorage` に手修正を覚えてゐる——[web.md](./web.md) §4）。
+覚え方は核（`core/src/oboe.rs`・`core/src/henkan.rs`）に一つだけ置き、iOS・Android・web・macOS・Windows が
+同じ規則で覚える。web はそのほかに、確定した字の手直しからも覚える（[web.md](./web.md) §4）。
 
 ## 約束
 
@@ -28,6 +28,7 @@
 |---|---|---|---|---|
 | iOS | 拡張の自前の入れ物（Application Support・バックアップから外す） | 候補を長押し → 由来の欄の「この語を忘れる」 | 由来の欄の「覚えを消す」を二度押す | 伏せ字の欄・パスワード・ワンタイムコード・カード番号の欄 |
 | Android | アプリの内部の領域（`noBackupFilesDir`・アプリも `allowBackup="false"`） | 候補を長押し → 「この語を忘れる」／外付け鍵盤の Shift+Delete | 「覚えを消す」を二度押す | パスワード欄・`IME_FLAG_NO_PERSONALIZED_LEARNING` の欄 |
+| web | そのブラウザの `localStorage`（`yatate/oboe/v1`） | 候補を長押し → 「この語を忘れる」／Shift+Delete／「覚えたこと」の一覧 | 「覚えたこと」の「全部忘れる」 | 無い（書くのは頁の中の紙だけ） |
 | macOS | `~/Library/Application Support/Yatate/oboe.tsv`（Time Machine から外す） | Shift+⌦ | 入力メニューの「覚えを全部消す」 | パスワード欄は OS が入力方式を通さない |
 | Windows | `%LOCALAPPDATA%\Yatate\oboe.tsv`（この端末だけ。移動プロファイルで同期される `%APPDATA%` には置かない） | Shift+Delete（Tab の窓が覚えてゐる語を知らせる） | ファイルを消す（次の変換で空に戻る） | パスワード欄は OS が入力方式を通さない |
 

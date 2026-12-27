@@ -144,6 +144,40 @@ pub fn reverse_lookup(c: char) -> Option<(&'static str, usize)> {
     None
 }
 
+/// 五十音の地図を TSV で。一行一面: `行の名\t面(sei|daku|ko)\t段0…段4`（空きは空文字）。
+/// 五十音の十行と踊り字の行。**殻は配列表を持たず、これを描くだけ**にする（Android・web）。
+pub fn chizu_tsv() -> String {
+    let mut out = String::new();
+    // 五十音の 10 行と、機能列に置く踊り字の行（ゝ・ヽ・〳〵、濁れば ゞ・ヾ・〴〵）
+    for gyo in all().chain(std::iter::once(&ODORI)) {
+        for (plane, slots) in [("sei", Some(gyo.seion)), ("daku", gyo.daku), ("ko", gyo.ko)] {
+            let Some(slots) = slots else { continue };
+            out.push_str(gyo.name);
+            out.push('\t');
+            out.push_str(plane);
+            for s in slots.iter() {
+                out.push('\t');
+                out.push_str(s.unwrap_or(""));
+            }
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// 行の並びを TSV で。`first`・`second`（二行配列の二列）と `extra`（機能列に置く踊り字の行）。
+pub fn narabi_tsv() -> String {
+    let first: Vec<&str> = FIRST_LINE.iter().map(|g| g.name).collect();
+    let second: Vec<&str> = SECOND_LINE.iter().map(|g| g.name).collect();
+    // extra は機能列に置く行（踊り字）。古い殻は知らない行を捨てるので足しても落ちない
+    format!(
+        "first\t{}\nsecond\t{}\nextra\t{}\n",
+        first.join("\t"),
+        second.join("\t"),
+        ODORI.name
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

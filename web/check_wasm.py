@@ -17,17 +17,31 @@ Windows 殻の CI が実 DLL のエクスポート表を検べてゐるのと同
 
 wasm の節（section）を素朴に読むだけなので、外部の道具は要らない。
 """
+import re
 import sys
+from pathlib import Path
 
-EXPECTED = [
-    "yatate_new", "yatate_free", "yatate_alloc", "yatate_dealloc",
-    "yatate_out_ptr", "yatate_out_len",
-    "yatate_press", "yatate_backspace", "yatate_cancel",
-    "yatate_preedit", "yatate_is_shifted", "yatate_commit",
-    "yatate_kyuji", "yatate_suggest", "yatate_convert",
-    "yatate_layout", "yatate_kehai",
-    "memory",
-]
+# 出口の名は `src/lib.rs` から拾ふ（ここに写しを持てば、足した時に必ず忘れる）。
+# 拾へた数が明らかに少なければ、拾ひ方が壊れてゐるので落とす。
+HERE = Path(__file__).resolve().parent
+MIN_EXPORTS = 40
+
+
+def expected() -> set[str]:
+    src = (HERE / "src/lib.rs").read_text(encoding="utf-8").split("#[cfg(test)]")[0]
+    names = set(re.findall(r'extern "C" fn (yatate_\w+)', src))
+    names |= set(re.findall(r"^    (yatate_\w+)\(s\b", src, re.M))  # deguchi! の中
+    if len(names) < MIN_EXPORTS:
+        raise SystemExit(f"[NG] 出口の名を拾へない（{len(names)} 件）")
+    return names
+
+
+def called() -> set[str]:
+    """頁（*.js）が呼んでゐる出口。"""
+    js = "".join(p.read_text(encoding="utf-8") for p in sorted(HERE.glob("*.js")))
+    return set(re.findall(r"\bx\.(yatate_\w+)", js))
+
+
 
 SECTION_IMPORT = 2
 SECTION_EXPORT = 7
@@ -80,10 +94,19 @@ def main(path: str) -> int:
         print("[NG] export section が無い", file=sys.stderr)
         return 1
     names = set(export_names(data, secs[SECTION_EXPORT][0]))
-    for want in EXPECTED:
+    want_all = expected()
+    for want in sorted(want_all) + ["memory"]:
         if want not in names:
             print(f"[NG] 出口が無い: {want}（#[no_mangle] の書き忘れ？）", file=sys.stderr)
             bad += 1
+
+    # ①' 頁と出口の食ひ違ひ — 無い出口を呼んでゐないか・出したまま頁が使つてゐない働きが無いか
+    for name in sorted(called() - want_all):
+        print(f"[NG] 頁が無い出口を呼んでゐる: {name}", file=sys.stderr)
+        bad += 1
+    for name in sorted(want_all - called()):
+        print(f"[NG] 出口は在るが頁が使つてゐない: {name}", file=sys.stderr)
+        bad += 1
 
     # ② 入口 — 一つも無いことが約束の実体である
     if SECTION_IMPORT in secs:
@@ -99,7 +122,7 @@ def main(path: str) -> int:
     if bad:
         print(f"[NG] {bad} 件", file=sys.stderr)
         return 1
-    print(f"[OK] 出口 {len(EXPECTED)} 件・import 無し（{len(data):,} バイト）")
+    print(f"[OK] 出口 {len(want_all)} 件・import 無し（{len(data):,} バイト）")
     return 0
 
 
