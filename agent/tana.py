@@ -10,8 +10,6 @@
 from __future__ import annotations
 
 import datetime as _dt
-import hashlib
-import hmac
 import json
 import os
 import re
@@ -141,54 +139,3 @@ class Tana:
 
     def hirou(self, id: Any) -> None:
         self._utsusu(id, ["sute"], [])
-
-
-class Tanmatsu:
-    """原稿を讀み書きしてよい端末。書記の走る Mac 自身は許し、他の端末は一度だけ六つの數字で許す。
-
-    書記の他の頁は LAN の内なら合言葉無しで通すが、原稿は書き手の書き物なので、同じ LAN に居る他の人が
-    開けないやうにする。數字は Mac の上の頁でだけ出せ、十分・一度・五回の誤りまで。"""
-
-    TOKI = 600.0
-    AYAMARI = 5
-
-    def __init__(self, path: Path):
-        self.path = path
-        self.lock = threading.Lock()
-        self._f: Optional[str] = None
-        self._made = 0.0
-        self._nokori = 0
-
-    @staticmethod
-    def _in(kagi: str) -> str:
-        return hashlib.sha256(kagi.encode("utf-8")).hexdigest()
-
-    def _retsu(self) -> Dict[str, Any]:
-        try:
-            d = json.loads(self.path.read_text("utf-8"))
-            return d if isinstance(d, dict) else {}
-        except (OSError, ValueError):
-            return {}
-
-    def fuchou(self) -> str:
-        with self.lock:
-            self._f, self._made, self._nokori = f"{secrets.randbelow(10**6):06d}", time.monotonic() + self.TOKI, self.AYAMARI
-            return self._f
-
-    def yurusu(self, f: Any) -> Optional[str]:
-        with self.lock:
-            if self._f is None or time.monotonic() > self._made or self._nokori <= 0:
-                self._f = None
-                return None
-            self._nokori -= 1
-            if not isinstance(f, str) or not hmac.compare_digest(f.encode("utf-8"), self._f.encode()):
-                return None
-            self._f = None
-            kagi = secrets.token_hex(32)
-            d = self._retsu()
-            d[self._in(kagi)] = {"toki": _ima()}
-            _oku(self.path, d)
-            return kagi
-
-    def yoi(self, kagi: Optional[str]) -> bool:
-        return bool(kagi) and self._in(kagi or "") in self._retsu()

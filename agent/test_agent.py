@@ -655,7 +655,6 @@ class TestServe(Base):
         self.assertEqual([json.loads(p.read_text("utf-8"))["genkou"]["dai"] for p in mae], ["春"])
         self.assertEqual((d / (a["id"] + ".json")).stat().st_mode & 0o777, 0o600)
         t = json.loads(self.get("/genkou/tana")[2])
-        self.assertTrue(t["konoMac"])
         self.assertIn(("夏", 4), [(x["dai"], x["ji"]) for x in t["genkou"]])
         self.assertEqual(post("suteru", {"id": a["id"]})[0], 200)
         t = json.loads(self.get("/genkou/tana")[2])
@@ -669,45 +668,49 @@ class TestServe(Base):
         self.assertEqual(post("nokosu", {"genkou": g}, Origin="http://evil.example")[0], 403)
         self.assertEqual(self.ff.seen, [])
 
-    def test_genkou_only_for_allowed_devices(self):
-        # 同じ LAN でも、書記の走る Mac か、一度許した端末しか原稿を開けない（他の頁は今まで通り通す）
-        H = ya.make_handler(lambda: self.k, self.agent_token, [])
+    def test_genkou_no_suuji_but_guarded(self):
+        # LAN の内の端末は、數字を打たずに原稿を開ける。LAN の外・よその名・よその頁と、合言葉を求める時は今まで通り斷る
+        import http.client
 
-        class Yoso(H):  # よその端末から來た事にする
-            def _kono_mac(self):
-                return False
-
-        srv = ThreadingHTTPServer(("127.0.0.1", 0), Yoso)
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
-        self.servers.append(srv)
-        yoso = f"http://127.0.0.1:{srv.server_address[1]}"
-        self.assertEqual(self.get("/genkou", base=yoso)[0], 200)  # 頁そのものは開ける（原稿は載つてゐない）
-        self.assertEqual(self.get("/genkou/tana", base=yoso)[0], 401)
-        self.assertEqual(self.get("/genkou/yomu/" + "0" * 16, base=yoso)[0], 401)
-
-        def post(base, path, b):
-            req = urllib.request.Request(base + "/genkou/" + path, data=json.dumps(b).encode(), headers={"Content-Type": "application/json"}, method="POST")
+        def yobu(srv, michi, body=None, **h):
+            c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=10)
             try:
-                with urllib.request.urlopen(req) as r:
-                    return r.status, json.loads(r.read())
-            except urllib.error.HTTPError as e:
-                return e.code, json.loads(e.read())
+                c.request("GET" if body is None else "POST", michi, None if body is None else json.dumps(body), {"Content-Type": "application/json", **h})
+                r = c.getresponse()
+                return r.status, json.loads(r.read() or b"{}")
+            except (http.client.HTTPException, ConnectionError):
+                return 0, {}
+            finally:
+                c.close()
 
-        self.assertEqual(post(yoso, "nokosu", {"genkou": {"dan": []}})[0], 401)
-        self.assertEqual(post(yoso, "fuchou", {})[0], 403)  # 數字は Mac の上でだけ出せる
-        t = ya.Tanmatsu(Path(tempfile.mkdtemp(dir=TMP)) / "t.json")
-        f = t.fuchou()
-        self.assertRegex(f, r"^\d{6}$")
-        self.assertIsNone(t.yurusu("x"))
-        kagi = t.yurusu(f)
-        self.assertTrue(t.yoi(kagi))
-        self.assertIsNone(t.yurusu(f))  # 一度だけ
-        self.assertNotIn(kagi, t.path.read_text())  # 鍵そのものは書かない
-        f = t.fuchou()
-        for _ in range(t.AYAMARI):
-            self.assertIsNone(t.yurusu("nope"))
-        self.assertIsNone(t.yurusu(f))  # 誤りが重なれば其の數字は死ぬ
-        self.assertFalse(t.yoi("") or t.yoi(None) or t.yoi("x"))
+        def okosu(ip, need=False):
+            H = ya.make_handler(lambda: self.k, self.agent_token, [], need)
+
+            class Yoso(H):  # 其の番地から來た事にする
+                def setup(self):
+                    super().setup()
+                    self.client_address = (ip, 50000)
+
+            srv = ya.Haikyuu(("127.0.0.1", 0), Yoso)
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            self.servers.append(srv)
+            return srv
+
+        uchi, soto = okosu("192.168.0.77"), okosu("8.8.8.8")
+        g = {"dai": "別の端末", "dan": [{"m": "春"}]}
+        self.assertEqual(yobu(uchi, "/genkou/tana")[0], 200)
+        code, r = yobu(uchi, "/genkou/nokosu", {"genkou": g})
+        self.assertEqual(code, 200, r)
+        self.assertEqual(yobu(uchi, "/genkou/yomu/" + r["id"])[1]["genkou"]["dai"], "別の端末")
+        for michi in ("fuchou", "yurusu"):
+            self.assertEqual(yobu(uchi, "/genkou/" + michi, {})[0], 404)
+        self.assertEqual(yobu(uchi, "/genkou/tana", Host="evil.example")[0], 403)
+        self.assertEqual(yobu(uchi, "/genkou/nokosu", {"genkou": g}, Origin="http://evil.example")[0], 403)
+        self.assertEqual(yobu(soto, "/genkou/tana")[0], 0)
+        self.assertEqual(yobu(soto, "/genkou/nokosu", {"genkou": g})[0], 0)
+        need = okosu("192.168.0.77", True)
+        self.assertEqual(yobu(need, "/genkou/tana")[0], 401)
+        self.assertEqual(yobu(need, "/genkou/tana", Authorization="Bearer " + self.agent_token)[0], 200)
 
     def test_require_token(self):
         base = self.start(require_token=True)
