@@ -37,6 +37,7 @@ use yatate_core::generated::kyuji_table::{AMBIGUOUS_SHINJI, KYUJI_PAIRS};
 use yatate_core::genki::{self, Edit, FIRST_PLANE, SECOND_PLANE};
 use yatate_core::gojuon::{self, Deflect};
 use yatate_core::henkan::{Act, Henkan, Phase};
+use yatate_core::hoshi;
 use yatate_core::kagi;
 use yatate_core::kehai::{self, ActionField};
 use yatate_core::kyuji::to_kyuji;
@@ -289,6 +290,10 @@ act_fn!(
 act_fn!(
     /// 一字消す。変換中は消さず、変換を解いて仮名へ戻す。
     yatate_henkan_backspace => backspace
+);
+act_fn!(
+    /// 「゛」の鍵 — 末尾の字を、濁點・半濁點・小書きの次の形へ替へる。
+    yatate_henkan_nigori => nigori
 );
 act_fn!(
     /// 変換を解いて仮名の段へ戻す（読みは失はない）。
@@ -878,6 +883,13 @@ pub unsafe extern "C" fn yatate_genki_reset(h: *mut GenkiHandle) {
 #[no_mangle]
 pub unsafe extern "C" fn yatate_to_kyuji(text: *const c_char) -> *mut c_char {
     out(to_kyuji(unsafe { as_str(text) }.unwrap_or("")))
+}
+
+/// 星の運筆 — 指が觸れた所から (dx, dy) へ動いた時の次の状態（`yatate_core::hoshi`）。初めは 0、
+/// 下の三ビットが段（0 = あ … 4 = お）。通つた點を殘らず順に渡す。
+#[no_mangle]
+pub extern "C" fn yatate_hoshi(joutai: i32, dx: f32, dy: f32) -> i32 {
+    hoshi::susumu(joutai, dx, dy)
 }
 
 /// 確定した時と同じ正字へ（語まで見る。辯護士の辨當）。候補と打ちかけを、確定の前から正字で見せる爲の口。
@@ -1726,6 +1738,26 @@ mod tests {
             yatate_genki_free(g);
 
             yatate_string_free(std::ptr::null_mut());
+        }
+    }
+
+    #[test]
+    fn 星をなぞつて打ち_濁點の鍵で替へる() {
+        let mut s = 0;
+        for i in 1..=40 {
+            s = yatate_hoshi(s, 0.0, -2.0 * i as f32);
+        }
+        assert_eq!(s & 7, 1);
+        for i in 0..=20 {
+            s = yatate_hoshi(s, -(i as f32), -80.0 + 2.0 * i as f32);
+        }
+        assert_eq!(s & 7, 3);
+        unsafe {
+            let h = yatate_henkan_new();
+            yatate_henkan_insert_kana(h, c("は").as_ptr());
+            assert_eq!(yatate_henkan_nigori(h), ACT_UPDATE);
+            assert_eq!(take(yatate_henkan_preedit(h)), "ば");
+            yatate_henkan_free(h);
         }
     }
 

@@ -85,6 +85,8 @@ int32_t yatate_henkan_focus_prev(YatateHenkanHandle *h);
 int32_t yatate_henkan_grow_focus(YatateHenkanHandle *h);
 int32_t yatate_henkan_shrink_focus(YatateHenkanHandle *h);
 int32_t yatate_henkan_backspace(YatateHenkanHandle *h);
+/* 「゛」の鍵 — 末尾の字を、濁點・半濁點・小書きの次の形へ。 */
+int32_t yatate_henkan_nigori(YatateHenkanHandle *h);
 int32_t yatate_henkan_unconvert(YatateHenkanHandle *h);
 int32_t yatate_henkan_cancel(YatateHenkanHandle *h);
 int32_t yatate_henkan_commit(YatateHenkanHandle *h);
@@ -147,6 +149,8 @@ void yatate_genki_reset(YatateGenkiHandle *h);
 
 /* ── 表（すべて核から起こす） ────────────────────────────── */
 
+/* 星の運筆 — 觸れた所からの差（pt、下と右が正）を順に渡す。初めは 0、下の三ビットが段。 */
+int32_t yatate_hoshi(int32_t joutai, float dx, float dy);
 char *yatate_to_kyuji(const char *text);
 /* 確定した時と同じ正字へ（語まで見る）。候補を確定の前から正字で見せる爲。 */
 char *yatate_to_seiji(const char *text);

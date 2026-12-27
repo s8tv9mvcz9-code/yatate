@@ -16,8 +16,8 @@ public enum Men: Sendable {
     /// 面を替へる鍵に書く名（**次に**出る面）。
     public var nextLabel: String {
         switch self {
-        case .kana: return "英数"
-        case .eisu: return "記号"
+        case .kana: return "英數"
+        case .eisu: return "記號"
         case .kigou: return "かな"
         }
     }
@@ -145,6 +145,12 @@ public final class KeyboardState: ObservableObject {
     public func tap(_ kana: String, from key: KeyID) {
         lastKey = key
         run { $0.insertKana(kana) }
+    }
+
+    /// 「゛」の鍵 — 直前の打ちかけの字を か→が、は→ば→ぱ、つ→づ→っ、や→ゃ と巡らせる。
+    /// 打ちかけが無い時と變換中は、何もしない。
+    public func nigori() {
+        run { $0.nigori() }
     }
 
     /// 改行キー — 未確定があれば**確定**、無ければ入力欄へ改行を送る

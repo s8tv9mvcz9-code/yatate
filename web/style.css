@@ -111,6 +111,11 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
 
 [hidden] { display: none !important; }
 #dai { position: sticky; bottom: 0; z-index: 5; }
+/* 電話の横置きでは、臺を左、紙を右に竝べる（書記と同じ）。上下に積むと紙が無くなる */
+@media (max-height: 480px) and (orientation: landscape) {
+  main { width: 44%; margin-left: 56%; height: 100svh; }
+  #dai { position: fixed; inset: auto auto 0 0; width: 56%; }
+}
 
 /* 文語に直した所 */
 #bungo { margin-right: 1.5rem; }

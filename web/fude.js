@@ -116,6 +116,7 @@ export class Fude {
 
     this.kenban = new Kenban(this.$('#kenban'), core, {
       tap: (kana, key) => { this.lastKey = key; this.run(() => core.kana(kana)); },
+      nigori: () => this.run(() => core.op(Op.NIGORI)),
       char: (c) => this.char(c),
       erase: () => this.erase(),
       space: (hankaku) => this.space(hankaku),

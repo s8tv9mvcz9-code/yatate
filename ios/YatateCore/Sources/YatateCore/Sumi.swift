@@ -65,18 +65,6 @@ public enum Sumi {
             : Color(white: 0.0).opacity(0.12)
     }
 
-    /// 梯子の段の下地（段レベルの気配を敷いた面）。
-    public static func ladderStep(
-        _ scheme: ColorScheme, ink level: Double, _ zome: Someiro? = nil
-    ) -> Color {
-        // 染まつてゐる時は、面の上に墨を重ねる（面は呼ぶ側が敷く）
-        if zome != nil { return ink(scheme, level, zome) }
-        let l = min(max(level, 0), 1)
-        return scheme == .dark
-            ? Color(white: 0.20 + 0.16 * l)
-            : Color(white: 0.97 - 0.20 * l)
-    }
-
     /// 伝統色を地の上に置くときの最低限の可読性を確保する。
     /// 共感覚の色は明度の低いものが多く、暗い地では沈んで見えなくなるため、
     /// 暗い場面でのみ明るい側へ寄せる（色相は動かさない＝色名との対応を壊さない）。

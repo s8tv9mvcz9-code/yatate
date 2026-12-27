@@ -287,6 +287,7 @@ mod jni_bridge {
                 9 => h.next_candidate(),
                 10 => h.unconvert(),
                 13 => h.forget_chosen(),
+                14 => h.nigori(),
                 11 => h.revert_yomi(),
                 12 => h.cycle_tsuzuri(),
                 _ => Act::Swallow,
@@ -589,6 +590,19 @@ mod jni_bridge {
             Err(_) => String::new(),
         };
         out(&mut env, &yurai_tsv(&yomi, &surface))
+    }
+
+    /// 星の運筆 — 指が觸れた所から (dx, dy) へ動いた時の次の状態（`yatate_core::hoshi`）。初めは 0、
+    /// 下の三ビットが段（0 = あ … 4 = お）。通つた點を殘らず順に渡す。
+    #[no_mangle]
+    pub extern "system" fn Java_jp_yatate_ime_Core_nativeHoshi(
+        _env: JNIEnv,
+        _class: JClass,
+        joutai: jint,
+        dx: jni::sys::jfloat,
+        dy: jni::sys::jfloat,
+    ) -> jint {
+        yatate_core::hoshi::susumu(joutai, dx, dy)
     }
 
     /// 確定した時と同じ正字へ（`yatate_core::seiji::to_seiji`）。候補と打ちかけを確定の前から正字で見せる爲の口。

@@ -151,11 +151,11 @@ android.ari = "android/app/src/main/kotlin/jp/yatate/ime/FutakudariView.kt: Core
 web.ari = "web/kenban.js: core.kigou()"
 
 [[kinou]]
-na = "硝子の二行配列（滑らせて段・逸らして清濁）"
-kuchi = ["yatate_gojuon_*", "yatate_henkan_insert_kana", "nativeGojuon", "nativeLines", "nativeKana",
+na = "硝子の二行配列（星をなぞつて段・「゛」の鍵で清濁）"
+kuchi = ["yatate_gojuon_*", "yatate_henkan_insert_kana", "yatate_henkan_nigori", "yatate_hoshi", "nativeHoshi", "nativeGojuon", "nativeLines", "nativeKana",
   "yatate_gojuon", "yatate_lines", "yatate_kana"]
 iphone.ari = "ios/YatateKeyboard/FutakudariView.swift: struct KanaKeyView"
-android.ari = "android/app/src/main/kotlin/jp/yatate/ime/FutakudariView.kt: drawLadder"
+android.ari = "android/app/src/main/kotlin/jp/yatate/ime/FutakudariView.kt: drawHoshi"
 web.ari = "web/kenban.js: _gyo(gyo)"
 
 [[kinou]]

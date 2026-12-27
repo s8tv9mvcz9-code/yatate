@@ -117,6 +117,13 @@ pub unsafe extern "C" fn yatate_free(h: *mut Shell) {
     }
 }
 
+/// 星の運筆 — 指が觸れた所から (dx, dy) へ動いた時の次の状態（`yatate_core::hoshi`）。初めは 0、
+/// 下の三ビットが段（0 = あ … 4 = お）。通つた點を殘らず順に渡す。
+#[no_mangle]
+pub extern "C" fn yatate_hoshi(joutai: i32, dx: f32, dy: f32) -> i32 {
+    yatate_core::hoshi::susumu(joutai, dx, dy)
+}
+
 /// JS が文字列を書き込むための場所を借りる。
 #[no_mangle]
 pub extern "C" fn yatate_alloc(len: usize) -> *mut u8 {
@@ -273,6 +280,7 @@ deguchi! {
             11 => h.revert_yomi(),
             12 => h.cycle_tsuzuri(),
             13 => h.forget_chosen(),
+            14 => h.nigori(),
             _ => Act::Swallow,
         };
         s.absorb(a)

@@ -11,7 +11,7 @@ export const Act = { PASS: 0, UPDATE: 1, SWALLOW: 2, COMMIT: 3, COMMIT_UPDATE: 4
 export const Op = {
   CONVERT: 0, COMMIT: 1, CANCEL: 2, BACKSPACE: 3, FOCUS_PREV: 4, FOCUS_NEXT: 5,
   SHRINK: 6, GROW: 7, PREV_CAND: 8, NEXT_CAND: 9, UNCONVERT: 10,
-  REVERT_TSUZURI: 11, CYCLE_TSUZURI: 12, FORGET_CHOSEN: 13,
+  REVERT_TSUZURI: 11, CYCLE_TSUZURI: 12, FORGET_CHOSEN: 13, NIGORI: 14,
 };
 
 const lines = (s) => (s ? s.split('\n').filter(Boolean) : []);
@@ -154,6 +154,9 @@ export class Core {
     if (some.hiru && some.yoru) out.some = some;
     return out;
   }
+
+  /** 星の運筆 — 觸れた所からの差を順に渡す。初めは 0、返る數の下の三ビットが段 */
+  hoshi(joutai, dx, dy) { return this.x.yatate_hoshi(joutai, dx, dy); }
 
   // ── 鍵盤の図（頁は配列表を持たない）──
   /** code → {first, second}（原器） */

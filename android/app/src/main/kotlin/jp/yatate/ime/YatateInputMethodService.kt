@@ -56,6 +56,7 @@ class YatateInputMethodService : InputMethodService() {
         v.onConvert = { op(Op.CONVERT) }
         v.onCommit = { op(Op.COMMIT) }
         v.onDelete = { deleteOrBackspace() }
+        v.onNigori = { op(Op.NIGORI) }
         v.onNextCandidate = { op(Op.NEXT_CAND) }
         v.onChooseCandidate = { i -> session?.let { apply(it.choose(i)) } }
         // 綴りの代案 — 確定せずに注目文節の読みを差し替へ、変換し直す。戻す鍵で元の読みへ

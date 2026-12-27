@@ -115,10 +115,10 @@ button:hover { border-color: var(--usu); }
 #yurai dt { font-weight: 600; }
 #yurai dd { margin: 0 0 .5em; }
 
-#kenban { display: grid; gap: 5px; margin: 0 auto; max-width: 30rem; }
+#kenban { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; margin: 0 auto; max-width: 30rem; }
 #kenban .area { position: relative; height: 15.5rem; display: flex; gap: 5px; }
 #kenban .area:not(.kana) { flex-direction: column; }
-#kenban .col { flex: 1; display: grid; grid-auto-rows: 1fr; gap: 5px; }
+#kenban .col { flex: 1; display: grid; grid-auto-rows: minmax(0, 1fr); gap: 5px; }
 #kenban .fn { flex: 0 0 4rem; }
 #kenban .row { flex: 1; display: flex; gap: 4px; }
 #kenban .bottom { display: flex; gap: 5px; height: 2.6rem; }
@@ -128,6 +128,7 @@ button:hover { border-color: var(--usu); }
   min-width: 0;
   padding: 0;
   font-size: 1rem;
+  line-height: 1;
   border-radius: 8px;
   background:
     linear-gradient(color-mix(in srgb, var(--sumi) calc(var(--ink, 0) * 30%), transparent) 0 0),
@@ -144,30 +145,22 @@ button:hover { border-color: var(--usu); }
 .key.men { flex: 0 0 4rem; font-size: .9rem; }
 .row .key.men { flex-basis: 3rem; font-size: .8rem; }
 .key.enter { flex: 0 0 6rem; background: color-mix(in srgb, var(--ai) 22%, var(--paper)); }
-/* 梯子 — 指で隠れないやう、鍵の左へ降ろす（iPhone と同じ） */
-.ladder {
-  position: absolute;
-  left: 50%;
-  top: -4px;
-  transform: translateX(calc(-50% - 4.2rem));
-  z-index: 10;
-  display: grid;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 7px;
-  background: var(--paper);
-  box-shadow: 0 2px 8px #0005;
-  pointer-events: none;
-}
-.ladder span {
-  width: 2.4rem;
-  height: 32px;
-  line-height: 32px;
-  font-size: 1.2rem;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--sumi) calc(var(--ink, 0) * 30%), var(--keshi));
-}
-.ladder .on { background: var(--ai); color: var(--paper); }
+/* 横に寝てはならない札（ー・、・。・括弧）は、縱の字形で見せる。鍵そのものを縱に組むと、
+   Safari では格子の升に伸びずに縮むので、中の字だけを組む */
+.tateji { display: inline-block; writing-mode: vertical-rl; text-orientation: mixed; vertical-align: middle; }
+/* 濁點は字の右肩の形なので、札では眞中へ寄せる */
+.dakuten { display: inline-block; font-size: 1.7rem; transform: translate(.28em, .22em); }
+/* 星 — 觸れた時だけ出る。色は制帽（濃紺の地・緋の輪・金の星）で、情緒の色や明暗には染まらない */
+#kenban .hoshi { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 10; pointer-events: none; overflow: visible; }
+.hoshi .ji { fill: #141b2d; }
+.hoshi .wa { fill: none; stroke: #a3232c; stroke-width: 9; }
+.hoshi .kin { fill: #e3b341; stroke: #e3b341; stroke-width: 3; stroke-linejoin: round; }
+.hoshi .ato { fill: none; stroke: #fff4cf; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+/* 來やすい段ほど、角の縁が太い（墨の氣配） */
+.hoshi .kado { fill: #141b2d; stroke: #e3b341; stroke-width: calc(1.5px + var(--ink, 0) * 2px); }
+.hoshi .kado.on { fill: #a3232c; stroke-width: 3px; }
+.hoshi .kana { fill: #fff; font-size: 17px; text-anchor: middle; dominant-baseline: central; }
+.hoshi .kana.on { font-size: 22px; }
 #kenban .hitsumyaku { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #kenban .hitsumyaku path { fill: none; stroke: var(--sumi); stroke-opacity: .28; stroke-width: 2; stroke-linecap: round; }
 
@@ -178,10 +171,11 @@ button:hover { border-color: var(--usu); }
 .tate :is(#tools button, #hint, #iro, #bunsetsu button, .cand, #yurai, .key.men, .key.space, .key.enter) { writing-mode: vertical-rl; }
 .tate :is(#tools, #bar) { height: 6.4rem; min-height: 0; }
 /* 道具は左の端に、上下二段の列で */
-.tate #tools { display: flex; flex-flow: column wrap-reverse; align-content: flex-end; align-items: stretch; justify-content: flex-start; gap: .3rem; }
-.tate #tools button { flex: 0 0 3.05rem; width: 2rem; padding: 0; line-height: 1; text-align: center; }
-.tate #hint { flex: 0 0 100%; order: 9; max-width: 6rem; }
-.tate #iro { flex: 0 0 3.05rem; width: 1.8rem; padding: .3em 0; line-height: 1.8rem; text-align: center; }
+/* 格子で組む。折り返す列にすると、Safari は一列分の幅しか取らず、候補の列が被る */
+.tate #tools { display: grid; grid: repeat(2, 1fr) / auto-flow max-content; direction: rtl; gap: .3rem; }
+.tate #tools button { width: 2rem; height: 3.05rem; padding: 0; line-height: 1; text-align: center; }
+.tate #hint { grid-row: 1 / 3; order: -1; width: 5rem; overflow: hidden; }
+.tate #iro { width: 1.8rem; padding: .3em 0; line-height: 1.8rem; text-align: center; }
 .tate #iro::before { margin: 0 0 .2em; vertical-align: middle; }
 .tate #bar { flex-direction: row-reverse; align-items: stretch; }
 .tate #bunsetsu { display: grid; grid-template-columns: repeat(2, 2rem); grid-auto-rows: 1fr; direction: rtl; }
@@ -200,14 +194,16 @@ button:hover { border-color: var(--usu); }
 .tate #kenban { width: 100%; }
 .tate #kenban .bottom { height: 3.2rem; }
 .tate :is(.key.men, .key.space, .key.enter) { font-size: .85rem; line-height: 1; letter-spacing: 0; text-align: center; }
-@media (pointer: coarse) { .tate #hint { display: none; } }
+@media (pointer: coarse), (max-width: 480px), (max-height: 480px) { .tate #hint { display: none; } }
 /* 低い畫面（電話の横置き）では、紙を削らないやう列を低く */
 @media (max-height: 480px) {
   .tate :is(#tools, #bar) { height: 5.2rem; }
-  .tate :is(#tools button, #iro) { flex-basis: 2.45rem; }
+  .tate #tools button { height: 2.45rem; }
   .tate .cand { height: 4.9rem; padding-block: .25rem; }
   /* 鍵も畫面に納める（一番下の 變換・確定 が隱れないやう） */
   .tate #kenban .area { height: clamp(10.5rem, 100svh - 10.4rem, 15.5rem); }
+  /* 左の列は六つ。低い時は二列に分けて、一つを押せる大きさに保つ */
+  .tate #kenban .fn { grid-template-columns: 1fr 1fr; flex-basis: 5.4rem; direction: rtl; }
 }
 
 /* ── 情緒の色 — 頁が何も塗らなくても、台は iPhone・Android の鍵盤と同じに染まる ── */
@@ -223,7 +219,7 @@ button:hover { border-color: var(--usu); }
   --line: color-mix(in srgb, var(--iro-sashi) 45%, var(--iro-ji));
 }
 #dock { transition: background-color .35s ease; }
-:host(.iro) :is(.cand.on, .key.enter, .ladder .on) { background: var(--iro-sashi); color: var(--iro-moji); }
+:host(.iro) :is(.cand.on, .key.enter) { background: var(--iro-sashi); color: var(--iro-moji); }
 :host(.iro) .cand.on .source { color: inherit; }
 /* 墨の濃淡は確率のまま、墨の色だけ替へる */
 :host(.iro) .key:not(.enter) {
@@ -231,7 +227,6 @@ button:hover { border-color: var(--usu); }
   background: linear-gradient(var(--iro-nuri) 0 0), var(--iro-fuchi);
 }
 :host(.iro) .key.gyo { background: linear-gradient(var(--iro-nuri) 0 0), var(--iro-men); }
-:host(.iro) .ladder span:not(.on) { background: color-mix(in srgb, var(--iro-sumi) calc(var(--ink, 0) * 42%), var(--iro-men)); }
 :host(.iro) #kenban .hitsumyaku path { stroke: var(--iro-sashi); stroke-opacity: .85; stroke-width: 3; }
 #iro {
   min-width: 0;
