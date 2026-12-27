@@ -42,8 +42,8 @@ INVARIANT_NG = set("いうえおわゐゑをじずぢづゃゅょっゎはひふ
 # 和語・その他（手で書く）
 WAGO = [("かむがへる", "考へる"), ("かむがふ", "考ふ"), ("かむがへ", "考へ")]
 # ヒロさんの挙げた例（字音）。蝶 は定開四帖入で「てふ」、観 は見合一桓で「くわん」、音 は影開三侵で -m
-# （宣長の書き分けでは「おむ」。「くわんおむ」とも「くわんおん」とも打てる）
-NA = [("てふてふ", "蝶蝶|蝶々"), ("くわんおん", "観音"), ("くわんおむ", "観音")]
+# （宣長の書き分けでは「おむ」。ヒロさん「觀音はくわんおむ」。-m は「む」だけで書き、くわんおん では届かせない・2026-12-27）
+NA = [("てふてふ", "蝶蝶|蝶々"), ("くわんおむ", "観音")]
 WAGO_PROBES = 200   # 契沖の書き分け（ゐ・ゑ・を・語中のハ行・ぢ・づ）の和語
 HA_PROBES = 100     # ハ行四段の動詞（現代語のワ行五段）
 KATSUYO_PROBES = 60  # ハ行四段の外の活用（上二段・下二段、ヤ行・ワ行の別）の組ごと
@@ -65,6 +65,8 @@ def fold_one(h: str) -> str:
     s = s.replace("を", "お").replace("ぢ", "じ").replace("づ", "ず")
     if len(s) >= 2 and s[-1] == "ふ":            # 入声 -p（がふ・きふ・てふ）
         s = s[:-1] + "う"
+    if len(s) >= 2 and s[-1] == "む":            # -m の「む」は撥音（感 かむ → かん。矢立は -m を「む」だけで書く）
+        s = s[:-1] + "ん"
     s = re.sub(r"([" + I_DAN + "])や", r"\1ゃ", s)
     s = re.sub(r"([" + I_DAN + "])ゆ", r"\1ゅ", s)
     s = re.sub(r"([" + I_DAN + "])よ", r"\1ょ", s)
@@ -385,8 +387,9 @@ def wago_probes(rules: dict) -> list[str]:
         marks = [c for c in y if c in ONE] + [c for c in y[1:] if c in H_SHIFT]
         if not marks:
             continue
-        if KANJI.match(s) and len(s) >= 2 and y in (compose(s, rules) or set()):
-            continue  # 字音の語
+        comp = compose(s, rules) or set() if KANJI.match(s) and len(s) >= 2 else set()
+        if comp and (y in comp or any(fold_one_word(x, s, rules) == y for x in comp)):
+            continue  # 字音の語（-m を「ん」と書いたルビ 持參 ぢさん も。-m は「む」だけで書く）
         mods = modern_variants(y) - {y}
         if not any(skel(t) == skel(s) and len(norm(t)) == len(norm(s)) for m in mods for t in gendai.get(m, ())):
             continue

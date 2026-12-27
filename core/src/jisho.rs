@@ -152,6 +152,35 @@ pub fn lookup(yomi: &str) -> Vec<Word> {
             .filter(|w| rekishi_ok(w, yomi)),
     );
     extra.extend(narabiji_words(yomi));
+    // 字音の -m を「む」と書いた綴り（さむかしよ）で、文語の辞書（ルビ）が撥音で知る漢語（三箇所 さんかしよ）を引く。
+    // 字音の表にちやうど適ふ語だけ（-m は「む」だけで書く・2026-12-27）
+    {
+        let yc: Vec<char> = yomi.chars().collect();
+        let folded: String = yc
+            .iter()
+            .enumerate()
+            .map(|(i, &c)| {
+                if c == 'む' && i > 0 && yc.get(i + 1).copied().is_some_and(hatsuon_follows) {
+                    'ん'
+                } else {
+                    c
+                }
+            })
+            .collect();
+        if folded != yomi {
+            for mut w in lookup_merged(&folded, false) {
+                // 助数詞の前の か は漢字の 箇（三か所 → 三箇所）として字音を見る
+                let k = crate::seiji::ka_kanji(&odori_hiraku(w.surface));
+                if k.chars().all(|c| matches!(c, '\u{4E00}'..='\u{9FFF}')) && jion::fit(&k, yomi) {
+                    w.yomi = intern(yomi.to_string());
+                    if k.chars().count() == 1 {
+                        w.cost -= JION_FIT_BONUS;
+                    }
+                    extra.push(w);
+                }
+            }
+        }
+    }
     for w in extra {
         if !out.iter().any(|e| {
             e.surface == w.surface && e.pos == w.pos && e.lcid == w.lcid && e.rcid == w.rcid
@@ -196,10 +225,19 @@ fn lookup_exact(yomi: &str) -> Vec<Word> {
 
 /// [`lookup_exact`] の、現代仮名遣ひの読みをふさぐ前の形（綴りの代案を探すのに使ふ）。
 pub fn lookup_exact_raw(yomi: &str) -> Vec<Word> {
+    lookup_merged(yomi, true)
+}
+
+/// 文語の辞書と普段の言葉の辞書を読みちやうどで引いて合はせる。`ichihon` が真なら、字音を一本化した漢語の
+/// 規則に適はない綴りを収穫辞書から落とす（偽にするのは、-m の「む」を撥音へ畳んだ綴りで引き直すときだけ。
+/// その語は打ち手の綴りの方で字音に適ふかを見る）。
+fn lookup_merged(yomi: &str, ichihon: bool) -> Vec<Word> {
     let mut out = lookup_bungo(yomi);
     // 字音を一本化した漢語の、規則に適はない綴り（すいゑい 水泳——水 は すゐ）を収穫辞書から引かない。
     // ルビの揺れ（明治・大正の作品の すい・おん・けん）を、今まで通りの道として残さない
-    out.retain(|w| !ichihon_misfit(w.surface, yomi));
+    if ichihon {
+        out.retain(|w| !ichihon_misfit(w.surface, yomi));
+    }
     let az = gendai::lookup(yomi);
     for &w in &az {
         match out.iter_mut().find(|e| {
@@ -278,6 +316,18 @@ pub fn rekishi_ok(w: &Word, yomi: &str) -> bool {
     let is_kanji = |c: char| matches!(c, '\u{4E00}'..='\u{9FFF}' | '々' | '\u{3400}'..='\u{4DBF}');
     if !w.surface.chars().any(is_kanji) {
         return true;
+    }
+    // 表記の尻の記号（残念！・三⃣）は読みに当たらないので、外した表記で見る
+    {
+        let is_kana = |c: char| ('\u{3041}'..='\u{30FF}').contains(&c);
+        let core = w
+            .surface
+            .trim_end_matches(|c: char| !is_kanji(c) && !is_kana(c));
+        if core.len() < w.surface.len() && !core.is_empty() {
+            let mut w2 = *w;
+            w2.surface = intern(core.to_string());
+            return rekishi_ok(&w2, yomi);
+        }
     }
     // ハ行四段の連用形のウ音便（思う｜て）は、現代仮名遣ひの終止形（思う おもう）と綴りが同じなので、ここでは
     // 立てない。「て」「た」が続くときだけ [`prefix_matches`] が通す
@@ -358,10 +408,15 @@ pub fn rekishi_ok(w: &Word, yomi: &str) -> bool {
                 ) {
                     let _ = c0;
                     let exact = rs.iter().any(|r| yomi.starts_with(r.as_ref()));
-                    let folded = rs.iter().any(|r| {
-                        to_modern(r, true).iter().any(|m| {
+                    let folded = rs.iter().any(|r0| {
+                        // 尻の -m の「む」は撥音へ畳む（三 さむ → さん）
+                        let r: String = match r0.strip_suffix('む') {
+                            Some(h) if !h.is_empty() => format!("{h}ん"),
+                            _ => r0.to_string(),
+                        };
+                        to_modern(&r, true).iter().any(|m| {
                             let m = narabi(m);
-                            m != narabi(r) && yomi.starts_with(m.as_str())
+                            m != narabi(r0) && yomi.starts_with(m.as_str())
                         })
                     });
                     if !exact && folded {
@@ -372,6 +427,23 @@ pub fn rekishi_ok(w: &Word, yomi: &str) -> bool {
         }
     }
     let head: String = w.surface.chars().take_while(|&c| is_kanji(c)).collect();
+    // 送り仮名の在る語の漢字の読みが、-m の字の「む」を撥音「ん」と書いた綴り（感じる かんじる ← かむじる・
+    // 念じる ねんじる ← ねむじる）。字音の -m は「む」だけで書く（2026-12-27、権威 くゑんゐ と同じく一本化）
+    if !w.surface.chars().all(is_kanji) && head.chars().count() >= 1 {
+        let tail: String = w.surface.chars().skip(head.chars().count()).collect();
+        if !tail.chars().any(is_kanji) {
+            if let Some(kp) = yomi.strip_suffix(narabi(&tail).as_str()) {
+                if kp.ends_with('ん')
+                    && !jion::fit(&odori_hiraku(&head), kp)
+                    && jion::tsuzuri(&odori_hiraku(&head), kp)
+                        .iter()
+                        .any(|h| h != kp && h.ends_with('む'))
+                {
+                    return false;
+                }
+            }
+        }
+    }
     // 漢字＋い が上一・上二段の連用形の語（報い・悔い・老い・用ゐ は別。ssot/kokugo.tsv の「イ連用漢字」）の
     // 「い」は歴史的仮名遣ひでも「い」（ヤ行上二段 報ゆ・悔ゆ・老ゆ）。ハ行の「ひ」にしない
     {
@@ -750,6 +822,20 @@ pub fn tsuzuri_daian(yomi: &str) -> Vec<String> {
             hs.extend(jion::tsuzuri(&odori_hiraku(w.surface), yomi));
         }
         let head: String = w.surface.chars().take_while(|&c| is_kanji(c)).collect();
+        // 送り仮名の在る語は、漢字の読みの部分を字音の表で綴り直す（感じる かんじる → かむじる）
+        if !w.surface.chars().all(is_kanji) && !head.is_empty() {
+            let tail: String = w.surface.chars().skip(head.chars().count()).collect();
+            if let Some(kp) = narabi(yomi).strip_suffix(narabi(&tail).as_str()) {
+                for h in jion::tsuzuri(&odori_hiraku(&head), kp) {
+                    if h != kp {
+                        hs.push(format!(
+                            "{h}{}",
+                            &yomi[yomi.len() - tail.len().min(yomi.len())..]
+                        ));
+                    }
+                }
+            }
+        }
         hs.extend(okuri_kyu(&w, yomi));
         hs.extend(rekishi_yomi(&w));
         for &(h, s) in rekishi_hen(yomi) {
@@ -1094,9 +1180,9 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
             out.push((end, w));
         }
     }
-    // -m の「む」で打つた漢語（くわんおむ → 觀音・こむがう → 金剛）を、文語の辞書（ルビ）が「ん」で
-    // 知つてゐる綴りからも引く。宣長『字音假字用格』は -m の韻尾を「ム」と書き分け、後の字音仮名遣ひは
-    // -n と同じく「ン」と書く。どちらで打つても届くやうにし、「む」の綴りは字音にちやうど適ふ漢語に限る
+    // -m の「む」で打つた漢語（くわんおむ → 觀音・こむがう → 金剛）を、辞書（ルビ・普段の言葉）が「ん」で
+    // 知つてゐる綴りからも引く。宣長『字音假字用格』は -m の韻尾を「ム」と書き分ける。矢立は -m を「む」だけで
+    // 書き（2026-12-27）、「む」の綴りは字音にちやうど適ふ漢語に限る
     // （「む」を語の尻に持つ動詞・助動詞を漢語に化けさせない）
     for (end, _) in rest.char_indices().skip(2).chain([(rest.len(), ' ')]) {
         let hist = &rest[..end];
@@ -1108,8 +1194,22 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
             .enumerate()
             .map(|(i, c)| if i > 0 && c == 'む' { 'ん' } else { c })
             .collect();
-        for w in lookup_bungo(&alt) {
-            if w.surface.chars().count() >= 2 && jion::fit(w.surface, hist) {
+        // 一字の漢語（三 さむ）も、助数詞の前の か（三か所 → 三箇所）も字音で見る。-m は「む」だけで書く（2026-12-27）。
+        // ただ打ち手の綴りが文語の付属語そのもの（係りの なむ）なら、一字の語（男 なむ）には読まない
+        let fuzoku = lookup_bungo(hist)
+            .iter()
+            .any(|w| w.pos == Pos::Fuzoku && w.surface == hist);
+        for mut w in lookup_merged(&alt, false) {
+            let k = crate::seiji::ka_kanji(&odori_hiraku(w.surface));
+            if k.chars().all(|c| matches!(c, '\u{4E00}'..='\u{9FFF}'))
+                && !(fuzoku && k.chars().count() == 1)
+                && jion::fit(&k, hist)
+            {
+                // 一字の字音（三 さむ）は、読みを直して引いた一字の語（[`kanazukai_penalty`]）と同じく軽くする。
+                // 二字以上は軽くしない（係りの「なむ」を 一男 ひとなむ に呑ませない）
+                if k.chars().count() == 1 {
+                    w.cost -= JION_FIT_BONUS;
+                }
                 out.push((end, w));
             }
         }
@@ -1734,7 +1834,15 @@ pub(crate) fn respell(mut w: Word, hist: &str, modern: &str, before_u: bool) -> 
             let head_ok = if mid_kana {
                 head == rk
             } else {
+                // 漢字の読みの尻の -m の「む」は撥音へ畳む（感 かむ｜じる → かん｜じる）
+                let head_n = match head.strip_suffix('む') {
+                    Some(h) if !h.is_empty() => format!("{h}ん"),
+                    _ => head.clone(),
+                };
                 to_modern(&head, true).iter().any(|m| m == rk)
+                    || (head_n != head
+                        && to_modern(&head_n, true).iter().any(|m| m == rk)
+                        && jion::fit(&k.iter().collect::<String>(), &head))
             };
             (ok && head_ok).then_some(tail)
         })?;
@@ -1855,6 +1963,11 @@ fn misspelt(surface: &str, hist: &str, modern: &str) -> bool {
     if readings.contains(&hist) {
         return false;
     }
+    // 字音の -m を「む」と書いた綴り（三 さむ・感 かむ）は、ルビが撥音で振つてゐても（さん）誤りと見ない。
+    // -m は「む」だけで書く（2026-12-27）
+    if hist.contains('む') && jion::fit(surface, hist) && !jion::fit(surface, modern) {
+        return false;
+    }
     // 規則が勝つ。綴りが二字以上の漢語の字音仮名遣ひ（『廣韻』の地位から規則で起こした字音・
     // 例外の表）にちやうど適ふなら、ルビの別の綴りがあつても誤りとは見ない。青空文庫のルビには
     // 現代仮名遣ひで振つたもの（毎秒 まいびよう・希望 きぼう・代表 だいひやう）が混じり、
@@ -1943,6 +2056,33 @@ fn kanazukai_penalty(w: &Word, hist: &str, modern: &str) -> i32 {
         })
     {
         return 0;
+    }
+    // 一字の漢字の字音の -m を「む」と書いた綴り（三 さむ・感 かむ）。-m は「む」だけで書くので（2026-12-27）、
+    // 二字以上の漢語（下の字音の見立て）と同じく、書き分けの在る綴りとして軽くする（ほかの字は打ち手の綴りのまま）
+    if surface.chars().count() - tail == 1
+        && hc.len() == mc.len()
+        // 係りの「なむ」のやうな文語の付属語の綴りは一字の漢語（男）に読まない
+        && !lookup_bungo(hist)
+            .iter()
+            .any(|w| w.pos == Pos::Fuzoku && w.surface == hist)
+        && hc.iter().zip(&mc).any(|(&h, &m)| (h, m) == ('む', 'ん'))
+        && (0..hc.len()).all(|i| {
+            let (h, m) = (hc[i], mc[i]);
+            h == m
+                || (i + tail < hc.len() && i > 0 && (h, m) == ('む', 'ん'))
+                || (h, m) == ('つ', 'っ')
+                || (i + tail < hc.len()
+                    && matches!((h, m), ('や', 'ゃ') | ('ゆ', 'ゅ') | ('よ', 'ょ')))
+        })
+        && jion::fit(
+            &surface
+                .chars()
+                .take(surface.chars().count() - tail)
+                .collect::<String>(),
+            &hc[..hc.len() - tail].iter().collect::<String>(),
+        )
+    {
+        return -JION_FIT_BONUS;
     }
     match jion::judge(surface, hist) {
         jion::Judge::Fit
@@ -2214,7 +2354,12 @@ pub mod jion {
                 if next.chars().count() > modern.chars().count() + 2 {
                     continue;
                 }
-                stack.push((i + 1, score, next.clone(), format!("{pron}{r}")));
+                // 発音の側では、字の尻の -m の「む」は撥音（感 かむ → かん・金 こむ → こん）
+                let r_pron: String = match r.strip_suffix('む') {
+                    Some(h) if !h.is_empty() => format!("{h}ん"),
+                    _ => r.to_string(),
+                };
+                stack.push((i + 1, score, next.clone(), format!("{pron}{r_pron}")));
                 let voiceless = r.chars().next().is_some_and(|c| {
                     "かきくけこさしすせそたちつてとはひふへほぱぴぷぺぽ".contains(c)
                 });
@@ -2224,7 +2369,7 @@ pub mod jion {
                         i + 1,
                         score,
                         next,
-                        format!("{}っ{r}", &pron[..pron.len() - cut]),
+                        format!("{}っ{r_pron}", &pron[..pron.len() - cut]),
                     ));
                 }
             }
@@ -2275,8 +2420,13 @@ pub mod jion {
                 }
                 _ => seg.iter().collect(),
             };
+            // 表の読みの尻の「む」も撥音と畳む（感 かむ ← 打ち手の かん）
+            let r: String = match r.strip_suffix('む') {
+                Some(h) if !h.is_empty() => format!("{h}ん"),
+                _ => r.to_string(),
+            };
             let a = super::to_modern(&seg, false);
-            let b = super::to_modern(r, false);
+            let b = super::to_modern(&r, false);
             a.iter().any(|x| b.contains(x))
         };
         let mut stack = vec![(0usize, 0usize)];
@@ -2383,12 +2533,14 @@ pub mod jion {
                                                                // 連声（橋本進吉「国語音韻の変遷」）— ん・む・つ の後のア行・ワ行・ヤ行をナ行・マ行・タ行で
             assert_eq!(judge("反応", "はんのう"), Judge::Fit);
             assert_eq!(judge("天皇", "てんのう"), Judge::Fit);
-            assert_eq!(judge("三位", "さんみ"), Judge::Fit);
-            assert_eq!(judge("陰陽", "おんみやう"), Judge::Fit);
+            // -m の字は「む」で書く（三 さむ・陰 いむ／おむ）。連声の後ろの字は打ち手の綴りのまま
+            assert_eq!(judge("三位", "さむみ"), Judge::Fit);
+            assert_eq!(judge("陰陽", "おむみやう"), Judge::Fit);
             assert_eq!(judge("雪隠", "せつちん"), Judge::Fit);
             assert_eq!(judge("観音", "くわんのん"), Judge::Fit);
             assert_eq!(judge("漢音", "くわんおむ"), Judge::Misfit); // 連声でも合口・開口は崩れない
-            assert_eq!(judge("金剛", "こんがう"), Judge::Fit);
+                                                                    // -m は「む」だけ（2026-12-27）。ん と書いた綴りは食ひ違ひ
+            assert_eq!(judge("金剛", "こんがう"), Judge::Misfit);
             assert_eq!(judge("混合", "こむがう"), Judge::Misfit); // 混 こん・合 がふ
             assert_eq!(judge("混合", "こんがう"), Judge::Misfit);
             assert_eq!(judge("混合", "こんがふ"), Judge::Fit);

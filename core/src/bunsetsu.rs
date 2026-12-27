@@ -2791,8 +2791,8 @@ mod tests {
         // 權 は牙喉音の合口（『廣韻』巨員切）なので字音は くゑん に一本化（けんゐ では届かない）
         assert_eq!(compose(&segment("くゑんゐ")), "権威");
         assert_ne!(compose(&segment("けんゐ")), "権威");
-        assert_eq!(compose(&segment("ゐにん")), "委任");
-        // 一語だけの「よばう」は 予防 とも 呼ばう（意志）とも読めるので、文の中で見る
+        assert_eq!(compose(&segment("ゐにむ")), "委任"); // 任 は -m（にむ）
+                                                         // 一語だけの「よばう」は 予防 とも 呼ばう（意志）とも読めるので、文の中で見る
         assert_eq!(compose(&segment("びやうきをよばうする")), "病気を予防する");
     }
 
@@ -2860,7 +2860,7 @@ mod tests {
         assert_eq!(compose(&segment("いへでやすもう")), "家で休もう");
         assert_eq!(compose(&segment("かはでおよごう")), "川で泳ごう");
         // 残りが用言にならなければ触らない
-        assert_eq!(compose(&segment("けふはへいてんする")), "今日は閉店する");
+        assert_eq!(compose(&segment("けふはへいてむする")), "今日は閉店する"); // 店 は -m（てむ）
         assert_eq!(
             compose(&segment("きのふともだちとあそんだ")),
             "昨日友達と遊んだ"
@@ -3005,9 +3005,9 @@ mod tests {
         assert_eq!(compose(&segment("しむりやく")), "侵略");
         assert_eq!(compose(&segment("いむれう")), "飲料");
         assert_eq!(compose(&segment("がくゐ")), "学位");
-        // -m の「む」でも「ん」でも（觀音 くわんおむ・くわんおん、金剛 こむがう）
+        // -m は「む」だけで書く（觀音 くわんおむ、金剛 こむがう。2026-12-27 に一本化——くわんおん では届かない）
         assert_eq!(compose(&segment("くわんおむ")), "觀音"); // 文語の辞書（ルビ）の表記
-        assert_eq!(compose(&segment("くわんおん")), "觀音");
+        assert_ne!(compose(&segment("くわんおん")), "觀音");
         assert_eq!(compose(&segment("こむがう")), "金剛");
         // 合口と開を混ぜない（觀 は見合一桓 くわん、漢 は曉開一寒 かん）
         assert_eq!(compose(&segment("かんおむ")), "漢音");
@@ -3019,9 +3019,12 @@ mod tests {
         // 新字の語（関西）も字音は舊字で見る
         // 現代仮名遣ひの かんさい では 關 くわん の 関西 に届かない（矢立の方針・2026-12-23）
         assert_ne!(compose(&segment("かんさい")), "関西");
-        assert_eq!(compose(&segment("かんさいといふ")), "艦載といふ");
+        // 艦 は -m（かむ）なので かむさい。かんさい は -n の 簡 の 簡裁
+        assert_eq!(compose(&segment("かむさいといふ")), "艦載といふ");
+        assert_ne!(compose(&segment("かんさいといふ")), "艦載といふ");
         assert_eq!(compose(&segment("くわんさいといふ")), "関西といふ");
-        assert_eq!(compose(&segment("かんりをいふ")), "監理を言ふ");
+        assert_eq!(compose(&segment("かむりをいふ")), "監理を言ふ"); // 監 は -m（かむ）
+        assert_ne!(compose(&segment("かんりをいふ")), "監理を言ふ");
         // 動詞の「む」は撥音にしない
         assert_eq!(compose(&segment("よむに")), "読むに");
         assert!(compose(&segment("このふるさとをのがれいでむと")).ends_with("出むと"));
