@@ -67,11 +67,6 @@ public final class KeyboardState: ObservableObject {
     @Published public var oboeCount = 0
     /// 「覚えを全部消す」を一度押した（もう一度押すと消す）。
     @Published public var clearArmed = false
-    /// 書いてゐる文の情緒の色（core/src/iro.rs）。画面はこれで染まる。
-    ///
-    /// 量るのは**矢立が自分で書いた**今の段落（`written`）と打ちかけだけ。入力欄の文は読まない
-    /// ——`contextBefore` を色のために呼ぶこともしない（docs/privacy.md）。
-    @Published public private(set) var iro: Iro = .muji
     /// 長押しした候補の由来（ふりがなと出典）。`nil` なら見せてゐない。
     @Published public var yurai: Yurai? = nil
 
@@ -108,6 +103,11 @@ public final class KeyboardState: ObservableObject {
     }
     /// 「文語」で書き直せる文が在るか（矢立が書いた段落が空でないか）。
     @Published public private(set) var canBungoka = false
+    /// 書いてゐる文の情緒の色（core/src/iro.rs）。画面はこれで染まる。
+    ///
+    /// 量るのは**矢立が自分で書いた**今の段落（`written`）と打ちかけだけ。入力欄の文は読まない
+    /// ——`contextBefore` を色のために呼ぶこともしない（docs/privacy.md）。
+    @Published public private(set) var iro: Iro = .muji
     /// 記録の上限（字）。文語化は文の尻を見るので、古い頭は落としてよい。
     static let writtenLimit = 400
     /// 打つてゐる間の候補を作るための、もう一つの核。本物の状態には触れない。
@@ -603,11 +603,11 @@ public final class KeyboardState: ObservableObject {
         focusLength = range.length
         multiSegment = henkan.segments.count > 1
         (suggestions, suggestionPicks) = makeSuggestions()
-        let now = measureIro()
-        if now != iro { iro = now }
         if preedit != shownMarked {
             onMarked(preedit)
             shownMarked = preedit
         }
+        let now = measureIro()
+        if now != iro { iro = now }
     }
 }
