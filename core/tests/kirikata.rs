@@ -1,6 +1,7 @@
 //! 文節の切り方の囘歸試驗。切り方を幾つか殘して三つ組の點で比べる仕組み（`bunsetsu::segment`）と、
 //! 助詞の後の用言が名詞に化けるのを止める規則（`bunsetsu::magire`）を、短い文で押さへる。
 use yatate_core::bunsetsu::{compose, segment};
+use yatate_core::kyuji::to_kyuji;
 
 fn tashikame(rei: &[(&str, &str)]) {
     let hazure: Vec<String> = rei
@@ -29,6 +30,8 @@ fn 助詞で始まる漢語と名詞止めは殘る() {
     tashikame(&[
         ("しれうはいふ", "資料配布"),
         ("しんがたもでる", "新型モデル"),
+        ("ぴあのがくふ", "ピアノ楽譜"),
+        ("びらはいふ", "ビラ配布"),
         ("せうがつかうがくく", "小学校学区"),
         ("にはのまつ", "庭の松"),
         ("やまのかへる", "山の蛙"),
@@ -66,6 +69,68 @@ fn 名詞で終はる文は用言に化けない() {
         ("いまははる", "今は春"),
         ("つぎもいぬ", "次も犬"),
         ("あれもまつ", "あれも松"),
+    ]);
+}
+
+#[test]
+fn 助詞の後の言ひ切りは同じ讀みの名詞に負けない() {
+    // 「。」を打たない文末でも、打つた文と同じに數へる。前は 客は北・犬は松・口配布・山にきた
+    tashikame(&[
+        ("きやくはきた", "客は来た"),
+        ("あめはきた", "雨は来た"),
+        ("あにもきた", "兄も来た"),
+        ("いぬはまつ", "犬は待つ"),
+        ("くちはいふ", "口は言ふ"),
+        ("やまにきた", "山に来た"),
+        ("くびをながくしてまつ", "首を長くして待つ"),
+    ]);
+}
+
+#[test]
+fn 文末の用言と名詞は兩方の數で縛る() {
+    // 片方だけを上げて他方を崩さないやうに、兩方の下限を置く
+    let kazu = |hyou: &str| {
+        hyou.lines()
+            .filter(|l| !l.starts_with('#') && !l.is_empty())
+            .filter(|l| {
+                let (yomi, want) = l.split_once('\t').expect("讀みと期待");
+                to_kyuji(&compose(&segment(yomi))) == to_kyuji(want)
+            })
+            .count()
+    };
+    let yougen = kazu(include_str!("data/bunmatsu_yougen.tsv"));
+    let meishi = kazu(include_str!("data/bunmatsu_meishi.tsv"));
+    let hukugou = kazu(include_str!("data/hukugou_cases.tsv"));
+    assert!(yougen >= 39, "用言 {yougen}/56");
+    assert!(meishi >= 30, "名詞 {meishi}/48");
+    assert!(hukugou >= 29, "複合 {hukugou}/32");
+}
+
+#[test]
+fn 選ばれなかつた方の語もすぐ選べる() {
+    // 一文だけでは決まらない讀み。「來た」に決めた時、「北」が候補の六十番目邊りへ落ちてゐた
+    for (yomi, hoka) in [
+        ("えきもきた", "北"),
+        ("ゆきはきた", "来た"),
+        ("かべもいた", "板"),
+        ("にはのきはまつ", "松"),
+    ] {
+        let segs = segment(yomi);
+        let saigo = segs.last().expect("文節");
+        assert!(
+            saigo.candidates.iter().take(5).any(|c| c.surface == hoka),
+            "{yomi} の五番目までに {hoka} が無い"
+        );
+    }
+}
+
+#[test]
+fn 假名で書く用言は漢字へ寄せない() {
+    tashikame(&[
+        ("おみずをください", "お水をください"),
+        ("しやうがない", "しやうがない"),
+        ("よいみやげばなしができます", "よい土産話ができます"),
+        ("またむつれぼしともいふ", "また六連星ともいふ"),
     ]);
 }
 

@@ -417,20 +417,14 @@ mod magire {
 
     /// 名詞の直後で、助詞＋用言とも讀める漢語（學區・配布・模索）。
     const NOMI: i32 = 2000;
-    /// 格助詞（が・を・に・へ・で）の後の言ひ切りの、用言とも讀める名詞（朝に｜松）。用言の方が普段よく出る時だけ數へる
-    /// ——稀な用言（往ぬ）の爲に普段の名詞（犬）を重くしない。「は」「も」「と」の後は名詞止め（これは服・晝と夜）と
-    /// 五分五分なので數へない。數へると名詞止めの自作の 920 文で、當たりが 542 から 404 へ落ちた。
-    const IIKIRI: i32 = 1500;
-    /// 同じく、過去の「た」で言ひ切る形とも讀める名詞（來た と 北）。
-    const IIKIRI_TA: i32 = 3000;
     const JOSHI: [char; 8] = ['が', 'を', 'に', 'は', 'も', 'と', 'で', 'へ'];
 
     fn meishi(w: &Word) -> bool {
         w.pos == Pos::Jiritsu && w.lcid != gendai::NO_CID && w.lcid as usize >= NOUN_CID_MIN
     }
 
-    /// 言ひ切れる用言（書く・來た・白い）が、漢字と送り假名の形で、費用 `made` 以下で辭書に在るか。
-    fn yougen(yomi: &str, made: i32) -> bool {
+    /// 言ひ切れる用言（書く・來た・白い）が、漢字と送り假名の形で辭書に在るか。
+    fn yougen(yomi: &str) -> bool {
         yomi.chars().count() >= 2
             && yomi
                 .chars()
@@ -438,42 +432,35 @@ mod magire {
                 .is_some_and(|c| "うくぐすつぬふぶむゆるただい".contains(c))
             && jisho::lookup(yomi).iter().any(|w| {
                 w.pos == Pos::Jiritsu
-                    && w.cost() <= made
                     && ((13..=146).contains(&w.lcid) || (561..=1280).contains(&w.lcid))
                     && w.surface.chars().last() == yomi.chars().last()
                     && w.surface.chars().any(super::is_kanji_char)
             })
     }
 
-    pub(super) fn cost(w: &Word, yomi: &str, owari: bool) -> (i32, i32) {
-        if !meishi(w) {
-            return (0, 0);
-        }
+    /// 語 `w`（讀み `yomi`）を名詞の直後に置く時に足す費用。
+    pub(super) fn cost(w: &Word, yomi: &str) -> i32 {
         let mut c = yomi.chars();
-        let nomu = c.next().is_some_and(|c| JOSHI.contains(&c)) && yougen(c.as_str(), i32::MAX);
-        (
-            if nomu { NOMI } else { 0 },
-            if !owari || !yougen(yomi, w.cost()) {
-                0
-            } else if yomi.ends_with(['た', 'だ']) {
-                IIKIRI_TA
-            } else {
-                IIKIRI
-            },
-        )
-    }
-
-    pub(super) fn ato(prev: &State, (nomi, iikiri): (i32, i32)) -> i32 {
-        let Some((_, _, Some(p))) = prev.back else {
-            return 0;
-        };
-        if meishi(&p) {
-            nomi
-        } else if p.pos == Pos::Fuzoku && matches!(p.surface, "が" | "を" | "に" | "へ" | "で")
-        {
-            iikiri
+        if meishi(w) && c.next().is_some_and(|c| JOSHI.contains(&c)) && yougen(c.as_str()) {
+            NOMI
         } else {
             0
+        }
+    }
+
+    /// 前の語が一字の名詞（接尾の名詞も）なら `nomi`。
+    ///
+    /// 一字の和語（口・梅・猫）が漢語と直に複合する事は稀（湯桶讀み）なので、口配布 は 口は言ふ。二字以上の漢語や
+    /// 片假名の語は普通に複合する（資料配布・新型モデル・ピアノ樂譜）ので掛けない。
+    pub(super) fn ato(prev: &State, nomi: i32) -> i32 {
+        match prev.back {
+            Some((_, _, Some(p)))
+                if p.surface.chars().count() == 1
+                    && (meishi(&p) || (1298..=1305).contains(&p.lcid)) =>
+            {
+                nomi
+            }
+            _ => 0,
         }
     }
 }
@@ -941,7 +928,7 @@ fn michi_n(yomi: &str, n: usize) -> Vec<(i32, Vec<PathNode>)> {
             break;
         }
         let (pos, si, ato, ..) = fushi[f];
-        if out.first().is_some_and(|(c, _)| hiyou > c + KIRI_HABA) {
+        if out.first().is_some_and(|(c, _)| hiyou > c + IIKIRI_HABA) {
             break;
         }
         if pos == 0 {
@@ -956,7 +943,12 @@ fn michi_n(yomi: &str, n: usize) -> Vec<(i32, Vec<PathNode>)> {
                 });
                 at = tsugi;
             }
-            if mita.insert(sakai(&path)) {
+            let owari = iikiri(&path);
+            let futoi = out.first().is_some_and(|(c, _)| hiyou > c + KIRI_HABA);
+            let mut kagi = sakai(&path);
+            // 用言の道は一つだけ（假名の つく が先に在れば、漢字の 付く を別に立てない）
+            kagi.push((owari != Iikiri::Meishi) as usize);
+            if (!futoi || owari == Iikiri::Kanji) && mita.insert(kagi) {
                 out.push((hiyou, path));
                 if out.len() == n {
                     break;
@@ -974,10 +966,112 @@ fn michi_n(yomi: &str, n: usize) -> Vec<(i32, Vec<PathNode>)> {
     out
 }
 
+/// 約物か。
+fn is_punct(c: char) -> bool {
+    matches!(c, '。' | '、' | '．' | '，' | '！' | '？' | '」' | '』')
+}
+
+/// 文末の形（[`iikiri`]）。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Iikiri {
+    /// 助詞の後を、漢字で書く用言で言ひ切る（雨は｜來た）
+    Kanji,
+    /// 同じく、假名で書く用言で言ひ切る（色が｜つく）
+    Kana,
+    /// 其の外（名詞で終はる・助詞で終はる など）
+    Meishi,
+}
+
+/// 助詞の後を用言で言ひ切つて終はる道（雨は｜來た・朝に｜待つ）かを見る。
+///
+/// 同じ切り方でも、名詞で終はる道（雨は｜北）とは別の文なので、一つに疊まずに兩方を殘し、文末の點も「。」で
+/// 終はる文として付ける（[`crate::mitsugumi::kiri`]）。得をさせるのは漢字の用言だけ——假名の つく が安ければ其れで良い。
+///
+/// 助詞の後で文が體言で終はるか用言で終はるかを、戰前の本文で數へると、は 129 對 2417・も 34 對 810・
+/// が 113 對 4104・を 59 對 12054・に 222 對 8268。「と」だけは 362 對 966 と近い（晝と夜）ので外す。接續の「て」の後（首を長くして待つ）も用言が續く。
+/// 指示語の後（これは服）は、物を名指す文が普通に在るので外す。
+fn iikiri(path: &[PathNode]) -> Iikiri {
+    const JOSHI: [&str; 8] = ["は", "も", "が", "を", "に", "へ", "で", "て"];
+    const SHIJI: [&str; 10] = [
+        "これ",
+        "それ",
+        "あれ",
+        "どれ",
+        "ここ",
+        "そこ",
+        "どこ",
+        "あそこ",
+        "此れ",
+        "其れ",
+    ];
+    /// 假名で書くのが普通の用言。漢字の道（無い・有る）へ寄せない
+    const KANA: [&str; 7] = ["ない", "ある", "なる", "できる", "ゐる", "をる", "する"];
+    /// 「て」に付く補助動詞（飮んでみる・持つてくる・置いておく）。假名で書くのが普通なので、本動詞の形へ寄せない
+    const HOJO: [&str; 19] = [
+        "み",
+        "く",
+        "き",
+        "い",
+        "ゆ",
+        "お",
+        "を",
+        "しま",
+        "ゐ",
+        "くれ",
+        "くだ",
+        "もら",
+        "いただ",
+        "あげ",
+        "や",
+        "あ",
+        "な",
+        "ほし",
+        "さし",
+    ];
+    let Some(i) = path.iter().rposition(|n| n.kind == Kind::Jiritsu) else {
+        return Iikiri::Meishi;
+    };
+    let go = |k: usize| i.checked_sub(k).and_then(|j| path[j].word);
+    let ato: Vec<&str> = path[i + 1..]
+        .iter()
+        .map(|n| n.yomi.as_str())
+        .filter(|y| !matches!(*y, "。" | "．"))
+        .collect();
+    let yomi = path[i].yomi.as_str();
+    // 終止の形: 動詞のう段・形容詞の「い」・過去の「た」。命令（ください）は數へない
+    let shuushi = |w: Word| match ato[..] {
+        [] => {
+            (w.lcid as usize) < NOUN_CID_MIN
+                && (yomi.ends_with(|c| "うくぐすつぬふぶむゆる".contains(c))
+                    || yomi.ends_with(['た', 'だ'])
+                    || (13..=146).contains(&w.lcid) && yomi.ends_with('い'))
+        }
+        ["た" | "だ"] => (w.lcid as usize) < NOUN_CID_MIN,
+        _ => false,
+    };
+    // 「ます」「ました」で終はる形は名詞と紛れない
+    let yougen = !KANA.contains(&yomi)
+        && !yomi.ends_with("ます")
+        && !yomi.ends_with("ました")
+        && path[i].word.is_some_and(shuushi)
+        && go(1).is_some_and(|w| {
+            JOSHI.contains(&w.surface)
+                && (w.surface != "て" || !HOJO.iter().any(|h| yomi.starts_with(h)))
+        })
+        && !go(2).is_some_and(|w| w.surface == "と" || SHIJI.contains(&w.surface));
+    match (yougen, path[i].word) {
+        (true, Some(w)) if w.surface.chars().any(is_kanji_char) => Iikiri::Kanji,
+        (true, _) => Iikiri::Kana,
+        _ => Iikiri::Meishi,
+    }
+}
+
 /// 比べる切り方の數。正しい切り方は、普段の文の 86% で一番目に、96% で八番目までに在る（`examples/kiri_tenjou.rs`）。
 const KIRI: usize = 8;
 /// 一番安い切り方より是だけ高い切り方は比べない。廣げても採點は變はらず、遲くなるだけだつた。
 const KIRI_HABA: i32 = 2000;
+/// 用言で言ひ切る道（雨は｜來た）を比べる幅。名詞の道より高く出やすいので、廣く取る。
+const IIKIRI_HABA: i32 = 2500;
 /// 道を探す手數の上限。
 const MICHI_KAI: usize = 4000;
 
@@ -1115,18 +1209,14 @@ fn forward_hen(yomi: &str, fixed: bool, seed: State, mut hens: Option<&mut Hens>
             })
             .collect();
         let ch_len = rest.chars().next().map(|c| c.len_utf8()).unwrap_or(0);
-        // 語ごとの、名詞と用言の取り違への費用（名詞の後に置くとき, は・も の後に置くとき）
-        let magire: Vec<(i32, i32)> = words
+        // 語ごとの、助詞を呑んだ漢語の費用（名詞の後に置く時だけ足す）
+        let magire: Vec<i32> = words
             .iter()
             .map(|(len, w)| {
                 if fixed {
-                    (0, 0)
+                    0
                 } else {
-                    magire::cost(
-                        w,
-                        &rest[..*len],
-                        matches!(rest[*len..].chars().next(), None | Some('。' | '．')),
-                    )
+                    magire::cost(w, &rest[..*len])
                 }
             })
             .collect();
@@ -1991,7 +2081,15 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
     let mut out = crate::mitsugumi::kiri(
         michi
             .drain(..)
-            .map(|(c, p)| (c, kumu(p, &mut oboe)))
+            .map(|(c, p)| {
+                let iikiri = iikiri(&p);
+                let segs = kumu(p, &mut oboe);
+                let ban = segs
+                    .iter()
+                    .rposition(|s| !s.surface().chars().all(is_punct))
+                    .filter(|_| iikiri == Iikiri::Kanji);
+                (c, segs, ban)
+            })
             .collect(),
     );
 
