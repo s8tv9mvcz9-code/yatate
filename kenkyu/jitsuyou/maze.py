@@ -4,7 +4,7 @@
     python3 maze.py aozora.arpa wiki.arpa 表.tsv [表.tsv …] --wari 0,0.2,0.4,0.6,0.8,1
 
 割合は一つ目の表の重み（1 なら一つ目だけ、0 なら二つ目だけ）。重みは製品と同じ（費用 .6・動かす罰 5・続き .7）。
-表ごとに、偶数行（割合を選ぶ側）と奇数行（読む側）を分けて出す。
+表ごとに、偶数行と奇数行を分けて出す（0 から数へた番号。記録の「選ぶ側」は 1 から数へた偶数＝ここの奇数）。
 """
 import argparse, math, os, subprocess
 from concurrent.futures import ProcessPoolExecutor

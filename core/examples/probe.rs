@@ -5,7 +5,7 @@
 //!
 //! - 表: 1 行 `読み<TAB>期待1|期待2…[<TAB>何でも]`。比べるときは双方を旧字体へ直す
 //!   （`examples/heldout_eval.rs`・`henkan_eval.rs` と同じ数へ方）。
-//! - 差し替へ: 1 行 `読み<TAB>表記<TAB>度数<TAB>自|付<TAB>品詞ID:意味ID,…`（最後の列は空でよい）。
+//! - 差し替へ: 頭の欄が一字の印（語・費・接・組・形・則・定）なら [`yatate_core::naoshi`] の直し。讀みなら前からの形: 1 行 `読み<TAB>表記<TAB>度数<TAB>自|付<TAB>品詞ID:意味ID,…`（最後の列は空でよい）。
 //!   品詞 ID は `kenkyu/lab.py` が `scripts/gen_jisho_tables.py` の `azookey_cids` で付ける。
 use yatate_core::{
     bunsetsu,
@@ -14,6 +14,8 @@ use yatate_core::{
         Pos,
     },
     kyuji::to_kyuji,
+    naoshi::{self, Naoshi},
+    odoriji::hiraku_bun,
 };
 
 fn esc(s: &str) -> String {
@@ -47,25 +49,69 @@ fn distance(a: &[char], b: &[char]) -> usize {
     prev[b.len()]
 }
 
-fn read_overlay(path: &str) -> Vec<Line> {
+/// 差し替へを讀む。頭の欄が一字の印なら直し（[`naoshi`]）、讀みなら前からの辭書の行。
+fn read_overlay(path: &str) -> (Vec<Line>, Naoshi) {
     let text = std::fs::read_to_string(path).expect("差し替へが読めない");
     let mut out = Vec::new();
+    let mut nao = Naoshi::default();
+    let dame = |n: usize, w: &str| -> ! {
+        eprintln!("差し替へ {}行: {w}", n + 1);
+        std::process::exit(2);
+    };
     for (n, line) in text.lines().enumerate() {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let c: Vec<&str> = line.split('\t').collect();
-        if c.len() < 4 {
-            eprintln!("差し替へ {}行: 列が足りない", n + 1);
-            std::process::exit(2);
+        let mut c: Vec<&str> = line.split('\t').collect();
+        let kazu = |s: &str| -> i32 { s.parse().unwrap_or_else(|_| dame(n, "數でない")) };
+        let tari = |k: usize| {
+            if c.len() < k {
+                dame(n, "列が足りない")
+            }
+        };
+        match c[0] {
+            "語" => {
+                tari(5);
+                nao.go.push((c[1].into(), c[2].into()));
+                c.remove(0);
+            }
+            "費" => {
+                tari(4);
+                nao.hiyou.push((c[1].into(), to_kyuji(c[2]), kazu(c[3])));
+                continue;
+            }
+            "接" => {
+                tari(4);
+                let k = (kazu(c[1]) as u16, kazu(c[2]) as u16);
+                nao.setsuzoku.insert(k, kazu(c[3]));
+                continue;
+            }
+            "組" => {
+                tari(3);
+                nao.kumi.push((to_kyuji(c[1]), to_kyuji(c[2])));
+                continue;
+            }
+            "形" => {
+                tari(3);
+                nao.keishiki.push((c[1].into(), c[2].into()));
+                continue;
+            }
+            "則" => {
+                tari(2);
+                nao.soku.insert(c[1].into());
+                continue;
+            }
+            "定" => {
+                tari(3);
+                nao.tei.insert(c[1].into(), kazu(c[2]));
+                continue;
+            }
+            _ => tari(4),
         }
         let pos = match c[3] {
             "自" => Pos::Jiritsu,
             "付" => Pos::Fuzoku,
-            p => {
-                eprintln!("差し替へ {}行: 品詞 {p}", n + 1);
-                std::process::exit(2);
-            }
+            p => dame(n, &format!("品詞 {p}")),
         };
         let cids = c
             .get(4)
@@ -87,14 +133,20 @@ fn read_overlay(path: &str) -> Vec<Line> {
             cids,
         });
     }
-    out
+    (out, nao)
+}
+
+/// 比べる形。くりかへし符號（たゞ・人々）は開いて比べる（表は開いた形で書いてある）。
+fn kata(s: &str) -> Vec<char> {
+    to_kyuji(&hiraku_bun(s)).chars().collect()
 }
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let cases = args.first().expect("表のパス");
     if let Some(ov) = args.get(1).filter(|p| !p.is_empty()) {
-        if let Err(e) = overlay::install(&read_overlay(ov)) {
+        let (go, nao) = read_overlay(ov);
+        if let Err(e) = naoshi::install(nao).and_then(|_| overlay::install(&go)) {
             eprintln!("差し替へ: {e}");
             std::process::exit(2);
         }
@@ -108,12 +160,12 @@ fn main() {
         let mut cols = line.split('\t');
         let (q, want) = (cols.next().unwrap_or(""), cols.next().unwrap_or(""));
         let segs = bunsetsu::segment(q);
-        let got: Vec<char> = to_kyuji(&bunsetsu::compose(&segs)).chars().collect();
+        let got = kata(&bunsetsu::compose(&segs));
         // 期待が複数なら、いちばん近いものと比べる
         let (d, wlen) = want
             .split('|')
             .map(|w| {
-                let w: Vec<char> = to_kyuji(w).chars().collect();
+                let w = kata(w);
                 (distance(&got, &w), w.len())
             })
             .min()

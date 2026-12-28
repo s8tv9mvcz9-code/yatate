@@ -230,6 +230,9 @@ pub fn lookup(yomi: &str) -> Vec<Word> {
             out.push(w);
         }
     }
+    for w in &mut out {
+        crate::naoshi::hiyou(w, yomi);
+    }
     sort_words(&mut out);
     out
 }
@@ -409,6 +412,7 @@ pub fn rekishi_ok(w: &Word, yomi: &str) -> bool {
     if crate::generated::jisho_table::HOI
         .binary_search_by(|&(y, s, _)| (y, s).cmp(&(yomi, w.surface)))
         .is_ok()
+        || crate::naoshi::go(yomi, w.surface)
     {
         return true;
     }
@@ -1055,6 +1059,12 @@ fn seisho(w0: &Word, hist: &str) -> bool {
     if narabi(w0.yomi) == narabi(hist) {
         return false;
     }
+    if crate::naoshi::soku("途中送り") {
+        let sc: Vec<char> = w0.surface.chars().collect();
+        if tochuu_okuri(&sc, hist, w0.yomi).is_some() {
+            return true;
+        }
+    }
     // 漢語は字音の表の見立て（[`kanazukai_penalty`]）に任せる（一字の 樣 やう は仮名で書くことも多い）
     if !w0
         .surface
@@ -1678,6 +1688,9 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
             .iter()
             .any(|v| crate::kyuji::to_kyuji(v.surface) == want && !rekishi_ok(v, y))
     });
+    for (end, w) in &mut out {
+        crate::naoshi::hiyou(w, &rest[..*end]);
+    }
     out
 }
 
@@ -2272,6 +2285,15 @@ pub(crate) fn respell(mut w: Word, hist: &str, modern: &str, before_u: bool) -> 
     // ただ読みの頭（送り仮名の前まで）を打ち手が現代の綴りと同じに書いてゐるなら、途中の仮名は
     // そのまま表記に残ればよいので採る（すれちがふ → すれ違ふ・とびかふ → 飛び交ふ）。
     let mid_kana = k.iter().any(is_hira);
+    if mid_kana && crate::naoshi::soku("途中送り") {
+        if let Some(s) = tochuu_okuri(&sc, hist, modern) {
+            if misspelt(&s, hist, modern) {
+                return None;
+            }
+            w.surface = intern(s);
+            return Some(w);
+        }
+    }
     if !t.is_empty() {
         let t: String = t.iter().collect();
         let rk = modern.strip_suffix(t.as_str())?;
@@ -2314,6 +2336,77 @@ pub(crate) fn respell(mut w: Word, hist: &str, modern: &str, before_u: bool) -> 
         return None;
     }
     Some(w)
+}
+
+/// 途中に送り假名を持つ語（折り返す・舞い上がる・使い方）を、歷史的假名遣ひの綴り `hist` で立てる（折り返す・舞ひ上がる・使ひ方）。
+///
+/// 途中の送り假名の後で二つに割り、前（をり → 折り）も後（かへす → 返す）も、其の綴りで辭書から引ける時だけ立てる。
+/// 綴りの正しさは語ごとの引き方（[`lookup`]）に任せるので、合口と開口・現代の綴りの篩は一語の時と同じに效く。
+fn tochuu_okuri(sc: &[char], hist: &str, modern: &str) -> Option<String> {
+    let hira = |c: &char| ('\u{3041}'..='\u{309F}').contains(c);
+    let a = sc.iter().take_while(|c| !hira(c)).count();
+    let p = a + sc[a..].iter().take_while(|c| hira(c)).count();
+    if a == 0 || p == a || p >= sc.len() {
+        return None;
+    }
+    let okuri: String = sc[a..p].iter().collect();
+    // 辭書の表記の一片 `part`（送りは現代の綴り）を、綴り `h` で引いた形に直す
+    let hiku = |part: &[char], h: &str, m: &str| -> Option<String> {
+        let onaji = |x: char, y: char| {
+            x == y
+                || matches!(
+                    (x, y),
+                    ('ひ' | 'ゐ', 'い')
+                        | ('ふ', 'う')
+                        | ('へ' | 'ゑ', 'え')
+                        | ('ほ' | 'を', 'お')
+                        | ('は', 'わ')
+                        | ('ぢ', 'じ')
+                        | ('づ', 'ず')
+                        | ('つ', 'っ')
+                )
+        };
+        let part_k: Vec<char> = crate::kyuji::to_kyuji(&part.iter().collect::<String>())
+            .chars()
+            .collect();
+        let sagasu = |h: &str| {
+            lookup(h).into_iter().find_map(|w| {
+                let s: Vec<char> = crate::kyuji::to_kyuji(w.surface).chars().collect();
+                let au = s.len() == part_k.len() && s.iter().zip(&part_k).all(|(&x, &y)| onaji(x, y));
+                au.then(|| {
+                    // 漢字は辭書の表記の字體の儘、假名だけを打ち手の綴りに
+                    let naosu = |(&p, &x): (&char, &char)| if hira(&p) { x } else { p };
+                    part.iter().zip(&s).map(naosu).collect::<String>()
+                })
+            })
+        };
+        // 後の語の頭の濁り（聲｜がはり・笑ひ｜ごゑ）は清んで引く
+        let sumu = |h: &str| {
+            let c = h.chars().next()?;
+            let s = crate::odoriji::sei(c);
+            (s != c).then(|| format!("{s}{}", &h[c.len_utf8()..]))
+        };
+        sagasu(h)
+            .or_else(|| sagasu(&sumu(h)?))
+            // 書き分けの無い綴り（かた・ぬし）は其の儘
+            .or_else(|| {
+                (h == m && !h.contains(|c| "いえおうわじずゐゑをはひふへほぢづ".contains(c)))
+                    .then(|| part.iter().collect())
+            })
+    };
+    let fuku = |v: Vec<String>, m: &str| v.iter().any(|x| x == m);
+    hist.char_indices().skip(1).find_map(|(j, _)| {
+        modern.char_indices().skip(1).find_map(|(i, _)| {
+            let (ha, hb, ma, mb) = (&hist[..j], &hist[j..], &modern[..i], &modern[i..]);
+            if !ma.ends_with(&okuri)
+                || !fuku(to_modern(ha, true), ma)
+                || !fuku(to_modern(hb, true), mb)
+            {
+                return None;
+            }
+            Some(format!("{}{}", hiku(&sc[..p], ha, ma)?, hiku(&sc[p..], hb, mb)?))
+        })
+    })
 }
 
 /// 打ち手の送り仮名 `tail` が、品詞（左の品詞 ID）から見て歴史的仮名遣ひであり得るか。
@@ -3336,7 +3429,8 @@ pub mod gendai {
             return None;
         }
         let at = (p * CID_COUNT + n) * 2;
-        Some(u16::from_le_bytes([CONN[at], CONN[at + 1]]) as i32 - WORD_OFFSET)
+        let c = u16::from_le_bytes([CONN[at], CONN[at + 1]]) as i32 - WORD_OFFSET;
+        Some(c + crate::naoshi::setsuzoku(prev, next))
     }
 
     /// 意味の繋がりの費用 — `[前の自立語の意味ID][次の自立語の意味ID]` の i16
@@ -3636,7 +3730,7 @@ pub fn seed_omoshi(w: &Word) -> i32 {
         && gendai::enabled()
         && bungo_row(w.yomi).is_some_and(|(_, items)| items.iter().any(|(s, ..)| *s == w.surface));
     if harvested {
-        SEED_JIRITSU_COST
+        crate::naoshi::tei!(SEED_JIRITSU_COST)
     } else {
         0
     }
@@ -3646,7 +3740,7 @@ pub fn seed_omoshi(w: &Word) -> i32 {
 fn seed_cost(freq: u32, pos: Pos) -> i32 {
     match pos {
         // 普段の言葉の辞書を外した組み立てでは、釣り合はせる相手が無い
-        Pos::Jiritsu if gendai::enabled() => word_cost(freq) + SEED_JIRITSU_COST,
+        Pos::Jiritsu if gendai::enabled() => word_cost(freq) + crate::naoshi::tei!(SEED_JIRITSU_COST),
         _ => word_cost(freq),
     }
 }

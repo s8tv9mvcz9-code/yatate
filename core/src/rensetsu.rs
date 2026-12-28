@@ -72,7 +72,7 @@ pub fn word_id(surface: &str) -> u32 {
     let key = &buf[..len];
     match WORDS.binary_search_by(|k| k.as_bytes().cmp(key)) {
         Ok(i) => i as u32,
-        Err(_) => NO_WORD,
+        Err(_) => crate::naoshi::go_ban(key).unwrap_or(NO_WORD),
     }
 }
 
@@ -84,13 +84,14 @@ pub fn strength(a: u32, b: u32) -> i32 {
     match PAIRS.binary_search_by(|&(x, y, _)| (x, y).cmp(&(a, b))) {
         Ok(i) if kanyou(a, b) => PAIRS[i].2.max(KANYOU_TSUYOSA) as i32,
         Ok(i) => PAIRS[i].2 as i32,
+        Err(_) if crate::naoshi::kumi(a, b) => KANYOU_TSUYOSA as i32,
         Err(_) => 0,
     }
 }
 
 /// 慣用の言ひ囘しの組か（匙—投・肩—荷。`ssot/kanyou.tsv`）。
 pub fn kanyou(a: u32, b: u32) -> bool {
-    KANYOU.binary_search(&(a, b)).is_ok()
+    KANYOU.binary_search(&(a, b)).is_ok() || crate::naoshi::kumi(a, b)
 }
 
 /// A の次に来た B の並び（B の番号・強さ）。表に無ければ空。補完（`crate::hokan`）が使ふ。
