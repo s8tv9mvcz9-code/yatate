@@ -30,9 +30,8 @@ def kaku(p):
 def hakaru(p):
     Y = json.load(open(p))
     def f(o):
-        # 單獨のどれかで動いた行と、豫測の行だけを見れば足りる
-        m = sorted({(h, i) for x in o['ids'] for h, i, _ in H[x]['hen']})
-        return graph.sa(b, graph.mawasu(o['ids'], D, m))
+        # 組で初めて動く行を見落とさない樣に、全行を變換する
+        return graph.sa(b, graph.mawasu(o['ids'], D))
     with cf.ThreadPoolExecutor(graph.SORA) as ex: R = list(ex.map(f, Y))
     for t in '甲乙':
         for mk, kind in (('nao', '直'), ('kuzu', '崩')):
@@ -40,6 +39,8 @@ def hakaru(p):
             jitsu = t3(lambda o, r: [x[:2] for x in r if x[2] == kind])
             print(t, kind, 'グラフ', yosoku.f1(t3(lambda o, r: o[mk]), jitsu)); print(t, kind, '素朴  ', yosoku.f1(t3(lambda o, r: o['soboku'][mk]), jitsu))
         for n, o in enumerate(Y):
+            soto = [x for x in R[n] if x[:2] not in {(h, i) for y in o['ids'] for h, i, _ in H[y]['hen']}]
+            if o['kata'] == t and soto: print('  單獨では動かない行', ','.join(o['ids']), soto)
             j = {x[:2] for x in R[n] if x[2] == '直'}; y = {tuple(x) for x in o['nao']}
             if o['kata'] == t and j != y: print('  外れ', ','.join(o['ids']), '實際だけ', sorted(j - y), '豫測だけ', sorted(y - j))
 if __name__ == '__main__': {'kaku': kaku, 'hakaru': hakaru}[sys.argv[1]](sys.argv[2])
