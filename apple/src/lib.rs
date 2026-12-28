@@ -1059,7 +1059,7 @@ pub extern "C" fn yatate_gojuon_lines() -> *mut c_char {
     out(s)
 }
 
-/// 記号の面（約物・記号・数・算用・半角）。TSV 一行一段: `頁の名\t字\t字…`（核の `yakumono::men_tsv`）。
+/// 記号の面（常用・約物・符號・漢數・算用・半角）。TSV 一行一段: `頁の名\t字\t字…`（核の `yakumono::men_tsv`）。
 ///
 /// # Safety
 /// 返り値は [`yatate_string_free`] へ渡すこと。
@@ -1573,7 +1573,7 @@ mod tests {
             assert!(gojuon.contains("わ\t3\tnone\tゑ"), "ゑ は第一級");
 
             let men = take(yatate_kigou_men());
-            assert!(men.starts_with("約物\t"), "記号の面の一頁目は約物");
+            assert!(men.starts_with("常用\t"), "記号の面の一頁目は常用");
             assert!(men.contains("〳〵"));
 
             let lines = take(yatate_gojuon_lines());

@@ -163,7 +163,7 @@ char *yatate_genki_planes(void);
 char *yatate_genki_special_keys(void);
 char *yatate_gojuon_table(void);
 char *yatate_gojuon_lines(void);
-/** 記号の面（約物・記号・数・算用・半角）。一行一段「頁の名\t字\t字…」。 */
+/** 記号の面（常用・約物・符號・漢數・算用・半角）。一行一段「頁の名\t字\t字…」。 */
 char *yatate_kigou_men(void);
 char *yatate_gojuon_reverse(void);
 char *yatate_kyuji_table(void);

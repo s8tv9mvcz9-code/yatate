@@ -290,11 +290,11 @@ try {
   await test('記号の面から約物を打ち、踊り字は読みへ積む', async () => {
     await clear();
     await utsu('こ');
-    // 主の切り替への鍵は かな と 記號 だけ。英數は記號の面の脇に在る
+    // 主の切り替への鍵は かな と 記號 だけ。英數は記號の面の札に在る
     const menKeys = () => js("return all('#kenban .bottom .men').map((b) => b.textContent)");
     assert.deepEqual(await menKeys(), ['記號']);
     await key('記號');
-    assert.deepEqual(await menKeys(), ['かな', '英數']);
+    assert.deepEqual(await menKeys(), ['かな']);
     // 記號は縱に進む（。は 、の下、」は「の下）。列は右から
     for (const [ue, shita] of ['、。', '「」', '（）', 'ゝゞ']) {
       const [a, b] = await js("const f = (t) => all('#kenban .row .key').find((b) => b.textContent === t).getBoundingClientRect(); return [f(arguments[0]), f(arguments[1])]", ue, shita);
@@ -303,20 +303,25 @@ try {
     const x = await js("return all('#kenban .row').map((r) => [...r.children].map((b) => b.getBoundingClientRect().x))");
     for (const r of x) assert.ok(r.every((v, i) => !i || v < r[i - 1]), `記號が右から竝んでゐない ${r}`);
     await shot('7-kigou');
-    // 數は縱に、列は右から。英數の面からは一押しで半角の數字へ
-    const tate = (from) => js(`const r = all('#kenban .row').map((r) => [...r.children].map((b) => ({ t: b.textContent, x: b.getBoundingClientRect() })));
-      const o = r.slice(0, 3).flat().sort((a, b) => Math.abs(b.x.x - a.x.x) > 2 ? b.x.x - a.x.x : a.x.y - b.x.y).map((k) => k.t);
-      const w = r.map((l) => l.map((k) => Math.round(k.x.x)));
-      return { ji: o.slice(arguments[0], arguments[0] + 9).join(''), sorou: w[3].every((x, i) => Math.abs(x - w[0][i]) < 2) }`, from);
-    await key('記號'); await key('數');
-    await shot('7-suu');
-    assert.deepEqual(await tate(0), { ji: '１２３４５６７８９', sorou: true });
-    assert.deepEqual(await tate(9), { ji: '一二三四五六七八九', sorou: true });
+    // 「記號」の一押しで數字が縱に出る。ほかの頁は札の一押しで開き、頁を巡らせない
+    const tate = () => js(`const r = all('#kenban .row').slice(0, 3).flatMap((r) => [...r.children].map((b) => ({ t: b.textContent, x: b.getBoundingClientRect() })));
+      return r.sort((a, b) => Math.abs(b.x.x - a.x.x) > 2 ? b.x.x - a.x.x : a.x.y - b.x.y).slice(0, 10).map((k) => k.t).join('')`);
+    const fuda = await js("return all('#kenban .fuda .men').map((b) => b.textContent)");
+    assert.deepEqual(fuda, ['常用', '約物', '符號', '漢數', '算用', '半角', '英數']);
+    const kitai = { 常用: '１２３４５６７８９０', 約物: '〈〉※《》‥【】〆〔', 符號: '＋－×÷＝≠＜＞：；', 漢數: '一二三四五六七八九〇', 算用: '1234567890', 半角: '()![]?{}&\'' };
+    assert.equal(await tate(), kitai.常用);
+    for (const na of fuda.slice(0, -1)) {
+      await key('かな'); await key('記號'); await key(na);
+      assert.equal(await tate(), kitai[na], `かなから二押しで ${na}`);
+      assert.equal(await js("return all('#kenban .fuda [aria-pressed=\"true\"]').map((b) => b.textContent).join()"), na);
+      await shot(`7-${na}`);
+    }
     await key('英數');
+    await shot('7-eisu');
     assert.ok(!(await js("return all('#kenban .key').some((b) => /[0-9]/.test(b.textContent))")), '英數の面に數字を横に竝べない');
     await key('數字');
-    assert.deepEqual(await tate(0), { ji: '123456789', sorou: true });
-    await key('かな'); await key('記號');
+    assert.equal(await tate(), kitai.算用);
+    await key('常用');
     await key('ゝ');
     await key('かな');
     await utsu('ろ');

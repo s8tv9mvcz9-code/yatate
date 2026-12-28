@@ -349,19 +349,20 @@ def tamesu(page, base, kind, tag, out, bad):
             uchi: c.left >= 0 && c.top >= 0 && c.right <= innerWidth && c.bottom <= innerHeight }; }""")
         must(iro == {"ji": "の", "kado": "rgb(163, 35, 44)", "uchi": True}, f"星が見えない {iro}")
         must(page.evaluate("() => window.genkou.fude.core.yomi") == "の", "な の鍵で星をなぞつて の")
-        # 主の切り替への鍵は かな と 記號 だけで、英數は記號の面の脇。記號は一番目が右端
+        # 主の切り替への鍵は かな と 記號 だけで、英數は記號の面の札。記號は一番目が右端
         MENKEY = "() => [...window.genkou.fude.root.querySelectorAll('#kenban .bottom .men')].map((b) => b.textContent)"
         must(page.evaluate(MENKEY) == ["記號"], f"かなの面の切り替への鍵 {page.evaluate(MENKEY)}")
         kagi("記號")
-        must(page.evaluate(MENKEY) == ["かな", "英數"], f"記號の面の切り替への鍵 {page.evaluate(MENKEY)}")
+        must(page.evaluate(MENKEY) == ["かな"], f"記號の面の切り替への鍵 {page.evaluate(MENKEY)}")
         dan = page.evaluate("() => [...window.genkou.fude.root.querySelectorAll('#kenban .row')].map((r) => [...r.children].map((b) => b.getBoundingClientRect().x))")
         must(len(dan) == 4 and all(b < a for r in dan for a, b in zip(r, r[1:])), f"記號が右から竝んでゐない {dan}")
-        # 數は縱に組む。一番右の列が上から 1 2 3 で、最後の段まで列が揃ふ
-        kagi("英數")
-        kagi("數字")
-        suu = page.evaluate("""() => [...window.genkou.fude.root.querySelectorAll('#kenban .row')].map((r) => [...r.children].map((b) => [b.textContent, Math.round(b.getBoundingClientRect().x)]))""")
-        must([r[0][0] for r in suu[:3]] == ["1", "2", "3"] and all(abs(a[1] - b[1]) < 2 for r in suu[1:] for a, b in zip(suu[0], r)),
-             f"數が縱に揃はない {suu}")
+        # 數字は「記號」の一押しで縱に出る。半角の數字は札をもう一押し
+        for na, ji in (("常用", "１２３"), ("算用", "123")):
+            kagi(na)
+            suu = page.evaluate("""() => [...window.genkou.fude.root.querySelectorAll('#kenban .row')].slice(0, 3).map((r) => { const b = r.firstChild; return [b.textContent, Math.round(b.getBoundingClientRect().x)]; })""")
+            must("".join(t for t, _ in suu) == ji and max(x for _, x in suu) - min(x for _, x in suu) < 2, f"數が縱に竝ばない {na} {suu}")
+        haba = page.evaluate("() => [...window.genkou.fude.root.querySelectorAll('#kenban .fuda .key')].map((b) => [b.textContent, b.clientWidth, b.scrollWidth, b.clientHeight, b.scrollHeight])")
+        must(all(w >= 26 and sw <= w and sh <= h for _, w, sw, h, sh in haba), f"頁の札が狹い {haba}")
         kagi("かな")
         page.evaluate("() => { const G = window.genkou; G.fude.commit(); G.kaeru([G.yomuDan('')], { p: 0, o: 0 }); G.kami.view.focus(); }")
         for k in ("KeyD", "KeyG"):

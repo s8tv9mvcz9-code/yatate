@@ -40,15 +40,14 @@ extension View {
     }
 }
 
-/// 英数の面の並び（QWERTY）。數字は縱に組むので、算用數字の頁に在る。最後の段は機能の鍵だけ。
+/// 英数の面の並び（QWERTY）。數字は縱に組むので、算用數字の頁に在る。
 private let eisuRows: [[String]] = [
     ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
     ["a", "s", "d", "f", "g", "h", "j", "k", "l", "-"],
     ["z", "x", "c", "v", "b", "n", "m", ",", ".", "?"],
-    [],
 ]
 
-// 記号の面の並びは核の表（core/src/yakumono.rs → Kigou.men）を描く。頁は 約物・記号・数・算用・半角。
+// 記号の面の並びは核の表（core/src/yakumono.rs → Kigou.men）を描く。頁は 常用・約物・符號・漢數・算用・半角。
 // 一頁目の約物のうち仮名の踊り字は打ちかけの読みへ積むので、「こ ゝ ろ」と打てば「心」へ変換できる
 // （核の core/src/odoriji.rs・國語の規則表の「踊り字」）。
 
@@ -358,27 +357,37 @@ struct FutakudariView: View {
         .frame(width: 64)
     }
 
-    // 英数・記号の面 — 四段十列。最下段の一番目に ⇧（英数）か頁の鍵（記号、次の頁の名）、終はりに ⌫ を置く。
-    // 記号は一番目を右端に置き、右から左へ竝べる。英数は QWERTY のまま左から。鍵盤の高さは変へない。
+    // 英数・記号の面 — 三段の字と、下に一段の札。鍵盤の高さは變へない。
+    // 記号は一番目を右端に置き、右から左へ竝べる。頁は巡らせず、札の一押しでどの頁も開く。英数は QWERTY のまま左から。
     private func gridPanel(_ rows: [[String]], shiftable: Bool) -> some View {
         VStack(spacing: 5) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { r, row in
-                let last = r == rows.count - 1
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(spacing: 4) {
-                    if last && shiftable {
-                        functionKey(state.shift ? "⇪" : "⇧", id: nil) { state.shift.toggle() }
-                        functionKey("數字", id: nil) { state.openSuuji() }
-                    }
-                    if last && !shiftable { gridErase }
                     ForEach(shiftable ? row : row.reversed(), id: \.self) { ch in
                         functionKey(shiftable && state.shift ? ch.uppercased() : ch, id: nil) {
                             state.typeChar(ch)
                         }
                     }
-                    if last && !shiftable {
-                        functionKey(state.nextKigouLabel, id: nil) { state.nextKigouPage() }
+                }
+            }
+            HStack(spacing: 4) {
+                if shiftable {
+                    functionKey(state.shift ? "⇪" : "⇧", id: nil) { state.shift.toggle() }
+                    functionKey("記號", id: nil) { state.switchMen(to: .kigou) }
+                    functionKey("數字", id: nil) { state.openSuuji() }
+                    gridErase
+                } else {
+                    gridErase
+                    functionKey("英數", id: nil) { state.switchMen(to: .eisu) }
+                    ForEach(Array(state.kigouNames.enumerated().reversed()), id: \.offset) { i, na in
+                        functionKey(na, id: nil) { state.kigouPage = i }
+                            .overlay {
+                                if i == state.kigouPage {
+                                    RoundedRectangle(cornerRadius: 8).strokeBorder(sashi, lineWidth: 2)
+                                }
+                            }
+                            .accessibilityAddTraits(i == state.kigouPage ? .isSelected : [])
                     }
-                    if last && shiftable { gridErase }
                 }
             }
         }
@@ -398,11 +407,6 @@ struct FutakudariView: View {
             }
             functionKey(state.men.next.label, id: nil) { state.switchMen() }
                 .frame(width: 64)
-            // 英數は主の切り替へに入れず、記號の面の脇から出し入れする
-            if let waki = state.men.waki {
-                functionKey(waki.label, id: nil) { state.switchMen(to: waki) }
-                    .frame(width: 48)
-            }
             functionKey(state.isEmpty ? "空白" : (state.converting ? "次候補" : "變換"), id: nil) {
                 state.space()
             }

@@ -61,14 +61,6 @@ enum class Men(val label: String) {
     /// 主の切り替への先 — かなと記號だけを行き來する（英數からは、かなへ戾る）。鍵には先の名を書く。
     val next: Men
         get() = if (this == KANA) KIGOU else KANA
-
-    /// 脇の切り替への先 — 英數は、記號の面から出し入れする。かなの面には脇の鍵を置かない。
-    val waki: Men?
-        get() = when (this) {
-            KANA -> null
-            EISU -> KIGOU
-            KIGOU -> EISU
-        }
 }
 
 class FutakudariView(context: Context) : View(context) {
@@ -162,7 +154,7 @@ class FutakudariView(context: Context) : View(context) {
     /// 記号の面の頁（核の表 core/src/yakumono.rs。iOS と同じ）。
     private val kigouMen: List<KigouMen> = Core.kigou()
 
-    /// いまの面。主の鍵で かな と 記號 を行き來し、英數は記號の面の脇の鍵から。
+    /// いまの面。主の鍵で かな と 記號 を行き來し、英數は記號の面の札から。
     private var men = Men.KANA
     /// 英数の面の大文字（一打で降りる）。
     private var shift = false
@@ -777,15 +769,11 @@ class FutakudariView(context: Context) : View(context) {
     // どの面でも空白と改行が打てる（以前は未確定が無いと何も起きなかつた）。
     private fun functionKeys(): List<FuncKey> {
         val top = height - funcH
-        val waki = men.waki
-        val hazure = if (waki == null) 0 else 1
-        val w = width / (5f + hazure)
-        fun hako(i: Int) = RectF(i * w + 4f, top + 4f, (i + 1) * w - 4f, height - 4f)
-        fun r(i: Int) = hako(if (i == 0) 0 else i + hazure)
+        val w = width / 5f
+        fun r(i: Int) = RectF(i * w + 4f, top + 4f, (i + 1) * w - 4f, height - 4f)
         val empty = preedit.isEmpty()
-        return listOfNotNull(
+        return listOf(
             FuncKey(men.next.label, r(0)) { switchMen(men.next) },
-            waki?.let { FuncKey(it.label, hako(1)) { switchMen(it) } },
             FuncKey(if (empty) "空白" else "變換", r(1)) {
                 if (empty) onSpace?.invoke(men == Men.EISU) else onConvert?.invoke()
             },
@@ -875,8 +863,8 @@ class FutakudariView(context: Context) : View(context) {
 
     // ── 英数・記号の面 ────────────────────────────────────
     //
-    // 四段。最下段の一番目に ⇧（英数）か頁を替へる鍵（記号、次の頁の名）を置く。終はりに ⌫。
-    // 記号は一番目を右端に置き、右から左へ竝べる。英数は QWERTY のまま左から。
+    // 三段の字と、下に一段の札。記号は一番目を右端に置き、右から左へ竝べる。頁は巡らせず、札の一押しでどの頁も開く。
+    // 英数は QWERTY のまま左から。札の段は ⇧・記號・數字・⌫。
 
     private data class GridKey(val label: String, val rect: RectF, val kind: Int, val text: String)
 
@@ -890,33 +878,33 @@ class FutakudariView(context: Context) : View(context) {
         val rows = gridRows()
         if (rows.isEmpty()) return emptyList()
         val top = barH
-        val rowH = (height - barH - funcH) / rows.size
+        val rowH = (height - barH - funcH) / (rows.size + 1)
         val out = ArrayList<GridKey>()
-        rows.forEachIndexed { r, row ->
-            // 最後の段は、頭に頁の鍵（英數なら ⇧ と 數字）、終はりに ⌫。數の列が上の段と揃ふ
-            val last = r == rows.size - 1
-            val lead = if (!last) 0 else if (men == Men.EISU) 2 else 1
-            val kazu = row.size + lead + (if (last) 1 else 0)
-            val w = width.toFloat() / kazu
-            fun rect(n: Int): RectF {
-                val i = if (men == Men.KIGOU) kazu - 1 - n else n
-                return RectF(i * w + 3f, top + r * rowH + 3f, (i + 1) * w - 3f, top + (r + 1) * rowH - 3f)
+        fun dan(r: Int, keys: List<Triple<String, Int, String>>) {
+            val w = width.toFloat() / keys.size
+            keys.forEachIndexed { n, (label, kind, text) ->
+                val i = if (men == Men.KIGOU) keys.size - 1 - n else n
+                val rect = RectF(i * w + 3f, top + r * rowH + 3f, (i + 1) * w - 3f, top + (r + 1) * rowH - 3f)
+                out.add(GridKey(label, rect, kind, text))
             }
-            if (last) {
-                if (men == Men.EISU) {
-                    out.add(GridKey(if (shift) "⇪" else "⇧", rect(0), KIND_SHIFT, ""))
-                    out.add(GridKey("數字", rect(1), KIND_SUUJI, ""))
-                } else {
-                    val next = kigouMen.getOrNull((kigouPage + 1) % kigouMen.size.coerceAtLeast(1))
-                    out.add(GridKey(next?.name ?: "", rect(0), KIND_PAGE, ""))
-                }
-            }
-            row.forEachIndexed { i, ch ->
-                val t = if (men == Men.EISU && shift) ch.uppercase() else ch
-                out.add(GridKey(t, rect(i + lead), KIND_CHAR, t))
-            }
-            if (last) out.add(GridKey("⌫", rect(kazu - 1), KIND_ERASE, ""))
         }
+        rows.forEachIndexed { r, row ->
+            dan(r, row.map { ch ->
+                val t = if (men == Men.EISU && shift) ch.uppercase() else ch
+                Triple(t, KIND_CHAR, t)
+            })
+        }
+        val fuda = if (men == Men.EISU) {
+            listOf(
+                Triple(if (shift) "⇪" else "⇧", KIND_SHIFT, ""),
+                Triple("記號", KIND_KIGOU, ""),
+                Triple("數字", KIND_SUUJI, ""),
+            )
+        } else {
+            kigouMen.mapIndexed { i, m -> Triple(m.name, KIND_PAGE, i.toString()) } +
+                Triple("英數", KIND_EISU, "")
+        }
+        dan(rows.size, fuda + Triple("⌫", KIND_ERASE, ""))
         return out
     }
 
@@ -924,6 +912,7 @@ class FutakudariView(context: Context) : View(context) {
         for (k in gridKeys()) {
             keyPaint.color = when {
                 gridPress?.rect == k.rect -> slipFace
+                k.kind == KIND_PAGE && k.text == kigouPage.toString() -> slipFace
                 k.kind != KIND_CHAR -> iro.hiru?.fuchi ?: Color.rgb(0xF0, 0xEA, 0xDC)
                 else -> keyFace
             }
@@ -950,7 +939,9 @@ class FutakudariView(context: Context) : View(context) {
                 switchMen(Men.KIGOU)
                 kigouPage = kigouMen.indexOfFirst { m -> m.rows.any { "1" in it } }.coerceAtLeast(0)
             }
-            KIND_PAGE -> if (kigouMen.isNotEmpty()) kigouPage = (kigouPage + 1) % kigouMen.size
+            KIND_PAGE -> kigouPage = k.text.toInt()
+            KIND_EISU -> switchMen(Men.EISU)
+            KIND_KIGOU -> switchMen(Men.KIGOU)
             else -> {
                 onSymbol?.invoke(k.text)
                 shift = false
@@ -1182,13 +1173,14 @@ class FutakudariView(context: Context) : View(context) {
         const val KIND_PAGE = 2
         const val KIND_ERASE = 3
         const val KIND_SUUJI = 4
+        const val KIND_EISU = 5
+        const val KIND_KIGOU = 6
 
-        /// 英数の面の並び（QWERTY。iOS の殻と同じ）。數字は算用數字の頁に在り、最後の段は機能の鍵だけ。
+        /// 英数の面の並び（QWERTY。iOS の殻と同じ）。數字は算用數字の頁に在る。
         val EISU_ROWS = listOf(
             listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
             listOf("a", "s", "d", "f", "g", "h", "j", "k", "l", "-"),
             listOf("z", "x", "c", "v", "b", "n", "m", ",", ".", "?"),
-            emptyList(),
         )
     }
 }
