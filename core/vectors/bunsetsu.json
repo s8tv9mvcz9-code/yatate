@@ -1,7 +1,7 @@
 {
  "_comment": "自動生成（cargo run --bin gen-vectors）— 手で編集しないこと。核（core/src/bunsetsu.rs・core/src/jisho.rs）がロジックの SSOT である。",
  "source": "core/src/bunsetsu.rs",
- "jisho_entries": 14073, "max_yomi_chars": 16,
+ "jisho_entries": 14080, "max_yomi_chars": 16,
  "queries": [
   {"query": "けふはよきてんきなり",
    "yomi_list": ["けふは", "よき", "てんきなり"],
@@ -34,7 +34,7 @@
     {"yomi": "はなの", "chosen": 0,
      "candidates": [{"surface": "花の", "cost": 3101, "in_jisho": true}, {"surface": "鼻の", "cost": 3670, "in_jisho": true}, {"surface": "ハナの", "cost": 4581, "in_jisho": true}, {"surface": "はなの", "cost": 4647, "in_jisho": true}, {"surface": "春夏の", "cost": 4673, "in_jisho": true}, {"surface": "華の", "cost": 4720, "in_jisho": true}, {"surface": "端の", "cost": 5281, "in_jisho": true}, {"surface": "鼻汁の", "cost": 8300, "in_jisho": true}, {"surface": "花野", "cost": 8300, "in_jisho": true}, {"surface": "ハナノ", "cost": 28000, "in_jisho": false}]},
     {"yomi": "いろは", "chosen": 1,
-     "candidates": [{"surface": "いろは", "cost": 2757, "in_jisho": true}, {"surface": "色は", "cost": 3525, "in_jisho": true}, {"surface": "居ろは", "cost": 4748, "in_jisho": true}, {"surface": "入ろは", "cost": 4812, "in_jisho": true}, {"surface": "情婦は", "cost": 5143, "in_jisho": true}, {"surface": "要ろは", "cost": 5206, "in_jisho": true}, {"surface": "射ろは", "cost": 5617, "in_jisho": true}, {"surface": "煎ろは", "cost": 6165, "in_jisho": true}, {"surface": "鋳ろは", "cost": 6216, "in_jisho": true}, {"surface": "炒ろは", "cost": 6253, "in_jisho": true}, {"surface": "イロは", "cost": 6414, "in_jisho": true}, {"surface": "情人は", "cost": 6544, "in_jisho": true}, {"surface": "辭は", "cost": 6544, "in_jisho": true}, {"surface": "色彩は", "cost": 7237, "in_jisho": true}, {"surface": "顔色は", "cost": 7237, "in_jisho": true}, {"surface": "色葉", "cost": 7237, "in_jisho": true}, {"surface": "彩葉", "cost": 7237, "in_jisho": true}, {"surface": "イロハ", "cost": 28000, "in_jisho": false}]},
+     "candidates": [{"surface": "いろは", "cost": 2757, "in_jisho": true}, {"surface": "色は", "cost": 3525, "in_jisho": true}, {"surface": "居ろは", "cost": 4748, "in_jisho": true}, {"surface": "入ろは", "cost": 4812, "in_jisho": true}, {"surface": "要ろは", "cost": 5206, "in_jisho": true}, {"surface": "射ろは", "cost": 5617, "in_jisho": true}, {"surface": "煎ろは", "cost": 6165, "in_jisho": true}, {"surface": "鋳ろは", "cost": 6216, "in_jisho": true}, {"surface": "炒ろは", "cost": 6253, "in_jisho": true}, {"surface": "イロは", "cost": 6414, "in_jisho": true}, {"surface": "情人は", "cost": 6544, "in_jisho": true}, {"surface": "辭は", "cost": 6544, "in_jisho": true}, {"surface": "情婦は", "cost": 6643, "in_jisho": true}, {"surface": "色彩は", "cost": 7237, "in_jisho": true}, {"surface": "顔色は", "cost": 7237, "in_jisho": true}, {"surface": "色葉", "cost": 7237, "in_jisho": true}, {"surface": "彩葉", "cost": 7237, "in_jisho": true}, {"surface": "イロハ", "cost": 28000, "in_jisho": false}]},
     {"yomi": "うつくしき", "chosen": 0,
      "candidates": [{"surface": "美しき", "cost": 4507, "in_jisho": true}, {"surface": "うつくしき", "cost": 6442, "in_jisho": true}, {"surface": "ウツクシキ", "cost": 42000, "in_jisho": false}]}
    ]},
@@ -43,7 +43,7 @@
    "compose": "ものを思ふ", "commit": "ものを思ふ",
    "segments": [
     {"yomi": "ものを", "chosen": 0,
-     "candidates": [{"surface": "ものを", "cost": 2976, "in_jisho": true}, {"surface": "者を", "cost": 3112, "in_jisho": true}, {"surface": "物を", "cost": 3161, "in_jisho": true}, {"surface": "モノを", "cost": 4410, "in_jisho": true}, {"surface": "所有を", "cost": 5244, "in_jisho": true}, {"surface": "モノヲ", "cost": 28000, "in_jisho": false}]},
+     "candidates": [{"surface": "ものを", "cost": 2976, "in_jisho": true}, {"surface": "者を", "cost": 3112, "in_jisho": true}, {"surface": "物を", "cost": 3161, "in_jisho": true}, {"surface": "モノを", "cost": 4410, "in_jisho": true}, {"surface": "所有を", "cost": 6744, "in_jisho": true}, {"surface": "モノヲ", "cost": 28000, "in_jisho": false}]},
     {"yomi": "おもふ", "chosen": 0,
      "candidates": [{"surface": "思ふ", "cost": 4174, "in_jisho": true}, {"surface": "想ふ", "cost": 5648, "in_jisho": true}, {"surface": "おもふ", "cost": 6495, "in_jisho": true}, {"surface": "オモフ", "cost": 28000, "in_jisho": false}]}
    ]},
@@ -52,14 +52,14 @@
    "compose": "なり", "commit": "なり",
    "segments": [
     {"yomi": "なり", "chosen": 0,
-     "candidates": [{"surface": "なり", "cost": 3126, "in_jisho": true}, {"surface": "成り", "cost": 4288, "in_jisho": true}, {"surface": "也", "cost": 5532, "in_jisho": true}, {"surface": "鳴り", "cost": 5591, "in_jisho": true}, {"surface": "ナリ", "cost": 6031, "in_jisho": true}, {"surface": "服裝", "cost": 6206, "in_jisho": true}, {"surface": "形", "cost": 6288, "in_jisho": true}, {"surface": "裝", "cost": 6395, "in_jisho": true}, {"surface": "扮裝", "cost": 6544, "in_jisho": true}, {"surface": "生り", "cost": 6863, "in_jisho": true}, {"surface": "為り", "cost": 7101, "in_jisho": true}]}
+     "candidates": [{"surface": "なり", "cost": 3126, "in_jisho": true}, {"surface": "成り", "cost": 4288, "in_jisho": true}, {"surface": "也", "cost": 5532, "in_jisho": true}, {"surface": "鳴り", "cost": 5591, "in_jisho": true}, {"surface": "ナリ", "cost": 6031, "in_jisho": true}, {"surface": "形", "cost": 6288, "in_jisho": true}, {"surface": "裝", "cost": 6395, "in_jisho": true}, {"surface": "生り", "cost": 6863, "in_jisho": true}, {"surface": "為り", "cost": 7101, "in_jisho": true}, {"surface": "服裝", "cost": 7706, "in_jisho": true}, {"surface": "扮裝", "cost": 8044, "in_jisho": true}]}
    ]},
   {"query": "もの",
    "yomi_list": ["もの"],
    "compose": "者", "commit": "者",
    "segments": [
     {"yomi": "もの", "chosen": 1,
-     "candidates": [{"surface": "もの", "cost": 4108, "in_jisho": true}, {"surface": "者", "cost": 4332, "in_jisho": true}, {"surface": "物", "cost": 4381, "in_jisho": true}, {"surface": "モノ", "cost": 5542, "in_jisho": true}, {"surface": "所有", "cost": 6395, "in_jisho": true}]}
+     "candidates": [{"surface": "もの", "cost": 4108, "in_jisho": true}, {"surface": "者", "cost": 4332, "in_jisho": true}, {"surface": "物", "cost": 4381, "in_jisho": true}, {"surface": "モノ", "cost": 5542, "in_jisho": true}, {"surface": "所有", "cost": 7895, "in_jisho": true}]}
    ]},
   {"query": "ぺぽぺ",
    "yomi_list": ["ぺぽぺ"],

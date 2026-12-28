@@ -90,6 +90,28 @@ impl Word {
 /// 助動詞の「む」とも讀める綴りの漢語の重し（1/256 ビット）。候補には殘り、助詞が續けば（きえむをあげる）勝つ。
 const JODOUSHI_MU_YUZURI: i32 = 2000;
 
+/// 熟字に別の語の讀みを振つたルビ（衣服＝きもの・呼吸＝いき）の重し（1/256 ビット）。
+const ATEYOMI_YUZURI: i32 = 1500;
+
+/// 熟字に別の語の讀みを振つたルビか（表は scripts/gen_jisho_tables.py の `ateyomi` が選ぶ）。
+fn ateyomi(yomi: &str, surface: &str) -> bool {
+    gendai::enabled()
+        && crate::generated::jisho_table::ATEYOMI
+            .binary_search(&(yomi, surface))
+            .is_ok()
+}
+
+/// 文節の候補の頭の語が當て讀みか（鄕里へ くにへ・歩行く あるく）。讀みと同じ尻の假名を除いて引く。
+pub(crate) fn ateyomi_kouho(yomi: &str, surface: &str) -> bool {
+    let end = surface
+        .char_indices()
+        .rev()
+        .find(|(_, c)| ('\u{4E00}'..='\u{9FFF}').contains(c))
+        .map_or(0, |(i, c)| i + c.len_utf8());
+    let (kashira, o) = surface.split_at(end);
+    !kashira.is_empty() && yomi.strip_suffix(o).is_some_and(|y| ateyomi(y, kashira))
+}
+
 /// 文語の収穫辞書（`core/data/jisho.tsv`）だけを読みちやうどで引く。
 pub fn lookup_bungo(yomi: &str) -> Vec<Word> {
     let Some((key, items)) = bungo_row(yomi) else {
@@ -107,7 +129,13 @@ pub fn lookup_bungo(yomi: &str) -> Vec<Word> {
         let word = |(cid, mid): (u16, u16)| Word {
             yomi: key,
             surface,
-            cost: seed_cost(*freq, *pos) + if yuzuru { JODOUSHI_MU_YUZURI } else { 0 },
+            cost: seed_cost(*freq, *pos)
+                + if yuzuru { JODOUSHI_MU_YUZURI } else { 0 }
+                + if ateyomi(key, surface) {
+                    ATEYOMI_YUZURI
+                } else {
+                    0
+                },
             pos: *pos,
             lcid: cid,
             rcid: cid,

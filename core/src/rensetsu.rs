@@ -18,7 +18,7 @@
 //! 機能 `gendai` を外した組み立て（web の見本）では引かない——大きさを優先する殻であり、
 //! 表は普段の言葉の辞書と同じ区切りで数へてあるからである。
 
-use crate::generated::rensetsu_table::{PAIRS, WORDS};
+use crate::generated::rensetsu_table::{KANYOU, KANYOU_TSUYOSA, PAIRS, WORDS};
 use crate::kyuji::kyuji_of;
 
 /// 表に無い語の番号。
@@ -82,9 +82,15 @@ pub fn strength(a: u32, b: u32) -> i32 {
         return 0;
     }
     match PAIRS.binary_search_by(|&(x, y, _)| (x, y).cmp(&(a, b))) {
+        Ok(i) if kanyou(a, b) => PAIRS[i].2.max(KANYOU_TSUYOSA) as i32,
         Ok(i) => PAIRS[i].2 as i32,
         Err(_) => 0,
     }
+}
+
+/// 慣用の言ひ囘しの組か（匙—投・肩—荷。`ssot/kanyou.tsv`）。
+pub fn kanyou(a: u32, b: u32) -> bool {
+    KANYOU.binary_search(&(a, b)).is_ok()
 }
 
 /// A の次に来た B の並び（B の番号・強さ）。表に無ければ空。補完（`crate::hokan`）が使ふ。
@@ -97,7 +103,11 @@ pub fn partners(a: u32) -> impl Iterator<Item = (u32, i32)> {
             PAIRS.partition_point(|&(x, _, _)| x <= a),
         )
     };
-    PAIRS[lo..hi].iter().map(|&(_, b, s)| (b, s as i32))
+    // 句の一覽だけに在る組（強さ 0。心を鬼にする の 心—鬼）は、間の助詞が判らないので補完には出さない（心は鬼）
+    PAIRS[lo..hi]
+        .iter()
+        .filter(|&&(_, _, s)| s > 0)
+        .map(|&(_, b, s)| (b, s as i32))
 }
 
 /// 表の語の数（番号はこれ未満）。

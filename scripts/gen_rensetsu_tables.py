@@ -24,6 +24,9 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "core", "data", "rensetsu.tsv")
+KANYOU = os.path.join(ROOT, "core", "data", "kanyou.tsv")
+# 慣用の言ひ囘しの組の強さの下限（1/256 ビット）。核の頭打ち（bunsetsu.rs の RENSETSU_CAP）と同じ
+KANYOU_TSUYOSA = 2048
 OUT_RUST = os.path.join(ROOT, "core", "src", "generated", "rensetsu_table.rs")
 
 
@@ -58,7 +61,23 @@ def load(path: str = DATA):
     return rows, meta
 
 
-def emit_rust(rows, meta) -> str:
+def with_kanyou(rows, path: str = KANYOU):
+    """慣用の言ひ囘しの組（scripts/harvest_kanyou.py）を足した行と、其の組。
+
+    本文から數へた組の強さは其の儘に殘す（補完が使ふ）。無かつた組は強さ 0 で足し、核が KANYOU_TSUYOSA まで上げて讀む。"""
+    best = {(a, b): (c, v) for a, b, c, v in rows}
+    kanyou = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if line.startswith("#") or not line.strip():
+                continue
+            a, b, _, _, n = line.rstrip("\n").split("\t")
+            kanyou.append((a, b))
+            best.setdefault((a, b), (int(n), 0))
+    return [(a, b, c, v) for (a, b), (c, v) in sorted(best.items())], kanyou
+
+
+def emit_rust(rows, meta, kanyou=()) -> str:
     words = sorted({a for a, *_ in rows} | {b for _, b, *_ in rows})
     index = {w: i for i, w in enumerate(words)}
     lines = [
@@ -83,15 +102,29 @@ def emit_rust(rows, meta) -> str:
     for i in range(0, len(rows), 8):
         lines.append("    " + " ".join(
             "(%d, %d, %d)," % (index[a], index[b], v) for a, b, _, v in rows[i:i + 8]))
+    lines += [
+        "];",
+        "",
+        "/// 慣用の言ひ囘しの組の強さの下限。",
+        "pub const KANYOU_TSUYOSA: u16 = %d;" % KANYOU_TSUYOSA,
+        "",
+        "/// 慣用の言ひ囘しの組 (A の番號, B の番號)。昇順。core/data/kanyou.tsv から。",
+        "#[rustfmt::skip]",
+        "pub static KANYOU: [(u32, u32); %d] = [" % len(kanyou),
+    ]
+    kan = [(index[a], index[b]) for a, b in sorted(kanyou)]
+    for i in range(0, len(kan), 10):
+        lines.append("    " + " ".join("(%d, %d)," % k for k in kan[i:i + 10]))
     lines += ["];", ""]
     return "\n".join(lines)
 
 
 def main() -> None:
     rows, meta = load()
+    rows, kanyou = with_kanyou(rows)
     os.makedirs(os.path.dirname(OUT_RUST), exist_ok=True)
     with open(OUT_RUST, "w", encoding="utf-8") as f:
-        f.write(emit_rust(rows, meta))
+        f.write(emit_rust(rows, meta, kanyou))
     print("wrote %s（%d 組）" % (os.path.relpath(OUT_RUST, ROOT), len(rows)))
 
 

@@ -402,6 +402,10 @@ fn ten(segs: &mut [Bunsetsu], yougen: Option<usize>, oboe: &mut Oboe) -> Option<
             if iikiri && c.surface.chars().all(kanji) {
                 continue;
             }
+            // 當て讀み（國へ歸る → 鄕里へ歸る）は、字面が本文に多くても此方からは選ばない
+            if k != seg.chosen && crate::jisho::ateyomi_kouho(&seg.yomi, &c.surface) {
+                continue;
+            }
             let mut text = vec![oboe.jimen(&c.surface)];
             if !ima.is_empty() {
                 if k == seg.chosen {
