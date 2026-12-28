@@ -244,13 +244,22 @@ def tamesu(page, base, kind, tag, out, bad):
             bad.append(f"{tag}: {what}")
 
     # 前の原稿が屆くのが遲くても、屆くまでは紙に打てず、打つた字が後から消されない
-    page.route("**/genkou/tana", lambda r: (page.wait_for_timeout(600), r.continue_()))
+    # （返事を手元に留め置き、見終はつてから渡す。時間で遲らせると、遲い機械では見る前に屆く）
+    tome = []
+    page.route("**/genkou/tana", tome.append)
     page.goto(base + "/genkou")
     page.wait_for_function("() => !!window.genkou")
     must(page.evaluate("() => document.getElementById('tsukue').inert"), "原稿が屆く前の紙に打ててしまふ")
+    for _ in range(100):
+        if tome:
+            break
+        page.wait_for_timeout(100)
+    must(tome, "棚を讀みに行かない")
+    page.unroute("**/genkou/tana")
+    for t in tome:
+        t.continue_()
     page.evaluate("() => window.genkou.hajimatta")
     must(not page.evaluate("() => document.getElementById('tsukue').inert"), "原稿が屆いても紙に打てない")
-    page.unroute("**/genkou/tana")
     page.evaluate("() => { window.genkou.noseru({ dan: [{ m: '' }] }, null, 0); }")
     # 打つ
     page.locator("#dai").click()
