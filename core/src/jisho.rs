@@ -87,17 +87,27 @@ impl Word {
     }
 }
 
+/// 助動詞の「む」とも讀める綴りの漢語の重し（1/256 ビット）。候補には殘り、助詞が續けば（きえむをあげる）勝つ。
+const JODOUSHI_MU_YUZURI: i32 = 2000;
+
 /// 文語の収穫辞書（`core/data/jisho.tsv`）だけを読みちやうどで引く。
 pub fn lookup_bungo(yomi: &str) -> Vec<Word> {
     let Some((key, items)) = bungo_row(yomi) else {
         return Vec::new();
     };
     let mut out = Vec::new();
+    // 用言＋助動詞の「む」とも讀める綴り（きえむ＝消えむ）では、二字の漢語（氣焔）を後へ讓らせる
+    let mu = yomi.ends_with('む') && jodoushi_mu(yomi);
     for (surface, freq, pos, cids) in items.iter() {
+        let yuzuru = mu
+            && surface.chars().count() >= 2
+            && surface
+                .chars()
+                .all(|c| matches!(c, '\u{4E00}'..='\u{9FFF}'));
         let word = |(cid, mid): (u16, u16)| Word {
             yomi: key,
             surface,
-            cost: seed_cost(*freq, *pos),
+            cost: seed_cost(*freq, *pos) + if yuzuru { JODOUSHI_MU_YUZURI } else { 0 },
             pos: *pos,
             lcid: cid,
             rcid: cid,
@@ -358,6 +368,13 @@ pub fn rekishi_ok(w: &Word, yomi: &str) -> bool {
 
     let is_kanji = |c: char| matches!(c, '\u{4E00}'..='\u{9FFF}' | '々' | '\u{3400}'..='\u{4DBF}');
     if !w.surface.chars().any(is_kanji) {
+        return true;
+    }
+    // 外來語の宛字（燐寸 まっち・瓦斯 がす）は字音でないので、字音の表にも小書きの決まりにも照らさない
+    if crate::generated::jisho_table::ATEJI
+        .binary_search(&(yomi, w.surface))
+        .is_ok()
+    {
         return true;
     }
     // 表記の尻の記号（残念！・三⃣）は読みに当たらないので、外した表記で見る
