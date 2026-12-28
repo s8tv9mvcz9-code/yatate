@@ -505,7 +505,17 @@ fn kaku_kana(
     }
     let onaji = |a: usize, b: usize| sei(e[a]) == sei(e[b]);
     // 語の範圍（疊語 いろ｜いろ・さま｜ざま は格子が二語に割つても一語）
-    let ws = crate::bunsetsu::words(&exp);
+    let mut ws = crate::bunsetsu::words(&exp);
+    // 漢字・片假名の後ろの助詞を、格子が次の語に呑ませる事がある（彼も｜ただの → 彼｜もた｜だの・雨も｜つづく → もつ｜づく）。
+    // 助詞の直ぐ後ろから重なりが始まり、切り離せば其れが一語の頭に收まる時は、其の切り方を採る
+    if ato_kanji && e.len() > 2 && "はもがをにのとでへ".contains(e[0]) && onaji(1, 2) {
+        let nomu = ws.first().is_some_and(|w| w.0.chars().count() > 1);
+        let ato = nomu.then(|| crate::bunsetsu::words(&e[1..].iter().collect::<String>()));
+        if let Some(ato) = ato.filter(|a| a.first().is_some_and(|w| w.0.chars().count() > 1)) {
+            ws = ato;
+            ws.insert(0, (e[0].to_string(), e[0].to_string()));
+        }
+    }
     let mut han: Vec<(usize, usize)> = Vec::new();
     let mut kire: Vec<usize> = Vec::new();
     let (mut k, mut at) = (0, 0);
