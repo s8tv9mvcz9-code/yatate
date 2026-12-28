@@ -51,6 +51,6 @@ macOS と Windows の殻はこの表に入れてゐない（[cross-platform.md](
 | `scripts/check_soroi.py`（`soroi-ci.yml`） | 核へ通じる口を一つの殻に足したのに、表を直してゐない。「在る」と書いた働きが消えた。「まだ」と書いた働きがもう入つてゐる。Android と web で操作の番号が違ふ |
 | `core/vectors/teian.json` | 打つてゐる間の候補・綴りの代案・確定した後の続きの並びが、iPhone（Swift）と核で違ふ（`TeianParityTests.swift`） |
 | `web/check_wasm.py` | web の頁が無い出口を呼ぶ・出口に出したまま頁が使つてゐない |
-| `web/test_page.mjs` | 鍵・指・紙・保存の配線（本物の瀏覽器で打つ） |
+| `web/test_page.mjs` | 鍵・指・紙・保存の配線（本物のブラウザで打つ） |
 
 検査が見るのは「口と印が在るか」までで、画面での使ひ心地は見ない。

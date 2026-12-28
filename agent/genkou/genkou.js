@@ -327,7 +327,7 @@ function shitami(on) {
 }
 const kumiNaosu = () => { if (shitamiChu()) kumiageru(); };
 $("shitami").onclick = () => shitami(!shitamiChu());
-// 瀏覽器の「印刷」から來ても同じ頁が刷れるやうに、組むのは刷る直前の報せで
+// ブラウザの「印刷」から來ても同じ頁が刷れるやうに、組むのは刷る直前の報せで
 addEventListener("beforeprint", () => { kimeru(); document.body.classList.add("suru"); kumiageru(); });
 addEventListener("afterprint", () => { document.body.classList.remove("suru"); if (!shitamiChu()) $("suri").replaceChildren(); else chijimeru(); });
 async function suru() { await document.fonts.ready; window.print(); }

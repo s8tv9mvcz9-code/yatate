@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""原稿の頁（agent/genkou/）を本物の瀏覽器で打ち、撮り、組みを幾何で檢める（Playwright。CI で走る）。
+"""原稿の頁（agent/genkou/）を本物のブラウザで打ち、撮り、組みを幾何で檢める（Playwright。CI で走る）。
 
     python3 agent/shots_genkou.py --out shots
 

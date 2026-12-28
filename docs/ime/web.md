@@ -150,7 +150,7 @@ web 版は**頁の配信そのものが通信**なので、ここは書き分け
 | wasm ビルド | 核が web 殻に載るか | ubuntu |
 | `check_wasm.py` | **出口の欠落**（頁が黙つて死ぬ）と **import の混入**（約束が破れる） | ubuntu |
 | `kagi.json`（黄金ベクトル） | JIS/US の取り違へ。Windows 殻と web で地図がずれる事 | ubuntu |
-| `test_page.mjs` | 鍵・指・紙・保存の配線。本物の瀏覽器（CI は Chrome、手元は WebKit でも）で打つ | ubuntu |
+| `test_page.mjs` | 鍵・指・紙・保存の配線。本物のブラウザ（CI は Chrome、手元は WebKit でも）で打つ | ubuntu |
 | `scripts/check_soroi.py` | 三つの殻の働きのずれ（[soroi.md](./soroi.md)） | ubuntu |
 
 頭脳は核に在るので、変換の良し悪しはすべて Rust 側で試験する。頁の試験は配線だけを見る。

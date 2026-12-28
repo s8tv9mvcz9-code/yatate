@@ -93,7 +93,7 @@ jobs:
           node agent/test_page.mjs
           node agent/genkou/test_genkou.mjs
 
-  # 書記の頁と文机を本物の瀏覽器（WebKit・Chromium）で iPhone の縱置き・橫置き、iPad、机の上の畫面に開いて撮り、
+  # 書記の頁と文机を本物のブラウザ（WebKit・Chromium）で iPhone の縱置き・橫置き、iPad、机の上の畫面に開いて撮り、
   # 畫面の外へはみ出す所が無いかを測る（agent/shots.py）。撮つた繪は成果物「yatate-shots」に上げる。
   # Foundry は偽物、yatate-mcp は本物、書體は #40 と同じ取り方（sha256 を照らす）。
   shots:
@@ -122,7 +122,7 @@ jobs:
         working-directory: mcp
         run: cargo test jigata
 
-      - name: Playwright（版を固定）と瀏覽器
+      - name: Playwright（版を固定）とブラウザ
         run: |
           python -m pip install playwright==1.66.1
           python -m playwright install --with-deps webkit chromium
@@ -137,7 +137,7 @@ jobs:
         if: always()
         run: ./web/build.sh
 
-      # 原稿の頁 — 本物の瀏覽器で打ち、禁則・ふりがな・訓點・カーソルの往復を檢める
+      # 原稿の頁 — 本物のブラウザで打ち、禁則・ふりがな・訓點・カーソルの往復を檢める
       - name: 原稿の頁を打つて撮る
         if: always()
         env:

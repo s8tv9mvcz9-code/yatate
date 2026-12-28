@@ -219,7 +219,7 @@ export class Kami {
    * 塊の後ろへ書き足した・一部を消しただけの時は、読みと合はなくなつてゐるので教はらない。
    */
   harvest(onNaoshi) {
-    // 塊の中の改行や貼り付けで、瀏覽器が span を複製して割ることがある。同じ id は繋ぎ直す
+    // 塊の中の改行や貼り付けで、ブラウザが span を複製して割ることがある。同じ id は繋ぎ直す
     const byId = new Map();
     for (const el of this.el.querySelectorAll('.kata')) {
       const first = byId.get(el.dataset.id);
