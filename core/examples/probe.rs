@@ -151,6 +151,9 @@ fn main() {
             std::process::exit(2);
         }
     }
+    // 書き出す候補の數（環境變數 `PROBE_KOUHO`・既定 5）
+    let kouho = std::env::var("PROBE_KOUHO").ok();
+    let kouho = kouho.and_then(|v| v.parse().ok()).unwrap_or(5);
     let text = std::fs::read_to_string(cases).expect("表が読めない");
     let (mut ok, mut n, mut chars, mut errs) = (0usize, 0usize, 0usize, 0usize);
     for line in text
@@ -182,7 +185,7 @@ fn main() {
                 let cands: Vec<String> = s
                     .candidates
                     .iter()
-                    .take(5)
+                    .take(kouho)
                     .map(|c| esc(&c.surface))
                     .collect();
                 format!(

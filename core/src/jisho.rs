@@ -401,6 +401,9 @@ pub fn rekishi_ok(w: &Word, yomi: &str) -> bool {
     if !w.surface.chars().any(is_kanji) {
         return true;
     }
+    if crate::naoshi::soku("ふお") && !fu_o_ok(w.surface, yomi, yomi) {
+        return false;
+    }
     // 外來語の宛字（燐寸 まっち・瓦斯 がす）は字音でないので、字音の表にも小書きの決まりにも照らさない
     if crate::generated::jisho_table::ATEJI
         .binary_search(&(yomi, w.surface))
@@ -2277,6 +2280,9 @@ pub(crate) fn respell(mut w: Word, hist: &str, modern: &str, before_u: bool) -> 
     {
         return None;
     }
+    if crate::naoshi::soku("ふお") && !fu_o_ok(w.surface, hist, modern) {
+        return None;
+    }
     let is_hira = |c: &char| ('\u{3041}'..='\u{309F}').contains(c);
     let sc: Vec<char> = w.surface.chars().collect();
     let t_len = sc.iter().rev().take_while(|c| is_hira(c)).count();
@@ -2336,6 +2342,16 @@ pub(crate) fn respell(mut w: Word, hist: &str, modern: &str, before_u: bool) -> 
         return None;
     }
     Some(w)
+}
+
+/// 「たお・あお」と讀む語の綴り。倒れる・倒す は「たふ」、仰ぐ・扇ぐ・煽る は「あふ」と書き（契沖『和字正濫鈔』）、
+/// ほかの語（青い あをい・手折る たをる）は「ふ」では書かない。
+fn fu_o_ok(surface: &str, hist: &str, modern: &str) -> bool {
+    let fukumu = |s: &str, v: &[&str]| v.iter().any(|x| s.contains(x));
+    let au = |ji: &[&str], gendai: &[&str], fu: &[&str]| {
+        !fukumu(modern, gendai) || fukumu(surface, ji) == fukumu(hist, fu)
+    };
+    au(&["倒"], &["たお", "だお"], &["たふ", "だふ"]) && au(&["仰", "扇", "煽"], &["あお"], &["あふ"])
 }
 
 /// 途中に送り假名を持つ語（折り返す・舞い上がる・使い方）を、歷史的假名遣ひの綴り `hist` で立てる（折り返す・舞ひ上がる・使ひ方）。
@@ -3244,6 +3260,10 @@ fn kana_steps(cs: &[char], head: bool, out: &mut Vec<(usize, String)>) {
     };
     if let Some(m) = one {
         out.push((1, m.to_string()));
+    }
+    // 倒（たふ）・仰 扇 煽（あふ）— 語中の「ふ」を「お」と讀む。此の字に限るのは [`fu_o_ok`]
+    if n1 == Some('ふ') && matches!(c, 'た' | 'だ' | 'あ') && crate::naoshi::soku("ふお") {
+        out.push((2, format!("{c}お")));
     }
     // くわ・ぐわ（合拗音）、くわう・ぐわう
     if matches!(c, 'く' | 'ぐ') && n1 == Some('わ') {

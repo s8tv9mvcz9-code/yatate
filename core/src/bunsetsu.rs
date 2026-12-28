@@ -2710,7 +2710,12 @@ fn hojo(segs: &mut [Bunsetsu]) {
             && !mae.ends_with(['を', 'は', 'が', 'も', 'に', 'で', 'と']);
         let hit = HOJO.iter().any(|&(k, kana, na)| {
             let ato = match cur.strip_prefix(k) {
-                Some(r) => !r.is_empty() && !r.chars().any(is_kanji_char),
+                // 見える・見せる は別の語、行ふ・行なふ は おこなふ
+                Some(r) => {
+                    !r.is_empty()
+                        && !r.chars().any(is_kanji_char)
+                        && !(k == "見" && r.starts_with(['え', 'せ']))
+                }
                 None => false,
             };
             ato && segs[i].yomi.starts_with(kana)
