@@ -313,6 +313,15 @@ def emit_rust(rows, meta: dict, cids: dict | None = None, unidic: list | None = 
         "pub const ENTRIES: usize = %d;" % len(rows),
         "",
     ]
+    ate = sorted({(y, s) for y, s, _, _, m in (hoi or []) if re.fullmatch(r"[ァ-ヶー]+", m)})
+    lines += [
+        "/// 外來語の宛字（讀み, 表記）— 補遺（ssot/jisho_hoi.tsv）の、品詞の手本が片假名の語。字音で讀まないので、",
+        "/// 字音假名遣ひの關所（core/src/jisho.rs の rekishi_ok）に掛けない。昇順（二分探索の前提）。",
+        "#[rustfmt::skip]",
+        "pub static ATEJI: [(&str, &str); %d] = [" % len(ate),
+    ]
+    lines += ['    ("%s", "%s"),' % r for r in ate]
+    lines += ["];", ""]
     uni = sorted({(y, s, src) for y, s, _, src in (unidic or [])})
     lines += [
         "/// UniDic から足した語の出所（読み, 表記, kindai＝近代文語／chuko＝中古和文）。",

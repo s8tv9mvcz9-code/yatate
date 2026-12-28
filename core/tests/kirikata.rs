@@ -149,3 +149,41 @@ fn 補遺の語が一度で出る() {
         .iter()
         .any(|c| c.surface == "皇城"));
 }
+
+#[test]
+fn 書き換への語の元の形と宛字は候補に出る() {
+    // 戰後の書き換への元の形（輿論・聯想）と、統計の辭書から落ちた漢語・外來語の宛字。補遺に在る語は、
+    // 一番目でなくても必ず候補に出る。讀みと語の表は ssot/hoi_yomi.tsv、用例の在る語だけが補遺へ入る
+    let hoi: std::collections::HashSet<(&str, &str)> = include_str!("../../ssot/jisho_hoi.tsv")
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .filter_map(|l| {
+            let mut c = l.split('\t');
+            Some((c.next()?, c.next()?))
+        })
+        .collect();
+    let mut n = 0;
+    let mut nai = Vec::new();
+    for l in include_str!("../../ssot/hoi_yomi.tsv").lines() {
+        let c: Vec<&str> = l.split('\t').collect();
+        if c.len() != 3 || !hoi.contains(&(c[0], c[1])) {
+            continue;
+        }
+        n += 1;
+        let deru = yatate_core::bunsetsu::one(c[0]).is_some_and(|b| {
+            b.candidates
+                .iter()
+                .any(|k| to_kyuji(&k.surface) == to_kyuji(c[1]))
+        });
+        if !deru {
+            nai.push(format!("{} {}", c[0], c[1]));
+        }
+    }
+    assert!(n >= 300, "表が讀めてゐない（{n} 語）");
+    assert!(nai.is_empty(), "候補に出ない: {}", nai.join("・"));
+}
+
+#[test]
+fn 氣焔は消えむに讓るが助詞が續けば勝つ() {
+    tashikame(&[("きえむ", "消えむ"), ("きえむをあげる", "気焔を上げる")]);
+}
