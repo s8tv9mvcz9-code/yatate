@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """未だ走らせてゐない語の組（naoshi.tsv の類「取り分け」）の效き目を、基準の候補の竝びから豫測する。測る前に書いて commit する。
 
-    python3 yosoku_kumi.py yosoku_q.json    # 豫測を書く（本文は出さず、行の番號と直しの印だけ）
+    python3 yosoku_kumi.py yosoku_q.json [類]   # 豫測を書く（本文は出さず、行の番號と直しの印だけ）
 
 單獨で確かめた語の組（P）から分かつた事を其の儘使ふ: 組は隣り合ふ二文節にだけ效く・假名で選ばれた文節は動かない・
 候補の 24 番目まで・今の二語が既に其の組なら何も起きない。素朴な豫測は「答へに兩方の語が此の順で在る外れは全部直る」。
@@ -13,7 +13,7 @@ KEY = re.compile('[一-龥々〆ヶ]+')
 def key(s): m = KEY.search(to_kyuji(s)); return m.group() if m else ''
 
 def main():
-    D = {i: d['gyou'][0].split('\t')[1:] for i, d in graph.naoshi().items() if d['rui'] == '取り分け'}
+    D = {i: d['gyou'][0].split('\t')[1:] for i, d in graph.naoshi().items() if d['rui'] == (sys.argv[2] if len(sys.argv) > 2 else '取り分け')}
     b = graph.kiso(); nao, kuzu, hen, sob = [], [], [], []
     for h in graph.HYOU:
         with tempfile.NamedTemporaryFile('w', dir=graph.W, suffix='.tsv') as f:
