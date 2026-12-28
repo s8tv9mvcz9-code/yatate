@@ -11,7 +11,7 @@ from pathlib import Path
 R, D, KOKO = Path(sys.argv[1]), Path(sys.argv[2]), Path(__file__).parent
 shutil.rmtree(D, ignore_errors=True); (D / "oss").mkdir(parents=True)
 G, W = R / "agent/genkou", R / "web/dist"
-for n in "genkou.js shimen.js katachi.js aozora.js kumi.js fudegami.js suikou.js genkou.css index.html oss/prosemirror.js oss/LICENSES.txt".split(): shutil.copyfile(G / n, D / n)
+for n in "genkou.js shimen.js katachi.js aozora.js kumi.js fudegami.js suikou.js koe.js genkou.css index.html oss/prosemirror.js oss/LICENSES.txt".split(): shutil.copyfile(G / n, D / n)
 for n in "core.js fude.js kami.js kenban.js ran.js fude.css kami.css yatate.wasm".split(): shutil.copyfile(W / n, D / n)
 for n in ("oku.js", "soudan.js"): shutil.copyfile(KOKO / n, D / n)
 font = Path.home() / "yatate-fonts/I.Ming-8.10.ttf"
@@ -41,7 +41,7 @@ sub("index.html", [
     ('<button type="button" data-dasu="sunao">本文だけ出す</button>', '<button type="button" data-dasu="sunao">本文だけ出す</button><button type="button" id="utsusu">本文を寫す</button>'),
     ("出した物は此の端末に置かれ、何處へも送らない。", "出した物は此の端末に置く。「寫す」は、他所の欄へ貼る爲に本文を覺えさせる。"),
     ('id="suru">刷る・PDF</button>', 'id="suru">刷る頁を出す</button>'),
-    ("PDF にするには、刷る窓で「PDF に保存」を選ぶ。餘白は", "此の頁からは直に刷れないので、刷る爲のファイルを出し、其れを瀏覽器で開いて刷る（PDF も其處で）。餘白は"),
+    ("PDF にするには、刷る窓で「PDF に保存」を選ぶ。餘白は", "此の頁からは直に刷れないので、刷る爲のファイルを出し、其れをブラウザで開いて刷る（PDF も其處で）。餘白は"),
 ])
 sub("genkou.css", [
     ('url("/font/kouki.ttf")', 'url("kouki.ttf")'),
@@ -69,7 +69,7 @@ sub("genkou.js", [
 '''),
     ("fude = await Fude.load();", 'const f = await Fude.load({ onBytes: (n) => { if (jotai.startsWith(matsu)) { jotai = matsu + kansuu(Math.round(n / 1e6)) + "メガ"; miseruShirase(); } } });\n    await hajimatta;       // 棚から原稿が來る前に打たせない（來た原稿で消えてしまふ）\n    fude = f;'),
     ("if (jotai === matsu)", "if (jotai.startsWith(matsu))"),
-    ("async function suru() { await document.fonts.ready; window.print(); }", '''// artifact の枠では print が效かない。組んだ頁を一枚のファイルにして出し、瀏覽器で刷つてもらふ
+    ("async function suru() { await document.fonts.ready; window.print(); }", '''// artifact の枠では print が效かない。組んだ頁を一枚のファイルにして出し、ブラウザで刷つてもらふ
 async function suru() {
   await document.fonts.ready;
   kimeru();
@@ -110,6 +110,9 @@ $("utsusu").onclick = async () => {
 sub("genkou.js", [
     ('import { miru, kagi } from "./suikou.js";', 'import { miru, kagi } from "./suikou.js";\nimport { soudan } from "./soudan.js";'),
     ('"h-saku": () => $("h-saku").blur(),', '"h-saku": () => $("h-saku").blur(), "h-toi": () => { if ($("kiku").textContent === "訊く") $("kiku").click(); },'),
+    ("koeTsunagu(koe);", """koeTsunagu(koe);
+// claude.ai の口述が使へる所（Chromium とデスクトップのアプリ）では其方を。無い所では答へが遲いので、待たずに始める
+if (window.claude && window.claude.use) window.claude.use("dictation").then((d) => { if (d && sama === "tomari") koeTsunagu(new V.ClaudeKoe(d)); }, () => {});"""),
     ("fudeYobu();", """fudeYobu();
 soudan({ $, el, kansuu, shiraseru, core: () => fude && fude.core,
   eranda: () => { const { a, b } = kami.sel; return g.dan.slice(a.p, b.p + 1).map((d, i) => d.m.slice(i ? 0 : a.o, a.p + i === b.p ? b.o : undefined)).join("\\n"); },

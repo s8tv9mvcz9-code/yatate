@@ -1,12 +1,12 @@
 // 組み — 原稿を紙の寸法の頁に割る。刷る物も、畫面の下見も、同じ頁を使ふ。
 //
 // 行は自前で組まない。紙（shimen.js）が描いた段を其のまま寫し、刷る寸法で一度流して、行組み（禁則・ぶら下げ・
-// ふりがなの幅）は瀏覽器に任せる。此處でするのは、組まれた行を數へて頁に割る事だけ:
+// ふりがなの幅）はブラウザに任せる。此處でするのは、組まれた行を數へて頁に割る事だけ:
 //   一. 紙と字詰と行數から、刷る字の大きさを決める（畫面の字の大きさには拘らない）
 //   二. 段の行數を量り、頁を跨ぐ段だけ字の場所を量つて行の頭で切る
 //   三. 改丁は次の丁の表から。見出しは次の行と離さない
 // 和裝（袋綴ぢ）では、倍の幅の紙の片面に、右へ表・左へ裏を並べ、間に版心を立てる。字を外に二つに折れば其のまま一丁になる。
-// 柱と丁付は @page の餘白の欄に頼らず（瀏覽器ごとに違ふ）、頁の中の字として置く。
+// 柱と丁付は @page の餘白の欄に頼らず（ブラウザごとに違ふ）、頁の中の字として置く。
 
 /** 紙 — 名・幅・高さ（mm）と餘白（天・地・小口と喉）。ori は和裝の時に刷る紙（折つて仕上がりの大きさになる） */
 export const YOSHI = {
@@ -153,7 +153,7 @@ export function kumu(su, moto, g, kansuu) {
     const k = kire.get(x.p);
     k.at.push(atama(ps[x.p], k.fs, k.naga, x.a, s.okuri));
   }
-  // 後ろから切り離す。ふりがなや訓點の span は瀏覽器が包み直す
+  // 後ろから切り離す。ふりがなや訓點の span はブラウザが包み直す
   const hen = ps.map((p) => [p]);
   for (const [p, k] of kire) {
     for (const at of k.at.toReversed()) {
@@ -201,7 +201,7 @@ export function kumu(su, moto, g, kansuu) {
     m.append(men);
     return m;
   }));
-  // 紙の寸法は瀏覽器の刷る仕組みへ渡す
+  // 紙の寸法はブラウザの刷る仕組みへ渡す
   let st = document.getElementById("yoshi-sunpou");
   if (!st) { st = document.createElement("style"); st.id = "yoshi-sunpou"; document.head.append(st); }
   st.textContent = `@page { size: ${s.w}mm ${s.h}mm; margin: 0; }`;
