@@ -347,6 +347,12 @@ def tamesu(page, base, kind, tag, out, bad):
         must(page.evaluate(MENKEY) == ["かな", "英數"], f"記號の面の切り替への鍵 {page.evaluate(MENKEY)}")
         dan = page.evaluate("() => [...window.genkou.fude.root.querySelectorAll('#kenban .row')].map((r) => [...r.children].map((b) => b.getBoundingClientRect().x))")
         must(len(dan) == 4 and all(b < a for r in dan for a, b in zip(r, r[1:])), f"記號が右から竝んでゐない {dan}")
+        # 數は縱に組む。一番右の列が上から 1 2 3 で、最後の段まで列が揃ふ
+        kagi("英數")
+        kagi("數字")
+        suu = page.evaluate("""() => [...window.genkou.fude.root.querySelectorAll('#kenban .row')].map((r) => [...r.children].map((b) => [b.textContent, Math.round(b.getBoundingClientRect().x)]))""")
+        must([r[0][0] for r in suu[:3]] == ["1", "2", "3"] and all(abs(a[1] - b[1]) < 2 for r in suu[1:] for a, b in zip(suu[0], r)),
+             f"數が縱に揃はない {suu}")
         kagi("かな")
         page.evaluate("() => { const G = window.genkou; G.fude.commit(); G.kaeru([G.yomuDan('')], { p: 0, o: 0 }); G.kami.view.focus(); }")
         for k in ("KeyD", "KeyG"):

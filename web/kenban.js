@@ -13,7 +13,8 @@ const TATE = /^[ー〜―…‥、。，「」『』（）〔〕【】〈〉《�
 const REPEAT_AFTER = 400, REPEAT_EVERY = 80;
 
 // 英数の面（QWERTY）。文語の地図ではないので核は持たず、iPhone・Android の殻と同じ並びを書く。
-const EISU = ['1234567890', 'qwertyuiop', 'asdfghjkl-', 'zxcvbnm,.?'].map((r) => [...r]);
+// 數字は置かない — 横に竝べず縱に組むので、算用數字の頁（核の表）へ一押しで行く。最後の段は機能の鍵だけ。
+const EISU = ['qwertyuiop', 'asdfghjkl-', 'zxcvbnm,.?', ''].map((r) => [...r]);
 // 主の切り替へは かな と 記號 だけ。英數は記號の面の脇の鍵（二つ目）から出し入れする。
 const NA = { kana: 'かな', kigou: '記號', eisu: '英數' };
 const MEN = { kana: ['kigou'], kigou: ['kana', 'eisu'], eisu: ['kana', 'kigou'] };
@@ -197,7 +198,12 @@ export class Kenban {
       const div = el('div', 'row');
       const last = r === rows.length - 1;
       if (last && eisu) {
-        div.append(this._key(this.shift ? '⇪' : '⇧', () => { this.shift = !this.shift; this.build(); }));
+        div.append(this._key(this.shift ? '⇪' : '⇧', () => { this.shift = !this.shift; this.build(); }),
+          this._key('數字', () => {
+            this.men = 'kigou'; this.shift = false;
+            this.page = Math.max(0, this.kigou.findIndex((m) => m.rows.flat().includes('1')));
+            this.build();
+          }, 'men'));
       } else if (last) {
         const next = (this.page + 1) % this.kigou.length;
         div.append(this._key(this.kigou[next].name, () => { this.page = next; this.build(); }, 'men'));

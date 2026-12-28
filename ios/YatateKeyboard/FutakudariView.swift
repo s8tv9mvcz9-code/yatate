@@ -40,15 +40,15 @@ extension View {
     }
 }
 
-/// 英数の面の並び（QWERTY）。
+/// 英数の面の並び（QWERTY）。數字は縱に組むので、算用數字の頁に在る。最後の段は機能の鍵だけ。
 private let eisuRows: [[String]] = [
-    ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
     ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
     ["a", "s", "d", "f", "g", "h", "j", "k", "l", "-"],
     ["z", "x", "c", "v", "b", "n", "m", ",", ".", "?"],
+    [],
 ]
 
-// 記号の面の並びは核の表（core/src/yakumono.rs → Kigou.men）を描く。頁は 約物・記号・数・半角。
+// 記号の面の並びは核の表（core/src/yakumono.rs → Kigou.men）を描く。頁は 約物・記号・数・算用・半角。
 // 一頁目の約物のうち仮名の踊り字は打ちかけの読みへ積むので、「こ ゝ ろ」と打てば「心」へ変換できる
 // （核の core/src/odoriji.rs・國語の規則表の「踊り字」）。
 
@@ -367,6 +367,7 @@ struct FutakudariView: View {
                 HStack(spacing: 4) {
                     if last && shiftable {
                         functionKey(state.shift ? "⇪" : "⇧", id: nil) { state.shift.toggle() }
+                        functionKey("數字", id: nil) { state.openSuuji() }
                     }
                     if last && !shiftable { gridErase }
                     ForEach(shiftable ? row : row.reversed(), id: \.self) { ch in

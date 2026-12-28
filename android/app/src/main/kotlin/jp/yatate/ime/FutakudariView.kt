@@ -875,7 +875,7 @@ class FutakudariView(context: Context) : View(context) {
 
     // ── 英数・記号の面 ────────────────────────────────────
     //
-    // 四段。最下段の一番目に ⇧（英数）か頁を替へる鍵（記号、次の頁の名）を置く。⌫ は下の段の「削除」。
+    // 四段。最下段の一番目に ⇧（英数）か頁を替へる鍵（記号、次の頁の名）を置く。終はりに ⌫。
     // 記号は一番目を右端に置き、右から左へ竝べる。英数は QWERTY のまま左から。
 
     private data class GridKey(val label: String, val rect: RectF, val kind: Int, val text: String)
@@ -893,15 +893,19 @@ class FutakudariView(context: Context) : View(context) {
         val rowH = (height - barH - funcH) / rows.size
         val out = ArrayList<GridKey>()
         rows.forEachIndexed { r, row ->
-            val lead = if (r == rows.size - 1) 1 else 0
-            val w = width.toFloat() / (row.size + lead)
+            // 最後の段は、頭に頁の鍵（英數なら ⇧ と 數字）、終はりに ⌫。數の列が上の段と揃ふ
+            val last = r == rows.size - 1
+            val lead = if (!last) 0 else if (men == Men.EISU) 2 else 1
+            val kazu = row.size + lead + (if (last) 1 else 0)
+            val w = width.toFloat() / kazu
             fun rect(n: Int): RectF {
-                val i = if (men == Men.KIGOU) row.size + lead - 1 - n else n
+                val i = if (men == Men.KIGOU) kazu - 1 - n else n
                 return RectF(i * w + 3f, top + r * rowH + 3f, (i + 1) * w - 3f, top + (r + 1) * rowH - 3f)
             }
-            if (lead == 1) {
+            if (last) {
                 if (men == Men.EISU) {
                     out.add(GridKey(if (shift) "⇪" else "⇧", rect(0), KIND_SHIFT, ""))
+                    out.add(GridKey("數字", rect(1), KIND_SUUJI, ""))
                 } else {
                     val next = kigouMen.getOrNull((kigouPage + 1) % kigouMen.size.coerceAtLeast(1))
                     out.add(GridKey(next?.name ?: "", rect(0), KIND_PAGE, ""))
@@ -911,6 +915,7 @@ class FutakudariView(context: Context) : View(context) {
                 val t = if (men == Men.EISU && shift) ch.uppercase() else ch
                 out.add(GridKey(t, rect(i + lead), KIND_CHAR, t))
             }
+            if (last) out.add(GridKey("⌫", rect(kazu - 1), KIND_ERASE, ""))
         }
         return out
     }
@@ -940,6 +945,11 @@ class FutakudariView(context: Context) : View(context) {
     private fun pressGrid(k: GridKey) {
         when (k.kind) {
             KIND_SHIFT -> shift = !shift
+            KIND_ERASE -> onDelete?.invoke()
+            KIND_SUUJI -> {
+                switchMen(Men.KIGOU)
+                kigouPage = kigouMen.indexOfFirst { m -> m.rows.any { "1" in it } }.coerceAtLeast(0)
+            }
             KIND_PAGE -> if (kigouMen.isNotEmpty()) kigouPage = (kigouPage + 1) % kigouMen.size
             else -> {
                 onSymbol?.invoke(k.text)
@@ -1170,13 +1180,15 @@ class FutakudariView(context: Context) : View(context) {
         const val KIND_CHAR = 0
         const val KIND_SHIFT = 1
         const val KIND_PAGE = 2
+        const val KIND_ERASE = 3
+        const val KIND_SUUJI = 4
 
-        /// 英数の面の並び（QWERTY。iOS の殻と同じ）。
+        /// 英数の面の並び（QWERTY。iOS の殻と同じ）。數字は算用數字の頁に在り、最後の段は機能の鍵だけ。
         val EISU_ROWS = listOf(
-            listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
             listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
             listOf("a", "s", "d", "f", "g", "h", "j", "k", "l", "-"),
             listOf("z", "x", "c", "v", "b", "n", "m", ",", ".", "?"),
+            emptyList(),
         )
     }
 }

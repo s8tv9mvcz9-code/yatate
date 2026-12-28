@@ -198,6 +198,12 @@ public final class KeyboardState: ObservableObject {
         kigouPage = 0
     }
 
+    /// 英數の面から、半角の算用數字の頁へ（數字は縱に組むので QWERTY の上には竝べない）。
+    public func openSuuji() {
+        switchMen(to: .kigou)
+        kigouPage = Kigou.men.firstIndex { $0.rows.contains { $0.contains("1") } } ?? 0
+    }
+
     /// 記号の面のいまの頁の段。
     public var kigouRows: [[String]] {
         let all = Kigou.men

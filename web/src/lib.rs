@@ -547,7 +547,7 @@ deguchi! {
         s.put(gojuon::narabi_tsv())
     }
 
-    /// 記号の面（約物・記号・数・半角）。一行一段 `頁の名\t字\t字…`。
+    /// 記号の面（約物・記号・数・算用・半角）。一行一段 `頁の名\t字\t字…`。
     yatate_kigou(s) -> usize {
         s.put(yakumono::men_tsv())
     }

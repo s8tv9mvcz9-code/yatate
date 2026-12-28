@@ -299,6 +299,20 @@ try {
     const x = await js("return all('#kenban .row').map((r) => [...r.children].map((b) => b.getBoundingClientRect().x))");
     for (const r of x) assert.ok(r.every((v, i) => !i || v < r[i - 1]), `記號が右から竝んでゐない ${r}`);
     await shot('7-kigou');
+    // 數は縱に、列は右から。英數の面からは一押しで半角の數字へ
+    const tate = (from) => js(`const r = all('#kenban .row').map((r) => [...r.children].map((b) => ({ t: b.textContent, x: b.getBoundingClientRect() })));
+      const o = r.slice(0, 3).flat().sort((a, b) => Math.abs(b.x.x - a.x.x) > 2 ? b.x.x - a.x.x : a.x.y - b.x.y).map((k) => k.t);
+      const w = r.map((l) => l.map((k) => Math.round(k.x.x)));
+      return { ji: o.slice(arguments[0], arguments[0] + 9).join(''), sorou: w[3].every((x, i) => Math.abs(x - w[0][i]) < 2) }`, from);
+    await key('記號'); await key('數');
+    await shot('7-suu');
+    assert.deepEqual(await tate(0), { ji: '１２３４５６７８９', sorou: true });
+    assert.deepEqual(await tate(9), { ji: '一二三四五六七八九', sorou: true });
+    await key('英數');
+    assert.ok(!(await js("return all('#kenban .key').some((b) => /[0-9]/.test(b.textContent))")), '英數の面に數字を横に竝べない');
+    await key('數字');
+    assert.deepEqual(await tate(0), { ji: '123456789', sorou: true });
+    await key('かな'); await key('記號');
     await key('ゝ');
     await key('かな');
     await utsu('ろ');
