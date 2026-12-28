@@ -241,6 +241,7 @@ KOE = r"""async () => {
   if (document.querySelector('[data-na="koe"]').hidden) o.push('引出しが出ない');
   G.koeTsunagu(null);
   if ($('koe-uke').hidden || !$('hanasu').hidden) o.push('聞き取れない所で受け欄が出ない');
+  const uke = $('h-koe').getBoundingClientRect(); if (uke.width < 40 || uke.height < 120) o.push('受け欄が狹い ' + JSON.stringify(uke));
   $('h-koe').textContent = 'ただの紙だ。'; $('koe-kami').click();
   eq('受け欄から', bun(), ['たゞの紙だ。']); eq('受け欄が空く', $('h-koe').textContent, '');
   G.kaeru([G.yomuDan('')], { p: 0, o: 0 });

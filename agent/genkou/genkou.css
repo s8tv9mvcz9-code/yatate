@@ -162,7 +162,8 @@ body[data-kunten="0"] .kt.tate { background: none; padding: 0; }
   body.koe #hikidashi { width: var(--koe-haba); }
   body.koe #hikidashi > section { flex: 1; }
 }
-@media (pointer: coarse) { body.koe yatate-fude { display: none; } }
+/* 台の高さの數は次の描き直しまで古い儘なので、低い橫置きで引出しが一齣潰れる。疊むと同時に零にする */
+@media (pointer: coarse) { body.koe { --fude-takasa: 0px; } body.koe yatate-fude { display: none; } }
 /* 低い橫置きでは、鍵盤を下に敷くと紙が殘らないので、左に立てる */
 @media (max-height: 480px) and (orientation: landscape) {
   body.garasu { --fude-takasa: 0px; padding-left: 42%; }
