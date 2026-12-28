@@ -32,6 +32,25 @@ try{
   const s=q.dashita; mira(s.length===2&&s[0].filename.endsWith('.txt')&&s[0].data.includes('切れた間の文')&&s[1].filename.endsWith('.html'),'ファイルに出す',s.map(x=>x.filename)); window.suri=s[1]&&s[1].data;
   osu('#shitami'); await neru(500); window.dan='shitami'; await neru(window.TORU||0); osu('#shitami'); osu('[data-hiku="suru"]');
   const h=document.createElement('iframe'); h.srcdoc=window.suri; document.body.append(h); await neru(1200); const b=h.contentDocument.querySelector('#suri .mai').getBoundingClientRect(); mira(b.height>300&&h.contentDocument.querySelectorAll('#suri .mai').length>0,'刷る頁が獨りで開く',[b.width,b.height]); window.dan='suri'; await neru(window.TORU||0); h.remove();
+  // 書記との相談 — 送る物・仕上げ・止める・斷られた時・紙に入れる
+  await matsu(()=>!d.querySelector('[data-hiku="soudan"]').hidden,'相談の釦'); osu('[data-hiku="soudan"]');
+  const E=q.genkou, kake=(m)=>{E.kaeru([{...E.g.dan[0],m}],{p:0,o:0})}; kake('祕めた文。添へる所。');
+  const toi=async(s,k)=>{q.KOTAE.push(k);d.getElementById('h-toi').textContent=s;osu('#kiku');await matsu(()=>d.getElementById('kiku').textContent==='訊く','答へ');return d.querySelector('#kotae-retsu .ji').textContent}, saigo=()=>q.todoita.at(-1), tsuki=()=>d.querySelector('#kotae-retsu .note').textContent;
+  let r=await toi('春の文を',{text:'学校へ行っていたと思います。「今日は暑いね」と言った。'});
+  mira(r==='學校へ行つてゐたと思ひます。「今日は暑いね」と言つた。','答へを正字正かなに仕上げる',r);
+  mira(!JSON.stringify(q.todoita).includes('祕めた文'),'添へなければ原稿を送らない');
+  r=await toi('字の話',{text:'新字の学→學。「思う」は「思ふ」と書く。⟦国⟧の正字は國。'}); mira(r==='新字の学→學。「思う」は「思ふ」と書く。国の正字は國。','擧げた形を直さない',r);
+  mira(saigo().length===4&&saigo()[2].content.includes('學校'),'前のやり取りを添へる',saigo().map(z=>z.role));
+  E.kami.erabu({p:0,o:5},{p:0,o:10}); osu('#soeru'); window.dan='soudan'; await neru(window.TORU||0); await toi('直して',{text:'添へた。'}); mira(saigo().at(-1).content.includes('添へる所。')&&!JSON.stringify(saigo()).includes('祕めた文'),'選んだ所だけを送る',saigo().at(-1).content);
+  {const z=d.getElementById('hikidashi').getBoundingClientRect(); mira(z.top>=0&&z.height>150,'引出しが畫面の上へ切れない',[z.top,z.height]);}
+  await toi('次',{text:'次。'}); mira(!JSON.stringify(saigo()).includes('【添へた文】\\n添へる所'),'添へた文を持ち越さない');
+  E.kami.erabu({p:0,o:5},{p:0,o:5}); d.querySelector('#kotae-retsu .gyou button').click(); await neru(200); const ireta=bun(q); osu('#modosu'); await neru(200); mira(ireta==='祕めた文。次。添へる所。'&&bun(q)==='祕めた文。添へる所。','紙に入れて、戻せる',[ireta,bun(q)]);
+  q.KOTAE.push({text:'長い答へを書いてゐる所。'.repeat(20),osoi:40}); d.getElementById('h-toi').textContent='長く'; osu('#kiku'); await neru(400); osu('#kiku'); await matsu(()=>d.getElementById('kiku').textContent==='訊く','止まる'); mira(tsuki().includes('途中で止めた')&&d.querySelector('#kotae-retsu .ji').textContent.startsWith('長い答へ'),'止めても、書いた分は殘る',tsuki());
+  r=await toi('切れる',{text:'途中迄。',kire:1}); mira(tsuki().includes('途中で切れた'),'切れたら知らせる',tsuki());
+  r=await toi('斷られる',{text:'出掛かつた文',code:'refused'}); mira(r===''&&tsuki().includes('斷つた')&&d.getElementById('h-toi').textContent==='斷られる','斷られたら出掛かりを消し、問ひを戻す',[r,tsuki()]);
+  r=await toi('混む',{code:'rate_limited'}); mira(!d.getElementById('kiku').disabled&&tsuki().includes('暫くして'),'混んだら知らせて待つ',tsuki());
+  await toi('許し無し',{code:'not_granted'}); mira(d.getElementById('kiku').disabled&&d.getElementById('h-toi').textContent==='許し無し','許しが無ければ止める');
+  osu('#wasureru'); mira(!d.querySelector('#kotae-retsu .kotae'),'白紙にする'); mira(d.documentElement.scrollWidth<=q.innerWidth+1,'橫へ溢れない',[d.documentElement.scrollWidth,q.innerWidth]);
   mira(!ayamari.filter(x=>x!=='unavailable').length,'誤りの記錄が無い',ayamari);
 }catch(e){out.push('落 途中で止まつた — '+e.message+' '+(e.stack||'').slice(0,300))}
 window.dan='owari'; window.kekka=out.join('\n'); document.title='濟';

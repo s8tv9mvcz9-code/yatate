@@ -124,7 +124,7 @@ body[data-kunten="0"] .kt.tate { background: none; padding: 0; }
 /* 幅の狹い畫面の縱置き — 引出しは下に出し、上の紙を隱さない */
 @media (max-width: 520px) and (orientation: portrait) {
   #kami { margin-block: 0; margin-inline: 0 auto; }
-  #hikidashi { inset-block: auto max(env(safe-area-inset-bottom), var(--fude-takasa, 0px)); right: 0; max-width: none; height: min(46%, 24em); border-right: none; border-top: 1px solid var(--waku); box-shadow: 0 -4px 18px light-dark(rgba(60, 40, 20, .18), rgba(0, 0, 0, .6)); }
+  #hikidashi { inset-block: auto max(env(safe-area-inset-bottom), var(--fude-takasa, 0px)); right: 0; max-width: none; height: min(46%, 24em, 100% - var(--fude-takasa, 0px)); border-right: none; border-top: 1px solid var(--waku); box-shadow: 0 -4px 18px light-dark(rgba(60, 40, 20, .18), rgba(0, 0, 0, .6)); }
   #hikidashi > section { flex: 1; }
 }
 /* 其の上に硝子の鍵盤も出てゐる時は、帶を紙の上の一段に寢かせて、右から左へ送る */
