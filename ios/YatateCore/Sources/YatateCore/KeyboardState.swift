@@ -13,20 +13,24 @@ import Foundation
 public enum Men: Sendable {
     case kana, eisu, kigou
 
-    /// 面を替へる鍵に書く名（**次に**出る面）。
-    public var nextLabel: String {
+    /// 面を替へる鍵に書く名。
+    public var label: String {
         switch self {
-        case .kana: return "英數"
-        case .eisu: return "記號"
-        case .kigou: return "かな"
+        case .kana: return "かな"
+        case .eisu: return "英數"
+        case .kigou: return "記號"
         }
     }
 
-    public var next: Men {
+    /// 主の切り替への先 — かなと記號だけを行き來する（英數からは、かなへ戾る）。
+    public var next: Men { self == .kana ? .kigou : .kana }
+
+    /// 脇の切り替への先 — 英數は、記號の面から出し入れする。かなの面には脇の鍵を置かない。
+    public var waki: Men? {
         switch self {
-        case .kana: return .eisu
+        case .kana: return nil
         case .eisu: return .kigou
-        case .kigou: return .kana
+        case .kigou: return .eisu
         }
     }
 }
@@ -188,8 +192,8 @@ public final class KeyboardState: ObservableObject {
     /// 読みへ積む踊り字（國語の規則表の「踊り字」のうち仮名を繰り返すもの）。
     static let kanaOdoriji: Set<String> = ["ゝ", "ゞ", "ヽ", "ヾ", "〳〵", "〴〵"]
 
-    public func switchMen() {
-        men = men.next
+    public func switchMen(to saki: Men? = nil) {
+        men = saki ?? men.next
         shift = false
         kigouPage = 0
     }

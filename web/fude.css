@@ -121,6 +121,8 @@ button:hover { border-color: var(--usu); }
 #kenban .col { flex: 1; display: grid; grid-auto-rows: minmax(0, 1fr); gap: 5px; }
 #kenban .fn { flex: 0 0 4rem; }
 #kenban .row { flex: 1; display: flex; gap: 4px; }
+/* 記號は右から。direction: rtl にすると半角の括弧の形まで裏返るので、竝びだけを返す */
+#kenban .kigou .row { flex-direction: row-reverse; }
 #kenban .bottom { display: flex; gap: 5px; height: 2.6rem; }
 .key {
   position: relative;
@@ -143,6 +145,7 @@ button:hover { border-color: var(--usu); }
 }
 .key:active, .key.on { border-color: var(--usu); }
 .key.men { flex: 0 0 4rem; font-size: .9rem; }
+.key.waki { flex-basis: 3rem; }
 .row .key.men { flex-basis: 3rem; font-size: .8rem; }
 .key.enter { flex: 0 0 6rem; background: color-mix(in srgb, var(--ai) 22%, var(--paper)); }
 /* 横に寝てはならない札（ー・、・。・括弧）は、縱の字形で見せる。鍵そのものを縱に組むと、

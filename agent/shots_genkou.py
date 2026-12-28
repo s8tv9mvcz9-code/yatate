@@ -340,6 +340,14 @@ def tamesu(page, base, kind, tag, out, bad):
             uchi: c.left >= 0 && c.top >= 0 && c.right <= innerWidth && c.bottom <= innerHeight }; }""")
         must(iro == {"ji": "の", "kado": "rgb(163, 35, 44)", "uchi": True}, f"星が見えない {iro}")
         must(page.evaluate("() => window.genkou.fude.core.yomi") == "の", "な の鍵で星をなぞつて の")
+        # 主の切り替への鍵は かな と 記號 だけで、英數は記號の面の脇。記號は一番目が右端
+        MENKEY = "() => [...window.genkou.fude.root.querySelectorAll('#kenban .bottom .men')].map((b) => b.textContent)"
+        must(page.evaluate(MENKEY) == ["記號"], f"かなの面の切り替への鍵 {page.evaluate(MENKEY)}")
+        kagi("記號")
+        must(page.evaluate(MENKEY) == ["かな", "英數"], f"記號の面の切り替への鍵 {page.evaluate(MENKEY)}")
+        dan = page.evaluate("() => [...window.genkou.fude.root.querySelectorAll('#kenban .row')].map((r) => [...r.children].map((b) => b.getBoundingClientRect().x))")
+        must(len(dan) == 4 and all(b < a for r in dan for a, b in zip(r, r[1:])), f"記號が右から竝んでゐない {dan}")
+        kagi("かな")
         page.evaluate("() => { const G = window.genkou; G.fude.commit(); G.kaeru([G.yomuDan('')], { p: 0, o: 0 }); G.kami.view.focus(); }")
         for k in ("KeyD", "KeyG"):
             page.keyboard.press(k)

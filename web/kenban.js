@@ -14,7 +14,9 @@ const REPEAT_AFTER = 400, REPEAT_EVERY = 80;
 
 // 英数の面（QWERTY）。文語の地図ではないので核は持たず、iPhone・Android の殻と同じ並びを書く。
 const EISU = ['1234567890', 'qwertyuiop', 'asdfghjkl-', 'zxcvbnm,.?'].map((r) => [...r]);
-const MEN = { kana: ['eisu', '英數'], eisu: ['kigou', '記號'], kigou: ['kana', 'かな'] };
+// 主の切り替へは かな と 記號 だけ。英數は記號の面の脇の鍵（二つ目）から出し入れする。
+const NA = { kana: 'かな', kigou: '記號', eisu: '英數' };
+const MEN = { kana: ['kigou'], kigou: ['kana', 'eisu'], eisu: ['kana', 'kigou'] };
 
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -44,11 +46,10 @@ export class Kenban {
     this.area = el('div', `area ${this.men}`);
     if (this.men === 'kana') this._kana(); else this._grid();
     this.bottom = el('div', 'bottom');
-    const next = MEN[this.men];
     this.spaceKey = this._key('空白', () => this.te.space(this.men === 'eisu'), 'space');
     this.enterKey = this._key('改行', () => this.te.enter(), 'enter');
     this.bottom.append(
-      this._key(next[1], () => { this.men = next[0]; this.shift = false; this.page = 0; this.build(); }, 'men'),
+      ...MEN[this.men].map((m, i) => this._key(NA[m], () => { this.men = m; this.shift = false; this.page = 0; this.build(); }, i ? 'men waki' : 'men')),
       this.spaceKey, this.enterKey);
     this.root.replaceChildren(this.area, this.bottom);
     this.label();
@@ -188,6 +189,7 @@ export class Kenban {
       }));
   }
 
+  /** 英數か記號の面。記號は一番目を右端に置き、右から左へ竝べる（css の .area.kigou）。英數は QWERTY のまま */
   _grid() {
     const eisu = this.men === 'eisu';
     const rows = eisu ? EISU : this.kigou[this.page].rows;

@@ -216,6 +216,8 @@ final class KeyboardStateTests: XCTestCase {
         f.attach(s)
         s.tap("か", from: .gyo("か"))
         s.switchMen()
+        XCTAssertEqual(s.men, .kigou, "かなの次は記號")
+        s.switchMen(to: s.men.waki)
         XCTAssertEqual(s.men, .eisu)
         s.shift = true
         s.typeChar("a")
@@ -252,7 +254,6 @@ final class KeyboardStateTests: XCTestCase {
     func testKigouPageKeyCyclesAndResets() {
         let s = KeyboardState()
         s.switchMen()
-        s.switchMen()
         XCTAssertEqual(s.men, .kigou)
         XCTAssertEqual(s.kigouPage, 0, "記号の面は約物から")
         XCTAssertEqual(s.nextKigouLabel, "記號")
@@ -264,9 +265,17 @@ final class KeyboardStateTests: XCTestCase {
         s.nextKigouPage()
         s.switchMen()
         s.switchMen()
-        s.switchMen()
         XCTAssertEqual(s.men, .kigou)
         XCTAssertEqual(s.kigouPage, 0, "面を出入りすれば一頁目へ戻る")
+    }
+
+    func testMainKeyOnlySwapsKanaAndKigou() {
+        XCTAssertEqual(Men.kana.next, .kigou)
+        XCTAssertEqual(Men.kigou.next, .kana)
+        XCTAssertEqual(Men.eisu.next, .kana)
+        XCTAssertNil(Men.kana.waki, "かなの面に英數の鍵を出さない")
+        XCTAssertEqual(Men.kigou.waki, .eisu)
+        XCTAssertEqual(Men.eisu.waki, .kigou)
     }
 
     func testConversionOffersOdorijiSpellings() {

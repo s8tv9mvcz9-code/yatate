@@ -58,12 +58,16 @@ import kotlin.math.sin
 enum class Men(val label: String) {
     KANA("かな"), EISU("英數"), KIGOU("記號");
 
-    /// 次に出る面（面を替へる鍵にはこの名を書く）。
+    /// 主の切り替への先 — かなと記號だけを行き來する（英數からは、かなへ戾る）。鍵には先の名を書く。
     val next: Men
+        get() = if (this == KANA) KIGOU else KANA
+
+    /// 脇の切り替への先 — 英數は、記號の面から出し入れする。かなの面には脇の鍵を置かない。
+    val waki: Men?
         get() = when (this) {
-            KANA -> EISU
+            KANA -> null
             EISU -> KIGOU
-            KIGOU -> KANA
+            KIGOU -> EISU
         }
 }
 
@@ -158,7 +162,7 @@ class FutakudariView(context: Context) : View(context) {
     /// 記号の面の頁（核の表 core/src/yakumono.rs。iOS と同じ）。
     private val kigouMen: List<KigouMen> = Core.kigou()
 
-    /// いまの面。面を替へる鍵で かな → 英数 → 記号 → かな。
+    /// いまの面。主の鍵で かな と 記號 を行き來し、英數は記號の面の脇の鍵から。
     private var men = Men.KANA
     /// 英数の面の大文字（一打で降りる）。
     private var shift = false
@@ -773,11 +777,15 @@ class FutakudariView(context: Context) : View(context) {
     // どの面でも空白と改行が打てる（以前は未確定が無いと何も起きなかつた）。
     private fun functionKeys(): List<FuncKey> {
         val top = height - funcH
-        val w = width / 5f
-        fun r(i: Int) = RectF(i * w + 4f, top + 4f, (i + 1) * w - 4f, height - 4f)
+        val waki = men.waki
+        val hazure = if (waki == null) 0 else 1
+        val w = width / (5f + hazure)
+        fun hako(i: Int) = RectF(i * w + 4f, top + 4f, (i + 1) * w - 4f, height - 4f)
+        fun r(i: Int) = hako(if (i == 0) 0 else i + hazure)
         val empty = preedit.isEmpty()
-        return listOf(
-            FuncKey(men.next.label, r(0)) { switchMen() },
+        return listOfNotNull(
+            FuncKey(men.next.label, r(0)) { switchMen(men.next) },
+            waki?.let { FuncKey(it.label, hako(1)) { switchMen(it) } },
             FuncKey(if (empty) "空白" else "變換", r(1)) {
                 if (empty) onSpace?.invoke(men == Men.EISU) else onConvert?.invoke()
             },
@@ -856,8 +864,8 @@ class FutakudariView(context: Context) : View(context) {
         }
     }
 
-    private fun switchMen() {
-        men = men.next
+    private fun switchMen(saki: Men) {
+        men = saki
         shift = false
         kigouPage = 0
         gridPress = null
@@ -867,7 +875,8 @@ class FutakudariView(context: Context) : View(context) {
 
     // ── 英数・記号の面 ────────────────────────────────────
     //
-    // 四段。最下段の左に ⇧（英数）か頁を替へる鍵（記号、次の頁の名）を置く。⌫ は下の段の「削除」。
+    // 四段。最下段の一番目に ⇧（英数）か頁を替へる鍵（記号、次の頁の名）を置く。⌫ は下の段の「削除」。
+    // 記号は一番目を右端に置き、右から左へ竝べる。英数は QWERTY のまま左から。
 
     private data class GridKey(val label: String, val rect: RectF, val kind: Int, val text: String)
 
@@ -886,8 +895,10 @@ class FutakudariView(context: Context) : View(context) {
         rows.forEachIndexed { r, row ->
             val lead = if (r == rows.size - 1) 1 else 0
             val w = width.toFloat() / (row.size + lead)
-            fun rect(i: Int) =
-                RectF(i * w + 3f, top + r * rowH + 3f, (i + 1) * w - 3f, top + (r + 1) * rowH - 3f)
+            fun rect(n: Int): RectF {
+                val i = if (men == Men.KIGOU) row.size + lead - 1 - n else n
+                return RectF(i * w + 3f, top + r * rowH + 3f, (i + 1) * w - 3f, top + (r + 1) * rowH - 3f)
+            }
             if (lead == 1) {
                 if (men == Men.EISU) {
                     out.add(GridKey(if (shift) "⇪" else "⇧", rect(0), KIND_SHIFT, ""))
@@ -939,10 +950,11 @@ class FutakudariView(context: Context) : View(context) {
     }
 
     private fun drawFunctionRow(canvas: Canvas) {
-        for ((i, k) in functionKeys().withIndex()) {
+        val keys = functionKeys()
+        for (k in keys) {
             // 情緒の色が立つてゐる間は、確定（右端）だけを差し色で塗る
             val some = iro.hiru
-            val kakutei = some != null && i == 4
+            val kakutei = some != null && k === keys.last()
             keyPaint.color = if (kakutei) accent else if (some != null) slipFace else keyFace
             canvas.drawRoundRect(k.rect, 10f, 10f, keyPaint)
             keyPaint.color = keyEdge

@@ -290,14 +290,21 @@ try {
   await test('記号の面から約物を打ち、踊り字は読みへ積む', async () => {
     await clear();
     await utsu('こ');
-    await key('英數'); await key('記號');
+    // 主の切り替への鍵は かな と 記號 だけ。英數は記號の面の脇に在る
+    const menKeys = () => js("return [...document.querySelectorAll('#kenban .bottom .men')].map((b) => b.textContent)");
+    assert.deepEqual(await menKeys(), ['記號']);
+    await key('記號');
+    assert.deepEqual(await menKeys(), ['かな', '英數']);
+    // 記號は一番目が右端
+    const x = await js("return [...document.querySelectorAll('#kenban .row')].map((r) => [...r.children].map((b) => b.getBoundingClientRect().x))");
+    for (const r of x) assert.ok(r.every((v, i) => !i || v < r[i - 1]), `記號が右から竝んでゐない ${r}`);
     await shot('7-kigou');
     await key('ゝ');
     await key('かな');
     await utsu('ろ');
     assert.equal(await paper(), 'こゝろ');
     await cand('心');
-    await key('英數'); await key('⇧'); await key('A'); await key('記號'); await key('「'); await key('かな');
+    await key('記號'); await key('英數'); await key('⇧'); await key('A'); await key('記號'); await key('「'); await key('かな');
     assert.equal(await paper(), '心A「');
     await key('⌫');
     assert.equal(await paper(), '心A');
