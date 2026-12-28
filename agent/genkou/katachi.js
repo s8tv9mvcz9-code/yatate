@@ -133,13 +133,14 @@ export function okikaheru(dans, a, b, ins = "") {
     atarashii = [t];
     caret = { p: a.p, o: a.o + naka[0].m.length };
   } else {
+    const kara = typeof ins === "string" && a.p === b.p && !mae.m && !ato.m && (mae.r || mae.z);   // 空の定理の段で改めても、頭は殘る
     const saigo = naka[naka.length - 1];
     // 定理の途中で行を改めれば後ろは續き、頭で改めれば定理は後ろへ動く（同じ id を二つにしない）
     const bun = typeof ins === "string", moto = dans[a.p], ugoku = bun && a.p === b.p && !mae.m && ato.m;
     const owari = tsunagu(!bun || !ato.m ? saigo : ugoku ? dan(saigo.m, saigo.s, { r: moto.r, i: moto.i, y: moto.y, z: moto.z })
       : dan(saigo.m, saigo.s, { z: a.p === b.p ? moto.r || moto.z : dans[b.p].z }), ato);
     const hajime = tsunagu(mae, naka[0]);
-    atarashii = [mae.m ? hajime : dan(hajime.m, hajime.s, { ...onaji(naka[0]), ...(naka[0].j ? {} : { j: mae.j }), ...(bun && ugoku && moto.z ? { z: true } : {}) }), ...naka.slice(1, -1), owari];
+    atarashii = [mae.m || kara ? hajime : dan(hajime.m, hajime.s, { ...onaji(naka[0]), ...(naka[0].j ? {} : { j: mae.j }), ...(bun && ugoku && moto.z ? { z: true } : {}) }), ...naka.slice(1, -1), owari];
     caret = { p: a.p + naka.length - 1, o: saigo.m.length };
   }
   return { dan: [...dans.slice(0, a.p), ...atarashii, ...dans.slice(b.p + 1)], caret };

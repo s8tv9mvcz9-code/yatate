@@ -65,7 +65,8 @@ let bangou = 0;
 /** 寫し取る文。式と參照は注記にするので、貼れば式に戻る */
 function shikiBun(n) {
   let m = "";
-  n.descendants((t) => { m += t.isText ? t.text : t.type.name === "shiki" ? shikiChuuki({ t: "shiki", x: t.attrs.x }) : t.type.name === "sanshou" ? shikiChuuki({ t: "sanshou", k: t.attrs.k }) : ""; });
+  const f = (t) => { m += t.isText ? t.text : t.type.name === "shiki" ? shikiChuuki({ t: "shiki", x: t.attrs.x }) : t.type.name === "sanshou" ? shikiChuuki({ t: "sanshou", k: t.attrs.k }) : ""; };
+  if (n.isInline) f(n); else n.descendants(f);
   return m;
 }
 
@@ -229,7 +230,7 @@ export class Shimen {
         this.onTe("haru", t);
         return true;
       },
-      clipboardTextSerializer: (s) => { const out = []; s.content.forEach((n) => out.push(shikiBun(n))); return out.join("\n"); },
+      clipboardTextSerializer: (s) => { const out = []; s.content.forEach((n) => (n.isInline ? out[0] = (out[0] || "") + shikiBun(n) : out.push(shikiBun(n)))); return out.join("\n"); },   // 式だけを選んだ時は、段でなく式が其の儘來る
       handleDOMEvents: {
         beforeinput: (_, ev) => {
           const t = ev.inputType || "";
@@ -245,7 +246,11 @@ export class Shimen {
           return false;
         },
         // 端末の變換が始まる前（鍵の時）に、筆の打ちかけを決めておく
-        keydown: (_, ev) => { if (this.uchiAru && (ev.isComposing || ev.keyCode === 229)) this.onKimeru(); return false; },
+        keydown: (_, ev) => {
+          if (this.uchiAru && (ev.isComposing || ev.keyCode === 229)) this.onKimeru();
+          // ProseMirror は左右を字の前後と見て、隣の式を選んでしまふ。縱書きでは行の移りなので、ブラウザに任せる
+          return /^Arrow(Left|Right)$/.test(ev.key) && !(ev.metaKey || ev.ctrlKey || ev.altKey);
+        },
         compositionstart: () => { this.yomi = ""; return false; },
         compositionupdate: (_, ev) => { if (/^[ぁ-ゖァ-ヺーゝゞヽヾ]+$/.test(ev.data || "")) this.yomi = ev.data; return false; },
         // 編輯の仕組みが變換の終りを讀み込んだ後（二十數ミリ秒）に、讀みを添へる

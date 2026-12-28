@@ -94,6 +94,32 @@ jobs:
           node agent/genkou/test_genkou.mjs
           node agent/genkou/test_shiki.mjs
 
+  # 原稿の「TeX で出す」を、本物の LuaLaTeX で組んでみる（番號と參照が落ち着くまで二度）。
+  tex:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: TeX Live（LuaLaTeX-ja）
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends texlive-luatex texlive-lang-japanese texlive-latex-extra
+
+      - name: 五項補題を組む
+        run: |
+          mkdir tex && node agent/genkou/test_tex.mjs > tex/mihon.tex
+          cd tex
+          for _ in 1 2; do lualatex -halt-on-error -interaction=nonstopmode mihon.tex; done
+          ! grep -E "Missing character|undefined" mihon.log
+
+      - name: 組んだ物を上げる
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: yatate-tex
+          path: tex/
+          if-no-files-found: warn
+
   # 書記の頁と文机を本物のブラウザ（WebKit・Chromium）で iPhone の縱置き・橫置き、iPad、机の上の畫面に開いて撮り、
   # 畫面の外へはみ出す所が無いかを測る（agent/shots.py）。撮つた繪は成果物「yatate-shots」に上げる。
   # Foundry は偽物、yatate-mcp は本物、書體は #40 と同じ取り方（sha256 を照らす）。

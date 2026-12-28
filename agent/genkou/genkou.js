@@ -14,6 +14,8 @@ import { texni } from "./tex.js";
 
 const $ = (s) => document.getElementById(s);
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.map(String)); return e; };
+/** 欄の Enter。變換を決める Enter は除く（Safari は決めた後に、229 を付けて送つて來る） */
+const kakutei = (e) => e.key === "Enter" && !e.isComposing && e.keyCode !== 229;
 /** 縱書きに收まる漢數字（一萬二千三百四十五） */
 function kansuu(n) {
   if (!n) return "〇";
@@ -349,7 +351,7 @@ for (const [r, na] of [...Object.entries(T.RUI).map(([k, v]) => [k, v.na]), ["ts
   $("rui-retsu").append(b);
 }
 $("h-shiki").addEventListener("input", shikiMiru);
-$("h-shiki").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && !e.shiftKey) { e.preventDefault(); ($("shiki-ireru").hidden ? $("shiki-betsu") : $("shiki-ireru")).click(); } });
+$("h-shiki").addEventListener("keydown", (e) => { if (kakutei(e) && !e.shiftKey) { e.preventDefault(); ($("shiki-ireru").hidden ? $("shiki-betsu") : $("shiki-ireru")).click(); } });
 $("shiki-ireru").onclick = () => shikiIreru(false);
 $("shiki-betsu").onclick = () => shikiIreru(true);
 /** 呼び名だけを替へる */
@@ -677,7 +679,7 @@ $("koe-kami").onclick = () => {
   $("h-koe").textContent = "";
   if (t) { koeTsukatta = true; miseruShirase(); }
 };
-$("h-koe").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $("koe-kami").click(); } });
+$("h-koe").addEventListener("keydown", (e) => { if (kakutei(e)) { e.preventDefault(); $("koe-kami").click(); } });
 
 // ── 探す・置き換へる ──
 let ataru = [], doko = -1;
@@ -696,7 +698,7 @@ function susumu(d) {
   sagasuTori();
 }
 $("h-nani").addEventListener("input", () => { doko = -1; sagasuTori(); });
-$("h-nani").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); susumu(e.shiftKey ? -1 : 1); } });
+$("h-nani").addEventListener("keydown", (e) => { if (kakutei(e)) { e.preventDefault(); susumu(e.shiftKey ? -1 : 1); } });
 $("tsugi").onclick = () => susumu(1);
 $("mae").onclick = () => susumu(-1);
 $("kaeru").onclick = () => {
@@ -725,13 +727,15 @@ $("file").onchange = async () => {
   noseru({ ...K.atarashii(y.dai || f.name.replace(/\.[^.]*$/, "")), saku: y.saku, dan: y.dan, han: g.han }, null, 0, true);
   hiku("dasu");
 };
-/** 印を除いた文。式は TeX、參照と定理は今の番號で */
+/** 段の s〜e の文。式は TeX、參照は今の名に開く */
+const hirakuBun = (d, na = T.banme(g.dan).na, s = 0, e = d.m.length) => d.m.slice(s, e).replace(/\ufffc/g, (_, o) => {
+  const x = d.s.find((y) => y.s === s + o && (y.t === "shiki" || y.t === "sanshou"));
+  return !x ? "" : x.t === "shiki" ? "$" + x.x + "$" : na.get(x.k) || "（參照先無し）";
+});
+/** 印を除いた文。定理の頭には今の番號を書く */
 function honbun() {
   const b = T.banme(g.dan);
-  return g.dan.map((d, p) => (b.dan[p].mei ? b.dan[p].mei + "　" : "") + d.m.replace(/\ufffc/g, (_, o) => {
-    const x = d.s.find((y) => y.s === o && (y.t === "shiki" || y.t === "sanshou"));
-    return !x ? "" : x.t === "shiki" ? "$" + x.x + "$" : b.na.get(x.k) || "（參照先無し）";
-  })).join("\n") + "\n";
+  return g.dan.map((d, p) => (b.dan[p].mei ? b.dan[p].mei + "　" : "") + hirakuBun(d, b.na)).join("\n") + "\n";
 }
 for (const b of document.querySelectorAll("[data-dasu]")) b.onclick = () => {
   const k = b.dataset.dasu;
@@ -745,7 +749,7 @@ for (const b of document.querySelectorAll("[data-dasu]")) b.onclick = () => {
 
 // ── 帶 ──
 $("dai").addEventListener("input", () => { g = { ...g, dai: $("dai").textContent.trim() }; kawatta(); });
-$("dai").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $("kami").focus(); } });
+$("dai").addEventListener("keydown", (e) => { if (kakutei(e)) { e.preventDefault(); $("kami").focus(); } });
 $("h-saku").addEventListener("input", () => { g = { ...g, saku: $("h-saku").textContent.trim() }; kawatta(); });
 for (const b of document.querySelectorAll("[data-hiku]")) b.onclick = () => (b.dataset.hiku === "koe" && dete === "koe" && koe ? $("hanasu").click() : hiku(b.dataset.hiku));   // 話す引出しが出てゐれば、直ぐ話し始める
 for (const b of document.querySelectorAll(".tojiru")) b.onclick = () => hiku(dete);

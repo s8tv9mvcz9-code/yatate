@@ -115,7 +115,7 @@ sub("genkou.js", [
 if (window.claude && window.claude.use) window.claude.use("dictation").then((d) => { if (d && sama === "tomari") koeTsunagu(new V.ClaudeKoe(d)); }, () => {});"""),
     ("fudeYobu();", """fudeYobu();
 soudan({ $, el, kansuu, shiraseru, core: () => fude && fude.core,
-  eranda: () => { const { a, b } = kami.sel; return g.dan.slice(a.p, b.p + 1).map((d, i) => d.m.slice(i ? 0 : a.o, a.p + i === b.p ? b.o : undefined)).join("\\n"); },
+  eranda: () => { const { a, b } = kami.sel; return g.dan.slice(a.p, b.p + 1).map((d, i) => hirakuBun(d, undefined, i ? 0 : a.o, a.p + i === b.p ? b.o : undefined)).join("\\n"); },
   ireru: (bun) => { const { b } = kami.sel, r = K.okikaheru(g.dan, b, b, bun); kaeru(r.dan, r.caret); } });"""),
 ])
 nokori = [f"{p.name}: {l.strip()[:80]}" for p in D.glob("*") if p.suffix in (".js", ".html", ".css") for l in p.read_text("utf-8").splitlines() if any(x in l for x in ('"/genkou', '"/ime', '"/font', "window.print", 'href="/', "location.href"))]

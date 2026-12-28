@@ -165,7 +165,7 @@ SURI = r"""
   // 印（ふりがな・送り假名・返り點）も落ちず、重ならない
   const kazu = (e, q) => e.querySelectorAll(q).length;
   const kami = document.getElementById("kami");
-  for (const q of [".rb[data-f]", ".rb[data-l]", ".kt[data-o]", ".kt[data-k]", ".tcy"]) if (kazu(su, q) !== kazu(kami, q)) bad.push(`刷る頁の ${q} ${kazu(su, q)}（紙は ${kazu(kami, q)}）`);
+  for (const q of [".rb[data-f]", ".rb[data-l]", ".kt[data-o]", ".kt[data-k]", ".sj[data-m]", ".sj[data-k]", ".sanshou", ".tcy"]) if (kazu(su, q) !== kazu(kami, q)) bad.push(`刷る頁の ${q} ${kazu(su, q)}（紙は ${kazu(kami, q)}）`);
   return { bad: [...new Set(bad)], mai: men.length, kireta: tsugi.length };
 }
 """
@@ -349,6 +349,16 @@ SUUGAKU = "async () => {\n" + (HERE / "genkou" / "test_mihon.js").read_text("utf
   for (const e of k.querySelectorAll('.rb[data-f], .kt[data-k], .sj[data-k]')) if (getComputedStyle(e).position !== 'static') { o.push('脇の字の付く ' + e.className + ' が脇の字の基準になつてゐる'); break; }
   $('modosu').click();
   if (!G.texni().includes('\\begin{hodai}[{五項補題}]\\label{gokou}')) o.push('TeX の書き出し');
+  return o;
+}"""
+
+
+# 式を押して選び、切り取つて貼る。式だけを選んだ時は、寫しの中身が段でなく式の節になる（紙の上の選び方では通らない道）
+KIRIHARI = r"""() => {
+  const G = window.genkou, v = G.kami.view, c = new DataTransfer(), nage = (na) => v.dom.dispatchEvent(new ClipboardEvent(na, { clipboardData: c, bubbles: true, cancelable: true }));
+  const o = [v.state.selection.constructor.name && !!v.state.selection.node];
+  nage('cut'); o.push(G.g.dan[0].m, c.getData('text/plain'));
+  G.kami.erabu({ p: 0, o: G.g.dan[0].m.length }); nage('paste'); o.push(G.g.dan[0].m, G.g.dan[0].s);
   return o;
 }"""
 
@@ -568,6 +578,21 @@ def tamesu(page, base, kind, tag, out, bad):
 
     # 數學書 — 式・可換圖式・定理。刷る頁では圖式を切らず、一頁より大きければ縮める
     bad += [f"{tag} 數學: {b}" for b in page.evaluate(SUUGAKU)]
+    mihon = page.evaluate(GENKOU)["dan"]
+    page.evaluate(NOSERU, ["甲［＃数式「イ=ロ」］乙", "丙丁戊"])
+    page.locator("#kami .shiki").click()
+    r = page.evaluate(KIRIHARI)
+    must(r == [True, "甲乙", "［＃数式「イ=ロ」］", "甲乙\ufffc", [{"t": "shiki", "s": 2, "x": "イ=ロ"}]], f"押して選んだ式の切り貼り {r}")
+    # 式の隣の左右は行の移り。隣の式を選んで、次に打つ字で上書きしてはいけない
+    for o, k, saki in ((1, "ArrowLeft", 1), (2, "ArrowLeft", 1), (1, "ArrowRight", 0), (2, "ArrowRight", 0)):
+        page.evaluate(NOSERU, ["甲［＃数式「イ」］乙", "丙丁戊"])
+        page.evaluate("(o) => { window.genkou.kami.view.focus(); window.genkou.kami.erabu({ p: 0, o }); }", o)
+        page.wait_for_timeout(60)
+        page.keyboard.press(k)
+        page.wait_for_timeout(60)
+        r = page.evaluate("() => { const s = window.genkou.kami.sel; return [s.a.p === s.b.p && s.a.o === s.b.o, s.a.p]; }")
+        must(r == [True, saki], f"式の隣（{o}）で {k} を押すと {r}")
+    page.evaluate("(dan) => window.genkou.kaeru(dan, { p: 0, o: 0 })", mihon)
     m = page.evaluate(HAKARU)
     bad += [f"{tag} 數學の組み: {b}" for b in m["bad"]]
     o = page.evaluate(OUFUKU.replace("p.textContent)", "1)").replace("kami.dan.map((d) => d.m)", "kami.dan.map(() => 1)"))
@@ -618,6 +643,7 @@ def tamesu(page, base, kind, tag, out, bad):
         page.emulate_media(color_scheme="dark" if tag.endswith("dark") else "light")
 
     page.evaluate(NOSERU, KANBUN)   # 版面を替へた後の一手（殘すのは紙が變はつた時）
+    page.evaluate("(dan) => { const G = window.genkou; G.kaeru([...G.g.dan, ...dan], { p: 0, o: 0 }); }", mihon)   # 式と定理も、殘して開き直せば同じ
 
     # 殘して、開き直しても同じ
     page.evaluate("() => window.genkou.nokosu()")

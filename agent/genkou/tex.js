@@ -1,6 +1,6 @@
 // TeX への書き出し。LuaLaTeX-ja の橫組みの文書にする。畫面も通信も知らない。
 //
-// 式は書き手の書いた TeX を一字も變へずに出す（縱組みの字の竝びからは起こさない）。番號は紙と同じく、
+// 式は書き手の書いた TeX の儘出す（縱組みの字の竝びからは起こさない）。番號は紙と同じく、
 // 定理の類を通して數へる環境に任せ、參照は \ref にする。
 import { SHIKI, betsugyou } from "./katachi.js";
 import { RUI, banme } from "./teiri.js";
@@ -11,8 +11,11 @@ const NIGE = { "\\": "\\textbackslash{}", "{": "\\{", "}": "\\}", "$": "\\$", "&
 /** 本文の字を逃がす */
 export const nigasu = (s) => s.replace(/[\\{}$&#%_^~"\-'`<>]/g, (c) => NIGE[c]);
 
-/** 式。註（%）が殘つてゐれば、閉ぢる印まで呑まれないやうに行を改める */
-const shiki = (x) => (x.includes("%") ? x + "\n" : x);
+/**
+ * 式。書いた TeX の儘出し、LuaLaTeX で讀みの變はる所にだけ空白を挾む — 假名も命令の名の字になるので、
+ * 空白を挾まずに書いた「\toロ」は、一つの知らない命令に讀まれる。註（%）が殘つてゐれば、閉ぢる印を呑まないやうに行を改める。
+ */
+export const shiki = (x) => x.replace(/\\(?:([A-Za-z]+)(?=[^\x00-\x7f])|[A-Za-z]+|[^])/g, (m, w) => (w ? m + " " : m)) + (x.includes("%") ? "\n" : "");
 
 /** 一段の文 */
 function bun(d, na, yomi, tsukau) {

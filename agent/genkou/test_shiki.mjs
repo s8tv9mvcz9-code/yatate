@@ -5,7 +5,8 @@ import * as A from "./aozora.js";
 import * as T from "./teiri.js";
 import { kumu, hirogeru, junban, naraberu, utsu, yomu } from "./shiki.js";
 import { zunoKata } from "./shikikami.js";
-import { texni, nigasu } from "./tex.js";
+import { texni, nigasu, shiki } from "./tex.js";
+import { kakikaheru } from "./fudegami.js";
 import { wariate } from "./kumi.js";
 import { danNode, nodeDan } from "./shimen.js";
 import { MIHON } from "./test_mihon.js";
@@ -79,11 +80,19 @@ assert.deepEqual(K.kiyomeru({ dan: [{ m: "甲" + K.SHIKI, s: [{ t: "shiki", s: 1
 const kiyo = K.kiyomeru({ dan: [{ m: "甲", r: "hodai", i: "a" }, { m: "乙", r: "teiri", i: "a" }, { m: "丙", r: "zz", i: "b" }] }).dan;
 assert.deepEqual(kiyo.map((x) => [x.r, x.i]), [["hodai", "a"], ["teiri", "ax2"], [undefined, undefined]]);
 
+// 文語への書き直しは、式の兩側の字數が變はつても式を失はない
+d = K.dan("行つた" + K.SHIKI + "を見てゐる。又" + K.SHIKI + "だ。", [{ t: "shiki", s: 3, x: "イ" }, { t: "sanshou", s: 11, k: "a" }]);
+assert.equal(d.s.length, 2);
+let kk = kakikaheru(d, d.m, `行きけり${K.SHIKI}を見たり。又${K.SHIKI}なり。`);
+assert.deepEqual([kk.m, kk.s], [`行きけり${K.SHIKI}を見たり。又${K.SHIKI}なり。`, [{ t: "shiki", s: 4, x: "イ" }, { t: "sanshou", s: 11, k: "a" }]]);
+assert.equal(kakikaheru(d, d.m, "式の無い文。"), d, "式の在り處が合はなければ書き換へない");
+
 // 定理の段を割る・繋ぐ — id は一つの儘
 const P = (p, o) => ({ p, o });
 const te = [K.dan("甲乙", [], { r: "hodai", i: "a", y: "名" })];
 const okiba = (r) => r.dan.map((x) => [x.m, x.r || (x.z ? "續" : ""), x.i || ""]);
 assert.deepEqual(okiba(K.okikaheru(te, P(0, 1), P(0, 1), "\n")), [["甲", "hodai", "a"], ["乙", "續", ""]]);
+assert.deepEqual(okiba(K.okikaheru([K.dan("", [], { r: "hodai", i: "a" })], P(0, 0), P(0, 0), "\n")), [["", "hodai", "a"], ["", "", ""]], "空の補題で改めても補題は殘る");
 assert.deepEqual(okiba(K.okikaheru(te, P(0, 0), P(0, 0), "\n")), [["", "", ""], ["甲乙", "hodai", "a"]]);
 assert.deepEqual(okiba(K.okikaheru(te, P(0, 2), P(0, 2), "\n")), [["甲乙", "hodai", "a"], ["", "", ""]]);
 
@@ -118,7 +127,8 @@ for (const x of g.dan.flatMap((y) => y.s).filter((y) => y.t === "shiki")) assert
 
 // ── TeX ──
 const tex = texni(g);
-for (const x of g.dan.flatMap((y) => y.s).filter((y) => y.t === "shiki")) assert.ok(tex.includes(x.x), "式は一字も違へない " + x.x);
+for (const x of g.dan.flatMap((y) => y.s).filter((y) => y.t === "shiki")) assert.ok(tex.includes(shiki(x.x)) && shiki(x.x).replace(/ /g, "") === x.x.replace(/ /g, ""), "式は書いた儘出る " + x.x);
+assert.equal(shiki("イ\\toロ\\\\ニ\\kerヘ_\\alpha"), "イ\\to ロ\\\\ニ\\ker ヘ_\\alpha", "命令の名に假名を續けない");
 assert.equal(nigasu("100%_{a}\\~"), "100\\%\\_\\{a\\}\\textbackslash{}\\textasciitilde{}");
 const kan = [];                         // 環境の入れ子が合ふ
 for (const m of tex.matchAll(/\\(begin|end)\{(\w+)\}/g)) if (m[1] === "begin") kan.push(m[2]); else assert.equal(kan.pop(), m[2]);
