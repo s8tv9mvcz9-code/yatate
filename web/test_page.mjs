@@ -291,12 +291,12 @@ try {
     await clear();
     await utsu('こ');
     // 主の切り替への鍵は かな と 記號 だけ。英數は記號の面の脇に在る
-    const menKeys = () => js("return [...document.querySelectorAll('#kenban .bottom .men')].map((b) => b.textContent)");
+    const menKeys = () => js("return all('#kenban .bottom .men').map((b) => b.textContent)");
     assert.deepEqual(await menKeys(), ['記號']);
     await key('記號');
     assert.deepEqual(await menKeys(), ['かな', '英數']);
     // 記號は一番目が右端
-    const x = await js("return [...document.querySelectorAll('#kenban .row')].map((r) => [...r.children].map((b) => b.getBoundingClientRect().x))");
+    const x = await js("return all('#kenban .row').map((r) => [...r.children].map((b) => b.getBoundingClientRect().x))");
     for (const r of x) assert.ok(r.every((v, i) => !i || v < r[i - 1]), `記號が右から竝んでゐない ${r}`);
     await shot('7-kigou');
     await key('ゝ');
