@@ -731,7 +731,10 @@ pub(crate) mod setsuzoku {
         } else {
             false
         };
-        if bad {
+        if bad && w.surface == "らむ" && (617..=625).contains(&p.rcid) {
+            // 下一段の現代語（抱へ・考へ）は語が安いので、同じ罰では「歸ら｜む」に勝つてしまふ
+            SETSUZOKU_PENALTY * 2
+        } else if bad {
             SETSUZOKU_PENALTY
         } else {
             0
