@@ -21,9 +21,9 @@
 //! 付属語は直前の文節へぶら下げる。辞書に無い仮名が続く区間は
 //! **一続きで一つの文節**にする（一字づつ文節にすると、直しやうが無くなるため）。
 
-use crate::naoshi::tei;
 use crate::jisho::{self, gendai, Pos, Word, UNKNOWN_CHAR_COST};
 use crate::kyuji::to_kyuji;
+use crate::naoshi::tei;
 use crate::okuri;
 use crate::rensetsu;
 use crate::seiji::to_seiji;
@@ -1071,7 +1071,9 @@ fn michi_n(yomi: &str, n: usize) -> Vec<(i32, Vec<PathNode>)> {
                 at = tsugi;
             }
             let owari = iikiri(&path);
-            let futoi = out.first().is_some_and(|(c, _)| hiyou > c + tei!(KIRI_HABA));
+            let futoi = out
+                .first()
+                .is_some_and(|(c, _)| hiyou > c + tei!(KIRI_HABA));
             let mut kagi = sakai(&path);
             let onaji = meishi.contains(&kagi);
             let tohoi = !onaji && out.first().is_some_and(|(c, _)| hiyou > c + IIKIRI_HABA);
@@ -2661,10 +2663,7 @@ fn keishiki_meishi(segs: &mut [Bunsetsu]) {
         let Some(last) = segs[i - 1].surface().chars().last() else {
             continue;
         };
-        // 「言ふ所」「許す譯」— 動詞の連體形の尻はウ段の殘りも
-        let ushiro = crate::naoshi::soku("連體") && "ふすむぶつぐ".contains(last)
-            || crate::naoshi::soku("連體く") && last == 'く';
-        if !RENTAI.contains(last) && !ushiro {
+        if !RENTAI.contains(last) {
             continue;
         }
         let seg = &mut segs[i];
@@ -2685,19 +2684,20 @@ fn keishiki_meishi(segs: &mut [Bunsetsu]) {
     }
 }
 
-/// 補助用言 — 「て」「で」や「お〜」「ご〜」の後で補助に使ふ用言を假名で書く（送つて頂く → 送つていただく）。
-/// 規則ごとに入切して、直る文と崩れる文を見る（`kenkyu/graph/`）。
+/// 補助用言 — 「て」「で」や「お〜」「ご〜」の後で補助に使ふ用言を假名で書く（送つて頂く → 送つていただく・增えて行く →
+/// 增えていく・見て見る → 見てみる・間違ひかも知れない → 間違ひかもしれない）。
+///
+/// 出典は「公用文における漢字使用等について」（平成22年内閣訓令第1号）の 1 (2) キ（假名で書く …ていく・…ていただく・
+/// …てみる・…かもしれない）。規則を一つづつ入れて、直る文と崩れる文を見て採つた（`kenkyu/graph/`）。來る・置く は
+/// 效き目が無かつたので採らない。
 fn hojo(segs: &mut [Bunsetsu]) {
-    const HOJO: [(&str, &str, &str); 9] = [
+    const HOJO: [(&str, &str, &str); 6] = [
         ("頂", "いただ", "て頂"),
         ("戴", "いただ", "て頂"),
         ("致", "いた", "ご致"),
         ("行", "い", "て行"),
         ("見", "み", "て見"),
-        ("來", "く", "て來"),
-        ("置", "お", "て置"),
         ("知", "し", "かも知"),
-        ("行", "い", "譯行"),
     ];
     for i in 1..segs.len() {
         let cur = crate::kyuji::to_kyuji(segs[i].surface());
@@ -2719,11 +2719,10 @@ fn hojo(segs: &mut [Bunsetsu]) {
                 None => false,
             };
             ato && segs[i].yomi.starts_with(kana)
-                && crate::naoshi::soku(na)
+                && crate::naoshi::iru(na)
                 && match na {
                     "て頂" | "ご致" => te || o,
                     "かも知" => mae.ends_with("かも"),
-                    "譯行" => mae.ends_with("わけには") || mae.ends_with("譯には"),
                     _ => te,
                 }
         });
@@ -3673,6 +3672,19 @@ mod tests {
         assert_eq!(compose(&segment("ときがたつ")).chars().next(), Some('時'));
         assert_eq!(compose(&segment("いえ、ちがひます")), "いえ、違ひます");
         assert_eq!(compose(&segment("なにいつてるんだい")), "何言つてるんだい");
+    }
+
+    #[test]
+    #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
+    fn 補助用言は仮名で書く() {
+        // 踊り字（いたゞく）は開いて比べる
+        let kaku = |y: &str| crate::odoriji::hiraku_bun(&compose(&segment(y)));
+        // 公用文における漢字使用等について（平成22年内閣訓令第1号）1(2)キ の用例を正かなで
+        assert_eq!(kaku("はうこくしていただく"), "報告していただく");
+        assert_eq!(kaku("あめかもしれない"), "雨かもしれない");
+        assert_eq!(kaku("つぎのとほりである"), "次のとほりである");
+        // 本動詞の「頂く」「行く」には触らない
+        assert_eq!(kaku("がくかうへいく"), "学校へ行く");
     }
 
     #[test]

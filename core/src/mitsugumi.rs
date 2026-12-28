@@ -8,8 +8,8 @@
 //! 表は新字新かなの語で数へてあるので、候補を [`crate::shinkana::naosu`] で畳んでから引く（語の境は表の見出しを
 //! 繋いで探す。形態素解析器は要らない）。表の作り方は `scripts/gen_mitsugumi.py`。点はすべて整数で、
 //! 端末によつて選びが変はることは無い。
-use crate::naoshi::tei;
 use crate::bunsetsu::Bunsetsu;
+use crate::naoshi::tei;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -253,7 +253,11 @@ impl Hyou {
                 }
             }
             let c = text[i];
-            let shiranu = if kanji(c) { tei!(SHIRANU_KANJI) } else { tei!(SHIRANU) };
+            let shiranu = if kanji(c) {
+                tei!(SHIRANU_KANJI)
+            } else {
+                tei!(SHIRANU)
+            };
             let tsuduki = jisho && i > 0 && onaji_shurui(text[i - 1], c);
             for &(h, c) in &cur {
                 let v = if tsuduki && h == Mae::NASHI {

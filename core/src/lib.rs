@@ -19,9 +19,6 @@
 //! 挙動の一致は `core/vectors/*.json`（Python が生成する黄金ベクトル）を
 //! `cargo test` が流して機械的に検査する。
 
-#[doc(hidden)]
-
-pub mod naoshi;
 pub mod bunmyaku;
 pub mod bunsetsu;
 pub mod composer;
@@ -39,6 +36,8 @@ pub mod kehai;
 pub mod kouin;
 pub mod kyuji;
 pub mod mitsugumi;
+#[doc(hidden)]
+pub mod naoshi;
 pub mod oboe;
 pub mod odoriji;
 pub mod okuri;

@@ -5,7 +5,7 @@
 //!
 //! - 表: 1 行 `読み<TAB>期待1|期待2…[<TAB>何でも]`。比べるときは双方を旧字体へ直す
 //!   （`examples/heldout_eval.rs`・`henkan_eval.rs` と同じ数へ方）。
-//! - 差し替へ: 頭の欄が一字の印（語・費・接・組・形・則・定）なら [`yatate_core::naoshi`] の直し。讀みなら前からの形: 1 行 `読み<TAB>表記<TAB>度数<TAB>自|付<TAB>品詞ID:意味ID,…`（最後の列は空でよい）。
+//! - 差し替へ: 頭の欄が一字の印（語・費・接・組・形・拔・定）なら [`yatate_core::naoshi`] の直し。讀みなら前からの形: 1 行 `読み<TAB>表記<TAB>度数<TAB>自|付<TAB>品詞ID:意味ID,…`（最後の列は空でよい）。
 //!   品詞 ID は `kenkyu/lab.py` が `scripts/gen_jisho_tables.py` の `azookey_cids` で付ける。
 use yatate_core::{
     bunsetsu,
@@ -96,9 +96,9 @@ fn read_overlay(path: &str) -> (Vec<Line>, Naoshi) {
                 nao.keishiki.push((c[1].into(), c[2].into()));
                 continue;
             }
-            "則" => {
+            "拔" => {
                 tari(2);
-                nao.soku.insert(c[1].into());
+                nao.nuku.insert(c[1].into());
                 continue;
             }
             "定" => {

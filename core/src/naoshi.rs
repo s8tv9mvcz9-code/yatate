@@ -12,7 +12,7 @@
 //! | 接 | 右ID 左ID 增減 | 連接の費用 |
 //! | 組 | 前の語 後の語 | 慣用の言ひ囘しの組（`ssot/kanyou.tsv` と同じに效く） |
 //! | 形 | 漢字 假名 | 形式名詞の行 |
-//! | 則 | 名 | 規則の入切（[`soku`]） |
+//! | 拔 | 名 | 本體の規則を拔く（[`iru`]） |
 //! | 定 | 名 値 | 定數（[`tei!`]） |
 use crate::jisho::Word;
 
@@ -24,7 +24,7 @@ pub struct Naoshi {
     pub setsuzoku: std::collections::HashMap<(u16, u16), i32>,
     pub kumi: Vec<(String, String)>,
     pub keishiki: Vec<(String, String)>,
-    pub soku: std::collections::HashSet<String>,
+    pub nuku: std::collections::HashSet<String>,
     pub tei: std::collections::HashMap<String, i32>,
 }
 
@@ -50,9 +50,10 @@ pub fn install(n: Naoshi) -> Result<(), String> {
     IRETA.set(n).map_err(|_| "直しは一度だけ".to_string())
 }
 
-/// 規則 `na` を入れてあるか。
-pub(crate) fn soku(na: &str) -> bool {
-    ima().is_some_and(|n| n.soku.contains(na))
+/// 採つた規則 `na` が立つか。常に立つが、研究では一つづつ拔いて、どの文が崩れるかを見る。
+#[inline]
+pub(crate) fn iru(na: &str) -> bool {
+    !ima().is_some_and(|n| n.nuku.contains(na))
 }
 
 /// 定數の差し替へ。
