@@ -156,6 +156,12 @@ body[data-kunten="0"] .kt.tate { background: none; padding: 0; }
   body.koe.oshiage #obi { display: none; }
   body.koe.oshiage #hikidashi { height: 15em; }
 }
+/* 外の形の畫面では、引出しの幅だけ紙を狹める（行は左へ進むので、重ねると書いてゐる所が隱れる） */
+@media (min-width: 521px), (orientation: landscape) {
+  body.koe { --koe-haba: min(42vw, 23em); padding-left: calc(env(safe-area-inset-left) + var(--koe-haba)); }
+  body.koe #hikidashi { width: var(--koe-haba); }
+  body.koe #hikidashi > section { flex: 1; }
+}
 @media (pointer: coarse) { body.koe yatate-fude { display: none; } }
 /* 低い橫置きでは、鍵盤を下に敷くと紙が殘らないので、左に立てる */
 @media (max-height: 480px) and (orientation: landscape) {
@@ -165,7 +171,7 @@ body[data-kunten="0"] .kt.tate { background: none; padding: 0; }
   body.garasu #suri { left: 42%; }
 }
 @media (max-width: 520px) { #tsukue { padding: 16px 18px; } #obi { padding: .7em .35em; max-block-size: 7.4em; } }
-@media (max-height: 480px) { #obi { padding: .5em .35em; max-block-size: 13em; gap: .4em; } #shirase { max-inline-size: 18em; } }
+@media (max-height: 480px) { #obi { padding: .5em .35em; max-block-size: 17em; gap: .4em; } #shirase { max-inline-size: 18em; } }
 
 /* 筆の打ちかけと、紙の下に敷く台 */
 .uchikake { border-right: 1.5px solid var(--ai); }

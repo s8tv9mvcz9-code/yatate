@@ -41,7 +41,7 @@ let yogore = 0, nokoshita = 0;          // 書き換へた囘數と、殘した�
 let toki = 0, jotai = "";               // 殘した時・知らせ
 
 const kami = new Shimen($("kami"), {
-  onUtsu: (dans) => { g = { ...g, dan: dans }; kawatta(); },
+  onUtsu: (dans) => { g = { ...g, dan: dans }; if (!koeJibun) { koeAto = null; koeGuchi = koeGuchi && kami.sel; } kawatta(); },
   onTe: (shu, bun) => te(shu, bun),
   onErabu: () => miseruErabi(),
   onKimeru: () => kimeru(),
@@ -62,7 +62,13 @@ function te(shu, bun) {
   const r = K.okikaheru(g.dan, a, b, bun);
   kaeru(r.dan, r.caret);
 }
-const modosu = (d) => (d < 0 ? kami.modosu() : kami.yarinaosu());
+function modosu(d) {
+  if (d < 0) kami.modosu(); else kami.yarinaosu();
+  if (dete !== "koe") return;
+  const { b } = kami.sel;
+  kami.erabu(b, b);        // 戻すと前の選擇も甦る。解いておかないと、次の言葉が其の語を消す
+  if (koeGuchi) koeGuchi = { a: b, b };
+}
 /** 選んだ所の段ごとに f(段, s, e) を掛ける */
 function eranda(f, danGoto = false) {
   const { a, b } = kami.sel;
@@ -123,12 +129,15 @@ function miseruShirase() {
   const b = el("b", "", kansuu(ji) + "字");
   const h = new Date(toki);
   const okiba = jotai ? el("span", "ayaui", jotai) : el("span", "", yogore !== nokoshita ? "書いてゐる" : toki ? "Mac に殘した " + kansuu(h.getHours()) + "時" + (h.getMinutes() ? kansuu(h.getMinutes()) + "分" : "") : "Mac の中に殘る");
-  s.replaceChildren(b, "　四百字詰" + kansuu(mai) + "枚　", okiba, "　外へは出してゐない" + (koeTsukatta ? "（聲は聞き取りに渡した）" : ""));
+  s.replaceChildren(b, "　四百字詰" + kansuu(mai) + "枚　", okiba, "　外へは出してゐない" + (koeTsukatta ? "（聲を除く）" : ""));
 }
 const shiraseru = (t) => { jotai = t; miseruShirase(); setTimeout(() => { if (jotai === t) { jotai = ""; miseruShirase(); } }, 3500); };
 
 // ── 開く ──
 function noseru(genkou, i, r, k = false) {
+  // 前の原稿に話してゐた文を、次の原稿へ入れない
+  koeGuchi = koeAto = null;
+  if (koe && sama !== "tomari") { koeSute = true; koe.yameru(); }
   g = K.kiyomeru(genkou);
   id = i; rev = r;
   yogore = k ? 1 : 0; nokoshita = 0; toki = 0;
@@ -445,7 +454,9 @@ function koeTsunagu(k) {
     k.onTochu = (t) => { $("koe-tochu").textContent = V.totonoheru(t); };
     k.onKimari = koeIreru;
     k.onSama = (s, w) => {
+      if (koe !== k) return;            // 失敗は二度知らされる事が在る（口述は樣子と答への兩方で）
       sama = s;
+      if (s === "tomari") koeSute = false;
       if (s === "kiku") koeTsukatta = true;
       if (s === "tomari" && (w === "yurusarenai" || w === "tsukaenai")) koeTsunagu(koe.na === "claude" ? V.brauza() : null);   // 次の道か、受け欄に替へる
       if (w) shiraseru(V.wake(w));
@@ -478,17 +489,27 @@ function koeHiku(on) {
   koeMiseru();
   awaseru();
 }
+// 話した文の入る所（書き口）は、紙の選擇とは別に持つ。聞き取りの間に語を押しても選んでも動かず、止めた後に
+// 遲れて屆く文も此處へ入る。選擇へ入れると、直さうとして選んだ語を其の文が消してしまふ
+let koeGuchi = null, koeJibun = false, koeSute = false;
+/** 話す側の一手。書き手の一手（鍵盤・戻す・推敲）と分けて、書き口を數へ直す */
+const koeKaeru = (dans, caret) => { koeJibun = true; try { kaeru(dans, caret); } finally { koeJibun = false; } };
+const onajiTokoro = (x, y) => !K.hikaku(x.a, y.a) && !K.hikaku(x.b, y.b);
 /** 聞き取つた一區切りを紙へ */
 function koeIreru(nama) {
+  if (koeSute) return;
   kimeru();
-  let { a, b } = kami.sel;
+  const sel = kami.sel, { a, b } = koeGuchi || sel;
   const mae = (g.dan[a.p] || { m: "" }).m.slice(0, a.o), bun = V.totonoheru(nama, mae);
   if (!bun) return;
+  // 書き手が前の方を選んでゐれば、其の選擇は動かさない
+  const nokosu = koeGuchi && !onajiTokoro(sel, koeGuchi) && K.hikaku(sel.b, a) <= 0 ? sel : null;
   const r = K.okikaheru(g.dan, a, b, bun), c = r.caret.a || r.caret;
-  kaeru(r.dan, r.caret);
+  koeKaeru(r.dan, nokosu || r.caret);
   // 「行って」「いました」と切れて屆いても、續けて話した所までは一つの文として直す
   const tsuzuki = koeAto && a.p === koeAto.owari.p && a.o === koeAto.owari.o && mae.slice(koeAto.haji.o) === koeAto.m && !K.hikaku(a, b);
   const haji = tsuzuki ? koeAto.haji : a;
+  koeGuchi = { a: c, b: c };
   koeAto = { haji, owari: c, m: r.dan[c.p].m.slice(haji.o, c.o), nama: !fude };
   if (fude) koeNaosu(); else shiraseru("筆の支度が濟んだら、正字正かなに直す");
 }
@@ -500,13 +521,17 @@ function koeNaosu() {
   const kazu = V.kazuNaoshi(d.m).filter((h) => h.s >= haji.o && h.e <= c.o);
   const nao = miru(d.m.slice(kiri, c.o), KAKU.seikana).map((h) => ({ ...h, s: h.s + kiri, e: h.e + kiri }))
     .filter((h) => h.s >= haji.o && !mama.has(kagi(h)) && !kazu.some((x) => h.s < x.e && x.s < h.e));
-  let o = c.o, ima = d;
-  for (const h of [...kazu, ...nao].sort((x, y) => y.s - x.s)) { ima = K.naosu(ima, h.s, h.e, h.ins); o += h.ins.length - (h.e - h.s); }
-  const owari = { p: c.p, o };
-  if (ima !== d) kaeru(g.dan.with(c.p, ima), owari);
-  koeAto = { haji, owari, m: ima.m.slice(haji.o, o) };
+  const hs = [...kazu, ...nao].sort((x, y) => y.s - x.s);
+  let ima = d;
+  for (const h of hs) ima = K.naosu(ima, h.s, h.e, h.ins);
+  // 直す前の位置を、直した後の位置へ
+  const utsusu = (q) => (q.p !== c.p ? q : { p: q.p, o: q.o + hs.reduce((n, h) => n + (h.e <= q.o ? h.ins.length - (h.e - h.s) : 0), 0) });
+  const owari = utsusu(c), sel = kami.sel, moto = koeGuchi || { a: c, b: c };
+  if (ima !== d) koeKaeru(g.dan.with(c.p, ima), { a: utsusu(sel.a), b: utsusu(sel.b) });
+  koeGuchi = { a: utsusu(moto.a), b: utsusu(moto.b) };
+  koeAto = { haji, owari, m: ima.m.slice(haji.o, owari.o) };
 }
-/** 紙の語を押すと、同じ音の語を竝べる。聞き取りの間に範圍を選んだら、次の聲で消さないやうに止める */
+/** 紙の語を押すと、同じ音の語を竝べる。聞き取りの間に範圍を選んだら、直すのだと見て止める */
 function koeErabi() {
   if (dete !== "koe") return;
   if (!kami.maru && koe && sama !== "tomari") koe.yameru();
@@ -524,7 +549,14 @@ function koeErabi() {
       t.addEventListener("mousedown", nomi);
       t.onclick = () => {
         if (!g.dan[a.p] || g.dan[a.p].m.slice(x.s, x.e) !== moto) return;
-        kaeru(g.dan.with(a.p, K.naosu(g.dan[a.p], x.s, x.e, k.surface)), { p: a.p, o: x.s + k.surface.length });
+        // 替へたら話の續きへ戻る。其處に留まると、次の言葉が文の途中に入る
+        const zure = k.surface.length - (x.e - x.s);
+        const zurasu = (q) => (q.p === a.p && q.o >= x.e ? { p: q.p, o: q.o + zure } : q);
+        const ato = koeGuchi ? { a: zurasu(koeGuchi.b), b: zurasu(koeGuchi.b) } : { a: { p: a.p, o: x.s + k.surface.length }, b: { p: a.p, o: x.s + k.surface.length } };
+        koeKaeru(g.dan.with(a.p, K.naosu(g.dan[a.p], x.s, x.e, k.surface)), ato);
+        if (koeGuchi) koeGuchi = ato;
+        koeAto = null;
+        clearTimeout(koeMachi);
         box.hidden = true; kesuHikari("eranda");
       };
       return t;
@@ -535,18 +567,19 @@ $("hanasu").onclick = () => {
   if (sama !== "tomari") { koe.yameru(); return; }
   // 初めて許すと頁が開き直る所が在るので、書きかけを先に控へる
   if (yogore !== nokoshita && !kara()) O.hikae.oku(id || "atarashii", { rev, toki: Date.now(), genkou: g });
+  koeGuchi = kami.sel; koeSute = false;
   koe.hajime();
 };
-for (const b of document.querySelectorAll("[data-ireru]")) b.onclick = () => { te("ireru", b.dataset.ireru); koeAto = null; };
-$("koe-modosu").onclick = () => {
-  modosu(-1);
-  const { b } = kami.sel;
-  kami.erabu(b, b);        // 戻すと前の選擇も甦る。解いておかないと、次の言葉が其の語を消す
+for (const b of document.querySelectorAll("[data-ireru]")) b.onclick = () => {
+  if (koeGuchi && sama !== "tomari" && !onajiTokoro(kami.sel, koeGuchi)) kami.erabu(koeGuchi.a, koeGuchi.b);
+  te("ireru", b.dataset.ireru);
 };
+$("koe-modosu").onclick = () => modosu(-1);
 $("koe-kami").onclick = () => {
   const t = $("h-koe").innerText.replace(/\n+$/, "");
   t.split("\n").forEach((x, i) => { if (i) te("ireru", "\n"); koeIreru(x); });
   $("h-koe").textContent = "";
+  if (t) { koeTsukatta = true; miseruShirase(); }
 };
 $("h-koe").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $("koe-kami").click(); } });
 

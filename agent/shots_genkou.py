@@ -233,7 +233,9 @@ KOE = r"""async () => {
   const G = window.genkou, o = [], neru = (ms) => new Promise((r) => setTimeout(r, ms));
   const eq = (na, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) o.push(na + ' ' + JSON.stringify(a) + ' ≠ ' + JSON.stringify(b)); };
   const bun = () => G.g.dan.map((d) => d.m), $ = (i) => document.getElementById(i);
-  const nise = { na: 'nise', okuri: '試しの元。', hajime() { this.onSama('kiku', ''); }, yameru() { this.onSama('tomari', ''); } };
+  // 止めてから最後の文が屆くのは、本物の聞き取りと同じ
+  const nise = { na: 'nise', okuri: '試しの元。', noko: '', hajime() { this.onSama('kiku', ''); },
+    yameru() { this.onSama('matsu', ''); setTimeout(() => { if (this.noko) this.onKimari(this.noko); this.noko = ''; this.onSama('tomari', ''); }, 30); } };
   G.kaeru([G.yomuDan('')], { p: 0, o: 0 });
   document.querySelector('[data-hiku="koe"]').click();
   if (document.querySelector('[data-na="koe"]').hidden) o.push('引出しが出ない');
@@ -259,15 +261,38 @@ KOE = r"""async () => {
   G.kaeru([G.yomuDan('')], { p: 0, o: 0 });
   nise.onKimari('2026 年の 12 時に記者を待つ。');
   eq('數', bun(), ['二〇二六年の十二時に記者を待つ。']);
-  G.kami.erabu({ p: 0, o: 10 }, { p: 0, o: 12 }); await neru(300);
-  eq('選べば止まる', $('hanasu').textContent, '話す');
-  const k = [...document.querySelectorAll('#koe-kouho button')].find((b) => b.textContent === '汽車');
-  if (!k) o.push('同じ音の語が出ない ' + $('koe-kouho').textContent); else k.click();
-  eq('同じ音の語', bun(), ['二〇二六年の十二時に汽車を待つ。']);
-  $('koe-modosu').click(); eq('選び直しも一手', bun(), ['二〇二六年の十二時に記者を待つ。']);
-  document.querySelectorAll('[data-ireru]')[2].click(); eq('改行', bun(), ['二〇二六年の十二時に記者', 'を待つ。']);
-  G.kami.erabu({ p: 0, o: 11 }, { p: 0, o: 11 }); await neru(300);
+  const era = (a, b = a) => G.kami.erabu({ p: 0, o: a }, { p: 0, o: b }), k = (t) => [...document.querySelectorAll('#koe-kouho button')].find((b) => b.textContent === t);
+  // 聞いてゐる間に語を押しても、續きは話の終はりに入る
+  era(11); await neru(200);
   if ($('koe-kouho').hidden) o.push('押しただけでは候補が出ない');
+  nise.onKimari('そして 帰った。');
+  eq('押した語の途中に入らない', bun(), ['二〇二六年の十二時に記者を待つ。そして歸つた。']);
+  // 選べば止まり、遲れて屆いた文は選んだ語を消さない。替へた後は話の續きへ戻る
+  nise.noko = '雨だ。'; era(10, 12); await neru(300);
+  eq('選べば止まる', $('hanasu').textContent, '話す');
+  eq('遲れて屆いた文', bun(), ['二〇二六年の十二時に記者を待つ。そして歸つた。雨だ。']);
+  era(10, 12); await neru(200);
+  if (!k('汽車')) o.push('同じ音の語が出ない ' + $('koe-kouho').textContent); else k('汽車').click();
+  eq('同じ音の語', bun(), ['二〇二六年の十二時に汽車を待つ。そして歸つた。雨だ。']);
+  $('hanasu').click(); nise.onKimari('夜になる。');
+  eq('替へた後は續きへ', bun(), ['二〇二六年の十二時に汽車を待つ。そして歸つた。雨だ。夜になる。']);
+  document.querySelectorAll('[data-ireru]')[2].click(); eq('改行', bun(), ['二〇二六年の十二時に汽車を待つ。そして歸つた。雨だ。夜になる。', '']);
+  $('modosu').click(); nise.onKimari('朝だ。');
+  eq('帶の戻すの後', bun(), ['二〇二六年の十二時に汽車を待つ。そして歸つた。雨だ。夜になる。朝だ。']);
+  // 選んでから話せば入れ替はる。二句目からは後ろへ續く
+  nise.yameru(); await neru(80); era(10, 12); $('hanasu').click(); nise.onKimari('馬車'); nise.onKimari('と牛');
+  eq('選んでから話す', bun(), ['二〇二六年の十二時に馬車と牛を待つ。そして歸つた。雨だ。夜になる。朝だ。']);
+  // 別の原稿へ移れば、遲れて屆いた文は捨てる
+  nise.noko = '迷子の文'; G.noseru({ dan: [{ m: '別の原稿' }] }, null, 0); await neru(100);
+  eq('別の原稿に入らない', bun(), ['別の原稿']);
+  // 失敗が二度知らされても、道は一つしか下がらない
+  const warui = { na: 'claude', okuri: '', hajime() { this.onSama('tomari', 'tsukaenai'); this.onSama('tomari', 'tsukaenai'); }, yameru() {} };
+  G.koeTsunagu(warui); $('hanasu').click();
+  if ($('koe-uke').hidden !== (isSecureContext && !!(window.SpeechRecognition || window.webkitSpeechRecognition))) o.push('口述の失敗の後の道');
+  // 長く話しても、書いてゐる所が引出しに隱れない
+  G.koeTsunagu(nise); G.kaeru([G.yomuDan('')], { p: 0, o: 0 }); $('hanasu').click();
+  for (let i = 0; i < 24; i++) nise.onKimari('春は曙、やうやう白くなりゆく山際、少し明りて。');
+  nise.yameru(); await neru(300);
   return o;
 }"""
 
@@ -424,10 +449,10 @@ def tamesu(page, base, kind, tag, out, bad):
         r = page.evaluate(KOE)
         bad += [f"{tag} 話す: {b}" for b in r]
         page.wait_for_timeout(200)
-        # 話した文が引出しに隱れない（携帶の縱置きでは、引出しを紙の下に敷く）
-        kakure = page.evaluate("""() => { const G = window.genkou, r = G.kami.han({ p: 0, o: 0 }, { p: 0, o: 6 }).getBoundingClientRect(), h = document.getElementById('hikidashi').getBoundingClientRect();
-          return r.bottom > h.top && r.top < h.bottom && r.right > h.left && r.left < h.right; }""")
-        must(not kakure, "話した文が引出しに隱れる")
+        # 話した文の終はりが、引出しにも畫面の端にも隱れない
+        kakure = page.evaluate("""() => { const G = window.genkou, n = G.g.dan[0].m.length, r = G.kami.han({ p: 0, o: n - 4 }, { p: 0, o: n }).getBoundingClientRect(), h = document.getElementById('hikidashi').getBoundingClientRect(), t = document.getElementById('tsukue').getBoundingClientRect();
+          return (r.bottom > h.top && r.top < h.bottom && r.right > h.left && r.left < h.right) || r.left < t.left - 1 || r.right > t.right + 1 || r.bottom > t.bottom + 1 ? JSON.stringify([r, h, t]) : ''; }""")
+        must(not kakure, f"話した文の終はりが見えない {kakure}")
         toru(page, out / f"{tag}-g0-koe.png")
         ue = page.evaluate("""() => { const b = document.getElementById('hanasu').getBoundingClientRect(), o = [];
           if (b.left < 0 || b.top < 0 || b.right > innerWidth || b.bottom > innerHeight || b.width < 44 || b.height < 44) o.push('話すの鍵 ' + JSON.stringify(b));
