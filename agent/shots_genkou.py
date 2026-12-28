@@ -255,9 +255,9 @@ def tamesu(page, base, kind, tag, out, bad):
             break
         page.wait_for_timeout(100)
     must(tome, "棚を讀みに行かない")
-    page.unroute("**/genkou/tana")
     for t in tome:
         t.continue_()
+    page.unroute("**/genkou/tana")   # 先に外すと、留め置いた返事が勝手に流れる
     page.evaluate("() => window.genkou.hajimatta")
     must(not page.evaluate("() => document.getElementById('tsukue').inert"), "原稿が屆いても紙に打てない")
     page.evaluate("() => { window.genkou.noseru({ dan: [{ m: '' }] }, null, 0); }")
