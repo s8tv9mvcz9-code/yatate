@@ -122,6 +122,13 @@ export class Core {
       shutten: rest.filter((r) => r[0] === 'src').map((r) => [r[2], r[3] || '']),
     };
   }
+  /** 文の s〜e（同じなら其の位置）に掛かる語と、同じ音の語 {s, e, kouho: [{yomi, surface}]} */
+  onaji(bun, s, e) {
+    const at = (i) => [...bun.slice(0, i)].length, cs = [...bun];
+    const [head, ...rest] = table(this._ask(this.x.yatate_onaji, `${at(s)}\t${at(e)}\t${bun}`));
+    const moto = (i) => cs.slice(0, Number(i)).join('').length;
+    return { s: moto(head[0]), e: moto(head[1]), kouho: rest.map(([yomi, surface]) => ({ yomi, surface })) };
+  }
   bungoka(text) { return this._ask(this.x.yatate_bungoka, text); }
   /** 直した所 [{from, to, note, count}] */
   bungokaKaki(text) {

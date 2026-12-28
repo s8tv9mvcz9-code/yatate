@@ -86,6 +86,8 @@ SYSTEM = """あなたは矢立の書記（かきて）。國語を正字正か�
 - 字や仮名遣ひを論じて、直さずに見せたい形（新字体・現代仮名遣ひ・平仮名の小書き・開いた重なり・誤りの例）は ⟦ ⟧ で囲む
   （例: ⟦学⟧の正字は學。⟦思う⟧は思ふと書く）。囲みは機械が外す。ふつうの引用や台詞は囲まない。
 - 道具が返した表記を勝手に変へない。候補が幾つかあるときは文脈で選び、迷ふなら候補を示す。
+- 正字正かなで書く事と、言葉を漢語に置き換へる事は別である。日本語で使はない漢語を当てず、普段の外来語は片仮名で書く
+  （ブラウザ・ファイル・メール）。
 - 前置きや決まり文句を書かず、すぐに本題を書く。
 - 事実を知らないことは知らないと言ふ。"""
 
@@ -988,7 +990,7 @@ GENKOU_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-sr
 GENKOU_DIR = Path(__file__).with_name("genkou")
 GENKOU_FILES = {
     "genkou.css": "text/css; charset=utf-8",
-    **{n: "text/javascript; charset=utf-8" for n in ("genkou.js", "shimen.js", "katachi.js", "aozora.js", "oku.js", "kumi.js", "fudegami.js", "suikou.js", "oss/prosemirror.js")},
+    **{n: "text/javascript; charset=utf-8" for n in ("genkou.js", "shimen.js", "katachi.js", "aozora.js", "oku.js", "kumi.js", "fudegami.js", "suikou.js", "koe.js", "oss/prosemirror.js")},
     "oss/LICENSES.txt": "text/plain; charset=utf-8",
 }
 MAX_GENKOU = 8 * 1024 * 1024
@@ -1040,7 +1042,7 @@ def host_ok(host: Optional[str], extra_hosts: List[str]) -> bool:
 
 
 class Haikyuu(ThreadingHTTPServer):
-    """頁を配る server。瀏覽器は部品を並べて取りに来る。標準の待ち行列（5）では溢れた接続が切られ、
+    """頁を配る server。ブラウザは部品を並べて取りに来る。標準の待ち行列（5）では溢れた接続が切られ、
     部品が一つ欠けただけで原稿の頁が丸ごと動かなかつた。"""
     request_queue_size = 128
 

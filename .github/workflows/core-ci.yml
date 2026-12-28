@@ -227,7 +227,7 @@ jobs:
   #
   # 核の入出力は「文字を入れる／文字列を貰ふ」だけなので wasm-bindgen が要らず、
   # 道具立ては cargo と python3 だけで済む（docs/ime/web.md §2）。
-  # 頁に頭脳は無いので、変換の試験はすべて Rust 側にある。頁は配線だけを瀏覽器で見る。
+  # 頁に頭脳は無いので、変換の試験はすべて Rust 側にある。頁は配線だけをブラウザで見る。
   web-shell:
     runs-on: ubuntu-latest
     steps:
@@ -267,9 +267,9 @@ jobs:
         working-directory: web
         run: python3 check_wasm.py
 
-      # 鍵・指・紙・保存の配線は、本物の瀏覽器で打つて見る。chromedriver と node は
+      # 鍵・指・紙・保存の配線は、本物のブラウザで打つて見る。chromedriver と node は
       # ランナーに初めから在るので、入れる道具は無い。
-      - name: 頁を瀏覽器で打つ
+      - name: 頁をブラウザで打つ
         working-directory: web
         env:
           CHROME_HEADLESS: "1"

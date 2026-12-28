@@ -120,7 +120,7 @@ iPhone に合はせて 16px・safe-area の余白・`100dvh` を取る。答へ�
 - 鍵盤の web 版を組んで在れば（`./web/build.sh`）、紙の下に**筆**が載り、矢立の變換・候補・由來・文語・硝子の鍵盤で書ける。確定した漢字には打つた讀みが添ひ、版面の「總ルビ」で其のまま見せられる。端末の日本語入力で書きたい時は「筆」を押して外す。
 - 「推敲」で、新字體と現代假名遣ひの殘りを理由付きで並べ、一つづつ採るか殘すかを選ぶ。文語へ書き直す案も同じ所で見られる（筆が載つてゐる時）。
 - 「刷る」で紙（Ａ四・Ｂ五・Ａ五・Ｂ六）・柱・丁付・扉を選び、「下見」で刷り上がりを見る。PDF は刷る窓の「PDF に保存」で。綴ぢを「和裝」にすると、折つて袋綴ぢにする一丁（匡郭・版心・魚尾）で刷れる。
-- 設計と典拠は [`docs/ime/genkou.md`](../docs/ime/genkou.md)。試験は `node agent/genkou/test_genkou.mjs` と、本物の瀏覽器で打つ `agent/shots_genkou.py`（CI）。
+- 設計と典拠は [`docs/ime/genkou.md`](../docs/ime/genkou.md)。試験は `node agent/genkou/test_genkou.mjs` と、本物のブラウザで打つ `agent/shots_genkou.py`（CI）。
 
 **文机へ。** 答への吹き出しの「文机へ」で、yatate-mcp の文机（MCP Apps の View・`ui://yatate/fudezukue.html`）を
 全面の重ね窓に開く。書記は小さな MCP Apps のホストになる:
@@ -172,7 +172,7 @@ node agent/test_page.mjs        # 頁（偽の DOM と偽の fetch）
 
 Foundry は偽物（台本どほりに答へる）、yatate-mcp は本物を起こす。鍵も費用も要らない。
 
-### 見た目（本物の瀏覽器で撮る）
+### 見た目（本物のブラウザで撮る）
 
 ```bash
 pip install playwright==1.66.1 && python -m playwright install --with-deps webkit chromium
@@ -184,4 +184,4 @@ YATATE_MCP_BIN=mcp/target/debug/yatate-mcp python3 agent/shots.py --out shots
 橫置き（1180×820）、机の上（1280×800）に開き、明暗の兩方で、縱書きの問ひを打つて答へを受け、文机で原稿（縱・橫）まで
 進めて撮る。答への一つは約物の場面（くの字点 〳〵・〴〵、踊り字 ゝゞ々、二の字点 〻）で、くの字点が列の境で割れず
 二字分の高さに收まるか、原稿で二升分の一つの升に上下の半分が隙閒なく積まれるかも測る。見出し・筆・送る釦・吹き出し・文机の中身が畫面の外へはみ出せば終了符號 1。CI（MCP CI の shots）が
-毎回撮り、繪は成果物 `yatate-shots` に上がる。iPhone の切り缺き（safe-area）は瀏覽器では眞似られないので測らない。
+毎回撮り、繪は成果物 `yatate-shots` に上がる。iPhone の切り缺き（safe-area）はブラウザでは眞似られないので測らない。

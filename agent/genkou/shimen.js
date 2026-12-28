@@ -381,8 +381,10 @@ export class Shimen {
   }
   /** カーソルの所を畫面の内へ */
   miseru() {
+    const h = this.view.state.selection.head;
     let q;
-    try { q = this.view.coordsAtPos(this.view.state.selection.head); } catch { return; }
+    // Safari は段の終はりを零の矩形で返す。其の時は手前の字の端を見る
+    try { q = this.view.coordsAtPos(h); if (!(q.left || q.right || q.top || q.bottom)) q = this.view.coordsAtPos(h, -1); } catch { return; }
     const t = this.el.parentElement, w = t.getBoundingClientRect(), yohaku = 48;
     if (q.left < w.left + yohaku) t.scrollLeft -= w.left + yohaku - q.left;
     else if (q.right > w.right - 8) t.scrollLeft += q.right - w.right + 8;

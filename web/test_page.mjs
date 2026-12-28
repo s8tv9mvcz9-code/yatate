@@ -1,4 +1,4 @@
-// 頁の試験 — 本物の瀏覽器で打つて、出た字を見る。
+// 頁の試験 — 本物のブラウザで打つて、出た字を見る。
 //
 // 頭脳は核に在り `cargo test` が縛る。ここが見るのは、鍵・指・紙・保存の配線だけである。
 // W3C の WebDriver をそのまま話すので、npm の道具は要らない（CI の ubuntu には chromedriver が在る）。
@@ -127,7 +127,7 @@ async function test(name, fn) {
   catch (e) {
     failed++;
     console.log(`FAIL ${name}\n     ${e.message.split('\n').slice(0, 8).join('\n     ')}`);
-    // 手元に無い瀏覽器でも様子が分かるやうに
+    // 手元に無いブラウザでも様子が分かるやうに
     console.log('     ' + await js("const a = document.activeElement; return `焦点 ${a.id || a.nodeName}・一言 ${document.querySelector('#status')?.textContent}・中 ${a.innerHTML.slice(0, 300)}・台 ${all('#uchikake')[0]?.textContent}・候補 ${all('#cands .surface').map(e => e.textContent).slice(0, 5)}`").catch(String));
     await shot(`fail-${failed}`);
   }

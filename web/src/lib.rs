@@ -39,7 +39,7 @@ use yatate_core::henkan::{Act, Henkan, Phase};
 use yatate_core::iro;
 use yatate_core::kagi;
 use yatate_core::kehai::KeyId;
-use yatate_core::{sakubun, seiji, yakumono, yurai};
+use yatate_core::{onaji, sakubun, seiji, yakumono, yurai};
 
 /// 正字正かなで書く（文體は其の儘）。平假名の促音・拗音は竝の字、一語の中の重なりは踊り字。
 /// web の紙は縱書きなので、くの字點も使ふ。文と直した所の一覽が食ひ違はないやうに、入口は此處一つにする。
@@ -536,6 +536,18 @@ deguchi_str! {
             ]
         }));
         s.put(t)
+    }
+
+    /// 同じ音の語（聲から起こした文の直し）。`始まり\t終はり\t文`（字の位置）を受け、一行目に見附けた語の
+    /// `始まり\t終はり`、続けて一行一つ `読み\t表記`。
+    yatate_onaji(s, bun) -> usize {
+        let mut c = bun.splitn(3, '\t');
+        let mut n = || c.next().and_then(|x| x.parse().ok()).unwrap_or(0);
+        let (a, b) = (n(), n());
+        let o = onaji::hiku(c.next().unwrap_or(""), a, b);
+        let mut t = vec![format!("{}\t{}", o.hajime, o.owari)];
+        t.extend(o.kouho.iter().map(|(y, f)| format!("{y}\t{f}")));
+        s.put(t.join("\n"))
     }
 
     /// 新字体を正字へ。確定のときに核が掛けるのと同じ直し方（弁護 → 辯護）。
