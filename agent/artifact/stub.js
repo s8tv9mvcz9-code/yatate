@@ -23,5 +23,5 @@
     start:async(o)=>{kikitori.go=o;if(window.DAME){te.s({state:'idle',reason:window.DAME});throw {code:window.DAME};}te.s({state:'starting'});te.s({state:'listening'});},
     stop:async()=>{te.s({state:'finishing'});await new Promise(r=>setTimeout(r,60));if(kikitori.noko)te.f({text:kikitori.noko});kikitori.noko='';te.s({state:'idle',reason:'stopped'});}};
   window.kikitori=kikitori;
-  window.claude={use:async(n)=>n==='db'?{collection:(c)=>q(c),doc}:n==='sample'?(window.NASHI?null:sample):n==='dictation'?kikitori:n==='downloads'?{save:async(x)=>{window.dashita.push(x);return{status:'saved'};}}:null};
+  window.claude={use:async(n)=>n==='db'?{collection:(c)=>q(c),doc}:n==='sample'?(window.NASHI?null:sample):n==='dictation'?kikitori:n==='downloads'?{save:async(x)=>{if(!/\.(txt|md|json|html|pdf|png)$/.test(x.filename))throw{code:'rejected_extension'};window.dashita.push(x);return{status:'saved'};}}:null};
 })();

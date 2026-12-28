@@ -11,7 +11,7 @@ from pathlib import Path
 R, D, KOKO = Path(sys.argv[1]), Path(sys.argv[2]), Path(__file__).parent
 shutil.rmtree(D, ignore_errors=True); (D / "oss").mkdir(parents=True)
 G, W = R / "agent/genkou", R / "web/dist"
-for n in "genkou.js shimen.js katachi.js aozora.js kumi.js fudegami.js suikou.js koe.js genkou.css index.html oss/prosemirror.js oss/LICENSES.txt".split(): shutil.copyfile(G / n, D / n)
+for n in "genkou.js shimen.js katachi.js aozora.js kumi.js fudegami.js suikou.js koe.js teiri.js shiki.js shikikami.js tex.js genkou.css index.html oss/prosemirror.js oss/temml.js oss/LICENSES.txt".split(): shutil.copyfile(G / n, D / n)
 for n in "core.js fude.js kami.js kenban.js ran.js fude.css kami.css yatate.wasm".split(): shutil.copyfile(W / n, D / n)
 for n in ("oku.js", "soudan.js"): shutil.copyfile(KOKO / n, D / n)
 font = Path.home() / "yatate-fonts/I.Ming-8.10.ttf"
@@ -96,13 +96,13 @@ async function dasu(na, bun) {
 }'''),
     ('''  const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([bun], { type: "text/plain;charset=utf-8" }));
-  a.download = (g.dai || "無題").replace(/[\\\\/:*?"<>|\\s]+/g, "_") + ".txt";
+  a.download = (g.dai || "無題").replace(/[\\\\/:*?"<>|\\s]+/g, "_") + (k === "tex" ? ".tex" : ".txt");
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-};''', '''  dasu((g.dai || "無題") + ".txt", bun);
+};''', '''  dasu((g.dai || "無題") + (k === "tex" ? ".tex.txt" : ".txt"), bun);   // artifact は .tex を出させない
 };
 $("utsusu").onclick = async () => {
-  const bun = g.dan.map((d) => d.m).join("\\n");
+  const bun = honbun().slice(0, -1);
   try { await navigator.clipboard.writeText(bun); shiraseru("本文を寫した"); } catch { shiraseru("寫せなかつた。「本文だけ出す」を使ふ"); }
 };'''),
     ('$("kakite").onclick = async () => { await nokosu(); location.href = "/"; };\n', ""),
@@ -115,7 +115,7 @@ sub("genkou.js", [
 if (window.claude && window.claude.use) window.claude.use("dictation").then((d) => { if (d && sama === "tomari") koeTsunagu(new V.ClaudeKoe(d)); }, () => {});"""),
     ("fudeYobu();", """fudeYobu();
 soudan({ $, el, kansuu, shiraseru, core: () => fude && fude.core,
-  eranda: () => { const { a, b } = kami.sel; return g.dan.slice(a.p, b.p + 1).map((d, i) => d.m.slice(i ? 0 : a.o, a.p + i === b.p ? b.o : undefined)).join("\\n"); },
+  eranda: () => { const { a, b } = kami.sel; return g.dan.slice(a.p, b.p + 1).map((d, i) => hirakuBun(d, undefined, i ? 0 : a.o, a.p + i === b.p ? b.o : undefined)).join("\\n"); },
   ireru: (bun) => { const { b } = kami.sel, r = K.okikaheru(g.dan, b, b, bun); kaeru(r.dan, r.caret); } });"""),
 ])
 nokori = [f"{p.name}: {l.strip()[:80]}" for p in D.glob("*") if p.suffix in (".js", ".html", ".css") for l in p.read_text("utf-8").splitlines() if any(x in l for x in ('"/genkou', '"/ime', '"/font', "window.print", 'href="/', "location.href"))]

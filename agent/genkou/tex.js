@@ -1,0 +1,97 @@
+// TeX への書き出し。LuaLaTeX-ja の橫組みの文書にする。畫面も通信も知らない。
+//
+// 式は書き手の書いた TeX の儘出す（縱組みの字の竝びからは起こさない）。番號は紙と同じく、
+// 定理の類を通して數へる環境に任せ、參照は \ref にする。
+import { SHIKI, betsugyou } from "./katachi.js";
+import { RUI, banme } from "./teiri.js";
+import { kumu } from "./shiki.js";
+
+const NIGE = { "\\": "\\textbackslash{}", "{": "\\{", "}": "\\}", "$": "\\$", "&": "\\&", "#": "\\#", "%": "\\%", "_": "\\_",
+  "^": "\\textasciicircum{}", "~": "\\textasciitilde{}", '"': "\\textquotedbl{}", "-": "-{}", "'": "'{}", "`": "`{}", "<": "<{}", ">": ">{}" };
+/** 本文の字を逃がす */
+export const nigasu = (s) => s.replace(/[\\{}$&#%_^~"\-'`<>]/g, (c) => NIGE[c]);
+
+/**
+ * 式。書いた TeX の儘出し、LuaLaTeX で讀みの變はる所にだけ空白を挾む — 假名も命令の名の字になるので、
+ * 空白を挾まずに書いた「\toロ」は、一つの知らない命令に讀まれる。註（%）が殘つてゐれば、閉ぢる印を呑まないやうに行を改める。
+ */
+export const shiki = (x) => x.replace(/\\(?:([A-Za-z]+)(?=[^\x00-\x7f])|[A-Za-z]+|[^])/g, (m, w) => (w ? m + " " : m)) + (x.includes("%") ? "\n" : "");
+
+/** 一段の文 */
+function bun(d, na, yomi, tsukau) {
+  const han = (t) => d.s.filter((x) => x.t === t);
+  const rubi = [...han("rubi"), ...(yomi ? han("yomi").filter((y) => !han("rubi").some((r) => r.s < y.e && y.s < r.e)) : [])];
+  const at = (t, i) => d.s.find((x) => x.t === t && x.s === i);
+  const hitotsu = (i, c) => {
+    if (c === SHIKI) {
+      const x = d.s.find((y) => y.s === i && (y.t === "shiki" || y.t === "sanshou"));
+      if (!x) return "";
+      if (x.t === "sanshou") return na.has(x.k) ? `${na.get(x.k)}\\ref{${x.k}}` : "\\textbf{??}";
+      return `$${shiki(x.x)}$`;
+    }
+    const o = at("okuri", i), k = at("kaeri", i);
+    let r = nigasu(c);
+    if (o) { r += `\\okurigana{${nigasu(o.y)}}`; tsukau.add("okurigana"); }
+    if (k) { r += `\\kaeriten{${k.k}}`; tsukau.add("kaeriten"); }
+    return r;
+  };
+  /** s〜e を、内側の範圍の印を包みながら */
+  const TSUTSUMU = [["boten", (t) => { tsukau.add("bouten"); return `\\bouten{${t}}`; }], ["hidari", (t, x) => { tsukau.add("hidarigana"); return `\\hidarigana{${t}}{${nigasu(x.y)}}`; }],
+    ["rubi", (t, x) => { tsukau.add("ruby"); return `\\ruby{${t}}{${nigasu(x.y)}}`; }]];
+  const nagasu = (s, e, n) => {
+    if (n === TSUTSUMU.length) { let r = ""; for (let i = s; i < e;) { const c = String.fromCodePoint(d.m.codePointAt(i)); r += hitotsu(i, c); i += c.length; } return r; }
+    const [t, f] = TSUTSUMU[n];
+    let r = "", i = s;
+    // 掛かる所が重なつて割れる時は、内の範圍だけに掛ける（ふりがなは割れば讀みが合はないので、全て收まる時だけ）
+    for (const x of (t === "rubi" ? rubi : han(t)).filter((y) => (t === "boten" ? y.s < e && y.e > s : y.s >= s && y.e <= e)).sort((a, b) => a.s - b.s)) {
+      const a = Math.max(s, x.s), b = Math.min(e, x.e);
+      r += nagasu(i, a, n + 1) + f(nagasu(a, b, n + 1), x);
+      i = b;
+    }
+    return r + nagasu(i, e, n + 1);
+  };
+  return nagasu(0, d.m.length, 0);
+}
+
+const MACRO = {
+  ruby: "\\usepackage{luatexja-ruby}", okurigana: "\\newcommand{\\okurigana}[1]{\\textsuperscript{#1}}", kaeriten: "\\newcommand{\\kaeriten}[1]{\\textsubscript{#1}}",
+  hidarigana: "\\newcommand{\\hidarigana}[2]{#1\\textsubscript{（#2）}}", bouten: "\\newcommand{\\bouten}[1]{\\emph{#1}}",
+};
+export function texni(g) {
+  const b = banme(g.dan), na = new Map(), tsukau = new Set(), out = [];
+  for (const x of b.retsu) na.set(x.i, RUI[g.dan[x.p].r].na);
+  let ima = "";
+  const tojiru = () => { if (ima) out.push(`\\end{${ima}}`, ""); ima = ""; };
+  g.dan.forEach((d, p) => {
+    if (d.r || !b.dan[p].naka) tojiru();
+    if (d.k && p) out.push("\\clearpage", "");
+    if (d.r) {
+      ima = d.r === "shoumei" ? "proof" : d.r;
+      out.push(`\\begin{${ima}}${d.y ? `[{${ima === "proof" ? "證明（" + nigasu(d.y) + "）" : nigasu(d.y)}}]` : ""}` + (RUI[d.r].kazu ? `\\label{${d.i}}` : ""));
+    }
+    if (!d.m) { out.push(ima ? "" : "\\bigskip", ""); return; }
+    if (betsugyou(d)) {
+      const x = d.s.find((y) => y.t === "shiki").x;
+      // 別行の式の前を空けると、段が改まつて間が開き過ぎる
+      while (out.length && !out[out.length - 1]) out.pop();
+      out.push(`\\[ ${shiki(x)} \\]`, "");
+      return;
+    }
+    const t = bun(d, na, g.han.rubi === "sou", tsukau);
+    if (d.h) out.push(`\\${["", "section", "subsection", "subsubsection"][d.h]}*{${t}}`, "");
+    else if (d.c) out.push(`\\begin{flushright}${t}\\end{flushright}`, "");
+    else if (d.j) out.push(`{\\leftskip=${d.j}\\zw ${t}\\par}`, "");
+    else out.push(t, "");
+  });
+  tojiru();
+  const rui = Object.keys(RUI).filter((r) => RUI[r].kazu && g.dan.some((d) => d.r === r)), hajime = rui[0];
+  const cd = g.dan.some((d) => d.s.some((x) => x.t === "shiki" && kumu(x.x).zu));
+  return ["% 矢立の書き出し。lualatex で組む（番號と參照が落ち着くまで二度）",
+    "\\documentclass{ltjsarticle}", `\\usepackage{amsmath,amssymb,amsthm${cd ? ",amscd" : ""}}`,
+    ...Object.entries(MACRO).filter(([k]) => tsukau.has(k)).map(([, v]) => v),
+    "\\setlength{\\parindent}{0pt}", "\\theoremstyle{definition}",
+    ...rui.map((r) => (r === hajime ? `\\newtheorem{${r}}{${RUI[r].na}}` : `\\newtheorem{${r}}[${hajime}]{${RUI[r].na}}`)),
+    "\\renewcommand{\\proofname}{證明}",
+    ...(g.dai ? [`\\title{${nigasu(g.dai)}}`, `\\author{${nigasu(g.saku)}}`, "\\date{}"] : []),
+    "\\begin{document}", ...(g.dai ? ["\\maketitle"] : []), "", ...out, "\\end{document}", ""].join("\n");
+}
