@@ -8,7 +8,7 @@ import { zunoKata } from "./shikikami.js";
 import { texni, nigasu } from "./tex.js";
 import { wariate } from "./kumi.js";
 import { danNode, nodeDan } from "./shimen.js";
-import { MIHON } from "./mihon_gokou.js";
+import { MIHON } from "./test_mihon.js";
 
 // ── 式の組み ── 返り點は [] 、右肩は ^ 、右下は _ 、總和の範圍は《》
 const KUMI = {

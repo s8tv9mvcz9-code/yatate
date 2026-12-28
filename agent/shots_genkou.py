@@ -299,8 +299,8 @@ KOE = r"""async () => {
 }"""
 
 
-# 數學書 — 式・可換圖式・定理の番號と參照。見本は五項補題の一節（agent/genkou/mihon_gokou.js）
-SUUGAKU = "async () => {\n" + (HERE / "genkou" / "mihon_gokou.js").read_text("utf-8").replace("export const MIHON", "const MIHON") + r"""
+# 數學書 — 式・可換圖式・定理の番號と參照。見本は五項補題の一節（agent/genkou/test_mihon.js）
+SUUGAKU = "async () => {\n" + (HERE / "genkou" / "test_mihon.js").read_text("utf-8").replace("export const MIHON", "const MIHON") + r"""
   const G = window.genkou, o = [], neru = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (i) => document.getElementById(i), k = $('kami');
   const eq = (na, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) o.push(na + ' ' + JSON.stringify(a) + ' ≠ ' + JSON.stringify(b)); };
   const osu = (s) => document.querySelector(s).click();
