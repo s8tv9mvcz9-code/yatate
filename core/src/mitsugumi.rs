@@ -31,6 +31,9 @@ const HIYOU_CAP: i32 = 12 * 256;
 const KAHERU: i32 = 5000;
 /// 一番安い切り方から動かす費用。切り方の違ひは道の費用にもう出てゐるので、同音の語を替へる時より小さい。
 const KIRI_KAHERU: i32 = 500;
+/// 用言で言ひ切る道の、一番安い道との費用の差の頭打ち。意味の組の當て推量（雨と北・方角と天氣）で開いた差に、
+/// 「雨は來た」が負けないやうにする。
+const IIKIRI_CAP: i32 = 1600;
 /// 表に無い字の費用（刻み）。漢字とそれ以外。
 const SHIRANU_KANJI: i32 = 208;
 const SHIRANU: i32 = 176;
@@ -205,6 +208,17 @@ impl Hyou {
         c + self.sagari1(h.go) + self.d[self.atai + w as usize * 2] as i32
     }
 
+    /// `h` で文が終はる費用。句點を打つてゐなくても、打つた時の費用の方が安ければ其方を採る。
+    ///
+    /// 本文の文は「。」で終はるので、表では「た。」が安く、「た」の直後の文末は見出しの樣に稀（二桁ほど高い）。
+    /// 打たれた儘の形だけで數へると、「。」を打たない人の「雨は來た」が「雨は北」に負ける。
+    fn owari(&self, h: Mae) -> i32 {
+        let sonomama = self.hiyou(h, BUNMATSU);
+        self.go("。").map_or(sonomama, |maru| {
+            sonomama.min(self.hiyou(h, maru) + self.hiyou(self.tsugi(h, maru), BUNMATSU))
+        })
+    }
+
     /// `h` の後に語 `w` を置いた後の姿。
     fn tsugi(&self, h: Mae, w: u32) -> Mae {
         let futatsu = (h.go != NASHI)
@@ -351,13 +365,13 @@ fn kanji(c: char) -> bool {
 /// 文節ごとの候補を、文として続きのよいものへ選び直す。一文節だけのときは続きが無いので触らない。
 pub fn erabu(segs: &mut [Bunsetsu]) {
     if segs.len() > 1 {
-        ten(segs, &mut Oboe::default());
+        ten(segs, None, &mut Oboe::default());
     }
 }
 
 /// [`erabu`] と同じに選び直し、文としての點（小さいほど良い）を返す。一文節だけなら選び直さずに點だけを付ける。
 /// 表が無ければ何もしない。
-fn ten(segs: &mut [Bunsetsu], oboe: &mut Oboe) -> Option<i32> {
+fn ten(segs: &mut [Bunsetsu], yougen: Option<usize>, oboe: &mut Oboe) -> Option<i32> {
     let hyou = Hyou::new(DATA)?;
     let hitotsu = segs.len() < 2;
     // 道: 姿・費用・（前の道, この文節で選んだ候補）
@@ -379,15 +393,9 @@ fn ten(segs: &mut [Bunsetsu], oboe: &mut Oboe) -> Option<i32> {
             .unwrap_or(0);
         let ima = kanji_dake(seg.surface());
         let kata = kata_nagasa(seg.surface());
-        // 助詞に續く言ひ切りの用言（花が咲く・朝に待つ）を、送り假名の無い漢字だけの語（作・松）へは替へない
-        let iikiri = i > 0
-            && (i + 1 == segs.len() || segs[i + 1].yomi.starts_with('。'))
-            && segs[i - 1]
-                .surface()
-                .ends_with(['が', 'を', 'に', 'へ', 'で'])
-            && !ima.is_empty()
-            && seg.surface().chars().any(kanji)
-            && !seg.surface().ends_with(kanji);
+        // 用言で言ひ切る道（朝に待つ・氷は張る）の文末を、送り假名の無い漢字だけの語（松・春）へ替へない。
+        // 字面では見ない——度數の表が假名（はる）へ直した後でも、道は用言のまま
+        let iikiri = Some(i) == yougen;
         let mut nx: Vec<(Mae, i32, usize, usize)> = Vec::new();
         for &k in &kouho {
             let c = &seg.candidates[k];
@@ -437,30 +445,42 @@ fn ten(segs: &mut [Bunsetsu], oboe: &mut Oboe) -> Option<i32> {
         michi = nx.iter().map(|e| (e.0, e.1)).collect();
         ato.push(nx.iter().map(|e| (e.2, e.3)).collect());
     }
-    let (saigo, mut m) = michi
+    let ((mut saigo, h), mut m) = michi
         .iter()
         .enumerate()
         .map(|(m, &(h, t))| ((t + hyou.hiyou(h, BUNMATSU) * OMOSA, h), m))
         .min()?;
+    if yougen.is_some() {
+        saigo += (hyou.owari(h) - hyou.hiyou(h, BUNMATSU)) * OMOSA;
+    }
     for (seg, a) in segs.iter_mut().zip(&ato).rev() {
         let (mae, k) = a[m];
         seg.chosen = k;
         m = mae;
     }
-    Some(saigo.0)
+    Some(saigo)
 }
 
-/// 切り方の違ふ組み方（道の費用, 文節）を、道の費用と三つ組の點で比べて一つ選び、同音の語も選び直す。
+/// 組み方: 道の費用・文節・用言で言ひ切る道なら其の用言の文節の番號。
+pub type Kumi = (i32, Vec<Bunsetsu>, Option<usize>);
+
+/// 切り方の違ふ組み方を、道の費用と三つ組の點で比べて一つ選び、同音の語も選び直す。
 /// 先頭（規則だけで一番安い組み方）から動かすには [`KIRI_KAHERU`] を拂ふ。
-pub fn kiri(kumi: Vec<(i32, Vec<Bunsetsu>)>) -> Vec<Bunsetsu> {
+pub fn kiri(kumi: Vec<Kumi>) -> Vec<Bunsetsu> {
     let yasui = kumi.first().map_or(0, |k| k.0);
     let mut ichi: Option<(i32, Vec<Bunsetsu>)> = None;
     let mut oboe = Oboe::default();
-    for (i, (c, mut segs)) in kumi.into_iter().enumerate() {
-        let Some(t) = ten(&mut segs, &mut oboe) else {
+    for (i, (c, mut segs, yougen)) in kumi.into_iter().enumerate() {
+        let Some(t) = ten(&mut segs, yougen, &mut oboe) else {
             return segs;
         };
-        let t = t + (c - yasui) * HIYOU / 256 + if i == 0 { 0 } else { KIRI_KAHERU };
+        // 用言で言ひ切る道は、名詞で終はる道と切り方が同じなので、切り方を動かす費用は拂はない
+        let (sa, kaheru) = match (i, yougen) {
+            (0, _) => (0, 0),
+            (_, Some(_)) => ((c - yasui).min(IIKIRI_CAP), 0),
+            _ => (c - yasui, KIRI_KAHERU),
+        };
+        let t = t + sa * HIYOU / 256 + kaheru;
         if ichi.as_ref().map_or(true, |(k, _)| t < *k) {
             ichi = Some((t, segs));
         }
