@@ -244,13 +244,22 @@ def tamesu(page, base, kind, tag, out, bad):
             bad.append(f"{tag}: {what}")
 
     # 前の原稿が屆くのが遲くても、屆くまでは紙に打てず、打つた字が後から消されない
-    page.route("**/genkou/tana", lambda r: (page.wait_for_timeout(600), r.continue_()))
+    # （返事を手元に留め置き、見終はつてから渡す。時間で遲らせると、遲い機械では見る前に屆く）
+    tome = []
+    page.route("**/genkou/tana", tome.append)
     page.goto(base + "/genkou")
     page.wait_for_function("() => !!window.genkou")
     must(page.evaluate("() => document.getElementById('tsukue').inert"), "原稿が屆く前の紙に打ててしまふ")
+    for _ in range(100):
+        if tome:
+            break
+        page.wait_for_timeout(100)
+    must(tome, "棚を讀みに行かない")
+    for t in tome:
+        t.continue_()
+    page.unroute("**/genkou/tana")   # 先に外すと、留め置いた返事が勝手に流れる
     page.evaluate("() => window.genkou.hajimatta")
     must(not page.evaluate("() => document.getElementById('tsukue').inert"), "原稿が屆いても紙に打てない")
-    page.unroute("**/genkou/tana")
     page.evaluate("() => { window.genkou.noseru({ dan: [{ m: '' }] }, null, 0); }")
     # 打つ
     page.locator("#dai").click()
@@ -340,6 +349,20 @@ def tamesu(page, base, kind, tag, out, bad):
             uchi: c.left >= 0 && c.top >= 0 && c.right <= innerWidth && c.bottom <= innerHeight }; }""")
         must(iro == {"ji": "の", "kado": "rgb(163, 35, 44)", "uchi": True}, f"星が見えない {iro}")
         must(page.evaluate("() => window.genkou.fude.core.yomi") == "の", "な の鍵で星をなぞつて の")
+        # 主の切り替への鍵は かな と 記號 だけで、英數は記號の面の脇。記號は一番目が右端
+        MENKEY = "() => [...window.genkou.fude.root.querySelectorAll('#kenban .bottom .men')].map((b) => b.textContent)"
+        must(page.evaluate(MENKEY) == ["記號"], f"かなの面の切り替への鍵 {page.evaluate(MENKEY)}")
+        kagi("記號")
+        must(page.evaluate(MENKEY) == ["かな", "英數"], f"記號の面の切り替への鍵 {page.evaluate(MENKEY)}")
+        dan = page.evaluate("() => [...window.genkou.fude.root.querySelectorAll('#kenban .row')].map((r) => [...r.children].map((b) => b.getBoundingClientRect().x))")
+        must(len(dan) == 4 and all(b < a for r in dan for a, b in zip(r, r[1:])), f"記號が右から竝んでゐない {dan}")
+        # 數は縱に組む。一番右の列が上から 1 2 3 で、最後の段まで列が揃ふ
+        kagi("英數")
+        kagi("數字")
+        suu = page.evaluate("""() => [...window.genkou.fude.root.querySelectorAll('#kenban .row')].map((r) => [...r.children].map((b) => [b.textContent, Math.round(b.getBoundingClientRect().x)]))""")
+        must([r[0][0] for r in suu[:3]] == ["1", "2", "3"] and all(abs(a[1] - b[1]) < 2 for r in suu[1:] for a, b in zip(suu[0], r)),
+             f"數が縱に揃はない {suu}")
+        kagi("かな")
         page.evaluate("() => { const G = window.genkou; G.fude.commit(); G.kaeru([G.yomuDan('')], { p: 0, o: 0 }); G.kami.view.focus(); }")
         for k in ("KeyD", "KeyG"):
             page.keyboard.press(k)

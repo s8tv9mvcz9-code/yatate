@@ -216,6 +216,8 @@ final class KeyboardStateTests: XCTestCase {
         f.attach(s)
         s.tap("か", from: .gyo("か"))
         s.switchMen()
+        XCTAssertEqual(s.men, .kigou, "かなの次は記號")
+        s.switchMen(to: s.men.waki)
         XCTAssertEqual(s.men, .eisu)
         s.shift = true
         s.typeChar("a")
@@ -241,7 +243,7 @@ final class KeyboardStateTests: XCTestCase {
 
     func testKigouPagesComeFromTheCore() {
         let men = Kigou.men
-        XCTAssertEqual(men.map(\.name), ["約物", "記號", "數", "半角"])
+        XCTAssertEqual(men.map(\.name), ["約物", "記號", "數", "算用", "半角"])
         XCTAssertTrue(men.allSatisfy { $0.rows.count == 4 }, "どの頁も四段（鍵盤の高さを変へない）")
         let yakumono = men[0].rows.flatMap { $0 }
         for s in ["、", "。", "「", "」", "ゝ", "ゞ", "〳〵", "〴〵", "々", "〻"] {
@@ -251,7 +253,6 @@ final class KeyboardStateTests: XCTestCase {
 
     func testKigouPageKeyCyclesAndResets() {
         let s = KeyboardState()
-        s.switchMen()
         s.switchMen()
         XCTAssertEqual(s.men, .kigou)
         XCTAssertEqual(s.kigouPage, 0, "記号の面は約物から")
@@ -264,9 +265,26 @@ final class KeyboardStateTests: XCTestCase {
         s.nextKigouPage()
         s.switchMen()
         s.switchMen()
-        s.switchMen()
         XCTAssertEqual(s.men, .kigou)
         XCTAssertEqual(s.kigouPage, 0, "面を出入りすれば一頁目へ戻る")
+    }
+
+    func testMainKeyOnlySwapsKanaAndKigou() {
+        XCTAssertEqual(Men.kana.next, .kigou)
+        XCTAssertEqual(Men.kigou.next, .kana)
+        XCTAssertEqual(Men.eisu.next, .kana)
+        XCTAssertNil(Men.kana.waki, "かなの面に英數の鍵を出さない")
+        XCTAssertEqual(Men.kigou.waki, .eisu)
+        XCTAssertEqual(Men.eisu.waki, .kigou)
+    }
+
+    func testSuujiKeyOpensHalfWidthDigits() {
+        let s = KeyboardState()
+        s.switchMen(to: .eisu)
+        s.openSuuji()
+        XCTAssertEqual(s.men, .kigou)
+        XCTAssertEqual(s.kigouRows.prefix(3).map { $0[0] }, ["1", "2", "3"], "一番目の列を上から下へ")
+        XCTAssertEqual(s.men.waki, .eisu, "一押しで英數へ戾れる")
     }
 
     func testConversionOffersOdorijiSpellings() {

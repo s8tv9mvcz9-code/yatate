@@ -40,15 +40,15 @@ extension View {
     }
 }
 
-/// 英数の面の並び（QWERTY）。
+/// 英数の面の並び（QWERTY）。數字は縱に組むので、算用數字の頁に在る。最後の段は機能の鍵だけ。
 private let eisuRows: [[String]] = [
-    ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
     ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
     ["a", "s", "d", "f", "g", "h", "j", "k", "l", "-"],
     ["z", "x", "c", "v", "b", "n", "m", ",", ".", "?"],
+    [],
 ]
 
-// 記号の面の並びは核の表（core/src/yakumono.rs → Kigou.men）を描く。頁は 約物・記号・数・半角。
+// 記号の面の並びは核の表（core/src/yakumono.rs → Kigou.men）を描く。頁は 約物・記号・数・算用・半角。
 // 一頁目の約物のうち仮名の踊り字は打ちかけの読みへ積むので、「こ ゝ ろ」と打てば「心」へ変換できる
 // （核の core/src/odoriji.rs・國語の規則表の「踊り字」）。
 
@@ -358,29 +358,34 @@ struct FutakudariView: View {
         .frame(width: 64)
     }
 
-    // 英数・記号の面 — 四段十列。最下段の左に ⇧（英数）か頁の鍵（記号）、右端に ⌫ を置く。
+    // 英数・記号の面 — 四段十列。最下段の一番目に ⇧（英数）か頁の鍵（記号、次の頁の名）、終はりに ⌫ を置く。
+    // 記号は一番目を右端に置き、右から左へ竝べる。英数は QWERTY のまま左から。鍵盤の高さは変へない。
     private func gridPanel(_ rows: [[String]], shiftable: Bool) -> some View {
         VStack(spacing: 5) {
             ForEach(Array(rows.enumerated()), id: \.offset) { r, row in
+                let last = r == rows.count - 1
                 HStack(spacing: 4) {
-                    if shiftable && r == rows.count - 1 {
+                    if last && shiftable {
                         functionKey(state.shift ? "⇪" : "⇧", id: nil) { state.shift.toggle() }
+                        functionKey("數字", id: nil) { state.openSuuji() }
                     }
-                    // 記号の面は最下段の左に頁を替へる鍵（次の頁の名）。鍵盤の高さは変へない
-                    if !shiftable && r == rows.count - 1 {
-                        functionKey(state.nextKigouLabel, id: nil) { state.nextKigouPage() }
-                    }
-                    ForEach(row, id: \.self) { ch in
+                    if last && !shiftable { gridErase }
+                    ForEach(shiftable ? row : row.reversed(), id: \.self) { ch in
                         functionKey(shiftable && state.shift ? ch.uppercased() : ch, id: nil) {
                             state.typeChar(ch)
                         }
                     }
-                    if r == rows.count - 1 {
-                        RepeatKey(label: "⌫", scheme: scheme, zome: zome) { state.delete() }
+                    if last && !shiftable {
+                        functionKey(state.nextKigouLabel, id: nil) { state.nextKigouPage() }
                     }
+                    if last && shiftable { gridErase }
                 }
             }
         }
+    }
+
+    private var gridErase: some View {
+        RepeatKey(label: "⌫", scheme: scheme, zome: zome) { state.delete() }
     }
 
     // 下の段 — 地球儀（要る時だけ）・面の切り替へ・空白・改行。
@@ -391,8 +396,13 @@ struct FutakudariView: View {
                 functionKey("🌐", id: nil) { state.onGlobe() }
                     .frame(width: 52)
             }
-            functionKey(state.men.nextLabel, id: nil) { state.switchMen() }
+            functionKey(state.men.next.label, id: nil) { state.switchMen() }
                 .frame(width: 64)
+            // 英數は主の切り替へに入れず、記號の面の脇から出し入れする
+            if let waki = state.men.waki {
+                functionKey(waki.label, id: nil) { state.switchMen(to: waki) }
+                    .frame(width: 48)
+            }
             functionKey(state.isEmpty ? "空白" : (state.converting ? "次候補" : "變換"), id: nil) {
                 state.space()
             }
