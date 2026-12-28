@@ -106,7 +106,6 @@ $("utsusu").onclick = async () => {
   try { await navigator.clipboard.writeText(bun); shiraseru("本文を寫した"); } catch { shiraseru("寫せなかつた。「本文だけ出す」を使ふ"); }
 };'''),
     ('$("kakite").onclick = async () => { await nokosu(); location.href = "/"; };\n', ""),
-    ("fudeYobu();\nhajime();", '$("tsukue").inert = $("obi").inert = true;\nconst hajimatta = hajime().finally(() => { $("tsukue").inert = $("obi").inert = false; });\nfudeYobu();'),
 ])
 sub("genkou.js", [
     ('import { miru, kagi } from "./suikou.js";', 'import { miru, kagi } from "./suikou.js";\nimport { soudan } from "./soudan.js";'),

@@ -243,8 +243,14 @@ def tamesu(page, base, kind, tag, out, bad):
         if not ok:
             bad.append(f"{tag}: {what}")
 
+    # 前の原稿が屆くのが遲くても、屆くまでは紙に打てず、打つた字が後から消されない
+    page.route("**/genkou/tana", lambda r: (page.wait_for_timeout(600), r.continue_()))
     page.goto(base + "/genkou")
-    page.locator("#kami p").first.wait_for()
+    page.wait_for_function("() => !!window.genkou")
+    must(page.evaluate("() => document.getElementById('tsukue').inert"), "原稿が屆く前の紙に打ててしまふ")
+    page.evaluate("() => window.genkou.hajimatta")
+    must(not page.evaluate("() => document.getElementById('tsukue').inert"), "原稿が屆いても紙に打てない")
+    page.unroute("**/genkou/tana")
     page.evaluate("() => { window.genkou.noseru({ dan: [{ m: '' }] }, null, 0); }")
     # 打つ
     page.locator("#dai").click()
@@ -437,7 +443,8 @@ def tamesu(page, base, kind, tag, out, bad):
     mae = page.evaluate(GENKOU)
     must(page.evaluate("() => !!window.genkou.id"), "Mac に殘らない: " + page.evaluate("() => window.genkou.jotai"))
     page.goto(base + "/genkou")
-    page.wait_for_timeout(500)
+    page.wait_for_function("() => !!window.genkou")
+    page.evaluate("() => window.genkou.hajimatta")
     must(page.evaluate(GENKOU) == mae, "開き直すと違ふ")
     page.locator('[data-hiku="tana"]').click()
     page.wait_for_timeout(300)
