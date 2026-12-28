@@ -35,6 +35,7 @@ button[aria-pressed="true"], button[aria-expanded="true"] { background: var(--su
 #dai { flex: none; font: 600 18px/1.3 var(--mincho); letter-spacing: .12em; outline: none; max-inline-size: 13em; min-inline-size: 4em;
        overflow: hidden; white-space: nowrap; padding: .2em 0; }
 #dai:empty::before { content: "題を書く"; color: var(--usu); font-weight: 400; }
+#obi button.omo { background: var(--ai); border-color: var(--ai); color: var(--kami); }
 #obi button { flex: none; padding: .7em .32em; letter-spacing: .12em; white-space: nowrap; }
 #shirase { flex: none; font-size: 11.5px; line-height: 1.5; color: var(--usu); letter-spacing: .04em; max-inline-size: 24em; }
 #shirase b { color: var(--sumi); font-weight: 600; }
@@ -113,6 +114,15 @@ body[data-kunten="0"] .kt.tate { background: none; padding: 0; }
 #tana-retsu button.gen small { display: inline; margin-inline-start: .9em; font: 11px var(--gothic); opacity: .75; }
 #tana-retsu .gyou { flex-wrap: nowrap; }
 
+/* 話す */
+#hikidashi #hanasu { font: 600 20px/1.2 var(--mincho); letter-spacing: .3em; padding: 1em .7em; min-inline-size: 6em; }
+#hikidashi #hanasu[aria-pressed="true"] { background: var(--shu); border-color: var(--shu); }
+#hikidashi [data-ireru], #hikidashi #koe-modosu { min-inline-size: 3em; min-block-size: 2.9em; }
+#hikidashi [data-ireru] { font-family: var(--mincho); font-size: 17px; }
+#koe-tochu { margin: 0; font: 17px/1.8 var(--mincho); color: var(--usu); max-inline-size: 26em; }
+#koe-tochu:empty { display: none; }
+#h-koe { white-space: pre-wrap; overflow: auto; inline-size: 16em; max-inline-size: 100%; min-block-size: 4.6em; max-block-size: 9em; }
+#hikidashi #koe-kouho button { font: 17px/1.4 var(--mincho); min-block-size: 2.4em; }
 #suikou-retsu { display: flex; flex-direction: column; gap: .5em; }
 #suikou-retsu .nao { flex-wrap: nowrap; }
 #suikou-retsu .nao > button:not(.gen) { flex: none; white-space: nowrap; }
@@ -135,6 +145,18 @@ body[data-kunten="0"] .kt.tate { background: none; padding: 0; }
   body.garasu #dai { max-inline-size: 100%; font-size: 16px; }
   body.garasu #shirase { max-inline-size: 100%; }
 }
+/* 話す間も同じ。引出しは紙の下に敷き（高さは genkou.js の awaseru が引く）、使はない筆の台は疊む */
+@media (max-width: 520px) and (orientation: portrait) {
+  body.koe { flex-direction: column; }
+  body.koe #obi { flex-direction: column; flex-wrap: nowrap; justify-content: flex-start; align-items: flex-start; width: 100%; max-block-size: none; height: 7.6em; overflow-x: auto; overflow-y: hidden;
+                  padding: .4em .7em; border-left: none; border-bottom: 1px solid var(--waku); }
+  body.koe #dai { max-inline-size: 100%; font-size: 16px; }
+  body.koe #shirase { max-inline-size: 100%; }
+  body.koe #hikidashi { height: min(42%, 23em); inset-block-end: calc(max(env(safe-area-inset-bottom), var(--fude-takasa, 0px)) + var(--oshiage, 0px)); }
+  body.koe.oshiage #obi { display: none; }
+  body.koe.oshiage #hikidashi { height: 15em; }
+}
+@media (pointer: coarse) { body.koe yatate-fude { display: none; } }
 /* 低い橫置きでは、鍵盤を下に敷くと紙が殘らないので、左に立てる */
 @media (max-height: 480px) and (orientation: landscape) {
   body.garasu { --fude-takasa: 0px; padding-left: 42%; }

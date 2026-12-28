@@ -229,6 +229,49 @@ async () => {
 NAGAI = [WABUN[0], WABUN[1] * 9, *(WABUN[1:3] * 4), "夏［＃「夏」は中見出し］", WABUN[2] * 12, "［＃改丁］" + KANBUN[0], *KANBUN[1:], "".join(KANBUN) * 5, WABUN[4]]
 
 
+KOE = r"""async () => {
+  const G = window.genkou, o = [], neru = (ms) => new Promise((r) => setTimeout(r, ms));
+  const eq = (na, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) o.push(na + ' ' + JSON.stringify(a) + ' ≠ ' + JSON.stringify(b)); };
+  const bun = () => G.g.dan.map((d) => d.m), $ = (i) => document.getElementById(i);
+  const nise = { na: 'nise', okuri: '試しの元。', hajime() { this.onSama('kiku', ''); }, yameru() { this.onSama('tomari', ''); } };
+  G.kaeru([G.yomuDan('')], { p: 0, o: 0 });
+  document.querySelector('[data-hiku="koe"]').click();
+  if (document.querySelector('[data-na="koe"]').hidden) o.push('引出しが出ない');
+  G.koeTsunagu(null);
+  if ($('koe-uke').hidden || !$('hanasu').hidden) o.push('聞き取れない所で受け欄が出ない');
+  $('h-koe').textContent = 'ただの紙だ。'; $('koe-kami').click();
+  eq('受け欄から', bun(), ['たゞの紙だ。']); eq('受け欄が空く', $('h-koe').textContent, '');
+  G.kaeru([G.yomuDan('')], { p: 0, o: 0 });
+  G.koeTsunagu(nise);
+  $('hanasu').click();
+  eq('聞いてゐる鍵', $('hanasu').textContent, '止める');
+  nise.onTochu('私は 学校');
+  eq('途中は紙に入れない', bun(), ['']); eq('途中を見せる', $('koe-tochu').textContent, '私は学校');
+  nise.onTochu(''); nise.onKimari('私は 学校へ行って');
+  eq('一區切り', bun(), ['私は學校へ行つて']);
+  nise.onKimari('いました。');
+  eq('切れて屆いた文', bun(), ['私は學校へ行つてゐました。']);
+  $('koe-modosu').click(); eq('戻す一つで聞き取つた儘', bun(), ['私は學校へ行つていました。']);
+  $('koe-modosu').click(); eq('戻す二つで無かつた事に', bun(), ['私は學校へ行つて']);
+  G.kaeru([G.yomuDan('')], { p: 0, o: 0 });
+  nise.onKimari('iPhone を持って A4 の紙を 3.5 枚、1,200 円で買う');
+  eq('英字と小數', bun(), ['iPhoneを持つてA4の紙を3.5枚、千二百圓で買ふ']);
+  G.kaeru([G.yomuDan('')], { p: 0, o: 0 });
+  nise.onKimari('2026 年の 12 時に記者を待つ。');
+  eq('數', bun(), ['二〇二六年の十二時に記者を待つ。']);
+  G.kami.erabu({ p: 0, o: 10 }, { p: 0, o: 12 }); await neru(300);
+  eq('選べば止まる', $('hanasu').textContent, '話す');
+  const k = [...document.querySelectorAll('#koe-kouho button')].find((b) => b.textContent === '汽車');
+  if (!k) o.push('同じ音の語が出ない ' + $('koe-kouho').textContent); else k.click();
+  eq('同じ音の語', bun(), ['二〇二六年の十二時に汽車を待つ。']);
+  $('koe-modosu').click(); eq('選び直しも一手', bun(), ['二〇二六年の十二時に記者を待つ。']);
+  document.querySelectorAll('[data-ireru]')[2].click(); eq('改行', bun(), ['二〇二六年の十二時に記者', 'を待つ。']);
+  G.kami.erabu({ p: 0, o: 11 }, { p: 0, o: 11 }); await neru(300);
+  if ($('koe-kouho').hidden) o.push('押しただけでは候補が出ない');
+  return o;
+}"""
+
+
 def toru(page, michi):
     page.screenshot(path=str(michi))
     # 成果物を取りに行けない所からも見られるやう、名の合ふ繪は小さくして記錄（log）にも出す
@@ -377,6 +420,22 @@ def tamesu(page, base, kind, tag, out, bad):
         page.keyboard.insert_text("x")
         g = page.evaluate(GENKOU)
         must([d["m"] for d in g["dan"]] == ["ほしx"], f"筆を通らない字 {g['dan']}")
+        # 話す — 聲の元を僞物に替へ、屆いた文の入り方・戻し方・同じ音の語を見る
+        r = page.evaluate(KOE)
+        bad += [f"{tag} 話す: {b}" for b in r]
+        page.wait_for_timeout(200)
+        # 話した文が引出しに隱れない（携帶の縱置きでは、引出しを紙の下に敷く）
+        kakure = page.evaluate("""() => { const G = window.genkou, r = G.kami.han({ p: 0, o: 0 }, { p: 0, o: 6 }).getBoundingClientRect(), h = document.getElementById('hikidashi').getBoundingClientRect();
+          return r.bottom > h.top && r.top < h.bottom && r.right > h.left && r.left < h.right; }""")
+        must(not kakure, "話した文が引出しに隱れる")
+        toru(page, out / f"{tag}-g0-koe.png")
+        ue = page.evaluate("""() => { const b = document.getElementById('hanasu').getBoundingClientRect(), o = [];
+          if (b.left < 0 || b.top < 0 || b.right > innerWidth || b.bottom > innerHeight || b.width < 44 || b.height < 44) o.push('話すの鍵 ' + JSON.stringify(b));
+          if (document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) !== document.getElementById('hanasu')) o.push('話すの鍵が隱れてゐる');
+          return o; }""")
+        must(not ue, f"話すの引出し {ue}")
+        page.locator('#hikidashi section:not([hidden]) .tojiru').click()
+        must(page.evaluate("() => window.genkou.fude.garasu") is False, "話す前の鍵盤の樣子に戻らない")
         # 推敲 — 理由を添へて擧げ、殘す・採る・一手で戻す
         page.evaluate("""() => { const G = window.genkou; G.kaeru(["私は学校《がくかう》へ行っていた。「今日はいい天気だと思います」と言った。", "国は変わらない。シャツもただの布だ。"].map((x) => G.yomuDan(x)), { p: 0, o: 0 }); }""")
         page.locator('[data-hiku="suikou"]').click()
@@ -503,6 +562,7 @@ def main(argv=None) -> int:
                     if mobile:
                         opts.update(is_mobile=True, has_touch=True)
                     ctx = browser.new_context(**opts)
+                    ctx.add_init_script("localStorage.setItem('yatate/genkou/koe', '0')")   # 話す引出しは KOE で試す
                     page = ctx.new_page()
                     page.set_default_timeout(8000)
                     page.on("pageerror", lambda e, t=tag: bad.append(f"{t}: 腳本の誤り {e}"))

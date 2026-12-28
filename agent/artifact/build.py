@@ -11,7 +11,7 @@ from pathlib import Path
 R, D, KOKO = Path(sys.argv[1]), Path(sys.argv[2]), Path(__file__).parent
 shutil.rmtree(D, ignore_errors=True); (D / "oss").mkdir(parents=True)
 G, W = R / "agent/genkou", R / "web/dist"
-for n in "genkou.js shimen.js katachi.js aozora.js kumi.js fudegami.js suikou.js genkou.css index.html oss/prosemirror.js oss/LICENSES.txt".split(): shutil.copyfile(G / n, D / n)
+for n in "genkou.js shimen.js katachi.js aozora.js kumi.js fudegami.js suikou.js koe.js genkou.css index.html oss/prosemirror.js oss/LICENSES.txt".split(): shutil.copyfile(G / n, D / n)
 for n in "core.js fude.js kami.js kenban.js ran.js fude.css kami.css yatate.wasm".split(): shutil.copyfile(W / n, D / n)
 for n in ("oku.js", "soudan.js"): shutil.copyfile(KOKO / n, D / n)
 font = Path.home() / "yatate-fonts/I.Ming-8.10.ttf"
@@ -110,6 +110,9 @@ $("utsusu").onclick = async () => {
 sub("genkou.js", [
     ('import { miru, kagi } from "./suikou.js";', 'import { miru, kagi } from "./suikou.js";\nimport { soudan } from "./soudan.js";'),
     ('"h-saku": () => $("h-saku").blur(),', '"h-saku": () => $("h-saku").blur(), "h-toi": () => { if ($("kiku").textContent === "訊く") $("kiku").click(); },'),
+    ("koeTsunagu(koe);", """koeTsunagu(koe);
+// claude.ai の口述が使へる所（Chromium とデスクトップのアプリ）では其方を。無い所では答へが遲いので、待たずに始める
+if (window.claude && window.claude.use) window.claude.use("dictation").then((d) => { if (d && sama === "tomari") koeTsunagu(new V.ClaudeKoe(d)); }, () => {});"""),
     ("fudeYobu();", """fudeYobu();
 soudan({ $, el, kansuu, shiraseru, core: () => fude && fude.core,
   eranda: () => { const { a, b } = kami.sel; return g.dan.slice(a.p, b.p + 1).map((d, i) => d.m.slice(i ? 0 : a.o, a.p + i === b.p ? b.o : undefined)).join("\\n"); },

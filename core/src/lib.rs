@@ -39,6 +39,7 @@ pub mod mitsugumi;
 pub mod oboe;
 pub mod odoriji;
 pub mod okuri;
+pub mod onaji;
 pub mod rensetsu;
 pub mod sakubun;
 pub mod seiji;

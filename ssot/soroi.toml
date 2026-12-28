@@ -125,6 +125,16 @@ android.shirushi = ["bungoka"]
 web.ari = "web/fude.js: core.bungoka("
 
 [[kinou]]
+na = "話して書く（聞き取つた文を正字正かなにして入れ、同じ音の語に替へる）"
+kuchi = ["yatate_onaji"]
+iphone.mada = "書記の頁で使ふ。鍵盤の拡張からはマイクを使へない"
+iphone.shirushi = ["SFSpeechRecognizer", "SpeechTranscriber"]
+android.mada = "書記の頁で使ふ。鍵盤にはまだ無い"
+android.shirushi = ["SpeechRecognizer"]
+web.ari = "agent/genkou/genkou.js: core.onaji("
+web.chu = "書記の原稿の頁だけ。頁から聞き取れない所では端末の鍵盤のマイクで受ける"
+
+[[kinou]]
 na = "文体を変へず、字と仮名遣ひだけ正字正かなへ直す（推敲）"
 kuchi = ["yatate_seikana", "yatate_seikana_kaki"]
 iphone.mada = "核には在る。橋にまだ出してゐない"
