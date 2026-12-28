@@ -73,13 +73,18 @@ fn 現代の文の口語が減る() {
 #[cfg(feature = "gendai")]
 fn 変換して確定した文を文語にする() {
     use yatate_core::bunsetsu::{commit, segment};
+    use yatate_core::sakubun::bungoka_odoriji;
     for (yomi, want) in [
         ("けふはいいてんきです", "今日はよき天氣なり"),
         ("ほんをよみます", "本を讀む"),
         ("かぜがつよかった", "風が強かりき"),
     ] {
         let committed = commit(&segment(yomi));
-        assert_eq!(bungoka(&committed).text, want, "{yomi} → {committed}");
+        assert_eq!(
+            bungoka_odoriji(&committed, true).text,
+            want,
+            "{yomi} → {committed}"
+        );
     }
 }
 
@@ -190,6 +195,43 @@ fn 文体と表記を別々に選ぶ() {
         true,
     );
     assert_eq!(r.text, "ちよつと人々に言つた。");
+    // 片假名の小書きは書いた通りに殘す。大書きの物も直さない。引用の中は踊り字にしない
+    for (src, want) in [
+        (
+            "シャツとチェックとティーとロケット",
+            "シャツとチェックとティーとロケット",
+        ),
+        ("ファイルとフアイルとシヤツ", "ファイルとフアイルとシヤツ"),
+        (
+            "ただ、「ただのこころ」と言った。",
+            "たゞ、「ただのこころ」と言つた。",
+        ),
+        (
+            "毎日日記を書いていろいろとくっつく",
+            "每日日記を書いていろ〳〵とくつゝく",
+        ),
+    ] {
+        for bun in [Buntai::Mama, Buntai::Bungo] {
+            let k = kaku(src, bun, Hyouki::Seiji { ookaki: true }, true).text;
+            if bun == Buntai::Mama {
+                assert_eq!(k, want);
+                assert_eq!(kaku(&k, bun, Hyouki::Seiji { ookaki: true }, true).text, k);
+            } else if src.contains("シャツ") {
+                assert!(k.contains("シャツ") && k.contains("ティー"), "{k}");
+            }
+        }
+    }
+    // 對外向けの新字新かなでは開く
+    assert_eq!(
+        kaku(
+            "たゞ人々のいろ〳〵なこゝろ、ひら〳〵",
+            Buntai::Mama,
+            Hyouki::Shinji,
+            true
+        )
+        .text,
+        "ただ人々のいろいろなこころ、ひらひら"
+    );
     assert_eq!(
         kaku("人々", Buntai::Mama, Hyouki::Shinji, true).text,
         "人々"
@@ -255,4 +297,24 @@ fn 正字正かなの口語から文語へ() {
         mama >= 48,
         "既定で書き換はらない文 {mama}/50（48 を下回つた）"
     );
+}
+
+/// 漢字・片假名の後ろの助詞は、次の語に呑ませない（格子は もた｜だの・もつ｜づく・畑田 と切りたがる）。
+#[test]
+fn 助詞の後ろの重なりも符號で書く() {
+    use yatate_core::sakubun::{kaku, Buntai, Hyouki};
+    let k = |t: &str| kaku(t, Buntai::Mama, Hyouki::Seiji { ookaki: true }, true).text;
+    for (moto, hoshii) in [
+        ("シャツもただの布だ。", "シャツもたゞの布だ。"),
+        ("物はただで貰う。", "物はたゞで貰ふ。"),
+        ("雨もつづく。", "雨もつゞく。"),
+        ("父もちちと呼ぶ。", "父もちゝと呼ぶ。"),
+        // 助詞と語の頭の重なりは跨がない
+        ("私もものを書く。", "私もものを書く。"),
+        ("彼女とともに。", "彼女とともに。"),
+        ("猫ももう来た。", "猫ももう來た。"),
+    ] {
+        assert_eq!(k(moto), hoshii);
+        assert_eq!(k(hoshii), hoshii, "二度掛けても同じ");
+    }
 }

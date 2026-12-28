@@ -41,6 +41,13 @@ use yatate_core::kagi;
 use yatate_core::kehai::KeyId;
 use yatate_core::{sakubun, seiji, yakumono, yurai};
 
+/// 正字正かなで書く（文體は其の儘）。平假名の促音・拗音は竝の字、一語の中の重なりは踊り字。
+/// web の紙は縱書きなので、くの字點も使ふ。文と直した所の一覽が食ひ違はないやうに、入口は此處一つにする。
+fn seikana(text: &str) -> sakubun::Sakubun {
+    use sakubun::{Buntai, Hyouki};
+    sakubun::kaku(text, Buntai::Mama, Hyouki::Seiji { ookaki: true }, true)
+}
+
 /// 一つの入力欄ぶんの状態。JS は不透明な手綱として持つ。
 ///
 /// 仮名も変換も核の [`Henkan`] が持つ。iOS（`apple/`）・Android（`android/rust`）と
@@ -103,7 +110,10 @@ pub const ACT_CANCEL: i32 = 5;
 /// 入力欄を一つ起こす。使ひ終へたら [`yatate_free`] へ渡すこと。
 #[no_mangle]
 pub extern "C" fn yatate_new() -> *mut Shell {
-    Box::into_raw(Box::default())
+    let mut s = Shell::default();
+    // web の紙は縱書きだけなので、くの字點の形（いろ〳〵）も先に出す
+    s.henkan.set_tategaki(true);
+    Box::into_raw(Box::new(s))
 }
 
 /// 入力欄を畳む。
@@ -487,26 +497,26 @@ deguchi_str! {
 
     /// 文を文語体へ書き直す（作文）。
     yatate_bungoka(s, text) -> usize {
-        s.put(sakubun::bungoka(text).text)
+        s.put(sakubun::bungoka_odoriji(text, true).text)
     }
 
     /// 文語化で直した所。一行一箇所 `段\t前\t後\t説明\t数`。
     yatate_bungoka_kaki(s, text) -> usize {
-        let r = sakubun::bungoka(text);
+        let r = sakubun::bungoka_odoriji(text, true);
         let t = rows(r.kaki.iter().map(|k| {
             [k.rule.to_string(), cell(&k.from), cell(&k.to), cell(k.note), k.count.to_string()]
         }));
         s.put(t)
     }
 
-    /// 正字正かなで書く。文体はそのまま（思います → 思ひます・言った → 言つた）。
+    /// 正字正かなで書く。文体はそのまま（思います → 思ひます・言った → 言つた・ただ → たゞ・いろいろ → いろ〳〵）。
     yatate_seikana(s, text) -> usize {
-        s.put(sakubun::seiji_seikana(text, true).text)
+        s.put(seikana(text).text)
     }
 
     /// 正字正かなへ直した所。形は `yatate_bungoka_kaki` と同じ。
     yatate_seikana_kaki(s, text) -> usize {
-        let r = sakubun::seiji_seikana(text, true);
+        let r = seikana(text);
         let t = rows(r.kaki.iter().map(|k| {
             [k.rule.to_string(), cell(&k.from), cell(&k.to), cell(k.note), k.count.to_string()]
         }));

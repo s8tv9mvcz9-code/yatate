@@ -93,7 +93,7 @@ pub fn yosoku_with(context: &str, yomi: &str, limit: usize, len_bonus: i32) -> V
         yomi
     };
     let mode = kanazukai(&format!("{context}{yomi}"));
-    let (cx, tail) = read_context(context);
+    let (cx, tail) = read_context(&crate::odoriji::hiraku_bun(context));
     let typed = yomi.chars().count() as i32;
     let mut out = if yomi.is_empty() {
         tsuzuki(&cx, &tail, mode, limit * 4)
@@ -118,6 +118,12 @@ pub fn yosoku_with(context: &str, yomi: &str, limit: usize, len_bonus: i32) -> V
             .then_with(|| a.surface.cmp(&b.surface))
     });
     out.truncate(limit);
+    // 一語の中の重なりは踊り字で（ただいま → たゞいま）。現代仮名遣ひで書いてゐる打ち手には開いたまま
+    if mode != Kanazukai::Shin {
+        for y in &mut out {
+            y.surface = crate::odoriji::kaku_kouho(&y.surface, false);
+        }
+    }
     out
 }
 

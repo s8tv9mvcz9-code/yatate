@@ -6,6 +6,7 @@
 
 use yatate_core::hokan::{self, hyouka, kanazukai, yosoku, Kanazukai, Yosoku};
 use yatate_core::kyuji::to_kyuji;
+use yatate_core::odoriji::hiraku_bun;
 
 /// 候補の表記（比べやすいやう旧字体へ直す）。
 fn surfaces(context: &str, yomi: &str) -> Vec<String> {
@@ -41,7 +42,7 @@ fn 伸ばした語の読みは打ち手の綴りで始まる() {
 #[test]
 fn 打ちかけの前は変換と同じ格子で書く() {
     let got = surfaces("", "けふはいいて");
-    assert!(got.contains(&to_kyuji("今日はいい天気")), "{got:?}");
+    assert!(got.contains(&to_kyuji("今日はいゝ天気")), "{got:?}");
 }
 
 #[test]
@@ -157,7 +158,7 @@ fn 字音の探り文の下限() {
         let c: Vec<&str> = line.split('\t').collect();
         n += 1;
         let got = yatate_core::bunsetsu::commit(&yatate_core::bunsetsu::segment(c[0]));
-        ok += usize::from(to_kyuji(&got) == to_kyuji(c[1]));
+        ok += usize::from(to_kyuji(&hiraku_bun(&got)) == to_kyuji(&hiraku_bun(c[1])));
     }
     assert!(ok * 100 >= n * 80, "{ok}/{n}");
 }

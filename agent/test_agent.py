@@ -279,10 +279,28 @@ class TestKakite(Base):
         k = self.kakite()
         self.ff.script = [text("ちょっと言ってゐます。")]
         self.assertEqual(k.ask("一言")["answer"], "ちよつと言つてゐます。")
+        # 片假名の小書きは外國の音を寫す正しい書き方。書記も書き、書き手の物も直さない
+        for t in ("シャツとチェックとティーとロケットのファイル。", "フアイルとシヤツ。"):
+            self.ff.script = [text(t)]
+            self.assertEqual(k.ask("一言")["answer"], t)
         self.ff.script = [text("いささか言ひてゐたり。ちょっと。")]
         self.assertNotIn("ょ", k.ask("一言", buntai="bungo")["answer"])
         self.ff.script = [text("ちよつと言つてゐます。")]
         self.assertEqual(k.ask("一言", hyouki="shinji")["answer"], "ちょっと言っています。")
+
+    def test_answer_always_in_odoriji(self):
+        # 一語の中の重なりは必ずくりかへし符號で（模型が開いて書いても、仕上げの機械が揃へる）。語の切れ目は跨がない
+        k = self.kakite()
+        self.ff.script = [text("ただ、人人のこころはいろいろです。毎日日記を書く。皆とともに。")]
+        r = k.ask("一言")
+        self.assertEqual(r["answer"], "たゞ、人々のこゝろはいろ〳〵です。每日日記を書く。皆とともに。")
+        self.assertEqual(r["remaining_kizu"], [])
+        # 直さずに見せる形と、開いた形・符號の形を竝べた話は其の儘
+        self.ff.script = [text("⟦ただ⟧はたゞと書く。「こころ」は「こゝろ」と書く。")]
+        self.assertEqual(k.ask("一言")["answer"], "ただはたゞと書く。「こころ」は「こゝろ」と書く。")
+        # 對外向けの新字新かなでは開く
+        self.ff.script = [text("たゞ人々のこゝろはいろ〳〵です。")]
+        self.assertEqual(k.ask("一言", hyouki="shinji")["answer"], "ただ人々のこころはいろいろです。")
 
     def test_yurai_furigana_from_real_henkan(self):
         # 字音假名遣ひの讀み（こむがう）から、字ごとのふりがな（金 こむ・剛 がう）と出典が返る

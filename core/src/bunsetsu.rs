@@ -1325,8 +1325,10 @@ fn backtrack(yomi: &str, slots: &[Slot], pos: usize, si: usize) -> Vec<PathNode>
 /// 文節ごとに、同じ読みの漢字の候補（同音の語）を文脈——前に書いた文と、同じ入力の他の文節——に
 /// 合ふ方へ選び直す（[`crate::bunmyaku`]）。仮名と漢字の別は変へない。文脈が空なら [`segment`] と同じ。
 pub fn segment_in(context: &str, yomi: &str) -> Vec<Bunsetsu> {
-    let mut segs = segment(yomi);
-    crate::bunmyaku::erabu(context, &mut segs);
+    let mut segs = segment_ura(yomi);
+    // 前の文の踊り字は開いてから見る（表の語は開いた形で持つ）
+    crate::bunmyaku::erabu(&crate::odoriji::hiraku_bun(context), &mut segs);
+    segs.iter_mut().for_each(|s| fugou_saki(s, false));
     segs
 }
 
@@ -2133,6 +2135,62 @@ pub fn katakana(s: &str) -> String {
 /// assert_eq!(bunsetsu::commit(&segs), "今日は良き天氣なり");
 /// ```
 pub fn segment(yomi: &str) -> Vec<Bunsetsu> {
+    let mut segs = segment_ura(yomi);
+    segs.iter_mut().for_each(|s| fugou_saki(s, false));
+    segs
+}
+
+/// 組み上がつた文節の候補で、一語の中の重なりを**符號で書いた形を、開いた形より先に**する（ただ → たゞ・ただ、
+/// 歩きつつ → 歩きつゝ）。開いた形が既定だつたら、符號の形を既定にする（本人の決め・2026-12-28「ゞなど必ず
+/// つかふやう、整へる」）。
+///
+/// 書くか否かは作文と同じ道（[`crate::odoriji::kaku_kouho`]）が決めるので、語の切れ目は跨がず、片假名の語
+/// （バナナ）も其の儘。くの字點は縱書きの符號で、橫書きの欄では形が崩れるので、`kunoji` を立てた時（矢立自身の
+/// 縱書きの紙）だけ先にする。立てなければ開いた形の後ろに在る。
+/// 開いた形は必ず候補に殘す。組む途中の段は表の語（開いた形）と較べるので、最後に一度だけ掛ける。
+pub(crate) fn fugou_saki(seg: &mut Bunsetsu, kunoji: bool) {
+    let mut ato = Vec::new();
+    let mut i = 0;
+    while i < seg.candidates.len() {
+        let moto = &seg.candidates[i];
+        let k = crate::odoriji::kaku_kouho(&moto.surface, kunoji);
+        if k == moto.surface || seg.candidates[..i].iter().any(|c| c.surface == k) {
+            i += 1;
+            continue;
+        }
+        let mut cand = moto.clone();
+        cand.surface = k;
+        if let Some(j) = seg
+            .candidates
+            .iter()
+            .position(|c| c.surface == cand.surface)
+        {
+            seg.candidates.remove(j);
+            if seg.chosen == j {
+                seg.chosen = i;
+            } else if seg.chosen > i && seg.chosen < j {
+                seg.chosen += 1;
+            }
+        } else if seg.chosen > i {
+            seg.chosen += 1;
+        }
+        seg.candidates.insert(i, cand);
+        // 漢字の語の後ろの つつ などは、選ばれてゐない語まで二つづつ竝べると他の語が奧へ行く。開いた形は末尾へ
+        let kanji = seg.candidates[i + 1].surface.chars().any(is_kanji_char);
+        if kanji && seg.chosen != i {
+            ato.push(seg.candidates.remove(i + 1));
+            if seg.chosen > i {
+                seg.chosen -= 1;
+            }
+            i += 1;
+        } else {
+            i += 2;
+        }
+    }
+    seg.candidates.append(&mut ato);
+}
+
+fn segment_ura(yomi: &str) -> Vec<Bunsetsu> {
     if crate::odoriji::has_mark(yomi) {
         return odoriji_segment(yomi);
     }
@@ -2398,7 +2456,7 @@ fn joshi_sakai(segs: &mut Vec<Bunsetsu>) {
                 segs[i - 1] = a;
                 segs.remove(i);
                 continue;
-            } else if let Some(b) = one(&rest) {
+            } else if let Some(b) = one_ura(&rest) {
                 segs[i - 1] = a;
                 segs[i] = b;
             }
@@ -2498,7 +2556,7 @@ fn he_sakai(segs: &mut Vec<Bunsetsu>) {
             if y.is_empty() {
                 return None;
             }
-            let mut b = one(&y)?;
+            let mut b = one_ura(&y)?;
             let k = b.candidates.iter().position(yougen)?;
             b.chosen = k;
             let ends = kire(segs.get(i + n));
@@ -2548,7 +2606,7 @@ fn he_setsubi(
                 let s = b.surface();
                 s.ends_with('へ') && s.chars().next().is_some_and(is_kanji_char)
             };
-            if let (Some(a), Some(mut b)) = (one(mae).filter(noun), one(&ato)) {
+            if let (Some(a), Some(mut b)) = (one_ura(mae).filter(noun), one_ura(&ato)) {
                 if let Some(k) = b.candidates.iter().position(yougen) {
                     b.chosen = k;
                     segs[i] = a;
@@ -2867,7 +2925,7 @@ fn sakaime(segs: &mut [Bunsetsu]) {
         };
         let rest = &segs[i].yomi[aux.len()..];
         let joined = format!("{}{}", segs[i - 1].yomi, aux);
-        if let (Some(a), Some(b)) = (one(&joined), one(rest)) {
+        if let (Some(a), Some(b)) = (one_ura(&joined), one_ura(rest)) {
             if a.surface().ends_with(aux) {
                 segs[i - 1] = a;
                 segs[i] = b;
@@ -2881,6 +2939,12 @@ fn sakaime(segs: &mut [Bunsetsu]) {
 /// 中では同じ格子を張るので、頭の語は最も安い読み方が選ばれる
 /// （「けふは」なら 今日＋は で、候補は「今日は」と「けふは」になる）。
 pub fn one(yomi: &str) -> Option<Bunsetsu> {
+    let mut seg = one_ura(yomi)?;
+    fugou_saki(&mut seg, false);
+    Some(seg)
+}
+
+fn one_ura(yomi: &str) -> Option<Bunsetsu> {
     if crate::odoriji::has_mark(yomi) {
         let (exp, atoms) = crate::odoriji::hiraku_atoms(yomi);
         let seg = one_plain(&exp)?;
@@ -2972,8 +3036,18 @@ fn modosu(yomi: &str, atoms: &[crate::odoriji::Atom], mut segs: Vec<Bunsetsu>) -
 }
 
 /// 仮名の並びを、変換と同じ格子で**語**に分ける（踊り字を一語の中だけで書くのに使ふ）。
-pub fn words(yomi: &str) -> Vec<String> {
-    best_path(yomi, false).into_iter().map(|n| n.yomi).collect()
+///
+/// 組は（讀み・格子の選んだ表記）。表記は、語の中の漢字の切れ目（たび｜びと ＝ 旅｜人）を見るのに使ふ。
+pub fn words(yomi: &str) -> Vec<(String, String)> {
+    best_path(yomi, false)
+        .into_iter()
+        .map(|n| {
+            let sf = n
+                .word
+                .map_or_else(|| n.yomi.clone(), |w| w.surface.to_string());
+            (n.yomi, sf)
+        })
+        .collect()
 }
 
 /// 区切りを外から与へて組み直す（`docs/ime/protocol.md` の `segmentation`）。
@@ -3557,7 +3631,7 @@ mod tests {
         // 打消の「ない」が な｜いか と割れても終助詞へ戻す
         assert_eq!(
             compose(&segment("まあいいぢやないか")),
-            "まあいいぢやないか"
+            "まあいゝぢやないか"
         );
         // 疑問符の前で接尾の一字に呑まれた かい を戻す
         assert_eq!(

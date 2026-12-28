@@ -1,4 +1,4 @@
-//! 作文の出力に残る小書き（っ・ゃ・ゅ・ょ と片仮名の同じ字）を数へる。
+//! 作文の出力に残る小書き（っ・ゃ・ゅ・ょ。片假名の シャツ・チェック は正しい書き方なので數へない）を数へる。
 //!
 //!     cargo run --example namiji_count -- tests/data/heldout_gendai.tsv [--show]
 //!
@@ -14,11 +14,7 @@ fn main() {
         .find(|a| !a.starts_with("--"))
         .expect("採点表の道を渡す");
     let text = std::fs::read_to_string(path).unwrap();
-    let small = |s: &str| {
-        s.chars()
-            .filter(|c| "っゃゅょッャュョ".contains(*c))
-            .count()
-    };
+    let small = |s: &str| s.chars().filter(|c| "っゃゅょ".contains(*c)).count();
     let (mut n, mut b_s, mut b_c, mut m_s, mut m_c) = (0, 0, 0, 0, 0);
     for line in text
         .lines()

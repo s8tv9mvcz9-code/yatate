@@ -82,6 +82,8 @@ pub struct Henkan {
     oboe: Oboe,
     /// 覚えない欄か（パスワード欄など。殻が欄の性質を見て立てる）。
     no_learning: bool,
+    /// 書く先が矢立自身の縱書きの紙か（[`Self::set_tategaki`]）。
+    tategaki: bool,
     /// 覚えが変はつたか（殻が仕舞ふ合図。[`Self::take_oboe_dirty`] で降りる）。
     oboe_dirty: bool,
     /// 文節ごとに、核が既定として出した表記（覚えを当てた後）。確定のとき、
@@ -404,7 +406,10 @@ impl Henkan {
         };
         // 新しい文節だけを文脈で選び直す（他の文節は打ち手が選び直したかもしれないので触らない）
         let mut fresh = vec![seg];
-        crate::bunmyaku::erabu(&self.context, &mut fresh);
+        crate::bunmyaku::erabu(&crate::odoriji::hiraku_bun(&self.context), &mut fresh);
+        if self.tategaki {
+            fresh.iter_mut().for_each(|s| bunsetsu::fugou_saki(s, true));
+        }
         let from: String = self.segs[self.focus..end]
             .iter()
             .map(|b| b.yomi.as_str())
@@ -621,6 +626,12 @@ impl Henkan {
         std::mem::take(&mut self.oboe_dirty)
     }
 
+    /// 書く先が矢立自身の**縱書きの紙**なら立てる。くの字點で書いた形（いろ〳〵）を、開いた形より先に出す。
+    /// ほかのアプリの欄は橫書きかも知れず、くの字點は橫では形が崩れるので、既定は立てない。
+    pub fn set_tategaki(&mut self, on: bool) {
+        self.tategaki = on;
+    }
+
     /// この欄では覚えない（パスワード欄・覚えるなと言はれた欄）。
     /// 覚えたことを使ふのも止める——秘密の欄で候補の並びから前の入力が透けないやうに。
     pub fn set_learning(&mut self, on: bool) {
@@ -683,6 +694,9 @@ impl Henkan {
     fn relift(&mut self, from: usize, to: usize) {
         self.defaults.resize(self.segs.len(), String::new());
         for i in from..to.min(self.segs.len()) {
+            if self.tategaki {
+                bunsetsu::fugou_saki(&mut self.segs[i], true);
+            }
             if !self.no_learning {
                 self.oboe.lift(&mut self.segs[i]);
             }

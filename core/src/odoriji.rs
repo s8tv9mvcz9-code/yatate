@@ -12,6 +12,8 @@
 //!   ことゝ にしない、民主｜主義 は 民主々義 にしない）。
 
 use crate::generated::kokugo_table::ODORIJI;
+use std::collections::HashSet;
+use std::sync::OnceLock;
 
 const SEI: &str =
     "かきくけこさしすせそたちつてとはひふへほうカキクケコサシスセソタチツテトハヒフヘホウ";
@@ -177,6 +179,11 @@ fn to_hira(c: char) -> char {
 
 /// 読みの符号を開く。戻り値は開いた読みと、元の字と開いた字の対応（[`Atom`] の列・隙間なし）。
 pub fn hiraku_atoms(yomi: &str) -> (String, Vec<Atom>) {
+    hiraku_atoms_of(yomi, |_| true)
+}
+
+/// [`hiraku_atoms`] の、`dore` の選んだ符號だけを開く形。
+fn hiraku_atoms_of(yomi: &str, dore: fn(&Fugou) -> bool) -> (String, Vec<Atom>) {
     let mut out: Vec<char> = Vec::new();
     let mut atoms = Vec::new();
     let mut oi = 0; // 元の字の番号
@@ -184,7 +191,7 @@ pub fn hiraku_atoms(yomi: &str) -> (String, Vec<Atom>) {
     while i < yomi.len() {
         let rest = &yomi[i..];
         let start = out.len();
-        let mark = at(rest).filter(|f| match f.kurikaesu {
+        let mark = at(rest).filter(dore).filter(|f| match f.kurikaesu {
             Kurikaesu::Kanji1 => out.last().is_some_and(|&c| is_kanji(c)),
             _ => out.last().is_some_and(|&c| repeatable(c)),
         });
@@ -260,6 +267,38 @@ pub fn hiraku(yomi: &str) -> String {
     hiraku_atoms(yomi).0
 }
 
+/// 文の中の**假名の**符號だけを開く（たゞ → ただ、いろ〳〵 → いろいろ）。漢字の後ろの くの字點・二の字點は
+/// 々 にする（人〴〵・人〻 → 人々）。々 と、横組みの ／＼ には觸らない。新字新かなへ直す時に使ふ
+/// （「現代仮名遣い」の文で今も使ふ符號は 々 だけ）。
+pub fn hiraku_bun(text: &str) -> String {
+    if !has_mark(text) {
+        return text.to_string();
+    }
+    let mut t = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < text.len() {
+        let rest = &text[i..];
+        let ato_kanji = t.chars().last().is_some_and(is_kanji);
+        match at(rest).filter(|f| ato_kanji && kana_fugou(f) && f.kurikaesu != Kurikaesu::Kana1) {
+            Some(f) => {
+                t.push('々');
+                i += f.fugou.len();
+            }
+            None => {
+                let c = rest.chars().next().unwrap_or(' ');
+                t.push(if c == '〻' && ato_kanji { '々' } else { c });
+                i += c.len_utf8();
+            }
+        }
+    }
+    hiraku_atoms_of(&t, kana_fugou).0
+}
+
+/// 縱書きの文に出る假名の符號か（ゝ ゞ ヽ ヾ 〳〵 〴〵 〱）。
+fn kana_fugou(f: &Fugou) -> bool {
+    f.kurikaesu != Kurikaesu::Kanji1 && f.fugou.chars().all(|c| "ゝゞヽヾ〱〲〳〴〵".contains(c))
+}
+
 /// 表から、繰り返す物・濁りの合ふ符号（出典 をどり字法 の行を先に）。
 fn fugou_for(k: Kurikaesu, n: Nigori, kata: bool) -> Option<&'static str> {
     ODORIJI
@@ -281,10 +320,11 @@ fn fugou_for(k: Kurikaesu, n: Nigori, kata: bool) -> Option<&'static str> {
 /// いろいろ → いろ〳〵、さまざま → さま〴〵）。語の切れ目は呼ぶ側が決める。
 pub fn kaku_go(word: &str) -> String {
     let cs: Vec<char> = word.chars().collect();
-    // 仮名だけの語が二字以上の単位の繰り返し（いろいろ・さまざま）ならくの字点
-    if cs.len() >= 4 && cs.len() % 2 == 0 && cs.iter().all(|&c| repeatable(c)) {
-        let h = cs.len() / 2;
-        let (a, b) = cs.split_at(h);
+    // 仮名だけの語が二字以上の単位の繰り返し（いろいろ・さまざま）か、その形容詞（たどたどしい・しらじらしく）ならくの字点
+    let h = (2..=cs.len() / 2)
+        .find(|&h| cs.len() == 2 * h || (h <= 4 && cs[2 * h] == 'し' && cs.len() > 2 * h + 1));
+    if let Some(h) = h.filter(|&h| cs[..2 * h].iter().all(|&c| repeatable(c))) {
+        let (a, b) = cs[..2 * h].split_at(h);
         if a[1..] == b[1..] {
             let n = if a[0] == b[0] {
                 Some(Nigori::Sei)
@@ -294,7 +334,8 @@ pub fn kaku_go(word: &str) -> String {
                 None
             };
             if let Some(f) = n.and_then(|n| fugou_for(Kurikaesu::KanaN, n, false)) {
-                return a.iter().collect::<String>() + f;
+                let ato: String = cs[2 * h..].iter().collect();
+                return a.iter().collect::<String>() + f + &ato;
             }
         }
     }
@@ -377,40 +418,279 @@ pub fn kakikae(surface: &str, yomi: &str) -> Vec<String> {
 }
 
 /// 文を**語に分けて**、一語の中だけ符号で書く（作文の「踊り字で書く」）。
-///
-/// 仮名の並びは変換と同じ格子で語へ分け（`bunsetsu::words`）、漢字の重なりは辞書に
-/// 「X々」の語が有るときだけ 々 にする（人人 → 人々。民主主義 の 主主 は語を跨ぐので そのまま）。
 pub fn kaku(text: &str) -> String {
-    let cs: Vec<char> = text.chars().collect();
+    let t: Vec<char> = text.chars().collect();
+    kaku_soto(&t, &vec![false; t.len()], true).0
+}
+
+/// [`kaku`] を變換の候補に掛ける形。`kunoji` を降ろすと くの字點 を使はない（橫書きの欄へも渡る候補）。
+pub fn kaku_kouho(text: &str, kunoji: bool) -> String {
+    let t: Vec<char> = text.chars().collect();
+    if t.len() < 2 || !kasanari(&t) {
+        return text.to_string();
+    }
+    kaku_soto(&t, &vec![false; t.len()], kunoji).0
+}
+
+/// [`kaku`] の、`mask` の立つた字（引用の中）に觸らない形。書いた文と、符號にした語の組（元 → 符號）を返す。
+///
+/// 迷ふ所は開いたまま殘す。符號にし損ねても讀めるが、語を跨いだ符號（每日々記）は誤りになるので。
+///
+/// - 假名の並びは變換と同じ格子で語へ分ける（`bunsetsu::words`）。清濁を問はず同じ假名が三つ以上續く所
+///   （私はははと）と、漢字のすぐ後ろの助詞に掛かる重なり（皆とともに）は、切れ目が當てにならないので書かない。
+/// - 漢字の重なりは、前後に漢字が接しない時（人人）と、漢字の並びの全體が重なりの列か辭書の語である時
+///   （時時刻刻）だけ 々 にする。每日日記・今日日本・民主主義 は語を跨ぐ。
+/// - くの字點（〳〵・〴〵）は縱書きの符號なので、`kunoji` を立てた時だけ書く。橫書きの欄へ渡す文では開いておく。
+/// - 書き手が既に符號で書いた語はそのまま。二度掛けても同じ文になる。
+pub fn kaku_soto(cs: &[char], mask: &[bool], kunoji: bool) -> (String, Vec<(String, String)>) {
     let mut out = String::new();
+    let mut kumi: Vec<(String, String)> = Vec::new();
     let mut i = 0;
     while i < cs.len() {
         let c = cs[i];
-        if is_hira(c) {
-            let j = (i..cs.len()).find(|&k| !is_hira(cs[k])).unwrap_or(cs.len());
-            let run: String = cs[i..j].iter().collect();
-            let ws = crate::bunsetsu::words(&run);
-            let mut k = 0;
-            while k < ws.len() {
-                // 畳語（いろ｜いろ・さま｜ざま）は格子が二語に割つても一語として書く
-                if let Some(next) = ws.get(k + 1).filter(|n| jougo(&ws[k], n)) {
-                    out.push_str(&kaku_go(&format!("{}{}", ws[k], next)));
-                    k += 2;
-                } else {
-                    out.push_str(&kaku_go(&ws[k]));
-                    k += 1;
-                }
-            }
-            i = j;
-        } else if is_kanji(c) && i > 0 && cs[i - 1] == c && kanji_word(c) {
-            out.push_str(fugou_for(Kurikaesu::Kanji1, Nigori::Sei, false).unwrap_or("々"));
-            i += 1;
+        let kind: fn(char) -> bool = if kana_run(c) {
+            kana_run
+        } else if kanji_run(c) {
+            kanji_run
         } else {
             out.push(c);
             i += 1;
+            continue;
+        };
+        let j = (i..cs.len())
+            .find(|&k| !kind(cs[k]) || mask[k] != mask[i])
+            .unwrap_or(cs.len());
+        if mask[i] {
+            out.extend(&cs[i..j]);
+        } else if kana_run(c) {
+            let ato = i
+                .checked_sub(1)
+                .is_some_and(|p| kanji_run(cs[p]) || is_kata(cs[p]));
+            kaku_kana(&cs[i..j], ato, kunoji, &mut out, &mut kumi);
+        } else {
+            let moto: String = cs[i..j].iter().collect();
+            let k = kaku_kanji(&cs[i..j]);
+            if let Some(k) = &k {
+                kumi.push((moto.clone(), k.clone()));
+            }
+            out.push_str(&k.unwrap_or(moto));
+        }
+        i = j;
+    }
+    (out, kumi)
+}
+
+fn kana_run(c: char) -> bool {
+    is_hira(c) || "ゝゞ〱〲〳〴〵".contains(c)
+}
+
+fn kanji_run(c: char) -> bool {
+    is_kanji(c) || c == '々' || c == '〻'
+}
+
+/// 平假名の並び一つを符號で書く。`ato_kanji` はすぐ前が漢字か片假名か。
+fn kaku_kana(
+    run: &[char],
+    ato_kanji: bool,
+    kunoji: bool,
+    out: &mut String,
+    kumi: &mut Vec<(String, String)>,
+) {
+    let ima: String = run.iter().collect();
+    let (exp, atoms) = hiraku_atoms_of(&ima, kana_fugou);
+    let e: Vec<char> = exp.chars().collect();
+    if !kasanari(&e) {
+        out.push_str(&ima);
+        return;
+    }
+    let onaji = |a: usize, b: usize| sei(e[a]) == sei(e[b]);
+    // 語の範圍（疊語 いろ｜いろ・さま｜ざま は格子が二語に割つても一語）
+    let mut ws = crate::bunsetsu::words(&exp);
+    // 漢字・片假名の後ろの助詞を、格子が次の語に呑ませる事がある（彼も｜ただの → 彼｜もた｜だの・雨も｜つづく → もつ｜づく）。
+    // 助詞の直ぐ後ろから重なりが始まり、切り離せば其れが一語の頭に收まる時は、其の切り方を採る
+    if ato_kanji && e.len() > 2 && "はもがをにのとでへ".contains(e[0]) && onaji(1, 2) {
+        let nomu = ws.first().is_some_and(|w| w.0.chars().count() > 1);
+        let ato = nomu.then(|| crate::bunsetsu::words(&e[1..].iter().collect::<String>()));
+        if let Some(ato) = ato.filter(|a| a.first().is_some_and(|w| w.0.chars().count() > 1)) {
+            ws = ato;
+            ws.insert(0, (e[0].to_string(), e[0].to_string()));
         }
     }
-    out
+    let mut han: Vec<(usize, usize)> = Vec::new();
+    let mut kire: Vec<usize> = Vec::new();
+    let (mut k, mut at) = (0, 0);
+    while k < ws.len() {
+        let two = ws.get(k + 1).is_some_and(|n| jougo(&ws[k].0, &n.0));
+        let n: usize = ws[k..=k + usize::from(two)]
+            .iter()
+            .map(|w| w.0.chars().count())
+            .sum();
+        han.push((at, at + n));
+        // 漢字で書けば二字に跨る重なり（だい｜いち・たび｜びと・鬼に｜金棒）は、語の中でも書かない
+        if !two {
+            let (y, sf) = &ws[k];
+            kire.extend(
+                (1..n)
+                    .filter(|&x| onaji(at + x - 1, at + x) && kanji_no_kire(y, sf, x))
+                    .map(|x| at + x),
+            );
+        }
+        at += n;
+        k += 1 + usize::from(two);
+    }
+    // 助詞の づつ は一語（一つづゝ・少しづゝ）。格子は つづ｜つ とも割るので、先に切り出す
+    for i in 0..e.len().saturating_sub(1) {
+        if e[i] == 'づ'
+            && e[i + 1] == 'つ'
+            && e.get(i + 2)
+                .map_or(true, |c| "のにとでもだはがをやかな".contains(*c))
+        {
+            han = han
+                .into_iter()
+                .flat_map(|(a, b)| [(a, b.min(i)), (a.max(i + 2), b)])
+                .filter(|(a, b)| a < b)
+                .collect();
+            han.push((i, i + 2));
+        }
+    }
+    han.sort_unstable();
+    // 二字以上の繰り返し（また｜たびたび）が語の端に跨つてゐたら、格子の切り方が當てにならない
+    let matagi = |a: usize, b: usize| {
+        (2..=4).any(|n| {
+            (0..(e.len() + 1).saturating_sub(2 * n)).any(|s| {
+                e[s..s + n] == e[s + n..s + 2 * n]
+                    && ((s < a && a < s + 2 * n) || (s < b && b < s + 2 * n))
+            })
+        })
+    };
+    let mut cur = 0; // 元の字の何處まで書いたか
+    for (a, b) in han {
+        let (oa, ob) = moto(&atoms, a, b, run.len());
+        let oa = oa.max(cur);
+        if ob <= oa {
+            continue;
+        }
+        cur = ob;
+        let mama: String = run[oa..ob].iter().collect();
+        let go: String = e[a..b].iter().collect();
+        let mittsu = (a..b).any(|x| {
+            (x.saturating_sub(2)..=x).any(|s| s + 2 < e.len() && onaji(s, s + 1) && onaji(s, s + 2))
+        });
+        // つつぽい（理窟っぽい）・づつた（譲った）の後ろの つ は促音
+        let sokuon = (a..b).any(|x| {
+            x > 0
+                && e[x] == 'つ'
+                && onaji(x - 1, x)
+                && e.get(x + 1)
+                    .is_some_and(|&n| n == 'ぽ' || (e[x - 1] == 'づ' && "たて".contains(n)))
+        });
+        let tobasu = go != "づつ"
+            && (mittsu || sokuon || matagi(a, b) || kire.iter().any(|&x| a < x && x < b));
+        let k = if mama != go || tobasu {
+            mama.clone() // 書き手の符號の在る語と、切れ目の當てにならない所
+        } else if b - a > 1
+            && onaji(a, a + 1)
+            && ((a == 0 && ato_kanji && "はとにもがかでへやを".contains(e[a]))
+                || go.starts_with("ととも"))
+        {
+            let nokori: String = e[a + 1..b].iter().collect();
+            format!("{}{}", e[a], kaku_go(&nokori))
+        } else {
+            Some(kaku_modoru(&go))
+                .filter(|k| kunoji || !k.contains(['〳', '〴']))
+                .unwrap_or(go)
+        };
+        if k != mama {
+            kumi.push((mama, k.clone()));
+        }
+        out.push_str(&k);
+    }
+}
+
+/// 讀み `y`・表記 `sf` の語の、`x` 字目の前が漢字の切れ目か — 字音の熟語（だい｜いち）、訓の二字（たび｜びと）、
+/// 漢字の後ろの助詞（鬼に｜金棒）。
+fn kanji_no_kire(y: &str, sf: &str, x: usize) -> bool {
+    let sc: Vec<char> = sf.chars().collect();
+    let yc: Vec<char> = y.chars().collect();
+    // 二字の讀み（此處 ここ）は、切れ目が在つても一語として書く
+    if sc.len() < 2 || yc.len() < 3 || !is_kanji(sc[0]) {
+        return false;
+    }
+    let (mae, ato): (String, String) = (yc[..x].iter().collect(), yc[x..].iter().collect());
+    if !sc.iter().all(|&c| is_kanji(c)) {
+        // 漢字一字の讀みの後に助詞の字が來る（鬼に…・人と…）
+        return sc.len() > 2
+            && sc[1] == yc[x]
+            && "はとにもがでへを".contains(sc[1])
+            && is_kanji(sc[2])
+            && jisho_ni(&mae, sc[0]);
+    }
+    if let Some(v) = crate::jisho::jion::split(sf, y) {
+        let mut at = 0;
+        return v.iter().any(|r| {
+            at += r.chars().count();
+            at == x
+        });
+    }
+    let sei_ato: String = ato
+        .chars()
+        .enumerate()
+        .map(|(i, c)| if i == 0 { sei(c) } else { c })
+        .collect();
+    sc.len() == 2
+        && x > 1
+        && jisho_ni(&mae, sc[0])
+        && (jisho_ni(&ato, sc[1]) || jisho_ni(&sei_ato, sc[1]))
+}
+
+fn jisho_ni(yomi: &str, kanji: char) -> bool {
+    crate::jisho::lookup(yomi)
+        .iter()
+        .any(|w| w.surface.chars().eq([kanji]))
+}
+
+/// [`kaku_go`] の、開けば元に戻る物だけ（くの字點の長さは開く側が推し量るので、戻らない語は開いたまま）。
+fn kaku_modoru(go: &str) -> String {
+    let k = kaku_go(go);
+    if hiraku(&k) == go {
+        k
+    } else {
+        go.to_string()
+    }
+}
+
+/// 符號で書けさうな重なりが在るか（無ければ格子に掛けない）。
+fn kasanari(e: &[char]) -> bool {
+    (1..=4).any(|n| {
+        e.windows(2 * n)
+            .any(|w| sei(w[0]) == sei(w[n]) && w[1..n] == w[n + 1..])
+    })
+}
+
+/// 漢字の並び一つを 々 で書く。書けない・書くべきでない時は `None`。
+fn kaku_kanji(run: &[char]) -> Option<String> {
+    if run.len() < 2 || !run.windows(2).any(|w| w[0] == w[1]) || !run.iter().all(|&c| is_kanji(c)) {
+        return None;
+    }
+    let mut k = String::new();
+    let mut prev = None;
+    for &c in run {
+        if prev == Some(c) {
+            k.push('々');
+            prev = None;
+        } else {
+            k.push(c);
+            prev = Some(c);
+        }
+    }
+    let futatsu = run.len() % 2 == 0 && run.chunks(2).all(|w| w[0] == w[1]);
+    let kanjis = kanji_words();
+    let yoi = if run.len() == 2 {
+        kanjis.0.contains(&run[0])
+    } else {
+        futatsu || kanjis.1.contains(&crate::kyuji::to_kyuji(&k))
+    };
+    yoi.then_some(k)
 }
 
 /// `b` が `a` の繰り返し（頭の濁りも含む）で、二字以上か。
@@ -422,27 +702,28 @@ fn jougo(a: &str, b: &str) -> bool {
         && (x[0] == y[0] || (sei(x[0]) == x[0] && daku(x[0]) == y[0]))
 }
 
-/// 辞書に「X々」で書く語が有るか（人々・色々・時々）。
-fn kanji_word(c: char) -> bool {
-    use std::collections::HashSet;
-    use std::sync::OnceLock;
-    static SET: OnceLock<HashSet<char>> = OnceLock::new();
+/// 辞書の 々 を含む語 — 繰り返される漢字（人・色・時）と、語の丸ごと（正字の形。個々人・時々刻々）。
+fn kanji_words() -> &'static (HashSet<char>, HashSet<String>) {
+    static SET: OnceLock<(HashSet<char>, HashSet<String>)> = OnceLock::new();
     SET.get_or_init(|| {
-        let mut s = HashSet::new();
+        let mut s = (HashSet::new(), HashSet::new());
         let mut f = |w: crate::jisho::Word| {
+            if !w.surface.contains('々') {
+                return;
+            }
             let cs: Vec<char> = w.surface.chars().collect();
             for k in 1..cs.len() {
                 if cs[k] == '々' && is_kanji(cs[k - 1]) {
-                    s.insert(crate::kyuji::kyuji_of(cs[k - 1]).unwrap_or(cs[k - 1]));
-                    s.insert(cs[k - 1]);
+                    s.0.insert(crate::kyuji::kyuji_of(cs[k - 1]).unwrap_or(cs[k - 1]));
+                    s.0.insert(cs[k - 1]);
                 }
             }
+            s.1.insert(crate::kyuji::to_kyuji(w.surface));
         };
         crate::jisho::bungo_for_each(&mut f);
         crate::jisho::gendai::for_each(&mut f);
         s
     })
-    .contains(&c)
 }
 
 #[cfg(test)]
@@ -505,6 +786,9 @@ mod tests {
             ("かかか", "かゝか"),
             ("ばば", "ばゞ"),
             ("ばは", "ばゝ"),
+            ("たどたどしい", "たど〳〵しい"),
+            ("しらじらしく", "しら〴〵しく"),
+            ("ここしばらく", "こゝしばらく"),
         ] {
             assert_eq!(kaku_go(w), want, "{w}");
         }
@@ -519,6 +803,76 @@ mod tests {
         // 語の切れ目を跨がない（こと｜と・民主｜主義）
         assert_eq!(kaku("ことと"), "ことと");
         assert_eq!(kaku("民主主義"), "民主主義");
+    }
+
+    #[test]
+    fn 語を跨ぐ重なりは書かない() {
+        for t in [
+            "每日日記を書く",
+            "今日日本では",
+            "その年年末に",
+            "この時時計を見る",
+            "大學學長",
+            "會社社長",
+            "私はははとちちに",
+            "母ははは",
+            "皆とともに",
+            "ものの、とともに",
+            "そのほかかつて",
+            "たびびとが",
+            "だいいち",
+            "おににかなぼう",
+            "またたびたび",
+            "りくつつぽい",
+            "ゆづつた",
+        ] {
+            let k = kaku(t);
+            assert!(
+                ["私はははとちゝに", "またたび〳〵"].contains(&&*k) || k == t,
+                "{t} → {k}"
+            );
+        }
+    }
+
+    #[test]
+    fn 一語の重なりは書く() {
+        for (t, want) in [
+            ("人人が國國を", "人々が國々を"),
+            ("時時刻刻に", "時々刻々に"),
+            ("年年歳歳", "年々歳々"),
+            ("一つづつ、少しづつの", "一つづゝ、少しづゝの"),
+            ("歩きつつ", "歩きつゝ"),
+            ("ところどころ", "ところ〴〵"),
+            ("すずしい、みみず、ちぢむ", "すゞしい、みゝず、ちゞむ"),
+            ("バナナとココア", "バナナとココア"),
+        ] {
+            assert_eq!(kaku(t), want, "{t}");
+        }
+    }
+
+    #[test]
+    fn 書き手の符號はそのままで二度掛けても同じ() {
+        for t in [
+            "行つたゞし書き",
+            "こゝろのまゝに",
+            "いろ〳〵とさま〴〵な",
+            "ことゝ思ふ",
+            "ここここここ",
+        ] {
+            let k = kaku(t);
+            assert_eq!(kaku(&k), k, "{t}");
+        }
+        for t in ["行つたゞし書き", "こゝろのまゝに", "ことゝ思ふ"] {
+            assert_eq!(kaku(t), t);
+        }
+    }
+
+    #[test]
+    fn 假名の符號だけを開く() {
+        assert_eq!(hiraku_bun("たゞ人々のこゝろ"), "ただ人々のこころ");
+        assert_eq!(hiraku_bun("いろ〳〵な人〴〵、色〻"), "いろいろな人々、色々");
+        assert_eq!(hiraku_bun("バナヽ"), "バナナ");
+        assert_eq!(hiraku_bun("http://a//"), "http://a//");
     }
 
     #[test]

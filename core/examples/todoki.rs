@@ -24,6 +24,12 @@ const NAGASA: usize = 12;
 
 /// 比べる形 — 字体（辯・弁）と小書きの違ひを消す。届くかを見る道具なので、字体の選びはここでは問はない。
 fn sorohe(s: &str) -> Vec<char> {
+    // くりかへし符號の違ひ（たゞ・ただ）も消す。`FUGOU=1` なら消さない
+    let s = if std::env::var_os("FUGOU").is_some() {
+        s.to_string()
+    } else {
+        yatate_core::odoriji::hiraku_bun(s)
+    };
     s.chars()
         .map(|c| match shinji_of(c) {
             'っ' => 'つ',

@@ -72,7 +72,7 @@ fn run(set: &Set) -> (BTreeSet<String>, usize) {
             bunsetsu::compose(&segs)
         });
         n += 1;
-        if want.split('|').any(|w| to_kyuji(w) == got) {
+        if want.split('|').any(|w| kurabe(w) == kurabe(&got)) {
             hit.insert(q.to_string());
         }
     }
@@ -148,4 +148,13 @@ fn main() {
         }
     }
     hyouki::set(None);
+}
+
+/// 比べる形。くりかへし符號の違ひ（たゞ・ただ）は當りと見る。`FUGOU=1` を立てれば、符號まで同じ時だけ當りと數へる。
+fn kurabe(s: &str) -> String {
+    if std::env::var_os("FUGOU").is_some() {
+        to_kyuji(s)
+    } else {
+        to_kyuji(&yatate_core::odoriji::hiraku_bun(s))
+    }
 }

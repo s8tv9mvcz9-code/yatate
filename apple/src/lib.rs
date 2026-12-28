@@ -902,12 +902,13 @@ pub unsafe extern "C" fn yatate_to_seiji(text: *const c_char) -> *mut c_char {
 }
 
 /// 現代の文を旧字旧仮名の文語体へ（作文。`core/src/sakubun.rs`）。書き直した文だけを返す。
+/// 一語の中の重なりは踊り字で書く（人々・こゝろ）。鍵盤はほかのアプリの橫書きの欄へも書くので、くの字點は使はない。
 ///
 /// # Safety
 /// `text` は NUL 終端の UTF-8 か `NULL`。返り値は [`yatate_string_free`] へ。
 #[no_mangle]
 pub unsafe extern "C" fn yatate_bungoka(text: *const c_char) -> *mut c_char {
-    out(sakubun::bungoka(unsafe { as_str(text) }.unwrap_or("")).text)
+    out(sakubun::bungoka_odoriji(unsafe { as_str(text) }.unwrap_or(""), false).text)
 }
 
 /// 文語化で直した箇所。一行一箇所の TSV: `段\t前\t後\t説明\t数`。
@@ -916,7 +917,7 @@ pub unsafe extern "C" fn yatate_bungoka(text: *const c_char) -> *mut c_char {
 /// `text` は NUL 終端の UTF-8 か `NULL`。返り値は [`yatate_string_free`] へ。
 #[no_mangle]
 pub unsafe extern "C" fn yatate_bungoka_kaki(text: *const c_char) -> *mut c_char {
-    let r = sakubun::bungoka(unsafe { as_str(text) }.unwrap_or(""));
+    let r = sakubun::bungoka_odoriji(unsafe { as_str(text) }.unwrap_or(""), false);
     let mut s = String::new();
     for k in &r.kaki {
         let _ = writeln!(
