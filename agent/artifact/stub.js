@@ -18,5 +18,10 @@
     window.todoita.push(t); const k=window.KOTAE.shift()||{text:'空'}; const s=k.text||''; let d='';
     for(let i=0;i<s.length;i+=9){if(o.signal&&o.signal.aborted)throw{code:'cancelled',text:d||undefined};d+=s.slice(i,i+9);o.onText&&o.onText({text:d,delta:s.slice(i,i+9)});await new Promise(r=>setTimeout(r,k.osoi||5));}
     if(k.code)throw{code:k.code,text:k.code==='refused'?undefined:d||undefined}; return{text:s,truncated:!!k.kire,modelTierApplied:'default'};};
-  window.claude={use:async(n)=>n==='db'?{collection:(c)=>q(c),doc}:n==='sample'?(window.NASHI?null:sample):n==='downloads'?{save:async(x)=>{window.dashita.push(x);return{status:'saved'};}}:null};
+  // 口述の代役。失敗は本物と同じく、樣子と答への兩方で知らせる。止めた後に最後の文が屆く
+  const te={},kikitori={onPartial:(f)=>{te.p=f},onFinal:(f)=>{te.f=f},onState:(f)=>{te.s=f},te,noko:'',
+    start:async(o)=>{kikitori.go=o;if(window.DAME){te.s({state:'idle',reason:window.DAME});throw {code:window.DAME};}te.s({state:'starting'});te.s({state:'listening'});},
+    stop:async()=>{te.s({state:'finishing'});await new Promise(r=>setTimeout(r,60));if(kikitori.noko)te.f({text:kikitori.noko});kikitori.noko='';te.s({state:'idle',reason:'stopped'});}};
+  window.kikitori=kikitori;
+  window.claude={use:async(n)=>n==='db'?{collection:(c)=>q(c),doc}:n==='sample'?(window.NASHI?null:sample):n==='dictation'?kikitori:n==='downloads'?{save:async(x)=>{window.dashita.push(x);return{status:'saved'};}}:null};
 })();

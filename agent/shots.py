@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""書記の頁と文机の見た目を本物の瀏覽器で撮り、崩れを幾何で檢める（Playwright）。
+"""書記の頁と文机の見た目を本物のブラウザで撮り、崩れを幾何で檢める（Playwright）。
 
     pip install playwright==1.66.1 && python -m playwright install --with-deps chromium webkit
     YATATE_MCP_BIN=mcp/target/debug/yatate-mcp python3 agent/shots.py --out shots
@@ -12,7 +12,7 @@
   - 書體（一點明體）は ~/yatate-fonts/I.Ming-8.10.ttf に在れば使ふ（ios/scripts/fetch-font.sh ~/yatate-fonts）。
     無くても動く（頁はヒラギノ・Noto に落ち、文机の字形の道具は誤りを返すだけ）。
 
-  safe-area（iPhone の切り缺き）は瀏覽器では眞似られないので、此処では測らない（頁は env() で避ける）。
+  safe-area（iPhone の切り缺き）はブラウザでは眞似られないので、此処では測らない（頁は env() で避ける）。
 """
 from __future__ import annotations
 
@@ -96,7 +96,7 @@ MEASURE_KAKITE = r"""
     if (rs.length !== 1) bad.push("くの字点「" + k.textContent + "」が列の境で割れる（" + rs.length + " 片）");
     else if (Math.abs(rs[0].height - 2 * fs) > fs * 0.25) bad.push("くの字点「" + k.textContent + "」の高さが二字分でない " + Math.round(rs[0].height) + " / " + fs);
   }
-  // 診斷 — 字ごとの矩形（瀏覽器ごとの違ひを數で見る）
+  // 診斷 — 字ごとの矩形（ブラウザごとの違ひを數で見る）
   const diag = [];
   const charRects = (node) => {
     const out = [];

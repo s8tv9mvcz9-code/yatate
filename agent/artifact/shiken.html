@@ -51,6 +51,16 @@ try{
   r=await toi('混む',{code:'rate_limited'}); mira(!d.getElementById('kiku').disabled&&tsuki().includes('暫くして'),'混んだら知らせて待つ',tsuki());
   await toi('許し無し',{code:'not_granted'}); mira(d.getElementById('kiku').disabled&&d.getElementById('h-toi').textContent==='許し無し','許しが無ければ止める');
   osu('#wasureru'); mira(!d.querySelector('#kotae-retsu .kotae'),'白紙にする'); mira(d.documentElement.scrollWidth<=q.innerWidth+1,'橫へ溢れない',[d.documentElement.scrollWidth,q.innerWidth]);
+  // 話す — claude.ai の口述で受け、駄目ならブラウザの聞き取りか受け欄へ
+  osu('[data-hiku="soudan"]'); osu('[data-hiku="koe"]'); kake(''); const T=q.kikitori, hana=()=>d.getElementById('hanasu');
+  mira(d.getElementById('koe-note').textContent.includes('Anthropic'),'聲の行き先を書く',d.getElementById('koe-note').textContent);
+  osu('#hanasu'); T.te.p({text:'学校'}); mira(T.go.language==='ja'&&hana().textContent==='止める'&&bun(q)==='','聞き取りの途中は紙に入れない',[T.go,hana().textContent,bun(q)]);
+  T.te.f({text:'学校へ行って'}); T.te.f({text:'いました。'}); mira(bun(q)==='學校へ行つてゐました。','口述を正字正かなで入れる',bun(q));
+  T.noko='終はりの文だ。'; E.kami.erabu({p:0,o:0},{p:0,o:2}); await neru(400); mira(bun(q)==='學校へ行つてゐました。終はりの文だ。'&&hana().textContent==='話す','止めた後の文も、選んだ語を消さない',bun(q)); window.dan='koe'; await neru(window.TORU||0);
+  mira(shi(q).includes('聲を除く'),'聲を渡した事を帶に書く',shi(q));
+  q.DAME='unavailable'; osu('#hanasu'); await neru(200); const uke=d.getElementById('koe-uke').hidden, bura=q.isSecureContext&&!!(q.SpeechRecognition||q.webkitSpeechRecognition); mira(uke===bura&&!d.getElementById('koe-note').textContent.includes('Anthropic'),'口述が駄目なら次の道',[uke,bura]);
+  // 聞き取りを許すと頁が開き直る。書きかけは殘る
+  kake('開き直す前の文'); await neru(50); const fr=q.frameElement; await new Promise(z=>{fr.onload=z;q.location.reload()}); const q2=fr.contentWindow; await matsu(()=>q2.genkou&&!q2.document.getElementById('tsukue').inert&&bun(q2)!=='','開き直し'); await neru(1500); mira(bun(q2)==='開き直す前の文','開き直しても書きかけが殘る',bun(q2));
   mira(!ayamari.filter(x=>x!=='unavailable').length,'誤りの記錄が無い',ayamari);
 }catch(e){out.push('落 途中で止まつた — '+e.message+' '+(e.stack||'').slice(0,300))}
 window.dan='owari'; window.kekka=out.join('\n'); document.title='濟';

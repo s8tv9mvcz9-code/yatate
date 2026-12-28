@@ -744,7 +744,7 @@ class TestServe(Base):
         self.assertEqual(code, 200, j)
 
     def test_buhin_wo_narabete_toru(self):
-        # 瀏覽器は頁の部品を並べて取りに来る。一つでも接続が切れると原稿の頁は丸ごと動かない
+        # ブラウザは頁の部品を並べて取りに来る。一つでも接続が切れると原稿の頁は丸ごと動かない
         import socket
 
         srv = ya.Haikyuu(("127.0.0.1", 0), ya.make_handler(lambda: self.k, self.agent_token, []))

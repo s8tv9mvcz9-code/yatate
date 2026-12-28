@@ -11,6 +11,7 @@
 <body data-kei="gyou" data-keiro="shu" data-kunten="1">
 <header id="obi">
   <div id="dai" contenteditable="plaintext-only" role="textbox" aria-label="題" spellcheck="false" autocapitalize="off"></div>
+  <button type="button" class="omo" data-hiku="koe" aria-expanded="false">話す</button>
   <button type="button" data-hiku="tana" aria-expanded="false">棚</button>
   <button type="button" id="modosu" disabled>戻す</button>
   <button type="button" id="yarinaosu" disabled>やり直す</button>
@@ -30,6 +31,14 @@
 <template id="gyobi"><svg viewBox="0 0 10 7" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H10V7L5 3.4 0 7Z"/></svg></template>
 <div id="suri" aria-label="刷り上がりの下見" hidden></div>
 <aside id="hikidashi" hidden>
+  <section data-na="koe" hidden>
+    <h2>話して書く</h2>
+    <div class="gyou"><button type="button" class="omo" id="hanasu" aria-pressed="false">話す</button><button type="button" data-ireru="、">、</button><button type="button" data-ireru="。">。</button><button type="button" data-ireru="&#10;">改行</button><button type="button" id="koe-modosu">戻す</button><button type="button" class="tojiru">鍵盤で書く</button></div>
+    <div class="gyou" id="koe-uke" hidden><div class="hako" id="h-koe" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="話した文を受ける欄" data-hint="此處で話す"></div><button type="button" class="omo" id="koe-kami">紙へ</button></div>
+    <p id="koe-tochu" aria-live="polite"></p>
+    <div class="gyou" id="koe-kouho" hidden></div>
+    <p class="note" id="koe-note"></p>
+  </section>
   <section data-na="tana" hidden>
     <h2>棚</h2>
     <div class="gyou"><button type="button" class="omo" id="atarashii">新しい原稿</button><button type="button" class="tojiru">閉ぢる</button></div>

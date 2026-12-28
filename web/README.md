@@ -22,7 +22,7 @@
 | `index.html` / `style.css` / `yatate.js` | この殻の頁。紙に筆を付け、原器の図・覚えたことの一覧を添へる |
 | `sw.js` | 頁と辞書を端末に置き、二度目からは通信無しで開く |
 | `check_wasm.py` | 組み上がつた wasm を検める（下記） |
-| `test_page.mjs` / `test_fude/` / `lan.py` | 本物の瀏覽器で打つ試験（頁・色々な欄・LAN の番地） |
+| `test_page.mjs` / `test_fude/` / `lan.py` | 本物のブラウザで打つ試験（頁・色々な欄・LAN の番地） |
 | `build.sh` | 組む → 検める → `dist/` へ揃へる |
 
 ## 筆を付ける
@@ -110,7 +110,7 @@ wasm → JS : 関数は長さを返す。中身は yatate_out_ptr() の先に置
 cargo test                                  # C ABI（host で回る）
 ./build.sh                                  # 組んで検める
 chromedriver --port=4455 &                  # または WebKitWebDriver（webkit2gtk-driver）
-node test_page.mjs http://localhost:4455    # 本物の瀏覽器で打つ（npm は要らない）
+node test_page.mjs http://localhost:4455    # 本物のブラウザで打つ（npm は要らない）
 python3 lan.py node test_page.mjs http://localhost:4455   # 書記が LAN に出す形で
 ```
 
