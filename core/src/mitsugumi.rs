@@ -468,9 +468,12 @@ pub type Kumi = (i32, Vec<Bunsetsu>, Option<usize>);
 /// 先頭（規則だけで一番安い組み方）から動かすには [`KIRI_KAHERU`] を拂ふ。
 pub fn kiri(kumi: Vec<Kumi>) -> Vec<Bunsetsu> {
     let yasui = kumi.first().map_or(0, |k| k.0);
-    let mut ichi: Option<(i32, Vec<Bunsetsu>)> = None;
+    let mut ichi: Option<(i32, usize)> = None;
+    // 組み方と、文節ごとの、選び直す前の候補の番號
+    let mut zenbu: Vec<(Vec<Bunsetsu>, Vec<usize>)> = Vec::with_capacity(kumi.len());
     let mut oboe = Oboe::default();
     for (i, (c, mut segs, yougen)) in kumi.into_iter().enumerate() {
+        let moto = segs.iter().map(|s| s.chosen).collect();
         let Some(t) = ten(&mut segs, yougen, &mut oboe) else {
             return segs;
         };
@@ -482,10 +485,48 @@ pub fn kiri(kumi: Vec<Kumi>) -> Vec<Bunsetsu> {
         };
         let t = t + sa * HIYOU / 256 + kaheru;
         if ichi.as_ref().map_or(true, |(k, _)| t < *k) {
-            ichi = Some((t, segs));
+            ichi = Some((t, i));
+        }
+        zenbu.push((segs, moto));
+    }
+    let Some((_, i)) = ichi else {
+        return Vec::new();
+    };
+    let (mut saki, _) = zenbu.remove(i);
+    for (hoka, moto) in &zenbu {
+        awaseru(&mut saki, hoka, moto);
+    }
+    saki
+}
+
+/// 切り方の同じ、選ばれなかつた道の語を、選んだ語のすぐ次に置く。一番目は動かさない。
+///
+/// 候補は頭の語の讀みで引くので、道が「來｜た」に決まると「北」は候補の遙か奧へ、「北」に決まると「着た」「切た」は
+/// 候補の外へ行く。一文だけでは決まらない讀み（驛も北・驛も來た）は、どちらもすぐ選べなければならない。
+/// 其の道で選ばれてゐた語（同音を選び直す前 `moto` と後）をすぐ次に、候補に無かつた殘りは終ひに置く。
+fn awaseru(saki: &mut [Bunsetsu], hoka: &[Bunsetsu], moto: &[usize]) {
+    if saki.len() != hoka.len() || saki.iter().zip(hoka).any(|(a, b)| a.yomi != b.yomi) {
+        return;
+    }
+    let kagi = |s: &str| crate::kyuji::to_kyuji(s);
+    for ((a, b), &m) in saki.iter_mut().zip(hoka).zip(moto) {
+        for (k, c) in b.candidates.iter().enumerate() {
+            let tsugi = k == b.chosen || k == m;
+            let at = a
+                .candidates
+                .iter()
+                .position(|d| kagi(&d.surface) == kagi(&c.surface));
+            match at {
+                Some(i) if tsugi && i > a.chosen => {
+                    let c = a.candidates.remove(i);
+                    a.candidates.insert(a.chosen + 1, c);
+                }
+                Some(_) => {}
+                None if tsugi => a.candidates.insert(a.chosen + 1, c.clone()),
+                None => a.candidates.push(c.clone()),
+            }
         }
     }
-    ichi.map(|k| k.1).unwrap_or_default()
 }
 
 #[cfg(all(test, feature = "gendai"))]

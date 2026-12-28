@@ -594,9 +594,6 @@ pub(crate) mod setsuzoku {
                 || (617..=625).contains(&p.rcid)
                 || (636..=674).contains(&p.rcid)
                 || !E_DAN.contains(last)
-        } else if (895..=914).contains(&w.lcid) || w.surface == "い" && w.pos == Pos::Fuzoku {
-            // 補助動詞の「くる」（持つて｜きた）は「て」「で」に付き、ほかの助詞の後には立たない（山に｜來た は本動詞）
-            p.pos == Pos::Fuzoku && matches!(p.surface, "は" | "が" | "を" | "も" | "へ" | "に")
         } else if w.surface == "き" && w.pos == Pos::Fuzoku {
             p.pos == Pos::Fuzoku && KI_NO_MAE_NI_TATANAI.contains(&p.surface)
         } else if w.surface == "む" && w.pos == Pos::Fuzoku {
