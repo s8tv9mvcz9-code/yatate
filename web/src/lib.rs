@@ -935,7 +935,10 @@ mod tests {
             .position(|d| d == "がくかう")
             .unwrap();
         assert_eq!(unsafe { yatate_take_daian(p.0, i) }, ACT_UPDATE);
-        assert_eq!(p.get(yatate_preedit), "學校");
+        // 候補の間は辞書の字體の儘。旧字は確定で定まる
+        assert_eq!(p.get(yatate_preedit), "学校");
+        assert_eq!(p.op(1), ACT_COMMIT);
+        assert_eq!(p.get(yatate_committed), "學校");
     }
 
     #[test]
