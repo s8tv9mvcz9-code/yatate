@@ -405,6 +405,13 @@ pub fn rekishi_ok(w: &Word, yomi: &str) -> bool {
     {
         return true;
     }
+    // 補遺の語（屛風・蝸牛）は、讀みを人が決めて用例も添へてあるので、字音の表に照らさない
+    if crate::generated::jisho_table::HOI
+        .binary_search_by(|&(y, s, _)| (y, s).cmp(&(yomi, w.surface)))
+        .is_ok()
+    {
+        return true;
+    }
     // 表記の尻の記号（残念！・三⃣）は読みに当たらないので、外した表記で見る
     {
         let is_kana = |c: char| ('\u{3041}'..='\u{30FF}').contains(&c);

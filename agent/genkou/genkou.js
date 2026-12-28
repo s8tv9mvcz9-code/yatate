@@ -144,6 +144,7 @@ function noseru(genkou, i, r, k = false) {
 async function hiraku(i) {
   await nokosu();
   const r = await O.yomu(i);
+  if (yogore !== nokoshita) await nokosu();   // 取り寄せる間に書いた字も殘してから載せ替へる
   const h = O.hikae.toru(i);
   O.saigo.set(i);
   // 前に Mac へ屆かなかつた控へが在れば、其の方を載せる（版が違へば別の原稿として殘る）
@@ -507,6 +508,8 @@ addEventListener("resize", awaseru);
 if (window.visualViewport) window.visualViewport.addEventListener("resize", awaseru);
 
 // 試験（shots.py）が紙と形を見る口
-window.genkou = { get g() { return g; }, get id() { return id; }, get jotai() { return jotai; }, kami, kaeru, noseru, kumiageru, shitami, nokosu, kiyomeru: K.kiyomeru, yomuDan: A.yomuDan, get fude() { return fuderu ? fude : null; } };
+window.genkou = { get hajimatta() { return hajimatta; }, get g() { return g; }, get id() { return id; }, get jotai() { return jotai; }, kami, kaeru, noseru, kumiageru, shitami, nokosu, kiyomeru: K.kiyomeru, yomuDan: A.yomuDan, get fude() { return fuderu ? fude : null; } };
+// 前の原稿が屆くまでは紙に書かせない。先に打つた字は、後から屆いた原稿に消されてしまふ
+$("tsukue").inert = $("obi").inert = true;
+const hajimatta = hajime().finally(() => { $("tsukue").inert = $("obi").inert = false; });
 fudeYobu();
-hajime();

@@ -287,6 +287,9 @@ const KIRU_OMOSHI: i32 = 1500;
 /// 意味の繋がりが是より強ければ、一覽に無い着る物（和服の名など）と見る。
 const KIRU_TSUNAGARI: i32 = -200;
 
+/// 「着」との組の強さが是以上の語は、一覽に無くても着る物と見る。
+const KIRUMONO_KUMI: i32 = 1600;
+
 /// 身に着ける物の名。「着る」の相手（[`kiru_omoshi`]・[`crate::bunmyaku::kumi`]）。
 pub(crate) const KIRUMONO: [&str; 21] = [
     "服",
@@ -328,9 +331,14 @@ fn kiru_omoshi(prev: &State, w: &Word, m: i32) -> i32 {
         v
     });
     if ids.contains(&prev.ctx) {
+        return 0;
+    }
+    // 組の表は讀みを見ない。強い組は着る物（單衣・袴・背廣）、弱い組は「着（つ）く」の物（船が着く・宿に着く）
+    let kumi = rensetsu::strength(prev.ctx, rensetsu::word_id("着"));
+    if kumi >= KIRUMONO_KUMI {
         0
     } else {
-        KIRU_OMOSHI
+        KIRU_OMOSHI + kumi
     }
 }
 
@@ -666,6 +674,14 @@ pub(crate) mod setsuzoku {
         // 指す連體詞は重ねない（このこの名前 は この子の名前）
         const SASU: [&str; 4] = ["この", "その", "あの", "どの"];
         if SASU.contains(&p.surface) && SASU.contains(&w.surface) {
+            return SETSUZOKU_PENALTY;
+        }
+        // 「まだは」「もうは」とは續かない（まだはしれない は まだ走れない）。「はん」を は＋ん とも讀まない（硏究班）
+        if w.surface == "は"
+            && w.pos == Pos::Fuzoku
+            && matches!(p.surface, "まだ" | "未だ" | "もう")
+            || p.surface == "は" && p.pos == Pos::Fuzoku && w.surface == "ん"
+        {
             return SETSUZOKU_PENALTY;
         }
         // 「第」の後は數
@@ -2231,6 +2247,7 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
     keishiki_meishi(&mut out);
     kandoushi(&mut out);
     shuujoshi(&mut out);
+    han(&mut out);
     ishi_shuushi(&mut out);
     de_setsuzoku(&mut out);
     // 同じ読みの語を、係り先・係り元の語で選ぶ規則（國語の規則表の「語の組」）
@@ -2740,6 +2757,55 @@ fn toi_kai(seg: &mut Bunsetsu) {
     }
 }
 
+/// 音を立てる物の名に「の」の付いた文節か（鐘の・笛の）。本文で「音」とよく組む語を見る。
+fn naru_no(seg: &Bunsetsu) -> bool {
+    seg.surface().strip_suffix('の').is_some_and(|m| {
+        let s = rensetsu::strength(rensetsu::word_id(m), rensetsu::word_id("音"));
+        s >= NARU_KUMI
+    })
+}
+
+/// 二字の漢語の後の「はん」は 班（硏究班・設計班）。半 は數の後（八時半・一年半）、判・藩 は一語で辭書に在る。
+fn han(segs: &mut [Bunsetsu]) {
+    const KAZU: &str = "一二三四五六七八九十百千万數数幾何";
+    const JOSHI: [&str; 11] = [
+        "", "の", "は", "が", "を", "に", "も", "で", "と", "へ", "から",
+    ];
+    for i in 0..segs.len() {
+        // 硏究｜半 と、硏究半 の一文節の兩方が在る
+        let mae = if i > 0 { segs[i - 1].surface() } else { "" };
+        let kango = |m: &str| {
+            m.chars().count() == 2
+                && m.chars().all(is_kanji_char)
+                && !m.starts_with(|c| KAZU.contains(c))
+        };
+        let s = segs[i].surface();
+        let Some((atama, nokori)) = s.split_once('半') else {
+            continue;
+        };
+        if !JOSHI.contains(&nokori) || !kango(if atama.is_empty() { mae } else { atama }) {
+            continue;
+        }
+        if !segs[i].yomi.ends_with(&format!("はん{nokori}")) {
+            continue;
+        }
+        let han = format!("{atama}班{nokori}");
+        let seg = &mut segs[i];
+        match seg.candidates.iter().position(|c| c.surface == han) {
+            Some(j) => seg.chosen = j,
+            // 候補にも無ければ足す（半 は次に殘る）
+            None => {
+                let mut c = seg.candidates[seg.chosen].clone();
+                c.surface = han;
+                seg.candidates.insert(seg.chosen, c);
+            }
+        }
+    }
+}
+
+/// 「音」との組の強さが是以上の語を、音を立てる物と見る（鐘 2009・笛 1899・琴 1786・蟲 1550）。
+const NARU_KUMI: i32 = 1500;
+
 /// 終助詞（國語の規則表の「終助詞」・出典 文法）— 文の終はりに一文節で立つ「かい・ね・よ・ぞ」などを仮名で書く
 /// （本當会 → 本當かい・んだ可 → んだい）。前に文節が在るときだけ（一語だけの入力は名詞かもしれない）。
 fn shuujoshi(segs: &mut [Bunsetsu]) {
@@ -2760,6 +2826,10 @@ fn shuujoshi(segs: &mut [Bunsetsu]) {
                 .yomi
                 .strip_prefix('い')
                 .is_some_and(|r| r.is_empty() || SHUUJOSHI.contains(&r) || r == "か");
+        // 鐘の音・笛の音 は、終助詞の「ね」ではない
+        if segs[i].yomi == "ね" && naru_no(&segs[i - 1]) {
+            continue;
+        }
         let seg = &mut segs[i];
         if end && (nai || SHUUJOSHI.contains(&seg.yomi.as_str())) {
             if let Some(j) = seg.candidates.iter().position(|c| c.surface == seg.yomi) {
