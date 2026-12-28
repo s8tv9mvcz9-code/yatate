@@ -1,9 +1,13 @@
 // 青空文庫の注記の書き方で出し入れする。書き方は青空文庫『注記一覧』（https://www.aozora.gr.jp/annotation/）
 // の「訓点」「ルビ」「字下げ」「縦中横」「傍点」「見出し」に拠る。
 //
+// 式・參照・定理の類は『注記一覧』に無いので、同じ形の注記を自前で足す（［＃数式「…」］・［＃参照「id」］・
+// 段の頭の［＃補題「呼び名」（id）］と［＃続き］）。式は TeX の儘。
+//
 // 讀む時に知らない注記は、文としてそのまま殘す（消さない）。
 
-import { dan, KAERI, KANJI } from "./katachi.js";
+import { dan, KAERI, KANJI, SHIKI } from "./katachi.js";
+import { RUI } from "./teiri.js";
 
 const ZEN = "０１２３４５６７８９";
 const zen = (n) => String(n).replace(/\d/g, (c) => ZEN[+c]);
@@ -23,6 +27,11 @@ function shurui(c) {
   return "ta";
 }
 
+/** 式と參照の注記。TeX の中に終りの印と同じ竝びが在れば、間に ＼ を挾む */
+export const shikiChuuki = (x) => (x.t === "shiki" ? `［＃数式「${x.x.replace(/」(＼*)］/g, "」$1＼］")}」］` : `［＃参照「${x.k}」］`);
+const RUI_GYAKU = Object.fromEntries(Object.entries(RUI).map(([k, v]) => [v.na, k]));
+const RUI_RE = new RegExp(`^(${Object.keys(RUI_GYAKU).join("|")})(?:「(.+)」)?（([a-z0-9]{1,12})）$`);
+
 // ── 出す ─────────────────────────────────────────────
 /** opt.kanbun = "unicode" なら返り點と竪點を U+3190–319F の字で出す。opt.yomi なら打つた讀みもふりがなとして出す */
 export function kakuDan(d, opt = {}) {
@@ -32,6 +41,7 @@ export function kakuDan(d, opt = {}) {
   if (opt.yomi) for (const x of d.s) if (x.t === "yomi" && !d.s.some((r) => r.t === "rubi" && r.s < x.e && x.s < r.e)) rubi.set(x.s, x);
   const okuri = hajimaru("okuri"), kaeri = hajimaru("kaeri"), tate = hajimaru("tate");
   const owari = (t) => d.s.filter((x) => x.t === t);
+  const shiki = new Map(d.s.filter((x) => x.t === "shiki" || x.t === "sanshou").map((x) => [x.s, x]));
   const atoni = [...owari("hidari"), ...owari("boten"), ...owari("tcy")];
   let out = "", mae = "", rubiE = -1, y = "";
   for (let i = 0; i < d.m.length;) {
@@ -46,7 +56,7 @@ export function kakuDan(d, opt = {}) {
       if (matagaru) out += "｜";
       rubiE = r.e; y = r.y;
     }
-    out += NIGE[c] || c;
+    out += shiki.has(i) ? shikiChuuki(shiki.get(i)) : NIGE[c] || c;
     if (j === rubiE) { out += `《${y}》`; rubiE = -1; }
     for (const x of atoni) if (x.e === j) {
       const moto = d.m.slice(x.s, x.e);
@@ -65,6 +75,8 @@ export function kakuDan(d, opt = {}) {
     i = j;
   }
   if (d.h && d.m) out += `［＃「${d.m}」は${MIDASHI[d.h]}］`;
+  if (d.r) out = `［＃${RUI[d.r].na}${d.y ? `「${d.y}」` : ""}（${d.i}）］` + out;
+  else if (d.z) out = "［＃続き］" + out;
   if (d.c) out = "［＃地付き］" + out;
   else if (d.j) out = `［＃${zen(d.j)}字下げ］` + out;
   return (d.k ? "［＃改丁］\n" : "") + out;
@@ -111,6 +123,9 @@ export function yomuDan(gyou, k = false) {
     }
     // 竪點 — 漢字と漢字（か返り點）の間の ‐ だけ
     if ((rest[0] === "㆐" || rest[0] === "‐") && m && KANJI.test(m.slice(tsugi())) && /^.(［＃|[㆑-㆟]|[\u3400-\u9fff々])/.test(rest)) { s.push({ t: "tate", s: tsugi() }); i++; continue; }
+    if ((r = /^［＃数式「(.*?)」］/.exec(rest)) && r[1].trim()) { s.push({ t: "shiki", s: m.length, x: r[1].replace(/」(＼*)＼］/g, "」$1］") }); m += SHIKI; i += r[0].length; kugiri = m.length; continue; }
+    if ((r = /^［＃参照「([a-z0-9]{1,12})」］/.exec(rest))) { s.push({ t: "sanshou", s: m.length, k: r[1] }); m += SHIKI; i += r[0].length; kugiri = m.length; continue; }
+    if (rest[0] === SHIKI) { i++; continue; }        // 中身の無い式の字は讀まない
     if ((r = /^［＃(（[^（）］]*）|[^］]*)］/.exec(rest))) {
       const n = r[1];
       let q;
@@ -122,6 +137,8 @@ export function yomuDan(gyou, k = false) {
       if ((q = /^「(.+)」は縦中横$/.exec(n)) && mae(q[1]) >= 0) { s.push({ t: "tcy", s: mae(q[1]), e: mae(q[1]) + q[1].length }); toru(); continue; }
       if ((q = /^「(.+)」は(大|中|小)見出し$/.exec(n)) && m) { o.h = { 大: 1, 中: 2, 小: 3 }[q[2]]; toru(); continue; }
       if (!m && (q = /^([０-９0-9]+)字下げ$/.exec(n))) { o.j = han(q[1]); toru(); continue; }
+      if (!m && (q = RUI_RE.exec(n))) { o.r = RUI_GYAKU[q[1]]; o.y = q[2]; o.i = q[3]; toru(); continue; }
+      if (!m && n === "続き") { o.z = true; toru(); continue; }
       if (!m && n === "地付き") { o.c = true; toru(); continue; }
     }
     const c = String.fromCodePoint(gyou.codePointAt(i));

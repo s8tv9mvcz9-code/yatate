@@ -6,10 +6,10 @@
 //
 //   kaku(文) → { text: 直した文, kaki: [{ from, to, note }] }
 
-/** 文と括弧で切る。[{ s: 始まり, m: 文 }] */
+/** 文と括弧と式で切る。[{ s: 始まり, m: 文 }] */
 export function kiru(m) {
   const out = [];
-  for (const x of m.matchAll(/[^。！？「」『』（）]+[。！？]*/g)) out.push({ s: x.index, m: x[0] });
+  for (const x of m.matchAll(/[^。！？「」『』（）\ufffc]+[。！？]*/g)) out.push({ s: x.index, m: x[0] });
   return out;
 }
 

@@ -92,6 +92,7 @@ jobs:
         run: |
           node agent/test_page.mjs
           node agent/genkou/test_genkou.mjs
+          node agent/genkou/test_shiki.mjs
 
   # 書記の頁と文机を本物のブラウザ（WebKit・Chromium）で iPhone の縱置き・橫置き、iPad、机の上の畫面に開いて撮り、
   # 畫面の外へはみ出す所が無いかを測る（agent/shots.py）。撮つた繪は成果物「yatate-shots」に上げる。

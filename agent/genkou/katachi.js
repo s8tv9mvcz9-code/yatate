@@ -1,6 +1,6 @@
 // 原稿の形 — 文と、文字に付く印（ふりがな・送り仮名・返り点…）の持ち方。畫面も通信も知らない。
 //
-// 原稿は段落（段）の並びで、一段は { m: 文, s: [印], j: 字下げ, c: 地付き, h: 見出しの段, k: 改丁 }。
+// 原稿は段落（段）の並びで、一段は { m: 文, s: [印], j: 字下げ, c: 地付き, h: 見出しの段, k: 改丁, r・i・y・z: 定理の類 }。
 // 印は飾りでなく、段の中の字の位置に付く（位置は UTF-16 の單位。s は頭、e は終りの次）:
 //
 //   { t: "rubi",   s, e, y }   ふりがな（右）。書き手が付けると決めた物
@@ -11,11 +11,19 @@
 //   { t: "tate",   s }         竪點 — s の字と次の字を繋ぐ
 //   { t: "boten",  s, e }      傍點
 //   { t: "tcy",    s, e }      縱中橫
+//   { t: "shiki",  s, x }      式。文の中では一字（SHIKI）で、中身は TeX を一字も變へずに持つ
+//   { t: "sanshou", s, k }     參照。同じく一字で、k は指す段の id（番號は持たない）
+//
+// 定理の類は段に付く: r 種類・i id・y 呼び名・z 上の定理の續き（teiri.js）。
 //
 // 段は書き換へずに作り直す（同じ段は同じ物のまま殘る）ので、紙は變はつた段だけを描き直せば濟む。
 
 export const HANI = new Set(["rubi", "yomi", "hidari", "boten", "tcy"]);   // 範圍に付く印
-export const JI = new Set(["okuri", "kaeri", "tate"]);                      // 一字に付く印
+export const JI = new Set(["okuri", "kaeri", "tate", "shiki", "sanshou"]);  // 一字に付く印
+/** 式と參照の立つ一字。必ず shiki か sanshou の印を一つ伴ふ */
+export const SHIKI = "\ufffc";
+export const NAGASA = 4000;                                                  // 一つの式の TeX の長さの限り
+const RUI = ["teiri", "hodai", "meidai", "kei", "teigi", "rei", "shoumei"];
 
 /** 返り點（『注記一覧』の書き方。レ點は片假名の レ） */
 export const KAERI = ["レ", "一", "二", "三", "四", "上", "中", "下", "甲", "乙", "丙", "丁", "天", "地", "人", "一レ", "上レ", "甲レ", "天レ"];
@@ -41,14 +49,23 @@ export const dan = (m = "", s = [], o = {}) => {
   if (o.c) d.c = true;
   if (o.h) d.h = Math.min(3, Math.max(1, o.h | 0));
   if (o.k) d.k = true;
+  if (RUI.includes(o.r) && /^[a-z0-9]{1,12}$/.test(o.i || "")) {
+    d.r = o.r; d.i = o.i;
+    if (typeof o.y === "string" && o.y) d.y = o.y.slice(0, 60);
+  } else if (o.z) d.z = true;
   return d;
 };
-const onaji = (d) => ({ j: d.j, c: d.c, h: d.h, k: d.k });
+const onaji = ({ m, s, ...o }) => o;
+/** 式一つの段（別行の式） */
+export const betsugyou = (d) => d.m === SHIKI && d.s.some((x) => x.t === "shiki");
+/** 式・參照の一字 */
+export const shikiji = (x) => dan(SHIKI, [{ t: "shiki", s: 0, x }]);
+export const sanshouji = (k) => dan(SHIKI, [{ t: "sanshou", s: 0, k }]);
 
 /** 印を整へる — 文の外の物・空の物・重なる物を落とし、位置の順に並べる */
 export function totonoheru(m, s) {
   const out = [];
-  const JUN = ["rubi", "yomi", "hidari", "boten", "tcy", "okuri", "kaeri", "tate"];
+  const JUN = ["rubi", "yomi", "hidari", "boten", "tcy", "okuri", "kaeri", "tate", "shiki", "sanshou"];
   for (const x of [...s].sort((a, b) => a.s - b.s || JUN.indexOf(a.t) - JUN.indexOf(b.t))) {
     if (!x || !Number.isInteger(x.s) || x.s < 0 || x.s >= m.length) continue;
     if (HANI.has(x.t)) {
@@ -59,6 +76,10 @@ export function totonoheru(m, s) {
     } else if (JI.has(x.t)) {
       if (x.t === "okuri" && !x.y) continue;
       if (x.t === "kaeri" && !KAERI.includes(x.k)) continue;
+      if (x.t === "shiki" || x.t === "sanshou") {
+        if (m[x.s] !== SHIKI || out.some((o) => (o.t === "shiki" || o.t === "sanshou") && o.s === x.s)) continue;
+        if (x.t === "shiki" ? !(typeof x.x === "string" && x.x.trim() && x.x.length <= NAGASA && !/[\n\r]/.test(x.x)) : !(typeof x.k === "string" && x.k)) continue;
+      }
       if (out.some((o) => o.t === x.t && o.s === x.s)) continue;
     } else continue;
     out.push(x);
@@ -92,7 +113,8 @@ export function naosu(d, s, e, ins) {
 /** 段を at で二つに */
 export function waru(d, at) {
   const a = kaeru(d, at, d.m.length), b = kaeru(d, 0, at);
-  return [a, dan(b.m, b.s, { j: d.j, c: d.c })];
+  // 定理の途中で割れば、後ろは其の續き
+  return [a, dan(b.m, b.s, { j: d.j, c: d.c, z: d.r || d.z })];
 }
 /** 二つの段を繋ぐ */
 export const tsunagu = (a, b) => kaeru(a, a.m.length, a.m.length, b.m, b.s);
@@ -112,9 +134,12 @@ export function okikaheru(dans, a, b, ins = "") {
     caret = { p: a.p, o: a.o + naka[0].m.length };
   } else {
     const saigo = naka[naka.length - 1];
-    const owari = tsunagu(saigo, ato);
+    // 定理の途中で行を改めれば後ろは續き、頭で改めれば定理は後ろへ動く（同じ id を二つにしない）
+    const bun = typeof ins === "string", moto = dans[a.p], ugoku = bun && a.p === b.p && !mae.m && ato.m;
+    const owari = tsunagu(!bun || !ato.m ? saigo : ugoku ? dan(saigo.m, saigo.s, { r: moto.r, i: moto.i, y: moto.y, z: moto.z })
+      : dan(saigo.m, saigo.s, { z: a.p === b.p ? moto.r || moto.z : dans[b.p].z }), ato);
     const hajime = tsunagu(mae, naka[0]);
-    atarashii = [mae.m ? hajime : dan(hajime.m, hajime.s, { ...onaji(naka[0]), ...(naka[0].j ? {} : { j: mae.j }) }), ...naka.slice(1, -1), owari];
+    atarashii = [mae.m ? hajime : dan(hajime.m, hajime.s, { ...onaji(naka[0]), ...(naka[0].j ? {} : { j: mae.j }), ...(bun && ugoku && moto.z ? { z: true } : {}) }), ...naka.slice(1, -1), owari];
     caret = { p: a.p + naka.length - 1, o: saigo.m.length };
   }
   return { dan: [...dans.slice(0, a.p), ...atarashii, ...dans.slice(b.p + 1)], caret };
@@ -138,7 +163,7 @@ export function tsukeru(d, s, e, x) {
   return dan(d.m, [...d.s.filter((o) => o.t !== x.t || o.s !== at), { ...y, s: at }], onaji(d));
 }
 /** s〜e の印を全て外す */
-export const hazusu = (d, s, e) => dan(d.m, d.s.filter((o) => (HANI.has(o.t) ? o.e <= s || o.s >= e : o.s < s || o.s >= e)), onaji(d));
+export const hazusu = (d, s, e) => dan(d.m, d.s.filter((o) => o.t === "shiki" || o.t === "sanshou" || (HANI.has(o.t) ? o.e <= s || o.s >= e : o.s < s || o.s >= e)), onaji(d));
 export const dangoto = (d, o) => dan(d.m, d.s, { ...onaji(d), ...o });
 
 /**
@@ -189,6 +214,11 @@ export function sagashikaheru(dans, nani, to) {
 // ── 仕舞ふ形 ─────────────────────────────────────────
 export function atarashii(dai = "") { return { v: 1, dai, saku: "", han: { ...HANMEN }, dan: [dan("")], mama: [] }; }
 
+/** 中身の無い式の字を除く（外から來た文・壞れた印） */
+export function shikinashi(d) {
+  for (let i = d.m.length - 1; i >= 0; i--) if (d.m[i] === SHIKI && !d.s.some((x) => (x.t === "shiki" || x.t === "sanshou") && x.s === i)) d = kaeru(d, i, i + 1);
+  return d;
+}
 /** 讀み込んだ物を檢めて原稿にする（知らない印・壞れた値は落とす） */
 export function kiyomeru(o) {
   const str = (x, n) => (typeof x === "string" ? x.slice(0, n) : "");
@@ -203,7 +233,13 @@ export function kiyomeru(o) {
   const ds = Array.isArray(o && o.dan) ? o.dan : [];
   // 推敲で「殘す」と決めた直し
   g.mama = Array.isArray(o && o.mama) ? o.mama.filter((x) => typeof x === "string" && x.length < 200).slice(-500) : [];
-  g.dan = ds.filter((d) => d && typeof d.m === "string").map((d) => dan(d.m.replace(/[\n\r]/g, ""), Array.isArray(d.s) ? d.s.filter((x) => x && typeof x === "object") : [], d));
+  const ids = new Set();
+  g.dan = ds.filter((d) => d && typeof d.m === "string").map((d) => {
+    const x = shikinashi(dan(d.m.replace(/[\n\r]/g, ""), Array.isArray(d.s) ? d.s.filter((y) => y && typeof y === "object") : [], d));
+    // 同じ id が二つ在れば、參照は初めの方を指す。後の方には別の id を
+    if (x.r) { const moto = x.i; for (let n = 2; ids.has(x.i); n++) x.i = moto.slice(0, 9) + "x" + n; ids.add(x.i); }
+    return x;
+  });
   if (!g.dan.length) g.dan = [dan("")];
   return g;
 }

@@ -16,6 +16,7 @@
   <button type="button" id="modosu" disabled>戻す</button>
   <button type="button" id="yarinaosu" disabled>やり直す</button>
   <button type="button" data-hiku="tsukeru" aria-expanded="false">讀み・訓點</button>
+  <button type="button" data-hiku="shiki" aria-expanded="false">式・定理</button>
   <button type="button" data-hiku="suikou" aria-expanded="false" hidden>推敲</button>
   <button type="button" data-hiku="hanmen" aria-expanded="false">版面</button>
   <button type="button" data-hiku="sagasu" aria-expanded="false">探す</button>
@@ -55,6 +56,17 @@
     <div class="gyou"><span class="mei">其の他</span><button type="button" data-in="tate">竪點</button><button type="button" data-in="boten">傍點</button><button type="button" data-in="tcy">縱中橫</button><button type="button" id="hazusu">印を外す</button></div>
     <div class="gyou"><span class="mei">段</span><button type="button" data-dan="sageru">字下げ</button><button type="button" data-dan="ageru">字上げ</button><button type="button" data-dan="chi">地付き</button><button type="button" data-dan="midashi">見出し</button><button type="button" data-dan="kai">改丁</button></div>
   </section>
+  <section data-na="shiki" hidden>
+    <h2>式・定理</h2>
+    <div class="gyou"><div class="hako" id="h-shiki" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="式（TeX）" spellcheck="false" autocapitalize="off" autocorrect="off" data-hint="TeX で書く"></div><button type="button" class="omo" id="shiki-ireru">入れる</button><button type="button" id="shiki-betsu">別の行に</button><button type="button" class="tojiru">閉ぢる</button></div>
+    <div id="shiki-shitami" aria-live="polite"></div>
+    <p class="note" id="shiki-note"></p>
+    <div class="gyou" id="shiki-hinagata"><span class="mei">雛形</span></div>
+    <div class="gyou" id="rui-retsu"><span class="mei">段の種類</span></div>
+    <div class="gyou"><span class="mei">呼び名</span><div class="hako" id="h-mei" contenteditable="plaintext-only" role="textbox" aria-label="定理の呼び名" data-hint="五項補題など"></div></div>
+    <div class="gyou" id="sanshou-retsu"></div>
+    <p class="note">式は TeX の儘で持ち、紙には返り點を付けて縱に組む。紙の式を選ぶと此處で直せる。番號は段の竝びから振り、間に挾めば參照も付いて替はる。</p>
+  </section>
   <section data-na="suikou" hidden>
     <h2>推敲</h2>
     <div class="gyou"><button type="button" data-mite="seikana" aria-pressed="true">正字正かなへ</button><button type="button" data-mite="bungo" aria-pressed="false">文語へ</button><button type="button" class="tojiru">閉ぢる</button></div>
@@ -82,7 +94,7 @@
   <section data-na="dasu" hidden>
     <h2>開く・出す</h2>
     <div class="gyou"><button type="button" class="omo" id="hiraku">文のファイルを開く</button><input type="file" id="file" accept=".txt,text/plain" hidden><button type="button" class="tojiru">閉ぢる</button></div>
-    <div class="gyou"><button type="button" data-dasu="aozora">青空文庫の注記で出す</button><button type="button" data-dasu="unicode">返り點を漢文の字で出す</button><button type="button" data-dasu="sunao">本文だけ出す</button></div>
+    <div class="gyou"><button type="button" data-dasu="aozora">青空文庫の注記で出す</button><button type="button" data-dasu="unicode">返り點を漢文の字で出す</button><button type="button" data-dasu="sunao">本文だけ出す</button><button type="button" data-dasu="tex">TeX で出す</button></div>
     <div class="gyou"><span class="mei">作者</span><div class="hako" id="h-saku" contenteditable="plaintext-only" role="textbox" aria-label="作者" data-hint="名"></div></div>
     <p class="note">開けるのは文（txt）と青空文庫のテキスト。ふりがな・返り點・送り假名の注記も讀む。出した物は此の端末に置かれ、何處へも送らない。</p>
   </section>

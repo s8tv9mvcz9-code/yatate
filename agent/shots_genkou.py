@@ -53,6 +53,7 @@ HAKARU = r"""
   let n;
   const all = [];
   while ((n = w.nextNode())) {
+    if (n.parentElement.closest(".zu")) continue;       // 圖式の字は行に竝ばない
     for (let i = 0; i < n.length;) {
       const c = String.fromCodePoint(n.data.codePointAt(i));
       const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + c.length);
@@ -134,7 +135,7 @@ SURI = r"""
       const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), r = document.createRange();
       const js = [];
       let t;
-      while ((t = w.nextNode())) for (let k = 0; k < t.length;) {
+      while ((t = w.nextNode())) if (!t.parentElement.closest(".zu")) for (let k = 0; k < t.length;) {
         const c = String.fromCodePoint(t.data.codePointAt(k));
         r.setStart(t, k); r.setEnd(t, k + c.length); k += c.length;
         const bs = r.getClientRects(), z = bs[bs.length - 1];
@@ -159,7 +160,7 @@ SURI = r"""
       if (c.height < 1 || t.bottom > c.top + 1 || c.bottom > v.bottom + 1) bad.push(`${i + 1}丁の柱と丁付`);
     });
   }
-  const moto = G.g.dan.map((d) => d.m);
+  const moto = [...document.getElementById("kami").children].map((p) => p.textContent);   // 式は紙の字で比べる（文は OUFUKU が形と照らす）
   if (JSON.stringify(bun) !== JSON.stringify(moto)) bad.push("刷る頁の字が原稿と違ふ " + bun.findIndex((x, i) => x !== moto[i]) + "段目 " + bun.length + "/" + moto.length);
   // 印（ふりがな・送り假名・返り點）も落ちず、重ならない
   const kazu = (e, q) => e.querySelectorAll(q).length;
@@ -294,6 +295,60 @@ KOE = r"""async () => {
   G.koeTsunagu(nise); G.kaeru([G.yomuDan('')], { p: 0, o: 0 }); $('hanasu').click();
   for (let i = 0; i < 24; i++) nise.onKimari('春は曙、やうやう白くなりゆく山際、少し明りて。');
   nise.yameru(); await neru(300);
+  return o;
+}"""
+
+
+# 數學書 — 式・可換圖式・定理の番號と參照。見本は五項補題の一節（agent/genkou/mihon_gokou.js）
+SUUGAKU = "async () => {\n" + (HERE / "genkou" / "mihon_gokou.js").read_text("utf-8").replace("export const MIHON", "const MIHON") + r"""
+  const G = window.genkou, o = [], neru = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (i) => document.getElementById(i), k = $('kami');
+  const eq = (na, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) o.push(na + ' ' + JSON.stringify(a) + ' ≠ ' + JSON.stringify(b)); };
+  const osu = (s) => document.querySelector(s).click();
+  const mei = () => [...k.children].map((p) => p.dataset.mei).filter(Boolean), san = () => [...k.querySelectorAll('.sanshou')].map((e) => e.textContent);
+  const nose = (gs) => G.kaeru(gs.map((x) => G.yomuDan(x)), { p: 0, o: 0 });
+  // 引出しから入れる
+  nose(['甲は乙']);
+  osu('[data-hiku="shiki"]');
+  const ireru = (x, b) => { $('h-shiki').textContent = x; $('h-shiki').dispatchEvent(new Event('input')); const r = $('shiki-shitami').textContent; $(b).click(); return r; };
+  G.kami.erabu({ p: 0, o: 2 });
+  eq('下見', ireru('イ=ロ+ハ', 'shiki-ireru'), 'イ等ロ加ハ');
+  eq('文の中の式', G.g.dan.map((d) => [d.m, d.s]), [['甲は\ufffc乙', [{ t: 'shiki', s: 2, x: 'イ=ロ+ハ' }]]]);
+  eq('返り點', [...k.querySelectorAll('.sj')].map((e) => e.dataset.k), ['二', '一レ']);
+  G.kami.erabu({ p: 0, o: 2 }, { p: 0, o: 3 });
+  eq('選べば欄に出る', $('h-shiki').textContent, 'イ=ロ+ハ');
+  ireru('イ', 'shiki-ireru');
+  eq('直した式', G.g.dan[0].s, [{ t: 'shiki', s: 2, x: 'イ' }]);
+  G.kami.erabu({ p: 0, o: 3 });
+  osu('[data-hina="圖式"]'); $('shiki-betsu').click();
+  eq('圖式は獨りの段', G.g.dan.map((d) => d.m), ['甲は\ufffc', '\ufffc', '乙']);
+  if (!k.querySelector('p.zushiki svg')) o.push('圖式が描かれない');
+  // 定理の類・參照・番號
+  nose(['甲', '乙', '丙']);
+  G.kami.erabu({ p: 0, o: 0 }, { p: 1, o: 1 }); $('h-mei').textContent = '名'; osu('[data-rui="hodai"]');
+  eq('種類', G.g.dan.map((d) => [d.r, d.y, d.z]), [['hodai', '名', undefined], [undefined, undefined, true], [undefined, undefined, undefined]]);
+  G.kami.erabu({ p: 2, o: 1 }); [...$('sanshou-retsu').querySelectorAll('button')].pop().click();
+  eq('參照', san(), ['補題一']);
+  G.kaeru([G.yomuDan('［＃定理（a1）］前'), ...G.g.dan], { p: 0, o: 0 });
+  eq('番號が送られる', [mei(), san()], [['定理一', '補題二（名）'], ['補題二']]);
+  G.kaeru(G.g.dan.toSpliced(1, 1), { p: 0, o: 0 });
+  eq('切れた參照', san(), ['（參照先無し）']);
+  $('modosu').click(); eq('戻せば繋がる', san(), ['補題二']);
+  osu('#hikidashi section:not([hidden]) .tojiru');
+  // 見本
+  G.noseru({ dai: MIHON.dai, dan: MIHON.bun.trimEnd().split('\n').map((x) => G.yomuDan(x)) }, null, 0);
+  await neru(250);
+  eq('見本の番號', mei(), ['定義一（完全）', '補題二（四項補題）', '補題三（五項補題）', '證明']);
+  if (k.querySelector('.mama')) o.push('組めない式 ' + k.querySelector('.mama').title);
+  const okuri = parseFloat(getComputedStyle(k).lineHeight);
+  [...k.children].forEach((p, i) => { const n = p.getBoundingClientRect().width / okuri; if (Math.abs(n - Math.round(n)) > 0.03) o.push((i + 1) + '段の幅が行の送りの整數倍でない ' + n.toFixed(2)); });
+  const s = k.querySelector('.zu svg'), b = s.getBoundingClientRect(), kb = k.getBoundingClientRect();
+  if (b.top < kb.top || b.bottom > kb.bottom) o.push('圖式が紙から出る');
+  for (const t of s.querySelectorAll('text')) { const c = t.getBoundingClientRect(); if (c.left < b.left - 2 || c.right > b.right + 2 || c.top < b.top - 2 || c.bottom > b.bottom + 2) o.push('圖式の字「' + t.textContent + '」が圖から出る'); }
+  // 脇の字の基準を span に取ると、Safari で二行目以降の印が見えなくなる（描いた字の場所は腳本から測れないので、決まりを見る）
+  G.kaeru([...G.g.dan, G.yomuDan('學《まな》［＃（ビテ）］［＃レ］而')], { p: 0, o: 0 });
+  for (const e of k.querySelectorAll('.rb[data-f], .kt[data-k], .sj[data-k]')) if (getComputedStyle(e).position !== 'static') { o.push('脇の字の付く ' + e.className + ' が脇の字の基準になつてゐる'); break; }
+  $('modosu').click();
+  if (!G.texni().includes('\\begin{hodai}[{五項補題}]\\label{gokou}')) o.push('TeX の書き出し');
   return o;
 }"""
 
@@ -510,6 +565,24 @@ def tamesu(page, base, kind, tag, out, bad):
     must(not o, f"漢文のカーソルの往復 {o}")
     page.evaluate("() => { document.getElementById('tsukue').scrollLeft = 0; getSelection().removeAllRanges(); }")
     toru(page, out / f"{tag}-g4-kanbun.png")
+
+    # 數學書 — 式・可換圖式・定理。刷る頁では圖式を切らず、一頁より大きければ縮める
+    bad += [f"{tag} 數學: {b}" for b in page.evaluate(SUUGAKU)]
+    m = page.evaluate(HAKARU)
+    bad += [f"{tag} 數學の組み: {b}" for b in m["bad"]]
+    o = page.evaluate(OUFUKU.replace("p.textContent)", "1)").replace("kami.dan.map((d) => d.m)", "kami.dan.map(() => 1)"))
+    must(not o, f"式の在る段のカーソルの往復 {o}")
+    page.evaluate("() => { document.getElementById('tsukue').scrollLeft = 0; getSelection().removeAllRanges(); }")
+    toru(page, out / f"{tag}-g8-suugaku.png")
+    for ji, gyou in ((20, 10), (14, 3), (30, 12)):
+        page.evaluate("([jizume, gyou]) => { Object.assign(window.genkou.g.han, { jizume, gyou }); window.genkou.shitami(true); }", [ji, gyou])
+        bad += [f"{tag} 數學を刷る {ji}×{gyou}: {b}" for b in page.evaluate(SURI)["bad"]]
+        n = page.evaluate("() => [document.querySelectorAll('#suri .zu').length, [...document.querySelectorAll('#suri p.d.tsuzuki')].filter((p) => getComputedStyle(p, '::before').content.includes('補題')).length]")
+        must(n == [1, 0], f"刷る圖式の數と、續きの頁の見出し {n}")
+        if ji == 20:
+            page.wait_for_timeout(150)
+            toru(page, out / f"{tag}-g9-suugaku-suru.png")
+    page.evaluate("() => { Object.assign(window.genkou.g.han, { jizume: 20, gyou: 10 }); window.genkou.shitami(false); }")
 
     # 刷る — 紙と字詰を替へても、字が落ちず、行が溢れず、印が殘る
     page.evaluate("() => { window.genkou.g.saku = '清少納言'; }")
