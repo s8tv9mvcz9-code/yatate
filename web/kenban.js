@@ -13,11 +13,10 @@ const TATE = /^[ー〜―…‥、。，「」『』（）〔〕【】〈〉《�
 const REPEAT_AFTER = 400, REPEAT_EVERY = 80;
 
 // 英数の面（QWERTY）。文語の地図ではないので核は持たず、iPhone・Android の殻と同じ並びを書く。
-// 數字は置かない — 横に竝べず縱に組むので、算用數字の頁（核の表）へ一押しで行く。最後の段は機能の鍵だけ。
-const EISU = ['qwertyuiop', 'asdfghjkl-', 'zxcvbnm,.?', ''].map((r) => [...r]);
-// 主の切り替へは かな と 記號 だけ。英數は記號の面の脇の鍵（二つ目）から出し入れする。
-const NA = { kana: 'かな', kigou: '記號', eisu: '英數' };
-const MEN = { kana: ['kigou'], kigou: ['kana', 'eisu'], eisu: ['kana', 'kigou'] };
+// 數字は置かない — 横に竝べず縱に組むので、算用數字の頁（核の表）へ一押しで行く。
+const EISU = ['qwertyuiop', 'asdfghjkl-', 'zxcvbnm,.?'].map((r) => [...r]);
+// 主の切り替へは かな と 記號 だけ。英數へは、記號の面の頁の札から行く。
+const MEN = { kana: ['kigou', '記號'], kigou: ['kana', 'かな'], eisu: ['kana', 'かな'] };
 
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -50,7 +49,7 @@ export class Kenban {
     this.spaceKey = this._key('空白', () => this.te.space(this.men === 'eisu'), 'space');
     this.enterKey = this._key('改行', () => this.te.enter(), 'enter');
     this.bottom.append(
-      ...MEN[this.men].map((m, i) => this._key(NA[m], () => { this.men = m; this.shift = false; this.page = 0; this.build(); }, i ? 'men waki' : 'men')),
+      this._key(MEN[this.men][1], () => this._kaeru(MEN[this.men][0]), 'men'),
       this.spaceKey, this.enterKey);
     this.root.replaceChildren(this.area, this.bottom);
     this.label();
@@ -190,24 +189,17 @@ export class Kenban {
       }));
   }
 
-  /** 英數か記號の面。記號は一番目を右端に置き、右から左へ竝べる（css の .area.kigou）。英數は QWERTY のまま */
+  /** 面と頁を替へる */
+  _kaeru(men, page = 0) {
+    Object.assign(this, { men, page, shift: false });
+    this.build();
+  }
+
+  /** 英數か記號の面。三段の字と、下に一段の札。記號は一番目を右端に置き（css の .area.kigou）、英數は QWERTY のまま */
   _grid() {
     const eisu = this.men === 'eisu';
-    const rows = eisu ? EISU : this.kigou[this.page].rows;
-    rows.forEach((row, r) => {
+    for (const row of eisu ? EISU : this.kigou[this.page].rows) {
       const div = el('div', 'row');
-      const last = r === rows.length - 1;
-      if (last && eisu) {
-        div.append(this._key(this.shift ? '⇪' : '⇧', () => { this.shift = !this.shift; this.build(); }),
-          this._key('數字', () => {
-            this.men = 'kigou'; this.shift = false;
-            this.page = Math.max(0, this.kigou.findIndex((m) => m.rows.flat().includes('1')));
-            this.build();
-          }, 'men'));
-      } else if (last) {
-        const next = (this.page + 1) % this.kigou.length;
-        div.append(this._key(this.kigou[next].name, () => { this.page = next; this.build(); }, 'men'));
-      }
       for (const ch of row) {
         const c = eisu && this.shift ? ch.toUpperCase() : ch;
         div.append(this._key(c, () => {
@@ -215,9 +207,24 @@ export class Kenban {
           if (this.shift) { this.shift = false; this.build(); }
         }));
       }
-      if (last) div.append(this._eraseKey());
       this.area.append(div);
-    });
+    }
+    const fuda = el('div', 'row fuda');
+    if (eisu) {
+      const suuji = this.kigou.findIndex((m) => m.rows.flat().includes('1'));
+      fuda.append(this._key(this.shift ? '⇪' : '⇧', () => { this.shift = !this.shift; this.build(); }),
+        this._key('記號', () => this._kaeru('kigou'), 'men'), this._key('數字', () => this._kaeru('kigou', Math.max(0, suuji)), 'men'));
+    } else {
+      // 頁は巡らせず、どの頁も札の一押しで開く
+      this.kigou.forEach((m, i) => {
+        const b = this._key(m.name, () => this._kaeru('kigou', i), 'men');
+        b.setAttribute('aria-pressed', String(i === this.page));
+        fuda.append(b);
+      });
+      fuda.append(this._key('英數', () => this._kaeru('eisu'), 'men'));
+    }
+    fuda.append(this._eraseKey());
+    this.area.append(fuda);
   }
 
   /** 墨の氣配と筆脈 */

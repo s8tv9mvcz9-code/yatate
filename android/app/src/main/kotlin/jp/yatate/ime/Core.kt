@@ -112,7 +112,7 @@ object Core {
     /// 五十音の地図を核から組む。
     fun layout(): Layout = parseLayout(nativeGojuon(), nativeLines())
 
-    /// 記号の面（約物・記号・数・算用・半角）を核から組む（core/src/yakumono.rs。iOS と同じ表）。
+    /// 記号の面（常用・約物・符號・漢數・算用・半角）を核から組む（core/src/yakumono.rs。iOS と同じ表）。
     fun kigou(): List<KigouMen> = parseKigou(nativeKigou())
 
     /// 情緒の色。`kakareta` は**矢立が自分で書いた**今の段落だけを渡す。`uchikake` が仮名のまま

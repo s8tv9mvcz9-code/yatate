@@ -24,15 +24,6 @@ public enum Men: Sendable {
 
     /// 主の切り替への先 — かなと記號だけを行き來する（英數からは、かなへ戾る）。
     public var next: Men { self == .kana ? .kigou : .kana }
-
-    /// 脇の切り替への先 — 英數は、記號の面から出し入れする。かなの面には脇の鍵を置かない。
-    public var waki: Men? {
-        switch self {
-        case .kana: return nil
-        case .eisu: return .kigou
-        case .kigou: return .eisu
-        }
-    }
 }
 
 public final class KeyboardState: ObservableObject {
@@ -54,7 +45,7 @@ public final class KeyboardState: ObservableObject {
     @Published public var men: Men = .kana
     /// 英数の面の大文字（一打で降りる）。
     @Published public var shift = false
-    /// 記号の面の頁（`Kigou.men` の番号）。記号の面へ入るたびに一頁目（約物）から。
+    /// 記号の面の頁（`Kigou.men` の番号）。記号の面へ入るたびに一頁目（數字とよく使ふ約物）から。
     @Published public var kigouPage = 0
     /// 注目してゐる文節が、未確定文字列の何文字目から何文字か（作業帯で印を付ける）。
     @Published public var focusStart = 0
@@ -211,19 +202,8 @@ public final class KeyboardState: ObservableObject {
         return all[min(max(kigouPage, 0), all.count - 1)].rows
     }
 
-    /// 記号の面の頁を替へる鍵に書く名（**次に**出る頁）。
-    public var nextKigouLabel: String {
-        let all = Kigou.men
-        guard !all.isEmpty else { return "" }
-        return all[(kigouPage + 1) % all.count].name
-    }
-
-    /// 記号の面の次の頁へ（最後の頁の次は一頁目）。
-    public func nextKigouPage() {
-        let n = Kigou.men.count
-        guard n > 0 else { return }
-        kigouPage = (kigouPage + 1) % n
-    }
+    /// 記号の面の頁の札（右から左へ竝べる）。頁は巡らせず、どの頁も一押しで開く。
+    public var kigouNames: [String] { Kigou.men.map(\.name) }
 
     private func insertDirect(_ text: String) {
         if henkan.isComposing { commit() }

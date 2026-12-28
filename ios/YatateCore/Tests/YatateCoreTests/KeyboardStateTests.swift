@@ -217,7 +217,7 @@ final class KeyboardStateTests: XCTestCase {
         s.tap("か", from: .gyo("か"))
         s.switchMen()
         XCTAssertEqual(s.men, .kigou, "かなの次は記號")
-        s.switchMen(to: s.men.waki)
+        s.switchMen(to: .eisu)
         XCTAssertEqual(s.men, .eisu)
         s.shift = true
         s.typeChar("a")
@@ -243,39 +243,33 @@ final class KeyboardStateTests: XCTestCase {
 
     func testKigouPagesComeFromTheCore() {
         let men = Kigou.men
-        XCTAssertEqual(men.map(\.name), ["約物", "記號", "數", "算用", "半角"])
-        XCTAssertTrue(men.allSatisfy { $0.rows.count == 4 }, "どの頁も四段（鍵盤の高さを変へない）")
-        let yakumono = men[0].rows.flatMap { $0 }
-        for s in ["、", "。", "「", "」", "ゝ", "ゞ", "〳〵", "〴〵", "々", "〻"] {
-            XCTAssertTrue(yakumono.contains(s), "一頁目に \(s)")
+        XCTAssertEqual(men.map(\.name), ["常用", "約物", "符號", "漢數", "算用", "半角"])
+        XCTAssertTrue(men.allSatisfy { $0.rows.count == 3 }, "どの頁も三段と札の段（鍵盤の高さを變へない）")
+        let ichi = men[0].rows.flatMap { $0 }
+        for s in ["１", "０", "、", "。", "「", "」", "ゝ", "ゞ", "々"] {
+            XCTAssertTrue(ichi.contains(s), "一頁目に \(s)")
         }
     }
 
-    func testKigouPageKeyCyclesAndResets() {
+    func testDigitsAreOneKeyAwayAndEveryPageTwo() {
         let s = KeyboardState()
         s.switchMen()
         XCTAssertEqual(s.men, .kigou)
-        XCTAssertEqual(s.kigouPage, 0, "記号の面は約物から")
-        XCTAssertEqual(s.nextKigouLabel, "記號")
-        XCTAssertEqual(s.kigouRows, Kigou.men[0].rows)
-        for _ in 0..<Kigou.men.count - 1 { s.nextKigouPage() }
-        XCTAssertEqual(s.nextKigouLabel, "約物", "最後の頁の次は一頁目")
-        s.nextKigouPage()
-        XCTAssertEqual(s.kigouPage, 0)
-        s.nextKigouPage()
+        XCTAssertEqual(s.kigouRows.map { $0[0] }, ["１", "２", "３"], "かなから一押しで數字。一番目の列を上から下へ")
+        for (i, m) in Kigou.men.enumerated() {
+            s.kigouPage = i
+            XCTAssertEqual(s.kigouNames[i], m.name)
+            XCTAssertEqual(s.kigouRows, m.rows)
+        }
         s.switchMen()
         s.switchMen()
-        XCTAssertEqual(s.men, .kigou)
-        XCTAssertEqual(s.kigouPage, 0, "面を出入りすれば一頁目へ戻る")
+        XCTAssertEqual(s.kigouPage, 0, "面を出入りすれば一頁目へ戾る")
     }
 
     func testMainKeyOnlySwapsKanaAndKigou() {
         XCTAssertEqual(Men.kana.next, .kigou)
         XCTAssertEqual(Men.kigou.next, .kana)
         XCTAssertEqual(Men.eisu.next, .kana)
-        XCTAssertNil(Men.kana.waki, "かなの面に英數の鍵を出さない")
-        XCTAssertEqual(Men.kigou.waki, .eisu)
-        XCTAssertEqual(Men.eisu.waki, .kigou)
     }
 
     func testSuujiKeyOpensHalfWidthDigits() {
@@ -283,8 +277,7 @@ final class KeyboardStateTests: XCTestCase {
         s.switchMen(to: .eisu)
         s.openSuuji()
         XCTAssertEqual(s.men, .kigou)
-        XCTAssertEqual(s.kigouRows.prefix(3).map { $0[0] }, ["1", "2", "3"], "一番目の列を上から下へ")
-        XCTAssertEqual(s.men.waki, .eisu, "一押しで英數へ戾れる")
+        XCTAssertEqual(s.kigouRows.map { $0[0] }, ["1", "2", "3"])
     }
 
     func testConversionOffersOdorijiSpellings() {
