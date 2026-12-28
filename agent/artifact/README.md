@@ -2,7 +2,7 @@
 
 LAN の外でも、Mac に繫がずに書記（`agent/genkou`）と鍵盤（`web/dist`）を使ふ爲の一式。頁は持ち主だけに見える儘で使ふ。
 
-    ./web/build.sh && python3 web/artifact/build.py . <出す所>
+    ./web/build.sh && python3 agent/artifact/build.py . <出す所>
 
 - 書記の本體は寫すだけで、替へるのは置き場（`oku.js`）と、artifact の枠で效かない所（番地・印刷・ファイルに出す・文言）だけ。替へる字が見附からなければ組み立てが止まるので、書記を直した時の追ひ忘れに氣付く。
 - 原稿は頁の保存場所（db）に置く。頁の側の宣言は `{"ui":{"claims":"all"},"downloads":true,"db":{"rules":[{"path":"","read":"owner","write":"owner"}]}}`。
