@@ -101,6 +101,23 @@ def main():
     elif a[0] == 'kumi':
         s = sa(kiso(), n := zenbun(a[1].split(','), D)); print(kazu(s))
         json.dump([s, [[h, i, *v] for (h, i), v in sorted(n.items())]], open(W + '/kumi.json', 'w'), ensure_ascii=False)
+    elif a[0] == 'nuku':
+        # 全部入りから一つづつ拔く。單獨で變はつた行と、全部入りで變はつた行だけを見れば足りる
+        ids = a[1].split(','); b = kiso(); zen = zenbun(ids, D); H = json.load(open(W + '/hen.json'))
+        z = sa(b, zen); mita = sorted({(h, i) for h, i, _ in z} | {(h, i) for x in ids for h, i, _ in H[x]['hen']})
+        with cf.ThreadPoolExecutor(SORA) as ex: N = dict(zip(ids, ex.map(lambda x: mawasu([y for y in ids if y != x], D, mita), ids)))
+        hen, G = {}, []
+        for x in ids:
+            tan = {(h, i): k for h, i, k in H[x]['hen'] if k != '變'}
+            nuki = {k: ('直' if zen[k][0] else '崩') for k in mita if N[x][k][0] != zen[k][0]}
+            for k in sorted(tan.keys() | nuki.keys()):
+                rui = '支' if tan.get(k) == nuki.get(k) else '單' if k in tan and k not in nuki else '組' if k not in tan else '逆'
+                G.append([x, *k, tan.get(k) or nuki[k], rui])
+        json.dump(dict(ids=ids, zen=z, hen=G), open(W + '/nuku.json', 'w'), ensure_ascii=False)
+        print('全部入り', kazu(z)); print('邊', {r: sum(g[4] == r for g in G) for r in '支單組逆'})
+        for g in G:
+            if g[4] != '支': print(*g)
+        print('支への無い直し', [x for x in ids if not any(g[0] == x and g[4] in '支組' for g in G)])
     elif a[0] == 'matome':
         H = json.load(open(W + '/hen.json'))
         for i in H: print(i, D.get(i, {}).get('rui'), kazu([tuple(x) for x in H[i]['hen']]) or '變はらず')
