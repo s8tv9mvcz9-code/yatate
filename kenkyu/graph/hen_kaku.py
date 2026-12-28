@@ -22,10 +22,11 @@ for x in kou: L.append(f"{x}\t{D[x]['rui']}\t-\t-\t直\t候補")
 for x in ('T1', 'T2', 'T3', 'T4'): L.append(f"{x}\t{D[x]['rui']}\t-\t-\t直\t往復")
 open(graph.HERE + '/hen.tsv', 'w', encoding='utf8').write('\n'.join(L) + '\n')
 K = ['# 採らなかつた直しと、單獨で入れた時に正否の變はつた行（hen_kaku.py が起こす）。直=直つた・崩=崩れた。',
+     '# K2（故 → ゆゑ）は文への效き目が無かつたが、公用文の「ゆえ」の正かなの綴りの訂正として ssot/kokugo.tsv に入れてある。',
      '# 取り分け（Q）と動かなかつた物は行が空。', '直し\t類\t直つた行\t崩れた行']
 f = lambda x, k: ' '.join(f'{h}{i}' for h, i, m in H[x]['hen'] if m == k)
 for x in D:
     if x in H and x not in ids: K.append(f"{x}\t{D[x]['rui']}\t{f(x, '直')}\t{f(x, '崩')}")
 open(graph.HERE + '/kobore.tsv', 'w', encoding='utf8').write('\n'.join(K) + '\n')
 nai = [x for x in ids if x not in kou and not any(l.startswith(x + '\t') for l in L)]
-print('邊', len(L) - 5, '採らない', len(K) - 3, '邊の無い採用', nai, '測つてゐない', [x for x in D if x not in H][:5], len([x for x in D if x not in H]))
+print('邊', len(L) - 5, '採らない', len(K) - 4, '邊の無い採用', nai, '測つてゐない', [x for x in D if x not in H][:5], len([x for x in D if x not in H]))
