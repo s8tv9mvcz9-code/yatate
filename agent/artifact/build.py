@@ -99,7 +99,7 @@ async function dasu(na, bun) {
   a.download = (g.dai || "無題").replace(/[\\\\/:*?"<>|\\s]+/g, "_") + (k === "tex" ? ".tex" : ".txt");
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-};''', '''  dasu((g.dai || "無題") + (k === "tex" ? ".tex" : ".txt"), bun);
+};''', '''  dasu((g.dai || "無題") + (k === "tex" ? ".tex.txt" : ".txt"), bun);   // artifact は .tex を出させない
 };
 $("utsusu").onclick = async () => {
   const bun = honbun().slice(0, -1);

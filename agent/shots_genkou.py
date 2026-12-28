@@ -348,6 +348,11 @@ SUUGAKU = "async () => {\n" + (HERE / "genkou" / "test_mihon.js").read_text("utf
   G.kaeru([...G.g.dan, G.yomuDan('學《まな》［＃（ビテ）］［＃レ］而')], { p: 0, o: 0 });
   for (const e of k.querySelectorAll('.rb[data-f], .kt[data-k], .sj[data-k]')) if (getComputedStyle(e).position !== 'static') { o.push('脇の字の付く ' + e.className + ' が脇の字の基準になつてゐる'); break; }
   $('modosu').click();
+  // くの字點の上下を一續きに置くと、Safari は一字に縮めて次の字に重ねる
+  G.kaeru([...G.g.dan, G.yomuDan('いろ〳〵の事')], { p: 0, o: 0 });
+  eq('くの字點の下半分', [...k.lastElementChild.querySelectorAll('span')].map((e) => e.textContent), ['〵']);
+  eq('くの字點の印', G.g.dan.at(-1), { m: 'いろ〳〵の事', s: [] });
+  $('modosu').click();
   if (!G.texni().includes('\\begin{hodai}[{五項補題}]\\label{gokou}')) o.push('TeX の書き出し');
   return o;
 }"""
@@ -440,6 +445,20 @@ def tamesu(page, base, kind, tag, out, bad):
         page.wait_for_timeout(100)
         toru(page, out / f"{tag}-g0-fude.png")
         page.keyboard.press("Enter")
+        # 變換の間の矢の鍵は筆の物。打ちかけは決まらず、割れもしない
+        page.evaluate("() => { const G = window.genkou; G.kaeru([G.yomuDan('甲乙'), G.yomuDan('丙丁')], { p: 0, o: 1 }); G.fude.run(() => G.fude.core.kana('はるのあめ')); G.kami.view.focus(); }")
+        page.keyboard.press("Space")
+        KAWARI = "() => { const G = window.genkou, c = G.fude.core; return { utsu: c.composing, bun: G.g.dan.map((d) => d.m), kouho: c.chosen, focus: c.focus, mie: G.fude.kami.el.textContent }; }"
+        mae = page.evaluate(KAWARI)
+        for k in ("ArrowLeft", "ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp"):
+            page.keyboard.press(k)
+            page.wait_for_timeout(40)
+            ato = page.evaluate(KAWARI)
+            must(ato["utsu"] and ato["bun"] == mae["bun"], f"變換の間の {k} {mae} → {ato}")
+        must(ato["kouho"] != mae["kouho"], f"變換の間に矢の鍵で候補が替はらない {mae} → {ato}")
+        page.keyboard.press("Enter")
+        r = page.evaluate("() => window.genkou.g.dan.map((d) => d.m)")
+        must(len(r) == 2 and r[0][0] == "甲" and r[0][-1] == "乙" and len(r[0]) > 3 and r[1] == "丙丁", f"候補を送つて確定 {r}")
         # 硝子の鍵盤（觸れる端末では初めから出てゐる）と紙が重ならず、紙が三行は見える
         page.evaluate("() => { window.genkou.fude.garasu = true; }")
         page.wait_for_timeout(200)
@@ -583,6 +602,16 @@ def tamesu(page, base, kind, tag, out, bad):
     page.locator("#kami .shiki").click()
     r = page.evaluate(KIRIHARI)
     must(r == [True, "甲乙", "［＃数式「イ=ロ」］", "甲乙\ufffc", [{"t": "shiki", "s": 2, "x": "イ=ロ"}]], f"押して選んだ式の切り貼り {r}")
+    # 式を押して選んだ所から矢で離れて打てば、式は殘る
+    for k in ("ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp"):
+        page.evaluate(NOSERU, ["己庚辛", "甲［＃数式「イ=ロ」］乙", "丙丁戊"])
+        page.locator("#kami .shiki").click()
+        page.wait_for_timeout(60)
+        page.keyboard.press(k)
+        page.wait_for_timeout(60)
+        page.keyboard.insert_text("字")
+        r = page.evaluate("() => window.genkou.g.dan.map((d) => [d.m, d.s.length])")
+        must("".join(m for m, _ in r).count("\ufffc") == 1 and sum(n for _, n in r) == 1 and "".join(m for m, _ in r).count("字") == 1, f"式を選んで {k} の後に打つ {r}")
     # 左右は行の移り、上下は字の移り。隣の式を選んで、次に打つ字で上書きしてはいけない
     for o, k, saki in (([1, 1], "ArrowLeft", [2]), ([1, 2], "ArrowLeft", [2]), ([1, 1], "ArrowRight", [0]), ([1, 2], "ArrowRight", [0]), ([0, 1], "ArrowLeft", [1]), ([2, 1], "ArrowRight", [1]),
                        ([1, 1], "ArrowDown", [1, 2]), ([1, 2], "ArrowUp", [1, 1]), ([0, 1], "ArrowDown", [0, 2]), ([0, 2], "ArrowUp", [0, 1])):

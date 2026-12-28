@@ -98,7 +98,9 @@ export function danNode(d, rubi) {
     let bun = "";
     const dasu = () => { if (bun) out.push([bun, soto, null]); bun = ""; };
     for (let i = s; i < e;) {
-      const n = jichou(d.m, i), c = d.m.slice(i, i + n), x = ji.get(i);
+      const n = jichou(d.m, i), c = d.m.slice(i, i + n);
+      // くの字點の下半分は別の span に置く。續けて置くと、Safari は合字の一字に縮めて次の字に重ねる（合字を止める指定は效かない）
+      const x = ji.get(i) || (c === "〵" && /[〳〴]/.test(d.m[i - 1] || "") ? {} : undefined);
       i += n;
       if (!x) { bun += c; saigoAki = 0; continue; }
       dasu();
@@ -251,7 +253,7 @@ export class Shimen {
           if (this.uchiAru && (ev.isComposing || ev.keyCode === 229)) this.onKimeru();
           // 縱書きの矢の鍵。左右は行の移り、上下は字の移り。WebKit は橫書きの儘に動かし、ProseMirror は左右で隣の式を選んでしまふので、自前で移す
           const ya = YA[ev.key];
-          if (!ya || ev.defaultPrevented || ev.isComposing || ev.metaKey || ev.ctrlKey || ev.altKey) return false;
+          if (!ya || this.uchiAru || ev.defaultPrevented || ev.isComposing || ev.metaKey || ev.ctrlKey || ev.altKey) return false;
           ev.preventDefault();
           getSelection().modify(ev.shiftKey ? "extend" : "move", ...ya);
           setTimeout(() => this.miseru(), 20);   // 自前で移すと、畫面の送りも自前になる（選びが形に屆いてから）
