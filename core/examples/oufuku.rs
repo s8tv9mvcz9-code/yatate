@@ -4,6 +4,9 @@
 //!
 //!     cargo run --release --features kenkyu --example oufuku -- [拔く規則の名,…|-] [割り 番號]
 //!
+//! 四つ目の引數に `gyaku` を置くと逆に、誤つた綴り（現代の綴りの儘・語中の わ い え お を は ひ へ ほ に替へた物）で同じ語へ
+//! 屆いてしまふかを見る。規則を拔いた時に無かつた行が出れば、其の規則が誤りを立ててゐる。
+//!
 //! 出すのは一行一語で、印（無＝讀みが立たない・外＝戾らない）、現代の讀み、正かなの讀み、表記、費用、品詞 ID。尻に數。
 use std::io::Write;
 use yatate_core::jisho::{self, gendai};
@@ -32,6 +35,10 @@ fn main() {
             go.push(w);
         }
     });
+    if a.get(3).is_some_and(|v| v == "gyaku") {
+        gyaku(&go);
+        return;
+    }
     let mut out = std::io::BufWriter::new(std::io::stdout());
     let (mut nashi, mut soto) = (0, 0);
     for w in &go {
@@ -70,4 +77,65 @@ fn main() {
         .expect("出力");
     }
     writeln!(out, "計\t{}\t無\t{nashi}\t外\t{soto}", go.len()).expect("出力");
+}
+
+/// 誤つた綴り `y` で引いて、同じ漢字の語に屆くか。
+fn todoku(y: &str, surface: &str) -> Option<&'static str> {
+    let ji = |s: &str| -> String {
+        s.chars()
+            .filter(|c| !matches!(c, '\u{3041}'..='\u{309F}'))
+            .collect()
+    };
+    let au = |v: &str| v.chars().count() == surface.chars().count() && ji(v) == ji(surface);
+    jisho::prefix_matches(y)
+        .into_iter()
+        .find(|(n, v)| *n == y.len() && au(v.surface))
+        .map(|(_, v)| v.surface)
+}
+
+fn gyaku(go: &[jisho::Word]) {
+    let mut out = std::io::BufWriter::new(std::io::stdout());
+    for w in go {
+        let Some(hist) = jisho::rekishi_yomi(w) else {
+            continue;
+        };
+        let ookaki: String = w
+            .yomi
+            .chars()
+            .map(|c| match c {
+                'っ' => 'つ',
+                'ゃ' => 'や',
+                'ゅ' => 'ゆ',
+                'ょ' => 'よ',
+                c => c,
+            })
+            .collect();
+        let mut ayamari = Vec::new();
+        if ookaki != hist {
+            ayamari.push(("現", ookaki));
+        }
+        let cs: Vec<char> = hist.chars().collect();
+        for i in 1..cs.len() {
+            let to = match cs[i] {
+                'わ' => 'は',
+                'い' => 'ひ',
+                'え' => 'へ',
+                'お' => 'ほ',
+                _ => continue,
+            };
+            let mut v = cs.clone();
+            v[i] = to;
+            ayamari.push(("ハ", v.into_iter().collect()));
+        }
+        for (shirushi, y) in ayamari {
+            if let Some(s) = todoku(&y, w.surface) {
+                writeln!(
+                    out,
+                    "{shirushi}\t{y}\t{hist}\t{}\t{s}\t{}",
+                    w.surface, w.lcid
+                )
+                .expect("出力");
+            }
+        }
+    }
 }
