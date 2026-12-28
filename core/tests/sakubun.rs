@@ -190,6 +190,43 @@ fn 文体と表記を別々に選ぶ() {
         true,
     );
     assert_eq!(r.text, "ちよつと人々に言つた。");
+    // 片假名の小書きは書いた通りに殘す。大書きの物も直さない。引用の中は踊り字にしない
+    for (src, want) in [
+        (
+            "シャツとチェックとティーとロケット",
+            "シャツとチェックとティーとロケット",
+        ),
+        ("ファイルとフアイルとシヤツ", "ファイルとフアイルとシヤツ"),
+        (
+            "ただ、「ただのこころ」と言った。",
+            "たゞ、「ただのこころ」と言つた。",
+        ),
+        (
+            "毎日日記を書いていろいろとくっつく",
+            "每日日記を書いていろ〳〵とくつゝく",
+        ),
+    ] {
+        for bun in [Buntai::Mama, Buntai::Bungo] {
+            let k = kaku(src, bun, Hyouki::Seiji { ookaki: true }, true).text;
+            if bun == Buntai::Mama {
+                assert_eq!(k, want);
+                assert_eq!(kaku(&k, bun, Hyouki::Seiji { ookaki: true }, true).text, k);
+            } else if src.contains("シャツ") {
+                assert!(k.contains("シャツ") && k.contains("ティー"), "{k}");
+            }
+        }
+    }
+    // 對外向けの新字新かなでは開く
+    assert_eq!(
+        kaku(
+            "たゞ人々のいろ〳〵なこゝろ、ひら〳〵",
+            Buntai::Mama,
+            Hyouki::Shinji,
+            true
+        )
+        .text,
+        "ただ人々のいろいろなこころ、ひらひら"
+    );
     assert_eq!(
         kaku("人々", Buntai::Mama, Hyouki::Shinji, true).text,
         "人々"

@@ -211,8 +211,8 @@ fn kana(s: &mut Vec<char>) {
             'ゑ' => 'え',
             'ヰ' => 'イ',
             'ヱ' => 'エ',
-            'ひ' if inner => 'い',
-            'ふ' if inner => 'う',
+            'ひ' if inner && !jougo(s, i) => 'い',
+            'ふ' if inner && !jougo(s, i) => 'う',
             'へ' if prev.is_some_and(is_kanji)
                 && next.is_some_and(|n| "るたてられずなまばよぬしさきろ".contains(n)) =>
             {
@@ -248,6 +248,11 @@ fn kana(s: &mut Vec<char>) {
         out.push(r);
     }
     *s = out;
+}
+
+/// `s[i]` が疊語（ひらひら・ふらふら・ひそひそ）の繰り返しの頭か — 語の頭の は行 なので轉呼しない。
+fn jougo(s: &[char], i: usize) -> bool {
+    (2..=4).any(|n| i >= n && i + n <= s.len() && s[i - n..i] == s[i..i + n])
 }
 
 /// 直前の漢字がハ行四段の語幹か（言は・思は の は は わ、本は の は は助詞）。
@@ -297,7 +302,9 @@ pub fn naosu(text: &str) -> String {
             continue;
         }
         let j = (i..t.len()).find(|&j| t[j] == '`').unwrap_or(t.len());
-        let seg: Vec<char> = t[i..j].iter().map(|&c| shinji_of(c)).collect();
+        // 踊り字は開いてから（たゞ → ただ。々 は今の書き方でも使ふので残す）
+        let hiraita = crate::odoriji::hiraku_bun(&t[i..j].iter().collect::<String>());
+        let seg: Vec<char> = hiraita.chars().map(shinji_of).collect();
         // 笑ひ声などの同じハ行の重なり（ふふふ・ほほほ・ははは）は語の中の ハ行 ではないので触らない
         let mut k = 0;
         while k < seg.len() {

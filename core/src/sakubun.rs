@@ -477,7 +477,11 @@ fn kanazukai(s: &mut Chars, book: &mut Book) {
                 .iter()
                 .any(|w| ends(&s[..i.saturating_sub(1)], w));
         let after_ga = matches!(prev, Some('が' | 'も' | 'に')) && !youru;
+        // 書いて｜いろいろと・見て｜いよ〳〵 の い は次の語（疊語）の頭
+        let jougo = s.get(i..i + 4).is_some_and(|w| w[..2] == w[2..])
+            || s.get(i + 2).is_some_and(|&c| c == '〳');
         let r = match c {
+            'い' if jougo => None,
             'い' if after_te
                 && matches!(
                     next,
@@ -2395,10 +2399,15 @@ pub fn kaku(text: &str, buntai: Buntai, hyouki: Hyouki, odoriji: bool) -> Sakubu
             })
         }
     };
-    let r = if odoriji { odoriji_ni(r) } else { r };
-    match hyouki {
+    let r = match hyouki {
         Hyouki::Seiji { ookaki: true } => ookaki_ni(r),
         _ => r,
+    };
+    // 踊り字は大書きの後 — くっつく は並の字にしてから くつゝく。先に書くと、二度目に掛けた時に變はる
+    if odoriji {
+        odoriji_ni(r, true)
+    } else {
+        r
     }
 }
 
@@ -2471,12 +2480,10 @@ fn ookaki_ni(mut r: Sakubun) -> Sakubun {
     r
 }
 
-/// 小書きの仮名の大書き（っ→つ・ゃ→や・ッ→ツ）。
+/// 小書きの**平仮名**の大書き（っ→つ・ゃ→や）。片仮名の小書き（シャツ・チェック・ティー）は外国の音を寫す
+/// 正しい書き方なので、書き手の書いた通りに残す（本人の決め・2026-12-28）。
 fn ookaki_of(c: char) -> Option<char> {
-    let (small, big) = (
-        "ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ",
-        "あいうえおつやゆよわアイウエオツヤユヨワ",
-    );
+    let (small, big) = ("ぁぃぅぇぉっゃゅょゎ", "あいうえおつやゆよわ");
     small
         .chars()
         .position(|s| s == c)
@@ -2624,50 +2631,27 @@ fn kakinaoshi(text: &str, sentence: &mut dyn FnMut(&[char], &mut Book) -> Chars)
 /// [`bungoka`] に加へ、**踊り字で書く**（一語の中の重なりを 々・ゝ・ゞ・〳〵 へ。人人→人々、
 /// こころ→こゝろ、いろいろ→いろ〳〵）。をどり字法の通り語の切れ目を跨いでは使はない
 /// （`core/src/odoriji.rs`・國語の規則表の「踊り字」）。
-pub fn bungoka_odoriji(text: &str) -> Sakubun {
-    odoriji_ni(bungoka(text))
+///
+/// `kunoji` を降ろすと くの字點 だけ開いたまま（いろいろ）。橫書きの欄へ書く道（iPhone の鍵盤の文語）で使ふ。
+pub fn bungoka_odoriji(text: &str, kunoji: bool) -> Sakubun {
+    odoriji_ni(bungoka(text), kunoji)
 }
 
-/// 書き上げた文の一語の中の重なりを踊り字に（人々・こゝろ・いろ〳〵）、直しの帳面に足す。
-fn odoriji_ni(mut r: Sakubun) -> Sakubun {
-    let t = crate::odoriji::kaku(&r.text);
-    if t != r.text {
+/// 書き上げた文の一語の中の重なりを踊り字に（人々・こゝろ・いろ〳〵）、直しの帳面に足す。引用の外だけ。
+fn odoriji_ni(mut r: Sakubun, kunoji: bool) -> Sakubun {
+    let t = chars(&r.text);
+    let (text, kumi) = crate::odoriji::kaku_soto(&t, &quoted(&t), kunoji);
+    if !kumi.is_empty() {
         let mut book = Book {
             kaki: std::mem::take(&mut r.kaki),
         };
-        for (from, to) in odoriji_diff(&r.text, &t) {
+        for (from, to) in kumi {
             book.add("odoriji", &from, &to, "踊り字で書く");
         }
         r.kaki = book.kaki;
-        r.text = t;
+        r.text = text;
     }
     r
-}
-
-/// 踊り字で書いた箇所（符号とその前の字）。字の数が変はるのは三字以上の くの字点 だけなので、
-/// そのときは文ごと見せる。
-fn odoriji_diff(before: &str, after: &str) -> Vec<(String, String)> {
-    let b: Vec<char> = before.chars().collect();
-    let a: Vec<char> = after.chars().collect();
-    if a.len() != b.len() {
-        return vec![(before.to_string(), after.to_string())];
-    }
-    let mut out = Vec::new();
-    let mut k = 0;
-    while k < a.len() {
-        if a[k] == b[k] {
-            k += 1;
-            continue;
-        }
-        let s = k.saturating_sub(1);
-        let mut e = k;
-        while e < a.len() && a[e] != b[e] {
-            e += 1;
-        }
-        out.push((b[s..e].iter().collect(), a[s..e].iter().collect()));
-        k = e;
-    }
-    out
 }
 
 // ───────────────────────── 検点 ─────────────────────────

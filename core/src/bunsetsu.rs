@@ -2972,8 +2972,18 @@ fn modosu(yomi: &str, atoms: &[crate::odoriji::Atom], mut segs: Vec<Bunsetsu>) -
 }
 
 /// 仮名の並びを、変換と同じ格子で**語**に分ける（踊り字を一語の中だけで書くのに使ふ）。
-pub fn words(yomi: &str) -> Vec<String> {
-    best_path(yomi, false).into_iter().map(|n| n.yomi).collect()
+///
+/// 組は（讀み・格子の選んだ表記）。表記は、語の中の漢字の切れ目（たび｜びと ＝ 旅｜人）を見るのに使ふ。
+pub fn words(yomi: &str) -> Vec<(String, String)> {
+    best_path(yomi, false)
+        .into_iter()
+        .map(|n| {
+            let sf = n
+                .word
+                .map_or_else(|| n.yomi.clone(), |w| w.surface.to_string());
+            (n.yomi, sf)
+        })
+        .collect()
 }
 
 /// 区切りを外から与へて組み直す（`docs/ime/protocol.md` の `segmentation`）。

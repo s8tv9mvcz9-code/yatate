@@ -110,8 +110,8 @@ pub fn list() -> Vec<Value> {
                     "text": { "type": "string", "description": "書き直す文（4000 字まで）。" },
                     "buntai": { "type": "string", "enum": ["mama", "bungo"], "description": "mama＝文体はそのまま（既定）、bungo＝文語体へ。" },
                     "hyouki": { "type": "string", "enum": ["seiji", "shinji"], "description": "seiji＝正字正かな（既定）、shinji＝新字新かな（対外向けのコンバータ）。" },
-                    "ookaki": { "type": "boolean", "description": "正字正かなの時、促音・拗音を並の字で書く（言つた・ちよつと）。既定 true。false で小書き（言った・ちょっと）のまま。" },
-                    "odoriji": { "type": "boolean", "description": "正字正かなの時、踊り字で書く（人々・こゝろ・たゞ・いろ〳〵。一語の中だけ）。既定 false。" }
+                    "ookaki": { "type": "boolean", "description": "正字正かなの時、平仮名の促音・拗音を並の字で書く（言つた・ちよつと）。既定 true。false で小書き（言った・ちょっと）のまま。片仮名の小書き（シャツ・チェック・ティー）はどちらでも書いた通りに残す。" },
+                    "odoriji": { "type": "boolean", "description": "正字正かなの時、踊り字で書く（人々・こゝろ・たゞ・いろ〳〵。一語の中だけ、引用の中は触らない）。既定 true。false で開いたまま。" }
                 },
                 "required": ["text"],
                 "additionalProperties": false
@@ -538,11 +538,12 @@ fn sakubun(args: &Value) -> Out {
             )))
         }
     };
-    let flag = |k: &str| args.get(k).and_then(Value::as_bool) == Some(true);
+    // 大書きも踊り字も矢立の既定なので、false と書いた時だけ外す
+    let flag = |k: &str| args.get(k).and_then(Value::as_bool) != Some(false);
     let hyouki = match args.get("hyouki").and_then(Value::as_str) {
         // 矢立の既定は並の字（言つて・ちよつと）。小書きで書きたい時は ookaki: false
         None | Some("seiji") => Hyouki::Seiji {
-            ookaki: args.get("ookaki").and_then(Value::as_bool) != Some(false),
+            ookaki: flag("ookaki"),
         },
         Some("shinji") => Hyouki::Shinji,
         Some(other) => {
@@ -1074,17 +1075,31 @@ mod tests {
     }
 
     #[test]
-    fn sakubun_writes_odoriji_on_request() {
-        let r = call(
-            "sakubun",
-            &json!({ "text": "人人はいろいろの花を見た。", "odoriji": true }),
-        )
-        .unwrap();
+    fn sakubun_writes_odoriji_by_default() {
+        let src = "人人はいろいろの花を見た。";
+        let r = call("sakubun", &json!({ "text": src })).unwrap();
         let t = sc(&r)["text"].as_str().unwrap();
         assert!(t.contains("人々"), "{t}");
         assert!(t.contains("いろ〳〵"), "{t}");
         let kaki = sc(&r)["kaki"].as_array().unwrap();
         assert!(kaki.iter().any(|k| k["rule"] == "odoriji"), "{kaki:?}");
+        // 片假名の小書きと引用の中は書いた通り。外したい時は false、新字新かなでは開く
+        for (args, want) in [
+            (
+                json!({ "text": "シャツをただ「ただ」と" }),
+                "シャツをたゞ「ただ」と",
+            ),
+            (
+                json!({ "text": "ただ人人に", "odoriji": false }),
+                "ただ人人に",
+            ),
+            (
+                json!({ "text": "たゞいろ〳〵と", "hyouki": "shinji" }),
+                "ただいろいろと",
+            ),
+        ] {
+            assert_eq!(sc(&call("sakubun", &args).unwrap())["text"], want);
+        }
     }
 
     #[test]
