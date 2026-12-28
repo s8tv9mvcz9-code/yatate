@@ -1,0 +1,38 @@
+<!DOCTYPE html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>試驗</title>
+<style>body{margin:0}iframe{border:0;width:100vw;height:100vh;display:block;position:absolute;inset:0;background:#fff}</style><body><script type="module">
+// 書記の一式を枠に入れ、db の代はりの上で通しに試す。答へは window.kekka
+const neru=(ms)=>new Promise(r=>setTimeout(r,ms)), out=[]; window.shinkou=out;
+const mira=(ok,na,x)=>out.push((ok?'通 ':'落 ')+na+(ok?'':' — '+JSON.stringify(x)));
+const matsu=async(f,na,ms=60000)=>{const t=Date.now();for(;;){let v;try{v=f()}catch{}if(v)return v;if(Date.now()-t>ms)throw new Error('待ち切れない: '+na);await neru(50)}};
+const ayamari=[];
+async function hiraku(){const f=document.createElement('iframe');f.src='index_t.html?'+Math.random();document.body.append(f);await neru(100);
+  await matsu(()=>f.contentWindow.genkou,'頁');const w=f.contentWindow;w.addEventListener('error',e=>ayamari.push(e.message));w.addEventListener('unhandledrejection',e=>ayamari.push(String(e.reason&&(e.reason.message||e.reason.code))));
+  await matsu(()=>w.genkou.fude&&!w.document.getElementById('tsukue').inert,'筆');await neru(500);return w}
+const bun=(w)=>w.genkou.g.dan.map(d=>d.m).join('\n'), shi=(w)=>w.document.getElementById('shirase').textContent;
+const kaku=(w,m)=>w.genkou.kaeru([{...w.genkou.g.dan[0],m}],{p:0,o:0});
+try{
+  localStorage.clear();
+  localStorage.setItem('yatate-jibun-kakikake','前の頁の文\n二行目');
+  let z=await hiraku(); await neru(2500); mira(bun(z)==='前の頁の文\n二行目'&&!!z.genkou.id&&!localStorage.getItem('yatate-jibun-kakikake'),'前の試作の書きかけを引き繼ぐ',[bun(z),z.genkou.id]); z.frameElement.remove();
+  localStorage.clear();
+  const p=await hiraku(); const f=p.genkou.fude; f.use(p.document.getElementById('kami')); for(const c of 'あめはきた') f.run(()=>f.core.kana(c)); await neru(200); window.dan='uchikake'; await neru(window.TORU||0);
+  f.space(); await neru(200); f.commit(); await neru(300); mira(bun(p)==='雨は來た','打つて變換して確定',bun(p));
+  await matsu(()=>p.genkou.id&&shi(p).includes('殘した'),'殘す',15000); const i=p.genkou.id; mira(true,'殘した');
+  const q=await hiraku(); mira(bun(q)==='雨は來た'&&q.genkou.id===i,'別に開いて同じ原稿が出る',bun(q));
+  kaku(p,'雨は來た。甲'); await neru(3500); kaku(q,'雨は來た。乙'); await neru(5500);
+  const O=await q.eval("import('./oku.js')"); const t=[]; for(const x of (await O.tana()).genkou) t.push((await O.yomu(x.id)).genkou.dan[0].m);
+  mira(t.sort().join()==='雨は來た。乙,雨は來た。甲','食ひ違ひは兩方殘る',t);
+  const g={dai:'長',saku:'',dan:Array.from({length:3000},(_,i)=>({m:'𠮟"責'.repeat(20)+i,s:[]}))}; let x=await O.nokosu(null,0,g); for(let k=0;k<3;k++){g.dan[0].m+='x';x=await O.nokosu(x.id,x.rev,g)} await neru(800);
+  const y=await O.yomu(x.id), o=JSON.parse(localStorage.STUB), m=o['tana/'+x.id], hen=Object.keys(o).filter(k=>k.startsWith('honbun/'+x.id)).length;
+  mira(JSON.stringify(y.genkou)===JSON.stringify(g)&&x.rev===4&&m.hen>1,'長い原稿（'+JSON.stringify(g).length+' 字）を分けて置き、元通り讀む',[x.rev,m.hen]);
+  mira(hen===m.hen+m.ato.reduce((n,z)=>n+z.hen,0),'要らない片が殘らない',[hen,m.hen,m.ato.length]);
+  await O.suteru(x.id); const a=(await O.tana()).sute.length; let ku=0; try{await O.nokosu(x.id,x.rev,g)}catch(e){ku=e instanceof O.Kuichigai} await O.hirou(x.id); mira(a===1&&(await O.tana()).sute.length===0&&ku,'消す・戻す・消した物へは書かない',[a,ku]);
+  q.KIRE=1; kaku(q,'切れた間の文'); await neru(3500); mira(shi(q).includes('此の端末に控へた'),'切れたら端末に控へる',shi(q)); q.KIRE=0; await neru(10500); mira(shi(q).includes('殘した'),'繫がれば殘る',shi(q));
+  const d=q.document, osu=(s)=>d.querySelector(s).click(); osu('[data-hiku="dasu"]'); window.dan='dasu'; await neru(300+(window.TORU||0)); osu('[data-dasu="aozora"]'); await neru(300); osu('[data-hiku="suru"]'); osu('#suru'); await neru(1500);
+  const s=q.dashita; mira(s.length===2&&s[0].filename.endsWith('.txt')&&s[0].data.includes('切れた間の文')&&s[1].filename.endsWith('.html'),'ファイルに出す',s.map(x=>x.filename)); window.suri=s[1]&&s[1].data;
+  osu('#shitami'); await neru(500); window.dan='shitami'; await neru(window.TORU||0); osu('#shitami'); osu('[data-hiku="suru"]');
+  const h=document.createElement('iframe'); h.srcdoc=window.suri; document.body.append(h); await neru(1200); const b=h.contentDocument.querySelector('#suri .mai').getBoundingClientRect(); mira(b.height>300&&h.contentDocument.querySelectorAll('#suri .mai').length>0,'刷る頁が獨りで開く',[b.width,b.height]); window.dan='suri'; await neru(window.TORU||0); h.remove();
+  mira(!ayamari.filter(x=>x!=='unavailable').length,'誤りの記錄が無い',ayamari);
+}catch(e){out.push('落 途中で止まつた — '+e.message+' '+(e.stack||'').slice(0,300))}
+window.dan='owari'; window.kekka=out.join('\n'); document.title='濟';
+</script>
