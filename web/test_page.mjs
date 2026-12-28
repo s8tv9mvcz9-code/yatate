@@ -295,7 +295,11 @@ try {
     assert.deepEqual(await menKeys(), ['記號']);
     await key('記號');
     assert.deepEqual(await menKeys(), ['かな', '英數']);
-    // 記號は一番目が右端
+    // 記號は縱に進む（。は 、の下、」は「の下）。列は右から
+    for (const [ue, shita] of ['、。', '「」', '（）', 'ゝゞ']) {
+      const [a, b] = await js("const f = (t) => all('#kenban .row .key').find((b) => b.textContent === t).getBoundingClientRect(); return [f(arguments[0]), f(arguments[1])]", ue, shita);
+      assert.ok(Math.abs(a.x - b.x) < 2 && b.y > a.y, `「${shita}」が「${ue}」の下に無い`);
+    }
     const x = await js("return all('#kenban .row').map((r) => [...r.children].map((b) => b.getBoundingClientRect().x))");
     for (const r of x) assert.ok(r.every((v, i) => !i || v < r[i - 1]), `記號が右から竝んでゐない ${r}`);
     await shot('7-kigou');
