@@ -11,7 +11,7 @@ fn main() {
     {
         let (q, want) = line.split_once('\t').unwrap_or((line, ""));
         let got = bunsetsu::compose(&bunsetsu::segment(q));
-        let hit = want.split('|').any(|w| to_kyuji(w) == to_kyuji(&got));
+        let hit = want.split('|').any(|w| kurabe(w) == kurabe(&got));
         n += 1;
         if hit {
             ok += 1;
@@ -27,4 +27,13 @@ fn main() {
         );
     }
     println!("{ok}/{n}");
+}
+
+/// 比べる形。くりかへし符號の違ひ（たゞ・ただ）は當りと見る。`FUGOU=1` を立てれば、符號まで同じ時だけ當りと數へる。
+fn kurabe(s: &str) -> String {
+    if std::env::var_os("FUGOU").is_some() {
+        to_kyuji(s)
+    } else {
+        to_kyuji(&yatate_core::odoriji::hiraku_bun(s))
+    }
 }

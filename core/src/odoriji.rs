@@ -320,10 +320,11 @@ fn fugou_for(k: Kurikaesu, n: Nigori, kata: bool) -> Option<&'static str> {
 /// いろいろ → いろ〳〵、さまざま → さま〴〵）。語の切れ目は呼ぶ側が決める。
 pub fn kaku_go(word: &str) -> String {
     let cs: Vec<char> = word.chars().collect();
-    // 仮名だけの語が二字以上の単位の繰り返し（いろいろ・さまざま）ならくの字点
-    if cs.len() >= 4 && cs.len() % 2 == 0 && cs.iter().all(|&c| repeatable(c)) {
-        let h = cs.len() / 2;
-        let (a, b) = cs.split_at(h);
+    // 仮名だけの語が二字以上の単位の繰り返し（いろいろ・さまざま）か、その形容詞（たどたどしい・しらじらしく）ならくの字点
+    let h = (2..=cs.len() / 2)
+        .find(|&h| cs.len() == 2 * h || (h <= 4 && cs[2 * h] == 'し' && cs.len() > 2 * h + 1));
+    if let Some(h) = h.filter(|&h| cs[..2 * h].iter().all(|&c| repeatable(c))) {
+        let (a, b) = cs[..2 * h].split_at(h);
         if a[1..] == b[1..] {
             let n = if a[0] == b[0] {
                 Some(Nigori::Sei)
@@ -333,7 +334,8 @@ pub fn kaku_go(word: &str) -> String {
                 None
             };
             if let Some(f) = n.and_then(|n| fugou_for(Kurikaesu::KanaN, n, false)) {
-                return a.iter().collect::<String>() + f;
+                let ato: String = cs[2 * h..].iter().collect();
+                return a.iter().collect::<String>() + f + &ato;
             }
         }
     }
@@ -419,6 +421,15 @@ pub fn kakikae(surface: &str, yomi: &str) -> Vec<String> {
 pub fn kaku(text: &str) -> String {
     let t: Vec<char> = text.chars().collect();
     kaku_soto(&t, &vec![false; t.len()], true).0
+}
+
+/// [`kaku`] を變換の候補に掛ける形。`kunoji` を降ろすと くの字點 を使はない（橫書きの欄へも渡る候補）。
+pub fn kaku_kouho(text: &str, kunoji: bool) -> String {
+    let t: Vec<char> = text.chars().collect();
+    if t.len() < 2 || !kasanari(&t) {
+        return text.to_string();
+    }
+    kaku_soto(&t, &vec![false; t.len()], kunoji).0
 }
 
 /// [`kaku`] の、`mask` の立つた字（引用の中）に觸らない形。書いた文と、符號にした語の組（元 → 符號）を返す。
@@ -765,6 +776,9 @@ mod tests {
             ("かかか", "かゝか"),
             ("ばば", "ばゞ"),
             ("ばは", "ばゝ"),
+            ("たどたどしい", "たど〳〵しい"),
+            ("しらじらしく", "しら〴〵しく"),
+            ("ここしばらく", "こゝしばらく"),
         ] {
             assert_eq!(kaku_go(w), want, "{w}");
         }

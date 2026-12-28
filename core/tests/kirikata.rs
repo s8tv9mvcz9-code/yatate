@@ -94,7 +94,7 @@ fn 文末の用言と名詞は兩方の數で縛る() {
             .filter(|l| !l.starts_with('#') && !l.is_empty())
             .filter(|l| {
                 let (yomi, want) = l.split_once('\t').expect("讀みと期待");
-                to_kyuji(&compose(&segment(yomi))) == to_kyuji(want)
+                onaji(&compose(&segment(yomi)), want)
             })
             .count()
     };
@@ -205,6 +205,13 @@ fn 長音を挾む知らない外來語は片假名の一語になる() {
     ]);
 }
 
+/// 正字に直して同じか。くりかへし符號の違ひ（たゞ・ただ）は當りと見る — 表は開いた形で書いてあり、
+/// 變換は一語の中の重なりを符號で書く。
+fn onaji(a: &str, b: &str) -> bool {
+    let f = |s: &str| to_kyuji(&yatate_core::odoriji::hiraku_bun(s));
+    f(a) == f(b)
+}
+
 /// 採點表の當りの數。落ちたら外れを竝べる。
 fn saiten(hyou: &str, ijou: usize) {
     let (mut ok, mut n, mut hazure) = (0, 0, Vec::new());
@@ -214,7 +221,7 @@ fn saiten(hyou: &str, ijou: usize) {
         };
         n += 1;
         let got = compose(&segment(yomi));
-        if want.split('|').any(|w| to_kyuji(w) == to_kyuji(&got)) {
+        if want.split('|').any(|w| onaji(w, &got)) {
             ok += 1;
         } else {
             hazure.push(format!("{yomi} → {got}（{want}）"));
@@ -302,4 +309,80 @@ fn 補遺の活用する語は活用しても出る() {
         ("やつれたかほ", "窶れた顔"),
         ("びやうぶをたてる", "屏風を立てる"),
     ]);
+}
+
+/// 一語の中の重なりは、符號の形を開いた形より先に出し、開いた形も候補に殘す（2026-12-28）。
+#[test]
+fn くりかへし符號の形を先に出す() {
+    let kouho = |y: &str| -> Vec<String> {
+        yatate_core::bunsetsu::one(y)
+            .unwrap()
+            .candidates
+            .into_iter()
+            .map(|c| c.surface)
+            .collect()
+    };
+    for (yomi, saki, ato) in [
+        ("ただ", "たゞ", "ただ"),
+        ("こころ", "こゝろ", "こころ"),
+        ("つづける", "つゞける", "つづける"),
+        ("ここに", "こゝに", "ここに"),
+        ("あるきつつ", "歩きつゝ", "歩きつつ"),
+        ("すこしづつ", "少しづゝ", "少しづつ"),
+        // くの字點は縱書きの符號なので、橫書きの欄へも渡る候補では開いた形の後ろ
+        ("いろいろ", "いろいろ", "いろ〳〵"),
+        // 片假名の語は其の儘が先
+        ("ばなな", "バナナ", "バナヽ"),
+    ] {
+        let k = kouho(yomi);
+        let at = |s: &str| {
+            k.iter()
+                .position(|c| c == s)
+                .unwrap_or_else(|| panic!("{s} が無い: {k:?}"))
+        };
+        assert!(at(saki) < at(ato), "{yomi}: {k:?}");
+    }
+    // 一番目に出てゐた語が開いた形なら、符號の形が一番目になる。漢字の語は動かない
+    tashikame(&[
+        ("ただいまかへりました", "たゞ今帰りました"),
+        ("こころ", "心"),
+        ("いいてんきですね", "いゝ天気ですね"),
+        ("ひとびとのこゑ", "人々の声"),
+    ]);
+    // 語の切れ目は跨がない
+    for y in ["ことと", "ははは", "とともに", "たびびと"] {
+        assert!(
+            !compose(&segment(y)).contains(['ゝ', 'ゞ']),
+            "{y} → {}",
+            compose(&segment(y))
+        );
+    }
+}
+
+/// 打ち手が開いた形を選び直して覺えさせたら、次からは開いた形が一番目（覺えは符號の決まりより強い）。
+#[test]
+fn 開いた形を選んだ覺えは效く() {
+    let mut oboe = yatate_core::oboe::Oboe::new();
+    let mut b = yatate_core::bunsetsu::one("ただ").unwrap();
+    assert_eq!(b.surface(), "たゞ");
+    oboe.learn("ただ", "ただ");
+    assert!(oboe.lift(&mut b));
+    assert_eq!(b.surface(), "ただ");
+    assert!(b.candidates.iter().any(|c| c.surface == "たゞ"));
+}
+
+/// 矢立自身の縱書きの紙では、くの字點の形も先に出す。ほかのアプリの欄（既定）では開いた形が先。
+#[test]
+fn 縱書きの紙ではくの字點も先に出す() {
+    for (tate, want) in [(true, "わざ〳〵"), (false, "わざわざ")] {
+        let mut h = yatate_core::henkan::Henkan::default();
+        h.set_tategaki(tate);
+        for k in "わざわざ".chars() {
+            h.insert_kana(&k.to_string());
+        }
+        h.convert();
+        assert_eq!(h.segments()[0].surface(), want);
+        let k: Vec<&str> = h.candidates().iter().map(|c| c.surface.as_str()).collect();
+        assert!(k.contains(&"わざわざ") && k.contains(&"わざ〳〵"), "{k:?}");
+    }
 }

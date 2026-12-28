@@ -26,7 +26,7 @@ fn main() {
         }
         let cols: Vec<&str> = line.split('\t').collect();
         let (q, want) = (cols[0], cols.get(1).copied().unwrap_or(""));
-        let hit = |got: &str| want.split('|').any(|w| to_kyuji(w) == to_kyuji(got));
+        let hit = |got: &str| want.split('|').any(|w| kurabe(w) == kurabe(got));
         n += 1;
         jisho::kenkyu_toori::set(true);
         let segs = bunsetsu::segment(q);
@@ -124,5 +124,14 @@ fn main() {
     }
     if let Some(p) = out_path {
         std::fs::write(p, out).expect("書けない");
+    }
+}
+
+/// 比べる形。くりかへし符號の違ひ（たゞ・ただ）は當りと見る。`FUGOU=1` を立てれば、符號まで同じ時だけ當りと數へる。
+fn kurabe(s: &str) -> String {
+    if std::env::var_os("FUGOU").is_some() {
+        to_kyuji(s)
+    } else {
+        to_kyuji(&yatate_core::odoriji::hiraku_bun(s))
     }
 }

@@ -2389,9 +2389,10 @@ pub enum Hyouki {
 /// `odoriji` は正字正かなの時だけ効く（新字新かなでは踊り字を開いたまま）。
 pub fn kaku(text: &str, buntai: Buntai, hyouki: Hyouki, odoriji: bool) -> Sakubun {
     let r = match (buntai, hyouki) {
+        (Buntai::Bungo, Hyouki::Seiji { .. }) if odoriji => bungoka_kogaki(&hiraku_soto(text)),
         (Buntai::Bungo, Hyouki::Seiji { .. }) => bungoka_kogaki(text),
         (Buntai::Mama, Hyouki::Seiji { .. }) => seiji_seikana(text, false),
-        (Buntai::Bungo, Hyouki::Shinji) => return shinkana_ni(bungoka_kogaki(text)),
+        (Buntai::Bungo, Hyouki::Shinji) => return shinkana_ni(bungoka_kogaki(&hiraku_soto(text))),
         (Buntai::Mama, Hyouki::Shinji) => {
             return shinkana_ni(Sakubun {
                 text: text.to_string(),
@@ -2634,7 +2635,29 @@ fn kakinaoshi(text: &str, sentence: &mut dyn FnMut(&[char], &mut Book) -> Chars)
 ///
 /// `kunoji` を降ろすと くの字點 だけ開いたまま（いろいろ）。橫書きの欄へ書く道（iPhone の鍵盤の文語）で使ふ。
 pub fn bungoka_odoriji(text: &str, kunoji: bool) -> Sakubun {
-    odoriji_ni(bungoka(text), kunoji)
+    odoriji_ni(bungoka(&hiraku_soto(text)), kunoji)
+}
+
+/// 引用の外の假名の踊り字を開く。文語の規則は開いた綴りで見るので（いゝ天氣です → いい天氣です → よき天氣なり）、
+/// 變換で「いゝ」と確定した文も、開いてから文語にして、書き上げた後にまた符號にする。
+fn hiraku_soto(text: &str) -> String {
+    let t = chars(text);
+    let mask = quoted(&t);
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < t.len() {
+        let j = (i..t.len())
+            .find(|&j| mask[j] != mask[i])
+            .unwrap_or(t.len());
+        let seg = st(&t[i..j]);
+        out.push_str(&if mask[i] {
+            seg
+        } else {
+            crate::odoriji::hiraku_bun(&seg)
+        });
+        i = j;
+    }
+    out
 }
 
 /// 書き上げた文の一語の中の重なりを踊り字に（人々・こゝろ・いろ〳〵）、直しの帳面に足す。引用の外だけ。

@@ -73,13 +73,18 @@ fn 現代の文の口語が減る() {
 #[cfg(feature = "gendai")]
 fn 変換して確定した文を文語にする() {
     use yatate_core::bunsetsu::{commit, segment};
+    use yatate_core::sakubun::bungoka_odoriji;
     for (yomi, want) in [
         ("けふはいいてんきです", "今日はよき天氣なり"),
         ("ほんをよみます", "本を讀む"),
         ("かぜがつよかった", "風が強かりき"),
     ] {
         let committed = commit(&segment(yomi));
-        assert_eq!(bungoka(&committed).text, want, "{yomi} → {committed}");
+        assert_eq!(
+            bungoka_odoriji(&committed, true).text,
+            want,
+            "{yomi} → {committed}"
+        );
     }
 }
 

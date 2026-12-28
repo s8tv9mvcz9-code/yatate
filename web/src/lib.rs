@@ -110,7 +110,10 @@ pub const ACT_CANCEL: i32 = 5;
 /// 入力欄を一つ起こす。使ひ終へたら [`yatate_free`] へ渡すこと。
 #[no_mangle]
 pub extern "C" fn yatate_new() -> *mut Shell {
-    Box::into_raw(Box::default())
+    let mut s = Shell::default();
+    // web の紙は縱書きだけなので、くの字點の形（いろ〳〵）も先に出す
+    s.henkan.set_tategaki(true);
+    Box::into_raw(Box::new(s))
 }
 
 /// 入力欄を畳む。

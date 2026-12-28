@@ -98,6 +98,9 @@ impl Henkan {
         if segs.is_empty() || bunsetsu::coverage_error(yomi, &segs).is_some() {
             return Vec::new();
         }
+        if self.tategaki {
+            segs.iter_mut().for_each(|s| bunsetsu::fugou_saki(s, true));
+        }
         if !self.no_learning {
             for s in &mut segs {
                 self.oboe.lift(s);
