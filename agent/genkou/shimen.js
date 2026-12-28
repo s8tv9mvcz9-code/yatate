@@ -20,6 +20,7 @@ import { shikiChuuki } from "./aozora.js";
 
 /** 字の竝びの丈（全角の幾つ分か）。英數字は凡そ半分に寢る */
 const take = (x) => [...(x || "")].reduce((n, c) => n + (/[ -~]/.test(c) ? 0.5 : 1), 0);
+const YA = { ArrowLeft: ["forward", "line"], ArrowRight: ["backward", "line"], ArrowDown: ["forward", "character"], ArrowUp: ["backward", "character"] };
 const nagasa = (x) => [...(x || "")].length;
 const data = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v).map(([k, v]) => ["data-" + k, String(v)]));
 
@@ -248,8 +249,13 @@ export class Shimen {
         // 端末の變換が始まる前（鍵の時）に、筆の打ちかけを決めておく
         keydown: (_, ev) => {
           if (this.uchiAru && (ev.isComposing || ev.keyCode === 229)) this.onKimeru();
-          // ProseMirror は左右を字の前後と見て、隣の式を選んでしまふ。縱書きでは行の移りなので、ブラウザに任せる
-          return /^Arrow(Left|Right)$/.test(ev.key) && !(ev.metaKey || ev.ctrlKey || ev.altKey);
+          // 縱書きの矢の鍵。左右は行の移り、上下は字の移り。WebKit は橫書きの儘に動かし、ProseMirror は左右で隣の式を選んでしまふので、自前で移す
+          const ya = YA[ev.key];
+          if (!ya || ev.defaultPrevented || ev.isComposing || ev.metaKey || ev.ctrlKey || ev.altKey) return false;
+          ev.preventDefault();
+          getSelection().modify(ev.shiftKey ? "extend" : "move", ...ya);
+          setTimeout(() => this.miseru(), 20);   // 自前で移すと、畫面の送りも自前になる（選びが形に屆いてから）
+          return true;
         },
         compositionstart: () => { this.yomi = ""; return false; },
         compositionupdate: (_, ev) => { if (/^[ぁ-ゖァ-ヺーゝゞヽヾ]+$/.test(ev.data || "")) this.yomi = ev.data; return false; },

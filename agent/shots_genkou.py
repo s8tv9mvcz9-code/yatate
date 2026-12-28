@@ -583,15 +583,16 @@ def tamesu(page, base, kind, tag, out, bad):
     page.locator("#kami .shiki").click()
     r = page.evaluate(KIRIHARI)
     must(r == [True, "甲乙", "［＃数式「イ=ロ」］", "甲乙\ufffc", [{"t": "shiki", "s": 2, "x": "イ=ロ"}]], f"押して選んだ式の切り貼り {r}")
-    # 式の隣の左右は行の移り。隣の式を選んで、次に打つ字で上書きしてはいけない
-    for o, k, saki in ((1, "ArrowLeft", 1), (2, "ArrowLeft", 1), (1, "ArrowRight", 0), (2, "ArrowRight", 0)):
-        page.evaluate(NOSERU, ["甲［＃数式「イ」］乙", "丙丁戊"])
-        page.evaluate("(o) => { window.genkou.kami.view.focus(); window.genkou.kami.erabu({ p: 0, o }); }", o)
+    # 左右は行の移り、上下は字の移り。隣の式を選んで、次に打つ字で上書きしてはいけない
+    for o, k, saki in (([1, 1], "ArrowLeft", [2]), ([1, 2], "ArrowLeft", [2]), ([1, 1], "ArrowRight", [0]), ([1, 2], "ArrowRight", [0]), ([0, 1], "ArrowLeft", [1]), ([2, 1], "ArrowRight", [1]),
+                       ([1, 1], "ArrowDown", [1, 2]), ([1, 2], "ArrowUp", [1, 1]), ([0, 1], "ArrowDown", [0, 2]), ([0, 2], "ArrowUp", [0, 1])):
+        page.evaluate(NOSERU, ["己庚辛", "甲［＃数式「イ」］乙", "丙丁戊"])
+        page.evaluate("([p, o]) => { window.genkou.kami.view.focus(); window.genkou.kami.erabu({ p, o }); }", o)
         page.wait_for_timeout(60)
         page.keyboard.press(k)
         page.wait_for_timeout(60)
-        r = page.evaluate("() => { const s = window.genkou.kami.sel; return [s.a.p === s.b.p && s.a.o === s.b.o, s.a.p]; }")
-        must(r == [True, saki], f"式の隣（{o}）で {k} を押すと {r}")
+        r = page.evaluate("() => { const s = window.genkou.kami.sel; return [s.a.p === s.b.p && s.a.o === s.b.o, [s.a.p, s.a.o]]; }")
+        must(r[0] and r[1][:len(saki)] == saki, f"{o} で {k} を押すと {r}")
     page.evaluate("(dan) => window.genkou.kaeru(dan, { p: 0, o: 0 })", mihon)
     m = page.evaluate(HAKARU)
     bad += [f"{tag} 數學の組み: {b}" for b in m["bad"]]
