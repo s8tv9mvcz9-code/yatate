@@ -15,9 +15,10 @@
 //! 選び直すのは**同じ文節の漢字の候補どうし**だけで、区切りも、仮名と漢字の別も変へない。
 //! 候補の費用の差が [`MARGIN`] を超える稀な語へは乗り換へない。
 
-use crate::bunsetsu::Bunsetsu;
+use crate::bunsetsu::{Bunsetsu, KIRUMONO};
 use crate::generated::kyuji_table::KYUJI_PAIRS;
 use crate::jisho::{gendai, Pos, Word};
+use crate::rensetsu;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
@@ -190,7 +191,17 @@ pub fn kumi(segs: &mut [Bunsetsu]) {
         let hi = lo + GO_NO_KUMI[lo..].partition_point(|&(w, _, _)| w == word);
         &GO_NO_KUMI[lo..hi]
     };
+    let zenbu: Vec<(String, String)> = segs
+        .iter()
+        .map(|s| (s.yomi.clone(), s.surface().to_string()))
+        .collect();
     let fits = |word: &str, i: usize| -> bool {
+        // 表の 着（手紙・東京）は「つく」。「きる」の相手は着る物で、「が」「に」では係らない（服が來た）
+        if word == "着" && zenbu[i].0.starts_with('き') {
+            return i.checked_sub(1).is_some_and(|j| {
+                zenbu[j].1.ends_with(['は', 'も', 'を']) && KIRUMONO.iter().any(|k| *k == heads[j])
+            });
+        }
         rows(word).iter().any(|&(_, partners, side)| {
             let other = match side {
                 "前" => i.checked_sub(1).map(|j| &heads[j]),
@@ -199,21 +210,96 @@ pub fn kumi(segs: &mut [Bunsetsu]) {
             other.is_some_and(|o| !o.is_empty() && partners.split('・').any(|p| p == o.as_str()))
         })
     };
+    let kanyou = kanyou_erabi(segs);
     for (i, seg) in segs.iter_mut().enumerate() {
         let cur = kashira(&seg.candidates[seg.chosen].surface);
-        if cur.is_empty() || fits(&cur, i) {
+        if cur.is_empty() || kanyou.contains(&i) || fits(&cur, i) {
             continue;
         }
         let pick = seg
             .candidates
             .iter()
             .enumerate()
-            .find(|(k, c)| *k != seg.chosen && c.in_jisho && fits(&kashira(&c.surface), i))
+            .find(|(k, c)| {
+                *k != seg.chosen
+                    && c.in_jisho
+                    && fits(&kashira(&c.surface), i)
+                    && yomi_au(&seg.yomi, &c.surface)
+            })
             .map(|(k, _)| k);
         if let Some(k) = pick {
             seg.chosen = k;
         }
     }
+}
+
+/// 候補の頭の漢語が、普段の言葉の辭書に其の讀みで在るか。「鄕里—歸る」の組は きやうり の語の物で、
+/// 「くにへかへる」に當て讀みの 鄕里 を選ぶ證にはならない。一字の語（着く・聽く）は訓なので見ない。
+fn yomi_au(yomi: &str, surface: &str) -> bool {
+    let k = kashira(surface);
+    if k.chars().count() < 2 || !gendai::enabled() {
+        return true;
+    }
+    let ato: String = surface.chars().skip_while(|&c| is_kanji(c)).collect();
+    let Some(y) = yomi.strip_suffix(ato.as_str()) else {
+        return true;
+    };
+    crate::jisho::to_modern(y, true)
+        .iter()
+        .flat_map(|m| gendai::lookup(m))
+        .any(|w| w.surface.chars().all(is_kanji) && kashira(w.surface) == k)
+}
+
+/// 慣用の言ひ囘しで見る候補の數。
+const KANYOU_KOUHO: usize = 24;
+
+/// 隣り合ふ二つの文節が慣用の言ひ囘し（匙を｜投げる・目が｜肥える）に讀めるなら、其の語を選ぶ。選んだ文節の番號を返す。
+///
+/// 句の語の組は一つ一つが稀で、三つ組の表は「目が越えて」の樣な有りふれた語へ戻す。組は人が書いた一覽
+/// （`ssot/kanyou.tsv`）だけなので、讀みが二つとも合へば句と見る。
+fn kanyou_erabi(segs: &mut [Bunsetsu]) -> std::collections::HashSet<usize> {
+    let ids: Vec<Vec<(usize, u32)>> = segs
+        .iter()
+        .map(|s| {
+            // 假名で書くと決まつた語（水をさす）は漢字へ戻さない
+            if kashira(s.surface()).is_empty() {
+                return Vec::new();
+            }
+            std::iter::once(s.chosen)
+                .chain((0..s.candidates.len()).filter(|&k| k != s.chosen))
+                .take(KANYOU_KOUHO)
+                .filter(|&k| s.candidates[k].in_jisho)
+                .map(|k| (k, rensetsu::word_id(&s.candidates[k].surface)))
+                .collect()
+        })
+        .collect();
+    let mut kimari = std::collections::HashSet::new();
+    for i in 1..segs.len() {
+        // 今の二語も本文で組んで使はれる（幕を開ける・雨が降る）なら、好みの違ひなので動かさない
+        if let ([a, ..], [b, ..]) = (&ids[i - 1][..], &ids[i][..]) {
+            if !rensetsu::kanyou(a.1, b.1) && rensetsu::strength(a.1, b.1) > 0 {
+                continue;
+            }
+        }
+        // 前の組で決まつた文節（肩の荷が下りる の 荷）は動かさない
+        let mae: Vec<_> = ids[i - 1]
+            .iter()
+            .filter(|&&(k, _)| !kimari.contains(&(i - 1)) || k == segs[i - 1].chosen)
+            .collect();
+        let kumi = mae
+            .iter()
+            .enumerate()
+            .flat_map(|(x, a)| ids[i].iter().enumerate().map(move |(y, b)| (x + y, *a, b)))
+            .filter(|(_, a, b)| rensetsu::kanyou(a.1, b.1))
+            .min_by_key(|&(n, a, b)| (n, a.0, b.0))
+            .map(|(_, a, b)| (a.0, b.0));
+        if let Some((a, b)) = kumi {
+            segs[i - 1].chosen = a;
+            segs[i].chosen = b;
+            kimari.extend([i - 1, i]);
+        }
+    }
+    kimari
 }
 
 #[cfg(test)]

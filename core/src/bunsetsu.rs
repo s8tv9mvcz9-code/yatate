@@ -108,6 +108,10 @@ fn eos(s: &State, fixed: bool) -> i32 {
     if fixed {
         return 0;
     }
+    // 「第」だけでは終はらない（電車第 は 電車代）
+    if matches!(s.back, Some((p, _, Some(w))) if p > 0 && w.surface == "第") {
+        return SETSUZOKU_PENALTY;
+    }
     // 用言（動詞・形容詞の ID）で終はる道には数へない。用言の表記の違ひ（「参る」と「まゐる」）は
     // 品詞 ID の細かな違ひ（補助動詞かどうか）で文末の費用が大きく変はり、語の選び方を歪める。
     // 文末で効かせたいのは「助詞か名詞か」（「よ」と「世」）の取り違へである。
@@ -269,12 +273,64 @@ fn pair(prev: &State, w: &Word, id: u32) -> (i32, u32) {
 /// 語 `w` を置くときの意味の繋がりの費用と、置いた後に引き継ぐ意味 ID。
 fn meaning(prev: &State, w: &Word) -> (i32, u16) {
     if w.pos == Pos::Jiritsu && gendai::is_meaningful(w.mid) {
-        (
-            gendai::meaning(prev.mid, w.mid) * MEANING_PERMILLE / 1000,
-            w.mid,
-        )
+        let m = gendai::meaning(prev.mid, w.mid) * MEANING_PERMILLE / 1000;
+        (m + kiru_omoshi(prev, w, m), w.mid)
     } else {
         (0, prev.mid)
+    }
+}
+
+/// 助詞「を」の品詞 ID（azooKey）。
+const WO_CID: u16 = 156;
+/// 着る物でない語が「を」以外の助詞で係る「着る」の重し（1/256 ビット）。
+const KIRU_OMOSHI: i32 = 1500;
+/// 意味の繋がりが是より強ければ、一覽に無い着る物（和服の名など）と見る。
+const KIRU_TSUNAGARI: i32 = -200;
+
+/// 身に着ける物の名。「着る」の相手（[`kiru_omoshi`]・[`crate::bunmyaku::kumi`]）。
+pub(crate) const KIRUMONO: [&str; 21] = [
+    "服",
+    "洋服",
+    "和服",
+    "制服",
+    "軍服",
+    "喪服",
+    "礼服",
+    "着物",
+    "衣服",
+    "衣",
+    "衣裳",
+    "衣装",
+    "上着",
+    "上衣",
+    "下着",
+    "外套",
+    "羽織",
+    "浴衣",
+    "寝巻",
+    "寝間着",
+    "晴着",
+];
+
+/// 「着る」は「を」を取る用言なので、「雪は」「彼は」「船が」の後の「きた」は「來た」と見る。
+///
+/// 意味の表は、人や天氣の語の後の「着た」へも「來た」と同じ程の得を付けるので、道が「着た」に決まり、
+/// 「來た」が文末の比べ（[`iikiri`]）に出て來なかつた（雪は北・彼は北）。着る物の後（着物は着た）は其の儘。
+fn kiru_omoshi(prev: &State, w: &Word, m: i32) -> i32 {
+    static ID: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
+    let kiru = matches!(w.surface, "着" | "着た") && (620..=630).contains(&w.lcid);
+    if !kiru || prev.kind != Kind::Fuzoku as usize || prev.cid == WO_CID || m < KIRU_TSUNAGARI {
+        return 0;
+    }
+    let ids = ID.get_or_init(|| {
+        let mut v: Vec<u32> = KIRUMONO.iter().map(|s| rensetsu::word_id(s)).collect();
+        v.retain(|&i| i != rensetsu::NO_WORD && i != rensetsu::KANA_ONLY);
+        v
+    });
+    if ids.contains(&prev.ctx) {
+        0
+    } else {
+        KIRU_OMOSHI
     }
 }
 
@@ -577,12 +633,64 @@ pub(crate) mod setsuzoku {
                 .is_some_and(|c| matches!(c, '\u{4E00}'..='\u{9FFF}' | '々' | 'ァ'..='ー'))
     }
 
+    /// 漢語の後の「半」の重し（1/256 ビット）。
+    const SETSUBI_HAN: i32 = 1500;
+    /// 漢語の後の「點」「臺」の重し（1/256 ビット）。
+    const SETSUBI_YUZURI: i32 = 300;
+
+    /// 「から」「まで」に直に續く「變へる」の重し（1/256 ビット）。
+    const KAHERU_YUZURI: i32 = 1500;
+
+    /// 數の語か（第一・第二）。
+    fn kazu(w: &Word) -> bool {
+        w.lcid == 1295
+            || w.surface.starts_with(|c: char| {
+                c.is_ascii_digit() || "〇一二三四五六七八九十百千何幾".contains(c)
+            })
+    }
+
     /// 語 `w` を前の状態 `prev` の後に置くときの費用。
     pub(super) fn cost(prev: &State, w: &Word) -> i32 {
         let Some((_, _, Some(p))) = prev.back else {
             return 0;
         };
         let last = p.yomi.chars().last().unwrap_or(' ');
+        // 助詞の「は」「が」「を」は互ひに續かない（客がはの は 客側の）
+        const HAGAWO: [&str; 3] = ["は", "が", "を"];
+        if [&p, w]
+            .iter()
+            .all(|x| x.pos == Pos::Fuzoku && HAGAWO.contains(&x.surface))
+        {
+            return SETSUZOKU_PENALTY;
+        }
+        // 指す連體詞は重ねない（このこの名前 は この子の名前）
+        const SASU: [&str; 4] = ["この", "その", "あの", "どの"];
+        if SASU.contains(&p.surface) && SASU.contains(&w.surface) {
+            return SETSUZOKU_PENALTY;
+        }
+        // 「第」の後は數
+        if p.surface == "第" && !kazu(w) {
+            return SETSUZOKU_PENALTY;
+        }
+        if (1283..=1294).contains(&p.lcid) && p.pos == Pos::Jiritsu {
+            match (w.surface, w.lcid) {
+                // 「半」は助數詞に付く（三時半）。「藩」は地名に付き（薩摩藩）、「判」は型の語に、「はん」は人に付く
+                ("半", _) => return SETSUBI_HAN,
+                ("藩" | "判" | "はん", _) if p.lcid < 1290 => return SETSUBI_HAN,
+                // 問題點・燈臺 は一語で辭書に在る。漢語へ自由に付くのは 店・代 の方
+                ("点" | "台", 1298) => return SETSUBI_YUZURI,
+                _ => {}
+            }
+        }
+        // 「變へる」は「を」を取る。「から」「まで」の後は「歸る」（驛から歸る）
+        if matches!(p.surface, "から" | "まで")
+            && p.pos == Pos::Fuzoku
+            && w.pos == Pos::Jiritsu
+            && w.surface.starts_with(['変', '替', '換', '代'])
+            && (w.yomi.starts_with("かへ") || w.yomi.starts_with("かえ"))
+        {
+            return KAHERU_YUZURI;
+        }
         // 用言に付く助動詞が体言に付いてゐる（書き手けり・作べけれ・地理けり）
         if jodoushi(w) && taigen(&p) {
             return SETSUZOKU_PENALTY;
@@ -921,6 +1029,8 @@ fn michi_n(yomi: &str, n: usize) -> Vec<(i32, Vec<PathNode>)> {
     }
     let mut out: Vec<(i32, Vec<PathNode>)> = Vec::new();
     let mut mita: std::collections::HashSet<Vec<usize>> = std::collections::HashSet::new();
+    // 名詞で終はる道が既に在る切り方
+    let mut meishi: std::collections::HashSet<Vec<usize>> = std::collections::HashSet::new();
     let mut kai = 0;
     while let Some(Reverse((hiyou, f))) = heap.pop() {
         kai += 1;
@@ -928,7 +1038,7 @@ fn michi_n(yomi: &str, n: usize) -> Vec<(i32, Vec<PathNode>)> {
             break;
         }
         let (pos, si, ato, ..) = fushi[f];
-        if out.first().is_some_and(|(c, _)| hiyou > c + IIKIRI_HABA) {
+        if out.first().is_some_and(|(c, _)| hiyou > c + IIKIRI_ONAJI) {
             break;
         }
         if pos == 0 {
@@ -946,9 +1056,14 @@ fn michi_n(yomi: &str, n: usize) -> Vec<(i32, Vec<PathNode>)> {
             let owari = iikiri(&path);
             let futoi = out.first().is_some_and(|(c, _)| hiyou > c + KIRI_HABA);
             let mut kagi = sakai(&path);
+            let onaji = meishi.contains(&kagi);
+            let tohoi = !onaji && out.first().is_some_and(|(c, _)| hiyou > c + IIKIRI_HABA);
             // 用言の道は一つだけ（假名の つく が先に在れば、漢字の 付く を別に立てない）
             kagi.push((owari != Iikiri::Meishi) as usize);
-            if (!futoi || owari == Iikiri::Kanji) && mita.insert(kagi) {
+            if owari == Iikiri::Meishi && meishi_owari(&path) {
+                meishi.insert(sakai(&path));
+            }
+            if (!futoi || owari == Iikiri::Kanji && !tohoi) && mita.insert(kagi) {
                 out.push((hiyou, path));
                 if out.len() == n {
                     break;
@@ -964,6 +1079,15 @@ fn michi_n(yomi: &str, n: usize) -> Vec<(i32, Vec<PathNode>)> {
         }
     }
     out
+}
+
+/// 文末が助詞の付かない名詞の道か（句點は數へない）。
+fn meishi_owari(path: &[PathNode]) -> bool {
+    path.iter()
+        .rev()
+        .find(|n| !n.yomi.chars().all(is_punct))
+        .and_then(|n| n.word)
+        .is_some_and(|w| w.pos == Pos::Jiritsu && w.lcid as usize >= NOUN_CID_MIN)
 }
 
 /// 約物か。
@@ -991,7 +1115,9 @@ enum Iikiri {
 /// が 113 對 4104・を 59 對 12054・に 222 對 8268。「と」だけは 362 對 966 と近い（晝と夜）ので外す。接續の「て」の後（首を長くして待つ）も用言が續く。
 /// 指示語の後（これは服）は、物を名指す文が普通に在るので外す。
 fn iikiri(path: &[PathNode]) -> Iikiri {
-    const JOSHI: [&str; 8] = ["は", "も", "が", "を", "に", "へ", "で", "て"];
+    const JOSHI: [&str; 10] = [
+        "は", "も", "が", "を", "に", "へ", "で", "て", "から", "まで",
+    ];
     const SHIJI: [&str; 10] = [
         "これ",
         "それ",
@@ -1041,9 +1167,11 @@ fn iikiri(path: &[PathNode]) -> Iikiri {
     // 終止の形: 動詞のう段・形容詞の「い」・過去の「た」。命令（ください）は數へない
     let shuushi = |w: Word| match ato[..] {
         [] => {
+            // 連體詞（或る）と、讀みが「た」で終はるだけの語（はた＝他・將）は、文を言ひ切らない
             (w.lcid as usize) < NOUN_CID_MIN
+                && w.lcid != RENTAISHI_CID
                 && (yomi.ends_with(|c| "うくぐすつぬふぶむゆる".contains(c))
-                    || yomi.ends_with(['た', 'だ'])
+                    || yomi.ends_with(['た', 'だ']) && (370..=554).contains(&w.rcid)
                     || (13..=146).contains(&w.lcid) && yomi.ends_with('い'))
         }
         ["た" | "だ"] => (w.lcid as usize) < NOUN_CID_MIN,
@@ -1072,6 +1200,9 @@ const KIRI: usize = 8;
 const KIRI_HABA: i32 = 2000;
 /// 用言で言ひ切る道（雨は｜來た）を比べる幅。名詞の道より高く出やすいので、廣く取る。
 const IIKIRI_HABA: i32 = 2500;
+/// 同じ切り方で名詞の道（雪は｜北）が既に在る時は、用言の道（雪は｜來た）を是まで廣く探す。切り方が違ふ道まで廣げると、
+/// 要らない用言（大して高く → 對して高く）が入る。
+const IIKIRI_ONAJI: i32 = 3000;
 /// 道を探す手數の上限。
 const MICHI_KAI: usize = 4000;
 

@@ -24,8 +24,11 @@ gen_rensetsu_tables.py と同じ役回りで、辞書へ広げたものである
 import os
 import re
 import sys
+import unicodedata
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "ssot"))
+from kyuji import to_kyuji  # noqa: E402
 DATA = os.path.join(ROOT, "core", "data", "jisho.tsv")
 OUT_RUST = os.path.join(ROOT, "core", "src", "generated", "jisho_table.rs")
 AZOOKEY = os.path.join(ROOT, "core", "data", "azookey", "jisho.tsv")
@@ -258,6 +261,97 @@ def with_unidic(rows, unidic):
     return normalize(list(rows) + extra)
 
 
+# 當て讀みを後へ置くのは、同じ讀みに普段の語（是より安い語）が在る時だけ
+ATEYOMI_FUDAN = 6800
+# 其の讀みが語の本來の讀みで、普段の語とは假名の上で重なるだけの物（なゐ＝地震 と 無い）。字ごとの讀みからは
+# 讀めると判らない、字音の舊い綴り・音の落ちた形・送り假名を除いた語幹。
+ATEYOMI_NOZOKU = {tuple(w.split("＝")) for w in (
+    "なゐ＝地震 あんどう＝行燈 いうし＝猶子 いらつ＝入來 おもや＝母屋 かなやま＝鑛山 かりう＝下流 きふきん＝給金 "
+    "ごらう＝御覽 さうび＝薔薇 しく＝仕組 しけ＝不漁 しはら＝支拂 しや＝洒落 しよ＝背負 じようかく＝乘客 せんぱく＝淺薄 "
+    "だいこ＝大根 だうてい＝道程 だな＝旦那 ちよこ＝猪口 てんじよ＝天井 でか＝出來 でくわ＝出會 なだ＝雪崩 なにがし＝何某 "
+    "まさかり＝眞盛 まひる＝白晝 みたり＝三人 ようす＝容子 りし＝律師 "
+    "いちぶ＝一分 けしやう＝化生 げんぜ＝現世 さいしん＝細身 なりた＝成立 ひざし＝日射 ひとすぢ＝一條 ふたもと＝二本 "
+    "まつ＝松明").split()}
+# 字ごとに割れて見えるが當て讀みの物（歩＝ある・行＝く）
+ATEYOMI_KUWAHERU = {("あるく", "歩行")}
+_HA = dict(zip("はひふへほを", "わいうえおお"))
+_CHOUON = (("くわ", "か"), ("ぐわ", "が"), ("やう", "よう"), ("さう", "そう"), ("かう", "こう"), ("たう", "とう"),
+           ("はう", "ほう"), ("らう", "ろう"), ("まう", "もう"), ("なう", "のう"), ("わう", "おう"), ("がう", "ごう"),
+           ("ざう", "ぞう"), ("ばう", "ぼう"), ("だう", "どう"), ("けう", "きょう"), ("てう", "ちょう"),
+           ("せう", "しょう"), ("へう", "ひょう"), ("れう", "りょう"), ("ねう", "にょう"))
+
+
+def _kagi(yomi: str) -> str:
+    """小書きと ゐ・ゑ・ぢ・づ の違ひを消す。"""
+    return yomi.translate(str.maketrans("ゃゅょっゐゑぢづ", "やゆよついえじず"))
+
+
+def _gendai_yomi(yomi: str) -> set:
+    """歷史的假名遣ひの讀みから有り得る現代の讀み。語中のハ行は、轉ずる・轉じないの兩方を見る（夕日）。"""
+    out = {yomi[:1]}
+    for c in yomi[1:]:
+        out = {a + b for a in out for b in {c, _HA.get(c, c)}}
+    for a, b in _CHOUON:
+        out |= {o.replace(a, b) for o in out}
+    return {_kagi(o) for o in out}
+
+
+def ateyomi(rows, path: str = AZOOKEY) -> list:
+    """熟字に別の語の讀みを振つたルビ（衣服＝きもの・背後＝うしろ・呼吸＝いき）の (讀み, 表記)。
+
+    其の作者の筆の遊びで、讀みから普段の語（着物・後ろ・息）を探す人には要らない。ルビの度數は表記をルビ附きで
+    書いた數なので、ルビの要らない普段の語より大きく出る。次の全てに當たる漢語だけを採る:
+    普段の言葉の辭書に別の讀みで在り、其の讀みでは無い・同じ讀みに普段の漢字の語が在る・其れらに無い漢字を含む
+    （入口／入り口・見舞 の樣な送り假名の違ひは當て讀みではない）・字ごとの讀みを繫いで讀めない
+    （天人＝てん＋にん・道程＝だう＋てい は、同音の普段の語が在るだけで當て讀みではない）。
+    """
+    if not os.path.exists(path):
+        return []
+    go: dict = {}
+    yomi_of: dict = {}
+    ji: dict = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            cols = line.rstrip("\n").split("\t")
+            if line.startswith("#") or len(cols) < 4:
+                continue
+            k, s = _kagi(cols[0]), to_kyuji(cols[1])
+            # 字の讀み。送り假名の在る語（見る・背負う）からは語幹（み・せお）を採る
+            if m := re.fullmatch(r"([一-龥])([ぁ-ん]*)", s):
+                if k.endswith(_kagi(m[2])) and len(k) > len(m[2]):
+                    ji.setdefault(m[1], set()).add(_seion(k[: len(k) - len(m[2])]))
+            if cols[3] != "自":
+                continue
+            go.setdefault(k, {})[s] = min(int(cols[2]), go.get(k, {}).get(s, 1 << 30))
+            yomi_of.setdefault(s, set()).add(k)
+    out = set(ATEYOMI_KUWAHERU)
+    for yomi, surface, freq, pos in rows:
+        s = to_kyuji(surface)
+        if pos != "自" or freq < 2 or (yomi, surface) in ATEYOMI_NOZOKU or s not in yomi_of or not re.fullmatch(r"[一-龥]{2,}", s):
+            continue
+        ima = _gendai_yomi(yomi)
+        onaji = [(g, c) for y in ima for g, c in go.get(y, {}).items() if re.search(r"[一-龥]", g)]
+        if (ima & yomi_of[s] or not any(c < ATEYOMI_FUDAN for _, c in onaji)
+                or any(set(re.findall(r"[一-龥]", s)) <= set(g) for g, _ in onaji)):
+            continue
+        if any(_yomeru(s, _seion(y), ji) for y in ima):
+            continue
+        out.add((yomi, surface))
+    return sorted(out)
+
+
+def _seion(yomi: str) -> str:
+    """連濁を見ないやう、濁點と半濁點を外す。"""
+    return "".join(unicodedata.normalize("NFD", c)[0] for c in yomi)
+
+
+def _yomeru(s: str, yomi: str, ji: dict) -> bool:
+    """讀みを、字ごとの讀みへ割り振れるか。"""
+    if not s:
+        return not yomi
+    return any(yomi.startswith(r) and _yomeru(s[1:], yomi[len(r):], ji) for r in ji.get(s[0], ()))
+
+
 def emit_rust(rows, meta: dict, cids: dict | None = None, unidic: list | None = None,
               hoi: list | None = None) -> str:
     """読み単位に畳んだ静的配列。実行時パースをしない。"""
@@ -321,6 +415,15 @@ def emit_rust(rows, meta: dict, cids: dict | None = None, unidic: list | None = 
         "pub static ATEJI: [(&str, &str); %d] = [" % len(ate),
     ]
     lines += ['    ("%s", "%s"),' % r for r in ate]
+    lines += ["];", ""]
+    yo = ateyomi(rows)
+    lines += [
+        "/// 熟字に別の語の讀みを振つたルビ（讀み, 表記。衣服＝きもの・背後＝うしろ）— 普段の語より後へ置く。",
+        "/// scripts/gen_jisho_tables.py の ateyomi が選ぶ。昇順（二分探索の前提）。",
+        "#[rustfmt::skip]",
+        "pub static ATEYOMI: [(&str, &str); %d] = [" % len(yo),
+    ]
+    lines += ['    ("%s", "%s"),' % r for r in yo]
     lines += ["];", ""]
     uni = sorted({(y, s, src) for y, s, _, src in (unidic or [])})
     lines += [

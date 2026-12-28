@@ -204,3 +204,82 @@ fn 長音を挾む知らない外來語は片假名の一語になる() {
         ("えーと", "えーと"),
     ]);
 }
+
+/// 採點表の當りの數。落ちたら外れを竝べる。
+fn saiten(hyou: &str, ijou: usize) {
+    let (mut ok, mut n, mut hazure) = (0, 0, Vec::new());
+    for l in hyou.lines().filter(|l| !l.starts_with('#')) {
+        let Some((yomi, want)) = l.split_once('\t') else {
+            continue;
+        };
+        n += 1;
+        let got = compose(&segment(yomi));
+        if want.split('|').any(|w| to_kyuji(w) == to_kyuji(&got)) {
+            ok += 1;
+        } else {
+            hazure.push(format!("{yomi} → {got}（{want}）"));
+        }
+    }
+    assert!(
+        ok >= ijou,
+        "{ok}/{n}（{ijou} 以上の筈）\n{}",
+        hazure.join("\n")
+    );
+}
+
+#[test]
+fn 着る物でない語の後のきたは來た() {
+    tashikame(&[
+        ("ゆきはきた", "雪は来た"),
+        ("かのぢよはきた", "彼女は来た"),
+        // 「手紙が着（つ）く」の組を「着（き）た」に掛けない
+        ("てがみもきた", "手紙も来た"),
+        ("きものはきた", "着物は着た"),
+        ("ふくもきた", "服も着た"),
+    ]);
+    saiten(include_str!("data/kita_cases.tsv"), 28);
+}
+
+#[test]
+fn 慣用の言ひ囘しは活用しても割れない() {
+    tashikame(&[
+        ("さじをなげた", "匙を投げた"),
+        ("かたのにがおりた", "肩の荷が下りた"),
+        ("めがこえてきた", "目が肥えてきた"),
+        // 假名で書くと決まつた語・本文で普通に組む語は動かさない
+        ("まくをあける", "幕を開ける"),
+    ]);
+    saiten(include_str!("data/kanyou_cases.tsv"), 130);
+}
+
+#[test]
+fn 名詞の接尾と指示語と當て讀み() {
+    tashikame(&[
+        ("えきまへてむ", "駅前店"),
+        ("でんしやだい", "電車代"),
+        ("だいいちくわい", "第一回"),
+        ("さむじはん", "三時半"),
+        ("もんだいてむ", "問題点"),
+        ("きやくがはの", "客側の"),
+        ("このこのなまへ", "この子の名前"),
+        ("えきからかへる", "駅から帰る"),
+        // ルビの當て讀み（衣服＝きもの・背後＝うしろ・鄕里＝くに）は普段の語の後
+        ("きものをきた", "着物を着た"),
+        ("うしろをむく", "後ろを向く"),
+        ("くにへかへる", "国へ帰る"),
+    ]);
+    saiten(include_str!("data/setsubi_cases.tsv"), 63);
+}
+
+#[test]
+fn 當て讀みは候補に殘る() {
+    for (yomi, go) in [("きもの", "衣服"), ("うしろ", "背後"), ("くに", "郷里")] {
+        let b = yatate_core::bunsetsu::one(yomi).unwrap();
+        assert!(
+            b.candidates
+                .iter()
+                .any(|c| to_kyuji(&c.surface) == to_kyuji(go)),
+            "{yomi} に {go} が無い"
+        );
+    }
+}
