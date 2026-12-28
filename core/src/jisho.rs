@@ -1620,6 +1620,7 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
             out.push((end, w));
         }
     }
+    chouon_katakana(rest, &mut out);
     // 送り仮名を持たない漢字の語（拂 はら・出會 であ）の後に、現代仮名遣ひの活用語尾（う・い・わ・え・お）が続き、
     // 合はせた読み（はらう）が、その字の動詞（拂う）の現代仮名遣ひの読みとしてふさいだものなら、その語をここで
     // 切らない（ふさいだ 払う を「拂｜う」と組み立て直して出さない）
@@ -1643,6 +1644,67 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
             .any(|v| crate::kyuji::to_kyuji(v.surface) == want && !rekishi_ok(v, y))
     });
     out
+}
+
+/// 辭書に無い外來語の重し（1/256 ビット）。辭書の語（六千前後）より重く、一字づつの未知字より輕い。
+const CHOUON_MOTO: i32 = 6000;
+/// 同じく、一字ごとの重し。長い名（ヨーゼフィーネ）が、短い和語の寄せ集めに負けない輕さにする。
+const CHOUON_JI: i32 = 1500;
+/// 助詞にも讀める字（ポーロ｜は・あ｜の｜ポーロ）一つごとの重し。前後の語を呑ませない。
+const CHOUON_JOSHI: i32 = 2000;
+
+/// 長音「ー」を挾む假名の連なり（ポーロ・ゼーマン）を、辭書に無くても片假名の一語として立てる。
+///
+/// 辭書に無いと ポー路・ぜー萬 の樣に和語と漢字へ割れてゐた。「ー」は外來語の印だが、和語を延ばした形（すごーい・
+/// ながーい）にも使ふので、「ー」を除いて辭書の用言になる物は立てない。
+fn chouon_katakana(rest: &str, out: &mut Vec<(usize, Word)>) {
+    const NAGASA: usize = 10;
+    if !rest.chars().take(NAGASA).skip(1).any(|c| c == 'ー') {
+        return;
+    }
+    if rest.starts_with(|c: char| "ーんをゐゑぁぃぅぇぉっゃゅょゎ、。".contains(c))
+    {
+        return;
+    }
+    let (mut n, mut bou) = (0, false);
+    for (i, c) in rest.char_indices().take(NAGASA) {
+        if !matches!(c, 'ぁ'..='ゔ' | 'ー') || matches!(c, 'を' | 'ゐ' | 'ゑ') {
+            break;
+        }
+        n += 1;
+        bou |= c == 'ー';
+        let end = i + c.len_utf8();
+        if n < 3 || !bou {
+            continue;
+        }
+        let yomi = &rest[..end];
+        // 語を延ばした形: 用言（すごーい・ながーい）だけ。名詞（ぽろ と ポーロ）は別の語
+        let nobashi = |w: &Word| w.pos == Pos::Fuzoku || w.lcid < 1281;
+        if gendai::contains(yomi)
+            || lookup_merged(&yomi.replace('ー', ""), true)
+                .iter()
+                .any(nobashi)
+        {
+            continue;
+        }
+        let joshi = yomi
+            .chars()
+            .filter(|&c| "はがにもとでのへやよかねな".contains(c))
+            .count() as i32;
+        out.push((
+            end,
+            Word {
+                yomi: intern(yomi.to_string()),
+                surface: intern(crate::bunsetsu::katakana(yomi)),
+                cost: CHOUON_MOTO + CHOUON_JI * n + CHOUON_JOSHI * joshi,
+                pos: Pos::Jiritsu,
+                lcid: 1285,
+                rcid: 1285,
+                mid: gendai::NO_MID,
+                bungo: false,
+            },
+        ));
+    }
 }
 
 /// 外来語の小書きのア行（ァ・ォ）を並の字で書く（矢立の方針・2026-12-23: ファイル → フアイル・フォント → フオント・
