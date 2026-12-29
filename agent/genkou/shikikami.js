@@ -175,10 +175,10 @@ function hen1(b, na) {
   const s = svg("svg", { viewBox: `${((-w / 2) * U).toFixed(2)} 0 ${(w * U).toFixed(2)} ${(h * U).toFixed(2)}`, role: "img", "aria-label": na });
   s.style.width = w.toFixed(3) + "em"; s.style.height = h.toFixed(3) + "em";
   e.style.setProperty("--wh-w", w.toFixed(3));
-  e.style.setProperty("--wh-y", (Math.max(0, 1 - h) / 2 - 1).toFixed(3));
+  e.style.setProperty("--wh-y", (Math.max(0, 1 - h) / 2).toFixed(3));
   e.style.setProperty("--aki", Math.max(0, h + 0.1 - 1).toFixed(3));
   hako(s, b, 0, 0, BUN);
-  e.append(s);
+  e.prepend(s);      // 字の前に置く。後に置くと、行末に丁度收まる片で Chromium が繪だけを次の行の頭へ送る
   return e;
 }
 

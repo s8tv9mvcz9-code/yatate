@@ -185,7 +185,9 @@ export function kumu(su, moto, g, kansuu) {
   for (const [p, k] of kire) {
     for (const at of k.at.toReversed()) {
       const r = document.createRange();
-      r.setStart(...tokoro(k.fs, at)); r.setEnd(ps[p], ps[p].childNodes.length);
+      const [n, o] = tokoro(k.fs, at), wh = n.parentElement.closest(".wh");
+      if (wh) r.setStartBefore(wh); else r.setStart(n, o);      // 文の中の形は、繪と字の間で切らない
+      r.setEnd(ps[p], ps[p].childNodes.length);
       const q = ps[p].cloneNode(false);       // 後ろから切るので、二度目からは前の片（nakaba 付き）を寫す
       q.append(r.extractContents());
       // 切り口が span の端に當たると、字の無い殻が殘つて、ふりがなだけが二度描かれる

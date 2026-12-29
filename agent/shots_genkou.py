@@ -386,9 +386,20 @@ KATACHI = r"""() => {
   if (k.querySelector(".mama")) o.push("組めない式 " + k.querySelector(".mama").textContent);
   if (k.querySelectorAll(".shiki").length !== 132) o.push("式の數");
   [...k.children].forEach((p, i) => { const n = p.getBoundingClientRect().width / okuri; if (Math.abs(n - Math.round(n)) > 0.03) o.push(`${i + 1}段の幅 ${n.toFixed(2)}`); });
+  // 文の中の繪は、受け持つ字の場所に在る（行末に丁度收まる所で、繪だけが次の行へ飛んだ事が有る）。字詰を替へて行末を動かす
+  const moto = k.style.maxInlineSize, ji = parseFloat(getComputedStyle(k).fontSize);
+  for (let z = 10; z <= 20; z += 0.5) {
+    k.style.maxInlineSize = z * ji + "px";
+    for (const e of k.querySelectorAll(".wh")) {
+      const r = document.createRange(); r.selectNodeContents(e.lastChild);
+      const c = r.getBoundingClientRect(), b = e.querySelector("svg").getBoundingClientRect();
+      if (Math.abs(b.top - c.top - Math.max(0, ji - b.height) / 2) > ji * 0.15 || Math.abs(b.left + b.right - c.left - c.right) / 2 > ji * 0.15) o.push(`文の中の繪が字の場所から離れる（字詰 ${z}）`);
+    }
+  }
+  k.style.maxInlineSize = moto;
   for (const s of k.querySelectorAll(".shiki svg")) {
     const b = s.getBoundingClientRect(), t = b.width / s.viewBox.baseVal.width;
-    const j = +getComputedStyle(s.closest("p")).getPropertyValue("--jisage") || 0, ji = parseFloat(getComputedStyle(k).fontSize);
+    const j = +getComputedStyle(s.closest("p")).getPropertyValue("--jisage") || 0;
     if (s.closest(".zu") && b.top < s.closest("p").getBoundingClientRect().top + (j || 2) * ji - 2) o.push("別行の式が字下げを越える " + s.getAttribute("aria-label"));
     if (b.top < kb.top - 1 || b.bottom > kb.bottom + okuri * 0.3) o.push("形が紙から出る " + s.getAttribute("aria-label"));
     for (const e of s.children) { const c = e.getBoundingClientRect(); if (c.left < b.left - 3 || c.right > b.right + 3 || c.top < b.top - 4 || c.bottom > b.bottom + 4) { o.push(`「${e.textContent || "線"}」が形の枠から出る ${s.getAttribute("aria-label")}`); break; } }
