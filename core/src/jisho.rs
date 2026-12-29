@@ -2653,7 +2653,11 @@ fn misspelt(surface: &str, hist: &str, modern: &str) -> bool {
     }
     // 字音の -m を「む」と書いた綴り（三 さむ・感 かむ）は、ルビが撥音で振つてゐても（さん）誤りと見ない。
     // -m は「む」だけで書く（2026-12-27）
-    if hist.contains('む') && jion::fit(surface, hist) && !jion::fit(surface, modern) {
+    //
+    // 一字の漢語（縁 ゑん・棒 ばう・項 かう・島 たう）は、綴りが字音の規則に適ひ、現代の綴りが適はないなら、同じく規則が勝つ。
+    // ルビに えん・ぼう と現代の綴りで振つた物が混じるので、正しい綴りを誤りと見て、どう打つても出なくなつてゐた。
+    let ichiji = surface.chars().count() == 1 && crate::naoshi::iru("一字の字音");
+    if (hist.contains('む') || ichiji) && jion::fit(surface, hist) && !jion::fit(surface, modern) {
         return false;
     }
     // 規則が勝つ。綴りが二字以上の漢語の字音仮名遣ひ（『廣韻』の地位から規則で起こした字音・
@@ -3905,6 +3909,25 @@ fn seed_cost(freq: u32, pos: Pos) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ルビが現代の綴り（えん・ぼう）で振つてゐる一字の漢語も、規則に適ふ綴りで出て、現代の綴りでは出ない。
+    #[test]
+    fn 一字の漢語は規則の綴りで出る() {
+        for (yomi, gendai, ji) in [
+            ("ゑん", "えん", "縁"),
+            ("ばう", "ぼう", "棒"),
+            ("かう", "こう", "項"),
+            ("たう", "とう", "島"),
+        ] {
+            let deru = |y: &str| {
+                prefix_matches(y)
+                    .iter()
+                    .any(|(n, w)| *n == y.len() && w.surface == ji)
+            };
+            assert!(deru(yomi), "{yomi} で {ji} が出ない");
+            assert!(!deru(gendai), "{gendai} で {ji} が出る");
+        }
+    }
 
     #[test]
     fn 一本化した字音の古い綴りは候補にも立てない() {

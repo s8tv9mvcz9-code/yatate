@@ -37,7 +37,7 @@ fn main() {
         g.dedup_by(|a, b| a.2 == b.2);
         g.truncate(n);
     }
-    eprintln!("語: {:?}", go.each_ref().map(Vec::len));
+    eprintln!("語: {:?}", go.iter().map(Vec::len).collect::<Vec<_>>());
     let mut tane: u64 = 20261229;
     let mut hiku = |r: usize| {
         tane = tane
