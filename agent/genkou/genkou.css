@@ -67,25 +67,52 @@ body[data-kei="masu"] :is(#kami, #suri .han) { --masu: color-mix(in srgb, var(--
 :is(#kami, #suri) p.d { margin: 0; padding-inline-start: calc(var(--jisage, 0) * 1em); min-block-size: var(--okuri); position: relative; }
 :is(#kami, #suri) p.chitsuki { text-align: end; }
 :is(#kami, #suri) p.midashi { font-weight: 600; }
-#kami p.kaichou::before { content: "改丁"; position: absolute; inset-block-start: 0; inset-inline-start: calc(100% + 2px); font: 10px/1 var(--gothic); color: var(--shu); }
+#kami p.kaichou::after { content: "改丁"; position: absolute; inset-block-start: 0; inset-inline-start: calc(100% + 2px); font: 10px/1 var(--gothic); color: var(--shu); }
 #kami.kara p:first-child::after { content: attr(data-hint); color: var(--usu); position: absolute; inset-inline-start: 0; inset-block-start: 0; pointer-events: none; }
 
-/* ふりがな（右）・左のふりがな。字の脇に描くだけで、紙の上の字にはならない */
-.rb, .kt { position: relative; }
+/* ふりがな（右）・左のふりがな。字の脇に描くだけで、紙の上の字にはならない。
+   位置は「其の場」（inset を指定しない絶對配置）から餘白で寄せる。span を position: relative にして基準にすると、WebKit は縱書きの
+   二行目以降で行の數だけ右へずらし、Safari ではふりがなも訓點も見えなくなる。span を箱（inline-block）にすれば出るが、禁則が效かなくなる。
+   其の場は、右の端が行の右の端、上の端が ::before なら字の頭、::after なら字の終り。--migi・--hida は其處から字の右と左まで */
 .rb { white-space: nowrap; padding-inline: calc(var(--nobi, 0) * 1em); }
-.rb[data-f]::before, .rb[data-l]::after, .kt[data-o]::before, .kt[data-k]::after {
+.rb[data-f]::before, .rb[data-l]::after, .kt[data-o]::before, .kt[data-k]::after, .sj[data-m]::before, .sj[data-k]::after {
   position: absolute; font-size: .5em; line-height: 1; font-weight: 400; white-space: nowrap; pointer-events: none; letter-spacing: 0;
-  text-emphasis: none; -webkit-text-emphasis: none; text-spacing-trim: space-all; }
-.rb[data-f]::before { content: attr(data-f); inset-block-end: 100%; inset-inline: 0 calc(var(--ato, 0) * 2em); text-align: center; }
-.rb[data-l]::after { content: attr(data-l); inset-block-start: 100%; inset-inline: 0 calc(var(--ato, 0) * 2em); text-align: center; }
+  text-emphasis: none; -webkit-text-emphasis: none; text-spacing-trim: space-all;
+  --migi: calc((var(--okuri) - var(--ji)) / 2 - 1.05em); --hida: calc((var(--okuri) + var(--ji)) / 2); }
+/* --naka は掛かる字の丈、--furi・--furil は讀みの丈（どちらも紙の字の幾つ分か）。眞中を揃へる */
+.rb[data-f]::before { content: attr(data-f); margin-block-start: var(--migi); margin-inline-start: calc((var(--naka, 1) - var(--furi, 1)) * 1em); }
+.rb[data-l]::after { content: attr(data-l); margin-block-start: var(--hida); margin-inline-start: calc((var(--naka, 1) + var(--ato, 0) * 2 + var(--furil, 1)) * -1em); }
 /* 送り假名（右下）・返り點（左下）・竪點 */
 .kt { margin-inline-end: calc(var(--aki, 0) * 1em); }
-.kt[data-o]::before { content: attr(data-o); inset-block-end: 100%; inset-inline-start: 1em; }
-.kt.furi[data-o]::before { inset-inline-start: 2em; }
-.kt[data-k]::after { content: attr(data-k); inset-block-start: calc(100% - .3em); inset-inline-start: 1.3em; }
-.kt.hida[data-k]::after { inset-block-start: 100%; inset-inline-start: 2em; }
+.kt[data-o]::before { content: attr(data-o); margin-block-start: var(--migi); margin-inline-start: 1em; }
+.kt.furi[data-o]::before { margin-inline-start: 2em; }
+.kt[data-k]::after { content: attr(data-k); margin-block-start: calc(var(--hida) - .3em); margin-inline-start: -.7em; }
+.kt.hida[data-k]::after { margin-block-start: var(--hida); margin-inline-start: 0; }
 .kt.tate { padding-inline-end: .42em; background: linear-gradient(currentColor, currentColor) no-repeat center bottom / 1px .34em; }
 .kt.boten { text-emphasis: filled sesame; -webkit-text-emphasis: filled sesame; text-emphasis-position: over right; -webkit-text-emphasis-position: over right; }
+/* 式 — 中身は本物の字で、添字と總和の範圍（右）・返り點（左）だけを脇に描く */
+.shiki { white-space: normal; }
+.sj { margin-inline-end: calc(var(--aki, 0) * 1em); }
+.sj.tatsu { text-orientation: upright; }
+.sj::before, .sj::after { text-orientation: upright; }
+.sj[data-m]::before { content: attr(data-m); margin-block-start: var(--migi); }
+.sj.shita[data-m]::before { margin-inline-start: 2em; }
+.sj[data-k]::after { content: attr(data-k); margin-block-start: calc(var(--hida) - .3em); margin-inline-start: -.7em; }
+.shiki.mama { font-family: ui-monospace, Menlo, monospace; font-size: .72em; color: var(--shu); }
+.sanshou.kire { color: var(--shu); }
+.ProseMirror-selectednode { background: light-dark(rgba(22, 94, 131, .22), rgba(127, 178, 214, .3)); }
+img.ProseMirror-separator { display: inline !important; border: none !important; margin: 0 !important; width: 0 !important; height: 0 !important; }
+/* 別行の式は二字下げ。圖式は行の送りの整數倍の幅を取り、字詰か頁に餘れば縮む */
+:is(#kami, #suri) p.betsu { padding-inline-start: calc(var(--jisage, 2) * 1em); }
+:is(#kami, #suri) p.zushiki { padding-inline-start: 0; }
+p.zushiki .ProseMirror-trailingBreak, p.zushiki .ProseMirror-separator { display: none !important; }
+p.zushiki .shiki, .zu { display: block; }
+.zu { block-size: calc(min(var(--zu-gyou), var(--zu-saidai, 999)) * var(--okuri)); inline-size: min(100%, var(--zu-l) * 1em); margin-inline: auto; }
+.zu svg { display: block; width: 100%; height: 100%; font-family: var(--mincho); fill: currentColor; }
+/* 定理の類 — 見出しの番號は段の竝びから書く（shimen.js の _banme）。頁を跨いだ續きには出さない */
+:is(#kami, #suri) p.d[data-mei]:not(.tsuzuki)::before { content: attr(data-mei); font-weight: 600; margin-inline-end: 1em; }
+:is(#kami, #suri) p.d.owari:not(.nakaba):not(.kaichou)::after { content: "證畢"; font-size: .7em; margin-inline-start: 1.2em; color: var(--usu); }
+#suri p.d.owari.kaichou:not(.nakaba)::after { content: "證畢"; font-size: .7em; margin-inline-start: 1.2em; }
 .tcy { text-combine-upright: all; -webkit-text-combine: horizontal; }
 body[data-kunten="0"] .kt[data-o]::before, body[data-kunten="0"] .kt[data-k]::after { display: none; }
 body[data-kunten="0"] .kt { --aki: 0 !important; }
@@ -119,6 +146,10 @@ body[data-kunten="0"] .kt.tate { background: none; padding: 0; }
 #hikidashi #hanasu[aria-pressed="true"] { background: var(--shu); border-color: var(--shu); }
 #hikidashi [data-ireru], #hikidashi #koe-modosu { min-inline-size: 3em; min-block-size: 2.9em; }
 #hikidashi [data-ireru] { font-family: var(--mincho); font-size: 17px; }
+/* 式 */
+#h-shiki { white-space: pre-wrap; overflow: auto; inline-size: 14em; max-inline-size: 100%; min-block-size: 4.4em; max-block-size: 10em; font-family: ui-monospace, Menlo, "Hiragino Mincho ProN", monospace; font-size: 16px; }
+#shiki-shitami { --ji: 20px; --okuri: 42px; font: 20px/42px var(--mincho); min-block-size: 42px; max-inline-size: 100%; }
+#shiki-shitami:empty { display: none; }
 #koe-tochu { margin: 0; font: 17px/1.8 var(--mincho); color: var(--usu); max-inline-size: 26em; }
 #koe-tochu:empty { display: none; }
 #h-koe { white-space: pre-wrap; overflow: auto; inline-size: 16em; max-inline-size: 100%; min-block-size: 4.6em; max-block-size: 9em; }

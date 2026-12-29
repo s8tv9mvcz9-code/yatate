@@ -21,10 +21,13 @@ function chigau(mae, ato) {
   if (e && /[\udc00-\udfff]/.test(mae[mae.length - e] || "")) e--;
   return { s, e: mae.length - e, ins: ato.slice(s, ato.length - e) };
 }
-/** 段の頭から mae の長さまでを ato に替へる。文ごとに變はる所だけを直すので、他の字のふりがなと訓點は殘る */
+/** 段の頭から mae の長さまでを ato に替へる。文と式で切り、變はる所だけを直すので、他の字のふりがなと訓點と式は殘る */
 export function kakikaheru(d, mae, ato) {
-  const kiru = (x) => x.match(/[^。]*。|[^。]+$/g) || [];
+  const kiru = (x) => x.match(/[^。\ufffc]*[。\ufffc]|[^。\ufffc]+$/g) || [];
   const a = kiru(mae), b = kiru(ato);
+  // 式の在り處が合はなければ、書き換へない（式を失ふより増し）
+  const shiki = (xs) => String(xs.flatMap((x, i) => (x.endsWith(K.SHIKI) ? [i] : [])));
+  if (mae.includes(K.SHIKI) && (a.length !== b.length || shiki(a) !== shiki(b))) return d;
   const kumi = a.length === b.length ? a.map((x, i) => [x, b[i]]) : [[mae, ato]];
   let at = mae.length, out = d;
   for (const [x, y] of kumi.toReversed()) {
@@ -101,7 +104,7 @@ export class FudeKami {
   rewriteBefore(text) {
     const { p, o } = this.kami.sel.a, mae = this.dans();
     const d = kakikaheru(mae[p], mae[p].m.slice(0, o), text);
-    this.kaeru(mae.with(p, d), { p, o: text.length });
+    this.kaeru(mae.with(p, d), { p, o: o + d.m.length - mae[p].m.length });
     return () => {
       if (this.dans()[p] !== d) return false;
       this.kaeru(this.dans().with(p, mae[p]), { p, o });

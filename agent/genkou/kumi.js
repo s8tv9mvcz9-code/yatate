@@ -4,6 +4,7 @@
 // ふりがなの幅）はブラウザに任せる。此處でするのは、組まれた行を數へて頁に割る事だけ:
 //   一. 紙と字詰と行數から、刷る字の大きさを決める（畫面の字の大きさには拘らない）
 //   二. 段の行數を量り、頁を跨ぐ段だけ字の場所を量つて行の頭で切る
+//      （圖式の段は切らずに次の頁へ送る）
 //   三. 改丁は次の丁の表から。見出しは次の行と離さない
 // 和裝（袋綴ぢ）では、倍の幅の紙の片面に、右へ表・左へ裏を並べ、間に版心を立てる。字を外に二つに折れば其のまま一丁になる。
 // 柱と丁付は @page の餘白の欄に頼らず（ブラウザごとに違ふ）、頁の中の字として置く。
@@ -37,7 +38,7 @@ export function sunpou(han) {
 }
 
 /**
- * 頁割り — 畫面を知らない。gyou は一頁の行數、dans は [{ n: 行數, h: 見出しか, k: 改丁か }]。
+ * 頁割り — 畫面を知らない。gyou は一頁の行數、dans は [{ n: 行數, h: 見出しか, k: 改丁か, w: 割らないか }]。
  * 頁の並び [[{ p: 段, a: 始めの行, b: 終りの次の行 }]] を返す。空の並びは白い頁。
  */
 export function wariate(dans, gyou) {
@@ -51,6 +52,7 @@ export function wariate(dans, gyou) {
     }
     // 見出しだけが頁の終りに殘らないやうに、次の一行と一緒に送る
     if (d.h && l && l + d.n + 1 > gyou && p + 1 < dans.length && !dans[p + 1].k) susumu();
+    if (d.w && l && l + d.n > gyou) susumu();
     for (let a = 0; a < d.n;) {
       if (l >= gyou) susumu();
       const b = Math.min(d.n, a + gyou - l);
@@ -130,6 +132,7 @@ export function kumu(su, moto, g, kansuu) {
   su.style.setProperty("--okuri", s.okuri + "px");
   su.style.setProperty("--jizume", String(jizume));
   su.style.setProperty("--gyou", String(gyou));
+  su.style.setProperty("--zu-saidai", String(gyou));     // 圖式は一頁より大きくしない（縮めて收める）
   su.style.setProperty("--w", s.w + "mm");
   su.style.setProperty("--h", s.h + "mm");
   su.style.setProperty("--hanshin", s.hanshin + "mm");
@@ -138,11 +141,12 @@ export function kumu(su, moto, g, kansuu) {
   // 一度流して、行を數へる
   const nagare = el("han nagare");
   nagare.append(...[...moto].map((p) => p.cloneNode(true)));
+  for (const e of nagare.querySelectorAll(".ProseMirror-separator, .ProseMirror-trailingBreak")) if (e.parentElement.textContent) e.remove();   // 編輯の爲の詰め物は刷らない
   su.replaceChildren(nagare);
   const ps = [...nagare.children];
   const wari = wariate(ps.map((p, i) => {
     const d = g.dan[i] || {};
-    return { n: Math.max(1, Math.round(p.getBoundingClientRect().width / s.okuri)), h: !!d.h, k: !!d.k };
+    return { n: Math.max(1, Math.round(p.getBoundingClientRect().width / s.okuri)), h: !!d.h, k: !!d.k, w: p.classList.contains("zushiki") };
   }), gyou);
 
   // 頁を跨ぐ段の切れ目を、動かす前に全て量る
@@ -159,13 +163,14 @@ export function kumu(su, moto, g, kansuu) {
     for (const at of k.at.toReversed()) {
       const r = document.createRange();
       r.setStart(...tokoro(k.fs, at)); r.setEnd(ps[p], ps[p].childNodes.length);
-      const q = ps[p].cloneNode(false);
+      const q = ps[p].cloneNode(false);       // 後ろから切るので、二度目からは前の片（nakaba 付き）を寫す
       q.append(r.extractContents());
       // 切り口が span の端に當たると、字の無い殻が殘つて、ふりがなだけが二度描かれる
       for (const e of [...ps[p].querySelectorAll("span"), ...q.querySelectorAll("span")]) if (!e.textContent) e.remove();
       // 行末になつた字の後の空き（送り假名の分）は要らない。殘すと行を越えて、空の一行が出來る
       for (let e = ps[p].lastChild; e && e.nodeType === 1; e = e.lastChild) { e.style.setProperty("--aki", "0"); e.style.setProperty("--ato", "0"); }
       q.classList.add("tsuzuki");
+      ps[p].classList.add("nakaba");          // 證明の終りの印は最後の一片にだけ付く
       hen[p].splice(1, 0, q);
     }
   }
