@@ -307,6 +307,34 @@ KOE = r"""async () => {
 }"""
 
 
+# 目次 — 見出しごとに、書いてある丁付が見出しの在る頁の丁付と同じ事。長い見出しは折り返し、目次は頁に收まる
+MOKUJI = r"""() => {
+  const G = window.genkou, o = [], su = document.getElementById('suri'), mae = JSON.stringify([G.g.dan, G.g.han]);
+  const midashi = (m, k) => G.yomuDan(`${m}［＃「${m}」は${k}見出し］`), bun = G.yomuDan('春は曙。やうやう白くなりゆく山際、少し明りて、紫だちたる雲の細く棚引きたる。'.repeat(6));
+  const dan = [];
+  for (let i = 0; i < 9; i++) dan.push(midashi('加群の完全列と其の圖式に就いて、並びに長い見出しの折り返しを見る爲の題'.slice(0, 6 + i * 4), '大'), bun, midashi('核と像', '中'), bun, bun, midashi('細目', '小'), bun);
+  G.kaeru(dan, { p: 0, o: 0 });
+  for (const [taisai, tobira] of [['hira', 'nashi'], ['hira', 'aru'], ['wasou', 'aru']]) {
+    const na = taisai + ' 扉' + tobira + ' ';
+    Object.assign(G.g.han, { taisai, tobira, yoshi: 'a5', jizume: 20, gyou: 10, mokuji: 'aru', midashi: 'ban', chou: 'aru' }); G.shitami(true);
+    const ban = [...su.querySelectorAll('.moku .ban')].map((e) => e.textContent), kou = [];
+    for (const h of su.querySelectorAll('.han')) for (const p of h.querySelectorAll('p.midashi[data-mei]:not(.tsuzuki)')) {
+      const mai = h.closest('.mai'), c = mai.querySelector('.chou').textContent;
+      kou.push(taisai === 'wasou' ? c + ([...mai.querySelectorAll('.uchi > .han')].indexOf(h) ? 'ウ' : 'オ') : c);
+    }
+    if (ban.length !== 27 || JSON.stringify(ban) !== JSON.stringify(kou)) o.push(na + '丁付が違ふ ' + ban + ' ≠ ' + kou);
+    for (const h of su.querySelectorAll('.han')) if (h.querySelector('.moku')) {
+      const b = h.getBoundingClientRect();
+      for (const p of h.querySelectorAll('p')) { const c = p.getBoundingClientRect(), s = p.querySelector('.sen'); if (c.left < b.left - 2 || c.bottom > b.bottom + 2) o.push(na + '目次が頁から出る'); if (s && s.getBoundingClientRect().height < 8) o.push(na + '點線が無い'); }
+    }
+    if (taisai === 'hira' && !su.querySelector('p.midashi[data-mei]').closest('.mai').classList.contains('omote')) o.push(na + '本文が表から始まらない');
+    G.shitami(false);
+  }
+  const [d, h] = JSON.parse(mae); Object.assign(G.g.han, h, { mokuji: 'nashi', midashi: 'nashi' }); G.kaeru(d, { p: 0, o: 0 });
+  return o;
+}"""
+
+
 # 數學書 — 式・可換圖式・定理の番號と參照。見本は五項補題の一節（agent/genkou/test_mihon.js）
 SUUGAKU = "async () => {\n" + (HERE / "genkou" / "test_mihon.js").read_text("utf-8").replace("export ", "") + r"""
   const G = window.genkou, o = [], neru = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (i) => document.getElementById(i), k = $('kami');
@@ -365,6 +393,22 @@ SUUGAKU = "async () => {\n" + (HERE / "genkou" / "test_mihon.js").read_text("utf
   G.kaeru([...G.g.dan, G.yomuDan('學《まな》［＃（ビテ）］［＃レ］而')], { p: 0, o: 0 });
   for (const e of k.querySelectorAll('.rb[data-f], .kt[data-k], .sj[data-k]')) if (getComputedStyle(e).position !== 'static') { o.push('脇の字の付く ' + e.className + ' が脇の字の基準になつてゐる'); break; }
   $('modosu').click();
+  // 見出しの番號・式の番號・目次
+  const moto = JSON.stringify(G.g.dan);
+  G.kaeru(['序［＃「序」は大見出し］', '［＃数式「イ=ロ」］', '次［＃「次」は大見出し］', '核［＃「核」は中見出し］', '之は'].map((x) => G.yomuDan(x)), { p: 1, o: 0 });
+  osu('[data-hiku="shiki"]'); $('shiki-ban').click();
+  eq('式の番號', [...k.children].map((p) => p.dataset.ban || ''), ['', '（一）', '', '', '']);
+  osu('[data-na="midashi"][data-ne="ban"]');
+  eq('見出しの番號', mei(), ['第一章', '第二章', '第一節']);
+  const sasu = (t) => [...$('sanshou-retsu').querySelectorAll('button')].find((b) => b.textContent === t).click();
+  G.kami.erabu({ p: 4, o: 2 }); sasu('第一節　核'); sasu('式（一）');
+  eq('見出しと式の參照', san(), ['第二章第一節', '式（一）']);
+  osu('[data-na="midashi"][data-ne="nashi"]');
+  eq('番號の無い見出しの參照', [mei(), san()], [[], ['「核」', '式（一）']]);
+  { const p = k.children[1], b = p.getBoundingClientRect(), s = p.querySelector('.shiki').getBoundingClientRect(), w = parseFloat(getComputedStyle(p, '::before').height);
+    if (!(w > 0) || s.bottom > b.bottom - w + 1) o.push('式が番號に掛かる'); }
+  osu('#hikidashi section:not([hidden]) .tojiru');
+  G.kaeru(JSON.parse(moto), { p: 0, o: 0 });
   // くの字點の上下を一續きに置くと、Safari は一字に縮めて次の字に重ねる
   G.kaeru([...G.g.dan, G.yomuDan('いろ〳〵の事')], { p: 0, o: 0 });
   eq('くの字點の下半分', [...k.lastElementChild.querySelectorAll('span')].map((e) => e.textContent), ['〵']);
@@ -726,6 +770,7 @@ def tamesu(page, base, kind, tag, out, bad):
     page.wait_for_timeout(150)
     toru(page, out / f"{tag}-g6-shitami.png")
     page.evaluate("() => window.genkou.shitami(false)")
+    bad += [f"{tag} 目次: {b}" for b in page.evaluate(MOKUJI)]
     if kind == "chromium":   # 本物の PDF にして、頁の數と紙の寸法を照らす
         page.emulate_media(color_scheme="light")
         pdf = page.pdf(prefer_css_page_size=True, print_background=True)

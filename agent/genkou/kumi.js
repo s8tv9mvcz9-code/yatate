@@ -144,6 +144,39 @@ function icchou(g, omote, ura, chou, kansuu) {
 }
 
 /**
+ * 目次の頁。本文の頁割りが決まつてから、見出しを拾つて其の丁付を書く。本文が表から始まるやうに、頁の數は偶にする。
+ * 目次の長さで本文の丁付が動くので、先に行を數へて頁の數を決め、丁付は後から書く。書いて折り返しが變はらないやうに、
+ * 丁付の欄は有り得る一番長い數の幅に固めて置く。
+ */
+function mokuji(su, mais, g, s, kansuu) {
+  const wasou = g.han.taisai === "wasou", nagare = el("han nagare"), kou = [];
+  mais.forEach((h, i) => {
+    for (const p of h.querySelectorAll("p.midashi:not(.tsuzuki)")) {
+      if (!p.textContent.trim()) continue;
+      const e = document.createElement("p"), na = document.createElement("span"), sen = document.createElement("span"), ban = document.createElement("span");
+      e.className = "d moku"; na.className = "na"; sen.className = "sen"; ban.className = "ban";
+      e.style.setProperty("--fukasa", String([1, 2, 3].find((k) => p.classList.contains("m" + k)) - 1));
+      if (p.dataset.mei) { const b = document.createElement("b"); b.textContent = p.dataset.mei; na.append(b); }
+      na.append(...[...p.childNodes].map((n) => n.cloneNode(true)));
+      e.append(na, sen, ban); nagare.append(e); kou.push({ i, ban });
+    }
+  });
+  if (!kou.length) return [];
+  let haba = 2;
+  for (let n = mais.length + kou.length + 8; n; n--) haba = Math.max(haba, kansuu(wasou ? (n >> 1) + 1 : n).length + (wasou ? 1 : 0));
+  for (const { ban } of kou) ban.style.inlineSize = haba + "em";
+  const dai = document.createElement("p"); dai.className = "d midashi m1"; dai.textContent = "目次";
+  nagare.prepend(dai);
+  su.replaceChildren(nagare);
+  const ps = [...nagare.children];
+  const wari = wariate(ps.map((p, i) => ({ n: Math.max(1, Math.round(p.getBoundingClientRect().width / s.okuri)), h: !i, w: true })), g.han.gyou);
+  if (wari.length % 2) wari.push([]);
+  const mae = wari.length + (g.han.tobira === "aru" && !wasou ? 2 : 0);
+  for (const { i, ban } of kou) ban.textContent = wasou ? kansuu(((mae + i) >> 1) + 1) + ((mae + i) % 2 ? "ウ" : "オ") : kansuu(mae + i + 1);
+  return wari.map((xs) => { const h = el("han"); h.append(...xs.map((x) => ps[x.p])); if (xs.length || wasou) h.append(kei(g.han, s)); return h; });
+}
+
+/**
  * moto（紙の段の要素の並び）を頁に組んで、su（置き場）の中に並べる。頁の數を返す。
  * kansuu は丁付の數の書き方。
  */
@@ -201,6 +234,7 @@ export function kumu(su, moto, g, kansuu) {
   }
 
   const mais = wari.map((xs) => { const h = el("han"); h.append(...xs.map((x) => hen[x.p].shift())); if (xs.length || wasou) h.append(kei(g.han, s)); return h; });
+  if (g.han.mokuji === "aru") mais.unshift(...mokuji(su, mais, g, s, kansuu));
   let tobira = null;
   if (g.han.tobira === "aru") {
     tobira = el("tobira");

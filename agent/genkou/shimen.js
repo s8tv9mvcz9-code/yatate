@@ -271,13 +271,14 @@ export class Shimen {
 
   /** 定理の番號・參照の名・別行の式を、描いた要素に書く。變はつた所だけ */
   _banme() {
-    const b = banme(this.dan), ps = this.el.children;
+    const b = banme(this.dan, { midashi: this.midashiBan }), ps = this.el.children;
     let i = 0;
     this.view.state.doc.forEach((n) => {
       const p = ps[i], x = b.dan[i++];
       if (!p) return;
       const betsu = n.childCount === 1 && n.firstChild.type.name === "shiki";
       oku(p, "data-mei", x.mei);
+      oku(p, "data-ban", x.ban);
       p.classList.toggle("naka", x.naka);
       p.classList.toggle("owari", x.owari);
       p.classList.toggle("betsu", betsu);
@@ -288,7 +289,7 @@ export class Shimen {
         const e = es[k++];
         if (!e) return;
         if (t.type.name === "shiki") {
-          const wa = this.shikiKumi === "wa", nagasa = this.jizume - (n.attrs.j || (betsu ? 2 : 0));
+          const wa = this.shikiKumi === "wa", nagasa = this.jizume - (n.attrs.j || (betsu ? 2 : 0)) - (x.ban ? 4 : 0);   // 番號の場所を空ける
           const kagi = (betsu ? "別" : "文") + (wa ? nagasa : "返") + t.attrs.x;
           if (e.kagi === kagi) return;
           e.kagi = kagi;
@@ -308,8 +309,11 @@ export class Shimen {
     this.banme = b;
   }
 
-  /** 式の組み方と字詰。替はれば描き直す */
-  shikiMuki(hou, jizume) { if (hou === this.shikiKumi && jizume === this.jizume) return; this.shikiKumi = hou; this.jizume = jizume; this._banme(); }
+  /** 式の組み方・字詰・見出しの番號。替はれば描き直す */
+  shikiMuki(hou, jizume, midashi = "nashi") {
+    if (hou === this.shikiKumi && jizume === this.jizume && midashi === this.midashiBan) return;
+    this.shikiKumi = hou; this.jizume = jizume; this.midashiBan = midashi; this._banme();
+  }
 
   _hajime(dans) {
     return EditorState.create({ doc: this._doc(dans), plugins: [history({ depth: 500, newGroupDelay: 900 }), keymap(baseKeymap), this._naoshi()] });

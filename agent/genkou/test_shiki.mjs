@@ -137,6 +137,43 @@ assert.ok(tex.includes("\\begin{hodai}[{五項補題}]\\label{gokou}") && tex.in
 for (const m of tex.matchAll(/\\ref\{(\w+)\}/g)) assert.ok(tex.includes(`\\label{${m[1]}}`), m[1]);
 assert.ok(texni({ ...g, dan: [K.dan("學而", [{ t: "rubi", s: 0, e: 1, y: "まな" }, { t: "kaeri", s: 1, k: "レ" }])] }).includes("\\ruby{學}{まな}而\\kaeriten{レ}"));
 
+// ── 見出しの番號・式の番號 ──
+const hon = K.kiyomeru({ han: { midashi: "ban", mokuji: "aru" }, dan: A.yomu(String.raw`序［＃「序」は大見出し］
+［＃番号（sec）］核［＃「核」は中見出し］
+［＃番号（shiki1）］［＃数式「イ=ロ」］
+［＃定理（tei）］甲
+［＃続き］［＃番号（shiki2）］［＃数式「ハ=ニ」］
+［＃数式「ホ」］
+本論［＃「本論」は大見出し］
+像［＃「像」は中見出し］
+細目［＃「細目」は小見出し］
+［＃参照「sec」］と［＃参照「shiki2」］と［＃参照「tei」］
+`).dan });
+b = T.banme(hon.dan, hon.han);
+assert.deepEqual(b.dan.map((x) => x.mei).filter(Boolean), ["第一章", "第一節", "定理一", "第二章", "第一節", "第一項"], "節は章ごとに、項は節ごとに數へ直す");
+assert.deepEqual(b.dan.map((x) => x.ban).filter(Boolean), ["（一）", "（二）"], "番號を振ると決めた式だけ");
+assert.deepEqual(["sec", "shiki2", "tei"].map((i) => b.na.get(i)), ["第一章第一節", "式（二）", "定理一"]);
+assert.ok(b.dan[4].naka, "番號附きの式は定理の中に居られる");
+assert.equal(T.banme(hon.dan).na.get("sec"), "「核」", "番號を振らなければ見出しの文で指す");
+assert.equal(T.banme(hon.dan).dan[0].mei, "");
+assert.deepEqual(A.yomu(A.kaku(hon)).dan, hon.dan, "注記で往復する");
+assert.deepEqual(K.kiyomeru(JSON.parse(JSON.stringify(hon))).dan, hon.dan, "仕舞つて讀んでも同じ");
+let r2 = K.okikaheru(hon.dan, { p: 1, o: 0 }, { p: 1, o: 0 }, "\n").dan;
+assert.deepEqual([r2[1].i, r2[1].h, r2[2].i, r2[2].h, r2[2].m], [undefined, undefined, "sec", 2, "核"], "見出しの頭で改めれば、見出しは id ごと後ろへ");
+r2 = K.okikaheru(hon.dan, { p: 2, o: 0 }, { p: 2, o: 0 }, "\n").dan;
+assert.deepEqual([r2[2].i, r2[3].i], [undefined, "shiki1"], "番號附きの式も同じ");
+r2 = K.okikaheru(hon.dan, { p: 1, o: 1 }, { p: 1, o: 1 }, "\n").dan;
+assert.deepEqual([r2[1].i, r2[1].h, r2[2].i], ["sec", 2, undefined]);
+assert.equal(K.kaeru(hon.dan[2], 1, 1, "甲").i, undefined, "文が混じれば別行の式でなく、番號も無い");
+assert.equal(K.kaeru(hon.dan[1], 1, 1, "と像").i, "sec", "見出しの文を直しても、參照は切れない");
+assert.equal(T.tsukeruRui(T.tsukeruRui(hon.dan, 2, 2, "tsuzuki"), 2, 2, "")[2].i, "shiki1", "續きにして外しても番號は殘る");
+assert.equal(T.tsukeruRui(hon.dan, 3, 3, "")[3].i, undefined);
+const tsuketa = T.idTsukeru(hon.dan, 6);
+assert.ok(tsuketa.i && T.banme(tsuketa.dan, hon.han).na.get(tsuketa.i) === "第二章");
+const ht = texni(hon);
+for (const x of ["\\section{序}", "\\subsection{核}\\label{sec}", "\\begin{equation}\\label{shiki1} イ=ロ \\end{equation}", "\\[ ホ \\]", "\\ref{sec}と式\\eqref{shiki2}と定理\\ref{tei}", "\\tableofcontents"]) assert.ok(ht.includes(x), x);
+assert.ok(texni({ ...hon, han: {} }).includes("「核」と式\\eqref{shiki2}") && texni({ ...hon, han: {} }).includes("secnumdepth"));
+
 // ── 頁割り ── 圖式は切らない
 assert.deepEqual(wariate([{ n: 8 }, { n: 3, w: true }, { n: 1 }], 10), [[{ p: 0, a: 0, b: 8 }], [{ p: 1, a: 0, b: 3 }, { p: 2, a: 0, b: 1 }]]);
 

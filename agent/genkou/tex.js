@@ -26,7 +26,7 @@ function bun(d, na, yomi, tsukau) {
     if (c === SHIKI) {
       const x = d.s.find((y) => y.s === i && (y.t === "shiki" || y.t === "sanshou"));
       if (!x) return "";
-      if (x.t === "sanshou") return na.has(x.k) ? `${na.get(x.k)}\\ref{${x.k}}` : "\\textbf{??}";
+      if (x.t === "sanshou") return na.get(x.k) || "\\textbf{??}";
       return `$${shiki(x.x)}$`;
     }
     const o = at("okuri", i), k = at("kaeri", i);
@@ -58,8 +58,12 @@ const MACRO = {
   hidarigana: "\\newcommand{\\hidarigana}[2]{#1\\textsubscript{（#2）}}", bouten: "\\newcommand{\\bouten}[1]{\\emph{#1}}",
 };
 export function texni(g) {
-  const b = banme(g.dan), na = new Map(), tsukau = new Set(), out = [];
-  for (const x of b.retsu) na.set(x.i, RUI[g.dan[x.p].r].na);
+  const b = banme(g.dan, g.han), na = new Map(), tsukau = new Set(), out = [], furu = g.han.midashi === "ban";
+  // 參照の書き方。番號の無い見出しは、文で指す
+  for (const x of b.retsu) if (x.i) {
+    const d = g.dan[x.p];
+    na.set(x.i, d.r ? `${RUI[d.r].na}\\ref{${x.i}}` : d.h ? (furu ? `\\ref{${x.i}}` : nigasu(x.na)) : `式\\eqref{${x.i}}`);
+  }
   let ima = "";
   const tojiru = () => { if (ima) out.push(`\\end{${ima}}`, ""); ima = ""; };
   g.dan.forEach((d, p) => {
@@ -74,11 +78,11 @@ export function texni(g) {
       const x = d.s.find((y) => y.t === "shiki").x;
       // 別行の式の前を空けると、段が改まつて間が開き過ぎる
       while (out.length && !out[out.length - 1]) out.pop();
-      out.push(`\\[ ${shiki(x)} \\]`, "");
+      out.push(d.i && !d.r ? `\\begin{equation}\\label{${d.i}} ${shiki(x)} \\end{equation}` : `\\[ ${shiki(x)} \\]`, "");
       return;
     }
     const t = bun(d, na, g.han.rubi === "sou", tsukau);
-    if (d.h) out.push(`\\${["", "section", "subsection", "subsubsection"][d.h]}*{${t}}`, "");
+    if (d.h) out.push(`\\${["", "section", "subsection", "subsubsection"][d.h]}{${t}}${d.i && furu ? `\\label{${d.i}}` : ""}`, "");
     else if (d.c) out.push(`\\begin{flushright}${t}\\end{flushright}`, "");
     else if (d.j) out.push(`{\\leftskip=${d.j}\\zw ${t}\\par}`, "");
     else out.push(t, "");
@@ -92,6 +96,10 @@ export function texni(g) {
     "\\setlength{\\parindent}{0pt}", "\\theoremstyle{definition}",
     ...rui.map((r) => (r === hajime ? `\\newtheorem{${r}}{${RUI[r].na}}` : `\\newtheorem{${r}}[${hajime}]{${RUI[r].na}}`)),
     "\\renewcommand{\\proofname}{證明}",
+    // 見出しの番號。參照は上の見出しから續けて書く
+    ...(furu ? ["\\renewcommand{\\thesection}{第\\arabic{section}章}", "\\renewcommand{\\thesubsection}{第\\arabic{subsection}節}", "\\renewcommand{\\thesubsubsection}{第\\arabic{subsubsection}項}",
+      "\\makeatletter\\renewcommand{\\p@subsection}{\\ifnum\\value{section}>0 \\thesection\\fi}\\renewcommand{\\p@subsubsection}{\\p@subsection\\ifnum\\value{subsection}>0 \\thesubsection\\fi}\\makeatother"]
+      : ["\\setcounter{secnumdepth}{0}"]),
     ...(g.dai ? [`\\title{${nigasu(g.dai)}}`, `\\author{${nigasu(g.saku)}}`, "\\date{}"] : []),
-    "\\begin{document}", ...(g.dai ? ["\\maketitle"] : []), "", ...out, "\\end{document}", ""].join("\n");
+    "\\begin{document}", ...(g.dai ? ["\\maketitle"] : []), ...(g.han.mokuji === "aru" && g.dan.some((d) => d.h && d.m) ? ["\\tableofcontents", "\\clearpage"] : []), "", ...out, "\\end{document}", ""].join("\n");
 }

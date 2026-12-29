@@ -122,6 +122,14 @@ p.zushiki .ProseMirror-trailingBreak, p.zushiki .ProseMirror-separator { display
 p.zushiki .shiki, .zu { display: block; }
 .zu { block-size: calc(min(var(--zu-gyou), var(--zu-saidai, 999)) * var(--okuri)); inline-size: min(100%, var(--zu-l) * 1em); margin-inline: auto; }
 .zu svg { display: block; width: 100%; height: 100%; font-family: var(--mincho); fill: currentColor; }
+/* 式の番號 — 行の尻に置く。式の眞中の行に。行數が偶なら界線が字を通らないやうに一行右へ寄せる */
+:is(#kami, #suri) p.betsu[data-ban] { padding-inline-end: 4em; }
+:is(#kami, #suri) p.betsu[data-ban]:not(.tsuzuki)::before { content: attr(data-ban); position: absolute; inset-inline-end: 0; inset-block-start: round(down, calc((100% - var(--okuri)) / 2), var(--okuri)); line-height: var(--okuri); }
+/* 目次 — 見出し・點線・丁付。長い見出しは折り返し、丁付は終りの行の尻に */
+#suri p.moku { display: flex; padding-inline-start: calc(var(--fukasa, 0) * 1em); }
+#suri p.moku .na { flex: 0 1 auto; } #suri p.moku .na b { font-weight: inherit; margin-inline-end: 1em; }
+#suri p.moku .sen { flex: 1 0 2em; align-self: flex-end; block-size: calc(var(--okuri) / 2); border-block-start: 1px dotted currentColor; margin-inline: .6em; }
+#suri p.moku .ban { flex: none; white-space: nowrap; text-align: end; align-self: flex-end; }
 /* 定理の類 — 見出しの番號は段の竝びから書く（shimen.js の _banme）。頁を跨いだ續きには出さない */
 :is(#kami, #suri) p.d[data-mei]:not(.tsuzuki)::before { content: attr(data-mei); font-weight: 600; margin-inline-end: 1em; }
 :is(#kami, #suri) p.d.owari:not(.nakaba):not(.kaichou)::after { content: "證畢"; font-size: .7em; margin-inline-start: 1.2em; color: var(--usu); }

@@ -4,6 +4,7 @@
 // 參照は番號でなく段の id を指す。指す段が消えれば、默つて古い番號を殘さずに、切れてゐると見せる。
 //   段の r … 種類 ／ i … id ／ y … 呼び名（五項補題） ／ z … 上の定理の續きの段
 import { suuji } from "./shiki.js";
+import { betsugyou } from "./katachi.js";
 
 /** 種類。kazu が在れば番號を振る（定理・補題・定義…は通し番號） */
 export const RUI = {
@@ -13,26 +14,44 @@ export const RUI = {
 export const ID = /^[a-z0-9]{1,12}$/;
 export const atarashiiId = (aru = new Set()) => { let i; do i = "t" + Math.random().toString(36).slice(2, 7); while (aru.has(i) || !ID.test(i)); return i; };
 
+/** 見出しの段の番號。大見出しから順に 章・節・項 */
+export const SHOU = ["", "章", "節", "項"];
+
 /**
- * 段の竝びから { dan: [{ mei: 見出し, naka: 定理の中か, owari: 證明の終りか }], na: Map(id → 補題三), retsu: 參照出來る物 }。
+ * 段の竝びから { dan: [{ mei: 見出し, naka: 定理の中か, owari: 證明の終りか, ban: 式の番號 }], na: Map(id → 補題三), retsu: 參照出來る物 }。
+ * 見出しの番號は、版面（han.midashi）で振ると決めた時だけ。參照には上の見出しから續けて書く（第一章第二節）。振らなければ見出しの文で指す。
+ * retsu の見出しは、まだ id が無ければ i が空（參照を入れる時に付ける）。
  */
-export function banme(dans) {
-  const na = new Map(), retsu = [], out = [];
-  let n = 0, ima = "";
+export function banme(dans, han) {
+  const na0 = new Map(), retsu = [], out = [];
+  const furu = !!han && han.midashi === "ban", shou = [0, 0, 0, 0];
+  let n = 0, sn = 0, ima = "";
   dans.forEach((d, p) => {
-    const x = { mei: "", naka: false, owari: false };
+    const x = { mei: "", naka: false, owari: false, ban: "" };
+    const sasu = (na, mei) => { if (d.i && na0.has(d.i)) return; if (d.i) na0.set(d.i, na); retsu.push({ i: d.i || "", p, na, mei }); };
     if (d.r) {
       ima = d.r;
       const ban = RUI[d.r].na + (RUI[d.r].kazu ? suuji(String(++n)) : "");
       x.mei = ban + (d.y ? `（${d.y}）` : "");
-      if (RUI[d.r].kazu && !na.has(d.i)) { na.set(d.i, ban); retsu.push({ i: d.i, p, na: ban, mei: x.mei }); }
+      if (RUI[d.r].kazu) sasu(ban, x.mei);
     } else if (!d.z) ima = "";
+    if (!d.r && d.h && d.m) {
+      const dai = d.m.replace(/\ufffc/g, "");
+      if (furu) {
+        shou[d.h]++; shou.fill(0, d.h + 1);
+        x.mei = `第${suuji(String(shou[d.h]))}${SHOU[d.h]}`;
+        sasu(shou.map((k, i) => (k && i <= d.h ? `第${suuji(String(k))}${SHOU[i]}` : "")).join(""), x.mei + "　" + dai);
+      } else if (dai) sasu(`「${dai}」`, dai);
+    } else if (!d.r && d.i && betsugyou(d)) {
+      x.ban = `（${suuji(String(++sn))}）`;
+      sasu("式" + x.ban, "式" + x.ban);
+    }
     x.naka = !!ima;
     const t = dans[p + 1];
     x.owari = ima === "shoumei" && !(t && t.z && !t.r);
     out.push(x);
   });
-  return { dan: out, na, retsu };
+  return { dan: out, na: na0, retsu };
 }
 
 /** 選んだ段に種類を付ける。初めの段が頭で、殘りは續き。空なら外す */
@@ -40,11 +59,18 @@ export function tsukeruRui(dans, a, b, r, y = "") {
   const aru = new Set(dans.map((d) => d.i).filter(Boolean));
   return dans.map((d, p) => {
     if (p < a || p > b) return d;
-    const { r: _r, i, y: _y, z: _z, ...o } = d;
-    if (!r) return o;
-    if (p > a || r === "tsuzuki") return { ...o, z: true };
+    const { r: moto, i, y: _y, z: _z, ...o } = d, nokoru = i && !moto ? { i } : {};   // 見出しと式の id は、種類を替へても殘す
+    if (!r) return { ...o, ...nokoru };
+    if (p > a || r === "tsuzuki") return { ...o, ...nokoru, z: true };
     return { ...o, r, i: i || atarashiiId(aru), ...(y ? { y } : {}) };
   });
+}
+
+/** p 番目の段に id が無ければ付ける（見出しを參照で指す時・式に番號を振る時）。{ dan, i } */
+export function idTsukeru(dans, p) {
+  if (dans[p].i) return { dan: dans, i: dans[p].i };
+  const i = atarashiiId(new Set(dans.map((d) => d.i).filter(Boolean)));
+  return { dan: dans.with(p, { ...dans[p], i }), i };
 }
 
 /** 貼る段の id が既に在る物と重なれば付け替へ、貼る物の中の參照も追はせる */
