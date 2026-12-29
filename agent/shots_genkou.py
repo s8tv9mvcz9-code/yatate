@@ -53,13 +53,19 @@ HAKARU = r"""
   let n;
   const all = [];
   while ((n = w.nextNode())) {
-    if (n.parentElement.closest(".zu")) continue;       // 圖式の字は行に竝ばない
+    if (n.parentElement.closest("svg")) continue;       // 形の中の字は行に竝ばない
+    let mae = n.parentElement.closest(".shiki") ? null : n.previousSibling;
+    while (mae && mae.localName === "img") mae = mae.previousSibling;
+    let tsugi = n.parentElement.closest(".shiki") ? null : n.nextSibling;
+    while (tsugi && tsugi.localName === "img") tsugi = tsugi.nextSibling;
+    const okuru = (e) => !!e && e.nodeType === 1 && e.matches(".okuru");
+    const ato = okuru(mae), saki = okuru(tsugi);   // 別の行へ送つた式の直ぐ前後は、括弧や句讀點でも行の端に來る
     for (let i = 0; i < n.length;) {
       const c = String.fromCodePoint(n.data.codePointAt(i));
       const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + c.length);
       const bs = [...r.getClientRects()].filter((b) => b.height > 0);
       const b = bs[bs.length - 1];
-      if (b) all.push({ c, x: (b.left + b.right) / 2, y: b.top, t: !!n.parentElement.closest(".tcy") });
+      if (b) all.push({ c, x: (b.left + b.right) / 2, y: b.top, t: !!n.parentElement.closest(".tcy"), ato: ato && !i, saki: saki && i + c.length === n.length });
       i += c.length;
     }
   }
@@ -74,8 +80,8 @@ HAKARU = r"""
   const GYOTO = "」』）】〉》、。，．・：；？！ー々ゝゞヽヾ〵", GYOMATSU = "「『（【〈《";
   for (const r of retsu.values()) {
     r.sort((a, b) => a.y - b.y);
-    if (GYOTO.includes(r[0].c)) bad.push("行頭に「" + r[0].c + "」");
-    if (GYOMATSU.includes(r[r.length - 1].c)) bad.push("行末に「" + r[r.length - 1].c + "」");
+    if (GYOTO.includes(r[0].c) && !r[0].ato) bad.push("行頭に「" + r[0].c + "」");
+    if (GYOMATSU.includes(r[r.length - 1].c) && !r[r.length - 1].saki) bad.push("行末に「" + r[r.length - 1].c + "」");
   }
   const W = innerWidth, H = innerHeight;
   for (const e of document.querySelectorAll("#obi, #obi > *")) {
@@ -118,6 +124,8 @@ SURI = r"""
   let hikaku = 0;
   // 和裝では一枚に表と裏の二つの版が在る。文の順（右が先）に見る
   const han = men.flatMap((m) => [...m.querySelectorAll(".han")].map((h) => [m, h]));
+  const katahen = han.flatMap(([, h]) => [...h.querySelectorAll(":scope > p")]);
+  const okuriAto = (e) => { const x = katahen[katahen.indexOf(e) - 1]; return !!x && x.matches(".okuridan"); };   // 別の行へ送つた式の續き
   han.forEach(([m, h], i) => {
     const s = m.getBoundingClientRect().width / m.offsetWidth, b = h.getBoundingClientRect(), w = m.getBoundingClientRect();
     if (b.left < w.left - 1 || b.right > w.right + 1 || b.top < w.top - 1 || b.bottom > w.bottom + 1) bad.push(`${i + 1}頁の組みが紙からはみ出す`);
@@ -135,14 +143,14 @@ SURI = r"""
       const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), r = document.createRange();
       const js = [];
       let t;
-      while ((t = w.nextNode())) if (!t.parentElement.closest(".zu")) for (let k = 0; k < t.length;) {
+      while ((t = w.nextNode())) if (!t.parentElement.closest("svg")) for (let k = 0; k < t.length;) {
         const c = String.fromCodePoint(t.data.codePointAt(k));
         r.setStart(t, k); r.setEnd(t, k + c.length); k += c.length;
         const bs = r.getClientRects(), z = bs[bs.length - 1];
         if (z && !t.parentElement.closest(".tcy")) js.push({ c, g: Math.floor((b.right - (z.left + z.right) / 2) / s / okuri) });
       }
       js.forEach((x, k) => {
-        if ((!k || js[k - 1].g !== x.g) && "」』）】〉》、。，．・：；？！ー々ゝゞヽヾ〵".includes(x.c)) bad.push(`${i + 1}頁の行頭に「${x.c}」`);
+        if ((!k || js[k - 1].g !== x.g) && !(!k && okuriAto(e)) && "」』）】〉》、。，．・：；？！ー々ゝゞヽヾ〵".includes(x.c)) bad.push(`${i + 1}頁の行頭に「${x.c}」`);
         if (k + 1 < js.length && js[k + 1].g !== x.g && "「『（【〈《".includes(x.c)) bad.push(`${i + 1}頁の行末に「${x.c}」`);
       });
     }
@@ -165,7 +173,7 @@ SURI = r"""
   // 印（ふりがな・送り假名・返り點）も落ちず、重ならない
   const kazu = (e, q) => e.querySelectorAll(q).length;
   const kami = document.getElementById("kami");
-  for (const q of [".rb[data-f]", ".rb[data-l]", ".kt[data-o]", ".kt[data-k]", ".sj[data-m]", ".sj[data-k]", ".sanshou", ".tcy"]) if (kazu(su, q) !== kazu(kami, q)) bad.push(`刷る頁の ${q} ${kazu(su, q)}（紙は ${kazu(kami, q)}）`);
+  for (const q of [".rb[data-f]", ".rb[data-l]", ".kt[data-o]", ".kt[data-k]", ".sj[data-m]", ".sj[data-k]", ".wh", ".okuru", ".zu", ".sanshou", ".tcy"]) if (kazu(su, q) !== kazu(kami, q)) bad.push(`刷る頁の ${q} ${kazu(su, q)}（紙は ${kazu(kami, q)}）`);
   return { bad: [...new Set(bad)], mai: men.length, kireta: tsugi.length };
 }
 """
@@ -300,7 +308,7 @@ KOE = r"""async () => {
 
 
 # 數學書 — 式・可換圖式・定理の番號と參照。見本は五項補題の一節（agent/genkou/test_mihon.js）
-SUUGAKU = "async () => {\n" + (HERE / "genkou" / "test_mihon.js").read_text("utf-8").replace("export const MIHON", "const MIHON") + r"""
+SUUGAKU = "async () => {\n" + (HERE / "genkou" / "test_mihon.js").read_text("utf-8").replace("export ", "") + r"""
   const G = window.genkou, o = [], neru = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (i) => document.getElementById(i), k = $('kami');
   const eq = (na, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) o.push(na + ' ' + JSON.stringify(a) + ' ≠ ' + JSON.stringify(b)); };
   const osu = (s) => document.querySelector(s).click();
@@ -311,9 +319,15 @@ SUUGAKU = "async () => {\n" + (HERE / "genkou" / "test_mihon.js").read_text("utf
   osu('[data-hiku="shiki"]');
   const ireru = (x, b) => { $('h-shiki').textContent = x; $('h-shiki').dispatchEvent(new Event('input')); const r = $('shiki-shitami').textContent; $(b).click(); return r; };
   G.kami.erabu({ p: 0, o: 2 });
-  eq('下見', ireru('イ=ロ+ハ', 'shiki-ireru'), 'イ等ロ加ハ');
+  eq('下見', ireru('イ=ロ+ハ', 'shiki-ireru'), 'イロハ');
   eq('文の中の式', G.g.dan.map((d) => [d.m, d.s]), [['甲は\ufffc乙', [{ t: 'shiki', s: 2, x: 'イ=ロ+ハ' }]]]);
+  // 組み方は版面で切り替はり、原稿は變はらない
+  eq('和の記法', [k.querySelectorAll('.wh svg').length, k.querySelectorAll('.sj').length], [3, 0]);
+  const mae = JSON.stringify(G.g.dan), muki = (v) => osu(`[data-na="shiki"][data-ne="${v}"]`);
+  muki('kaeri');
   eq('返り點', [...k.querySelectorAll('.sj')].map((e) => e.dataset.k), ['二', '一レ']);
+  muki('wa');
+  eq('和の記法へ戻す', [k.querySelectorAll('.wh').length, k.querySelectorAll('.sj').length, JSON.stringify(G.g.dan) === mae], [3, 0, true]);
   G.kami.erabu({ p: 0, o: 2 }, { p: 0, o: 3 });
   eq('選べば欄に出る', $('h-shiki').textContent, 'イ=ロ+ハ');
   ireru('イ', 'shiki-ireru');
@@ -341,7 +355,10 @@ SUUGAKU = "async () => {\n" + (HERE / "genkou" / "test_mihon.js").read_text("utf
   if (k.querySelector('.mama')) o.push('組めない式 ' + k.querySelector('.mama').title);
   const okuri = parseFloat(getComputedStyle(k).lineHeight);
   [...k.children].forEach((p, i) => { const n = p.getBoundingClientRect().width / okuri; if (Math.abs(n - Math.round(n)) > 0.03) o.push((i + 1) + '段の幅が行の送りの整數倍でない ' + n.toFixed(2)); });
-  const s = k.querySelector('.zu svg'), b = s.getBoundingClientRect(), kb = k.getBoundingClientRect();
+  muki('kaeri');
+  if (k.querySelector('.mama')) o.push('返り點で組めない式 ' + k.querySelector('.mama').title);
+  muki('wa');
+  const s = [...k.querySelectorAll('.zu svg')].toSorted((a, b) => b.childElementCount - a.childElementCount)[0], b = s.getBoundingClientRect(), kb = k.getBoundingClientRect();
   if (b.top < kb.top || b.bottom > kb.bottom) o.push('圖式が紙から出る');
   for (const t of s.querySelectorAll('text')) { const c = t.getBoundingClientRect(); if (c.left < b.left - 2 || c.right > b.right + 2 || c.top < b.top - 2 || c.bottom > b.bottom + 2) o.push('圖式の字「' + t.textContent + '」が圖から出る'); }
   // 脇の字の基準を span に取ると、Safari で二行目以降の印が見えなくなる（描いた字の場所は腳本から測れないので、決まりを見る）
@@ -357,6 +374,38 @@ SUUGAKU = "async () => {\n" + (HERE / "genkou" / "test_mihon.js").read_text("utf
   return o;
 }"""
 
+
+SHIKI42 = "() => {\n" + (HERE / "genkou" / "test_mihon.js").read_text("utf-8").replace("export ", "") + r"""
+  window.genkou.kaeru(SHIKI42.map(oginau).flatMap((x) => [`文の中の［＃数式「${x}」］、又（［＃数式「${x}」］）。`, `［＃数式「${x}」］`])
+    .concat([7, 16, 40].flatMap((i) => [`［＃４字下げ］字下げの段の［＃数式「${oginau(SHIKI42[i])}」］、續き。`, `［＃４字下げ］［＃数式「${oginau(SHIKI42[i])}」］`]))
+    .map((x) => window.genkou.yomuDan(x)), { p: 0, o: 0 });
+}"""
+# 形は、段の幅を行の送りの整數倍の儘にし、紙からも自分の枠からも出ない
+KATACHI = r"""() => {
+  const k = document.getElementById("kami"), okuri = parseFloat(getComputedStyle(k).lineHeight), kb = k.getBoundingClientRect(), o = [];
+  if (k.querySelector(".mama")) o.push("組めない式 " + k.querySelector(".mama").textContent);
+  if (k.querySelectorAll(".shiki").length !== 132) o.push("式の數");
+  [...k.children].forEach((p, i) => { const n = p.getBoundingClientRect().width / okuri; if (Math.abs(n - Math.round(n)) > 0.03) o.push(`${i + 1}段の幅 ${n.toFixed(2)}`); });
+  // 文の中の繪は、受け持つ字の場所に在る（行末に丁度收まる所で、繪だけが次の行へ飛んだ事が有る）。字詰を替へて行末を動かす
+  const moto = k.style.maxInlineSize, ji = parseFloat(getComputedStyle(k).fontSize);
+  for (let z = 10; z <= 20; z += 0.5) {
+    k.style.maxInlineSize = z * ji + "px";
+    for (const e of k.querySelectorAll(".wh")) {
+      const r = document.createRange(); r.selectNodeContents(e.lastChild);
+      const c = r.getBoundingClientRect(), b = e.querySelector("svg").getBoundingClientRect();
+      if (Math.abs(b.top - c.top - Math.max(0, ji - b.height) / 2) > ji * 0.15 || Math.abs(b.left + b.right - c.left - c.right) / 2 > ji * 0.15) o.push(`文の中の繪が字の場所から離れる（字詰 ${z}）`);
+    }
+  }
+  k.style.maxInlineSize = moto;
+  for (const s of k.querySelectorAll(".shiki svg")) {
+    const b = s.getBoundingClientRect(), t = b.width / s.viewBox.baseVal.width;
+    const j = +getComputedStyle(s.closest("p")).getPropertyValue("--jisage") || 0;
+    if (s.closest(".zu") && b.top < s.closest("p").getBoundingClientRect().top + (j || 2) * ji - 2) o.push("別行の式が字下げを越える " + s.getAttribute("aria-label"));
+    if (b.top < kb.top - 1 || b.bottom > kb.bottom + okuri * 0.3) o.push("形が紙から出る " + s.getAttribute("aria-label"));
+    for (const e of s.children) { const c = e.getBoundingClientRect(); if (c.left < b.left - 3 || c.right > b.right + 3 || c.top < b.top - 4 || c.bottom > b.bottom + 4) { o.push(`「${e.textContent || "線"}」が形の枠から出る ${s.getAttribute("aria-label")}`); break; } }
+  }
+  return [...new Set(o)].slice(0, 6);
+}"""
 
 # 式を押して選び、切り取つて貼る。式だけを選んだ時は、寫しの中身が段でなく式の節になる（紙の上の選び方では通らない道）
 KIRIHARI = r"""() => {
@@ -633,10 +682,25 @@ def tamesu(page, base, kind, tag, out, bad):
         page.evaluate("([jizume, gyou]) => { Object.assign(window.genkou.g.han, { jizume, gyou }); window.genkou.shitami(true); }", [ji, gyou])
         bad += [f"{tag} 數學を刷る {ji}×{gyou}: {b}" for b in page.evaluate(SURI)["bad"]]
         n = page.evaluate("() => [document.querySelectorAll('#suri .zu').length, [...document.querySelectorAll('#suri p.d.tsuzuki')].filter((p) => getComputedStyle(p, '::before').content.includes('補題')).length]")
-        must(n == [1, 0], f"刷る圖式の數と、續きの頁の見出し {n}")
+        must(n[0] >= 2 and n[1] == 0, f"刷る圖式の數と、續きの頁の見出し {n}")
         if ji == 20:
             page.wait_for_timeout(150)
             toru(page, out / f"{tag}-g9-suugaku-suru.png")
+    page.evaluate("() => { Object.assign(window.genkou.g.han, { jizume: 20, gyou: 10 }); window.genkou.shitami(false); }")
+
+    # 和の記法の見本四十二式 — 文の中と別行に置いて、行の幅を變へず、形は割れず、刷つても落ちない
+    page.evaluate(SHIKI42)
+    page.wait_for_timeout(150)
+    m = page.evaluate(HAKARU)
+    bad += [f"{tag} 四十二式: {b}" for b in m["bad"] + page.evaluate(KATACHI)]
+    page.evaluate("() => { document.getElementById('tsukue').scrollLeft = 0; getSelection().removeAllRanges(); }")
+    toru(page, out / f"{tag}-g10-wa.png")
+    for ji, gyou in ((20, 10), (14, 8)):
+        page.evaluate("([jizume, gyou]) => { Object.assign(window.genkou.g.han, { jizume, gyou }); window.genkou.shitami(true); }", [ji, gyou])
+        bad += [f"{tag} 四十二式を刷る {ji}×{gyou}: {b}" for b in page.evaluate(SURI)["bad"]]
+        if ji == 20:
+            page.wait_for_timeout(150)
+            toru(page, out / f"{tag}-g11-wa-suru.png")
     page.evaluate("() => { Object.assign(window.genkou.g.han, { jizume: 20, gyou: 10 }); window.genkou.shitami(false); }")
 
     # 刷る — 紙と字詰を替へても、字が落ちず、行が溢れず、印が殘る

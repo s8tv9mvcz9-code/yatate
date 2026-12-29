@@ -16,7 +16,7 @@ sys.path.insert(0, str(NE / "ssot"))
 from kyuji import to_kyuji  # noqa: E402
 
 MIRU = ["web/index.html", *(f"web/{n}.js" for n in ("fude", "kenban", "yatate")), "agent/kakite.html", "agent/genkou/index.html",
-        *(f"agent/genkou/{n}.js" for n in ("genkou", "katachi", "kumi", "suikou", "oku", "fudegami", "shimen", "teiri", "shiki", "shikikami", "tex"))]
+        *(f"agent/genkou/{n}.js" for n in ("genkou", "katachi", "kumi", "suikou", "oku", "fudegami", "shimen", "teiri", "shiki", "wa", "shikikami", "tex"))]
 KARA = ("ios/Sources/**/*.swift", "ios/YatateKeyboard/**/*.swift", "ios/YatateCore/Sources/YatateCore/KeyboardState.swift", "android/app/src/main/**/*.kt", "android/app/src/main/res/values*/*.xml")
 MIRU += sorted(str(p.relative_to(NE)) for g in KARA for p in NE.glob(g))
 MAMA = ["現代仮名遣い", "今日はいい天気です。散歩に行きたいです。"]  # 告示の名・作文に入れる現代の文の例

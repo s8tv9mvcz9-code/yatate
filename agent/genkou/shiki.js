@@ -6,6 +6,7 @@
 // 關係（弧）から決まりで振る。振つた後、點だけを見て讀む別の讀み手（yomu）で讀み戻し、木の讀む順と一致しなければ
 // 組まない。知らない命令・深過ぎる入れ子も同じで、其の時は TeX を其の儘見せる（默つて落とさない）。
 import temml from "./oss/temml.js";
+export { temml };
 
 /** 組めない譯を持つ誤り */
 export class Kumenai extends Error {}
@@ -13,7 +14,7 @@ const dame = (x) => { throw new Kumenai(x); };
 
 // ── 記法の表 ── 當てる字は未だ試みの案なので、替へる時は此處だけを直す
 /** 關係。v は動詞（後ろの目的語を讀んでから返る）。二字なら前の字が後ろの字に返る（不等）。ato は目的語の後に添へる字 */
-const KANKEI = {
+export const KANKEI = {
   "=": { v: "等" }, "\\ne": { v: "不等" }, "\\neq": { v: "不等" },
   "<": { v: "小" }, ">": { v: "大" }, "\\lt": { v: "小" }, "\\gt": { v: "大" },
   "\\le": { v: "不超" }, "\\leq": { v: "不超" }, "\\ge": { v: "不下" }, "\\geq": { v: "不下" },
@@ -22,17 +23,17 @@ const KANKEI = {
   "\\to": { v: "至", yori: true }, "\\rightarrow": { v: "至", yori: true },
 };
 /** 加減と乘除（左から順に） */
-const KAGEN = { "+": "加", "-": "減" };
-const JOUJO = { "\\cdot": "乘", "\\times": "乘", "*": "乘", "\\div": "除以", "/": "除以", "\\circ": "後" };
+export const KAGEN = { "+": "加", "-": "減" };
+export const JOUJO = { "\\cdot": "乘", "\\times": "乘", "*": "乘", "\\div": "除以", "/": "除以", "\\circ": "後" };
 /** 後ろに付く名（ヘ之核） */
-const ATONA = { "\\ker": "核", ker: "核", im: "像", Im: "像", coker: "餘核", Coker: "餘核" };
+export const ATONA = { "\\ker": "核", ker: "核", im: "像", Im: "像", coker: "餘核", Coker: "餘核" };
 const YORI = "自", SOU = "總", FU = "負";
 /** 其の儘置く記號 */
 const JI = { "\\partial": "∂", "\\infty": "∞", "\\cdots": "…", "\\ldots": "…", "\\dots": "…", "\\emptyset": "∅", "\\varnothing": "∅", "\\ell": "ℓ" };
 const GIRISHA = Object.fromEntries(("alpha α beta β gamma γ delta δ epsilon ϵ varepsilon ε zeta ζ eta η theta θ iota ι kappa κ lambda λ mu μ nu ν xi ξ pi π rho ρ sigma σ tau τ upsilon υ phi ϕ varphi φ chi χ psi ψ omega ω "
   + "Gamma Γ Delta Δ Theta Θ Lambda Λ Xi Ξ Pi Π Sigma Σ Upsilon Υ Phi Φ Psi Ψ Omega Ω").split(" ").reduce((a, x, i, z) => (i % 2 ? a : [...a, ["\\" + x, z[i + 1]]]), []));
-const FUTOJI = { Z: "ℤ", Q: "ℚ", R: "ℝ", C: "ℂ", N: "ℕ", P: "ℙ", H: "ℍ" };
-const KAKKO = { "(": "（", ")": "）", "[": "［", "]": "］", "\\{": "｛", "\\}": "｝", "\\lbrace": "｛", "\\rbrace": "｝" };
+export const FUTOJI = { Z: "ℤ", Q: "ℚ", R: "ℝ", C: "ℂ", N: "ℕ", P: "ℙ", H: "ℍ" };
+export const KAKKO = { "(": "（", ")": "）", "[": "［", "]": "］", "\\{": "｛", "\\}": "｝", "\\lbrace": "｛", "\\rbrace": "｝" };
 
 /** 數字の續きを漢數字に。小數・桁の多い數は一字づつ（位取りの字を付けない） */
 export function suuji(s) {
@@ -43,18 +44,18 @@ export function suuji(s) {
   }
   return [...s].map((c) => (c === "." ? "・" : D[+c])).join("");
 }
-const zenkaku = (c) => (/^[!-~]$/.test(c) ? String.fromCharCode(c.charCodeAt(0) + 0xfee0) : c);
+export const zenkaku = (c) => (/^[!-~]$/.test(c) ? String.fromCharCode(c.charCodeAt(0) + 0xfee0) : c);
 /** 一つの記號の字。無ければ空 */
-function hitoji(x) {
+export function hitoji(x) {
   if (x.type !== "mathord" && x.type !== "textord" && x.type !== "atom") return "";
   const t = x.text;
   if (JI[t] || GIRISHA[t]) return JI[t] || GIRISHA[t];
   if (/^[A-Za-z]$/.test(t)) return zenkaku(t);
   return /^[\p{L}\p{N}]$/u.test(t) && !/[0-9]/.test(t) ? t : "";
 }
-const nakami = (x) => (!x ? [] : Array.isArray(x) ? x : x.type === "ordgroup" || x.type === "styling" ? x.body : [x]);
+export const nakami = (x) => (!x ? [] : Array.isArray(x) ? x : x.type === "ordgroup" || x.type === "styling" ? x.body : [x]);
 const SUTERU = new Set(["kern", "label", "spacing", "internal"]);
-const kiyomeru = (xs) => xs.flatMap((x) => (SUTERU.has(x.type) || (x.type === "textord" && !x.text.trim()) ? [] : x.type === "ordgroup" && x.body.length === 1 ? x.body : x.type === "styling" ? kiyomeru(x.body) : [x]));
+export const kiyomeru = (xs) => xs.flatMap((x) => (SUTERU.has(x.type) || (x.type === "textord" && !x.text.trim()) ? [] : x.type === "ordgroup" && x.body.length === 1 ? x.body : x.type === "styling" ? kiyomeru(x.body) : [x]));
 
 // ── 添字 ── 右下と右肩に小さく一列で置くので、中に式を組まず、字の續きにする
 function soeji(x) {
@@ -83,8 +84,8 @@ function han_i(sub, sup) {
   if (xs[at].text === "\\in") return sup ? dame("總和の範圍") : a + "屬" + b;
   return a + "自" + b + (sup ? "至" + soeji(sup) : "");
 }
-const na = (x) => x.name || x.text || x.type;
-const moji = (x) => x.body.map((y) => (y.type === "textord" || y.type === "mathord" ? zenkaku(y.text) : dame("文の中の " + na(y)))).join("");
+export const na = (x) => x.name || x.text || x.type;
+export const moji = (x) => x.body.map((y) => (y.type === "textord" || y.type === "mathord" ? zenkaku(y.text) : dame("文の中の " + na(y)))).join("");
 
 // ── 演算の木 ──
 // { k: "na", c, ue, shita } 名と數 ／ { k: "kakko", a, z, x } ／ { k: "nara", xs } 竝べた積 ／ { k: "en", v, ato, a, b } 二つを結ぶ
@@ -196,9 +197,9 @@ export function kaku(xs) {
   }
   return retsu();
 }
-const koron = (x) => x.text === ":" || (x.type === "mclass" && x.body.length === 1 && x.body[0].text === ":");
+export const koron = (x) => x.text === ":" || (x.type === "mclass" && x.body.length === 1 && x.body[0].text === ":");
 const soto = (x) => koron(x) || x.text === "," || x.text === ";" || x.type === "xArrow" || [KANKEI, KAGEN, JOUJO].some((o) => Object.hasOwn(o, x.text));
-const atona = (x) => {
+export const atona = (x) => {
   const n = x.type === "op" ? x.name : x.type === "operatorname" ? x.body.map((y) => y.text).join("") : "";
   return Object.hasOwn(ATONA, n) ? ATONA[n] : "";
 };
@@ -289,13 +290,14 @@ const kumiji = (xs) => {
 
 // ── 可換圖式 ── TeX の CD は鎖が橫、寫しが下。縱書きと同じ向きに廻すと（右→下、下→左）、鎖は上から下へ、寫しは右から左へ落ちる
 const MUKI = { "\\\\cdrightarrow": "shita", "\\\\cdleftarrow": "ue", "\\\\cdlongequal": "tatehitoshi", "\\downarrow": "hidari", "\\uparrow": "migi", "\\Vert": "yokohitoshi" };
-function zushiki(x) {
+/** kumite は升目と札の組み方（返り點の字の竝びか、和の記法の箱） */
+export function zushiki(x, kumite = kumiji) {
   const ten = [], ya = [];
-  const fuda = (y) => { const xs = kiyomeru(nakami(y)); return xs.length ? kumiji(xs) : []; };
+  const fuda = (y) => { const xs = kiyomeru(nakami(y)); return xs.length ? kumite(xs) : []; };
   x.body.forEach((gyou, r) => gyou.forEach((m, c) => {
     // 札は、橫の矢の上・下（body・below）と縱の矢の左・右。廻すと、上は右、下は左、左は上、右は下
     const oku = (na, a, z) => { if (!Object.hasOwn(MUKI, na)) dame("圖式の矢 " + na); ya.push({ g: r >> 1, d: c >> 1, muki: MUKI[na], a: fuda(a), z: fuda(z) }); };
-    if (r % 2 === 0 && c % 2 === 0) { const xs = kiyomeru([m]); if (xs.length) ten.push({ g: r / 2, d: c / 2, ji: kumiji(xs) }); }
+    if (r % 2 === 0 && c % 2 === 0) { const xs = kiyomeru([m]); if (xs.length) ten.push({ g: r / 2, d: c / 2, ji: kumite(xs) }); }
     else if (m.type === "xArrow") oku(m.name, m.body, m.below);
     else if (m.type === "cdlabelparent") { const [a, y, z] = m.fragment.body; oku(y.delim, a.label, z.label); }
     else if (m.type === "delimsizing") oku(m.delim);
