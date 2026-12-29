@@ -47,6 +47,10 @@ name = "oufuku"
 required-features = ["kenkyu"]
 
 [[example]]
+name = "kugumi"
+required-features = ["kenkyu"]
+
+[[example]]
 name = "probe"
 required-features = ["kenkyu"]
 
