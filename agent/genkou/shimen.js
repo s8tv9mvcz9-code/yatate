@@ -288,7 +288,7 @@ export class Shimen {
         const e = es[k++];
         if (!e) return;
         if (t.type.name === "shiki") {
-          const wa = this.shikiKumi === "wa", nagasa = this.jizume - (betsu ? n.attrs.j || 2 : 0);
+          const wa = this.shikiKumi === "wa", nagasa = this.jizume - (n.attrs.j || (betsu ? 2 : 0));
           const kagi = (betsu ? "別" : "文") + (wa ? nagasa : "返") + t.attrs.x;
           if (e.kagi === kagi) return;
           e.kagi = kagi;

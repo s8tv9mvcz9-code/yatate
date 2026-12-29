@@ -107,6 +107,7 @@ export function zunoKata(zu) {
 export function zuEl(zu, na = "") {
   const { TATE, ten, naka, l, w, gyou, x0 } = zunoKata(zu);
   const s = svg("svg", { viewBox: `0 0 ${(w * U).toFixed(1)} ${(l * U).toFixed(1)}`, role: "img", "aria-label": na });
+  if (zu.ten.some((t) => t.ji.d)) s.append(shiro(0, gyou, 0, l));
   const sen = (x1, y1, x2, y2) => s.append(svg("path", { d: `M${(x1 * U).toFixed(1)} ${(y1 * U).toFixed(1)}L${(x2 * U).toFixed(1)} ${(y2 * U).toFixed(1)}`, fill: "none", stroke: "currentColor", "stroke-width": SEN }));
   const saki = (x, y, dx, dy) => {       // 矢の先
     const a = 0.32, b = 0.17;
@@ -158,8 +159,11 @@ export function betsuKata(tan, nagasa) {
   for (const g of gyou) { g.n = Math.max(1, Math.ceil((g.w * 2 + 0.06) / OKURI)); g.x = x + g.n / 2; x += g.n; }
   return { gyou, n: x, l: Math.max(...gyou.map((g) => g.sage + g.h)) + 0.1 };
 }
+/** 界線を隱す地。縱の線は「割る」「等し」なので、界線が軸に重なると讀み違へる。刷る窓の設定で落ちないやう、背景でなく塗りで敷く */
+const shiro = (gyou, n, y, h) => svg("rect", { class: "shiro", x: gyou * OKURI * U + 2, y: y * U, width: n * OKURI * U - 4, height: h * U });
 function betsuEl(tan, nagasa, na) {
   const { gyou, n, l } = betsuKata(tan, nagasa), s = svg("svg", { viewBox: `0 0 ${(n * OKURI * U).toFixed(1)} ${(l * U).toFixed(1)}`, role: "img", "aria-label": na });
+  for (const g of gyou) s.append(shiro(n - g.x - g.n / 2, g.n, g.sage - 0.1, g.h + 0.3));
   for (const g of gyou) for (const { b, y } of g.xs) hako(s, b, (n - g.x) * OKURI, g.sage + y + 0.05);
   return zuWaku(s, n, l);
 }

@@ -103,6 +103,10 @@ body[data-kei="masu"] :is(#kami, #suri .han) { --masu: color-mix(in srgb, var(--
 .wh svg { position: absolute; pointer-events: none; overflow: visible; margin-block-start: calc((var(--okuri) - var(--wh-w) * 1em) / 2); margin-inline-start: calc(var(--wh-y) * 1em); }
 .wh svg, .zu svg { -webkit-text-fill-color: currentColor; font-family: var(--mincho); fill: currentColor; font-weight: 400; }
 .wh svg *, .zu svg * { writing-mode: horizontal-tb; text-orientation: mixed; }      /* 字は一つづつ場所を決めて置く。縱書きを繼ぐと WebKit では半字下がる */
+.zu { position: relative; z-index: 1; }     /* 刷る頁の界線は後から重ねるので、其の上に */
+.zu .shiro { fill: var(--kami); }
+#suri .zu .shiro { fill: #fff; }
+.ProseMirror-selectednode .shiro { fill: none; }
 .shiki.okuru { display: block; padding-inline-start: 2em; }
 .shiki.mama { font-family: ui-monospace, Menlo, monospace; font-size: .72em; color: var(--shu); }
 .sanshou.kire { color: var(--shu); }
@@ -112,6 +116,7 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
 :is(#kami, #suri) p.betsu { padding-inline-start: calc(var(--jisage, 2) * 1em); }
 :is(#kami, #suri) p.zushiki { padding-inline-start: 0; }
 :is(#kami, #suri) p.washiki { padding-inline-start: calc(var(--jisage, 2) * 1em); }
+:is(#kami, #suri) p.okuridan { padding-inline-start: calc(var(--jisage, 0) * 1em); }
 p.washiki .zu, .okuru .zu { margin-inline: 0 auto; }
 p.zushiki .ProseMirror-trailingBreak, p.zushiki .ProseMirror-separator { display: none !important; }
 p.zushiki .shiki, .zu { display: block; }

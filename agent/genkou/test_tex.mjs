@@ -1,7 +1,7 @@
 // TeX の書き出しを本物の LuaLaTeX で組む爲の原稿を出す（組むのは CI。mcp-ci.yml の tex）。五項補題の見本に、書き出しの使ふ命令を一通り足す。
 import { yomu } from "./aozora.js";
 import * as K from "./katachi.js";
-import { MIHON } from "./test_mihon.js";
+import { MIHON, SHIKI42, oginau } from "./test_mihon.js";
 import { texni } from "./tex.js";
 
 const g = yomu(MIHON.bun);
@@ -12,4 +12,5 @@ g.dan.push(
   K.dan("金剛石、學而時習之。", [{ t: "rubi", s: 0, e: 2, y: "こむがう" }, { t: "boten", s: 0, e: 3 }, { t: "okuri", s: 4, y: "ビテ" }, { t: "kaeri", s: 7, k: "レ" }, { t: "hidari", s: 8, e: 9, y: "コレ" }]),
   K.dan("字下げ \\ { } $ & # % _ ^ ~ \" - ' ` < >", [], { j: 2 }), K.dan("地付き", [], { c: true }), K.dan("", []), K.dan("小見出し", [], { h: 3 }), K.dan("改丁の後", [], { k: true }),
 );
+g.dan.push(...SHIKI42.map((x) => shiki(oginau(x))));      // 和の記法の見本四十二式も、書き出せば組める TeX である事
 process.stdout.write(texni(g));

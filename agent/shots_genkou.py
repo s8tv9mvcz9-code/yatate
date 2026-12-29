@@ -376,16 +376,20 @@ SUUGAKU = "async () => {\n" + (HERE / "genkou" / "test_mihon.js").read_text("utf
 
 
 SHIKI42 = "() => {\n" + (HERE / "genkou" / "test_mihon.js").read_text("utf-8").replace("export ", "") + r"""
-  window.genkou.kaeru(SHIKI42.map(oginau).flatMap((x) => [`文の中の［＃数式「${x}」］、又（［＃数式「${x}」］）。`, `［＃数式「${x}」］`]).map((x) => window.genkou.yomuDan(x)), { p: 0, o: 0 });
+  window.genkou.kaeru(SHIKI42.map(oginau).flatMap((x) => [`文の中の［＃数式「${x}」］、又（［＃数式「${x}」］）。`, `［＃数式「${x}」］`])
+    .concat([7, 16, 40].flatMap((i) => [`［＃４字下げ］字下げの段の［＃数式「${oginau(SHIKI42[i])}」］、續き。`, `［＃４字下げ］［＃数式「${oginau(SHIKI42[i])}」］`]))
+    .map((x) => window.genkou.yomuDan(x)), { p: 0, o: 0 });
 }"""
 # 形は、段の幅を行の送りの整數倍の儘にし、紙からも自分の枠からも出ない
 KATACHI = r"""() => {
   const k = document.getElementById("kami"), okuri = parseFloat(getComputedStyle(k).lineHeight), kb = k.getBoundingClientRect(), o = [];
   if (k.querySelector(".mama")) o.push("組めない式 " + k.querySelector(".mama").textContent);
-  if (k.querySelectorAll(".shiki").length !== 126) o.push("式の數");
+  if (k.querySelectorAll(".shiki").length !== 132) o.push("式の數");
   [...k.children].forEach((p, i) => { const n = p.getBoundingClientRect().width / okuri; if (Math.abs(n - Math.round(n)) > 0.03) o.push(`${i + 1}段の幅 ${n.toFixed(2)}`); });
   for (const s of k.querySelectorAll(".shiki svg")) {
     const b = s.getBoundingClientRect(), t = b.width / s.viewBox.baseVal.width;
+    const j = +getComputedStyle(s.closest("p")).getPropertyValue("--jisage") || 0, ji = parseFloat(getComputedStyle(k).fontSize);
+    if (s.closest(".zu") && b.top < s.closest("p").getBoundingClientRect().top + (j || 2) * ji - 2) o.push("別行の式が字下げを越える " + s.getAttribute("aria-label"));
     if (b.top < kb.top - 1 || b.bottom > kb.bottom + okuri * 0.3) o.push("形が紙から出る " + s.getAttribute("aria-label"));
     for (const e of s.children) { const c = e.getBoundingClientRect(); if (c.left < b.left - 3 || c.right > b.right + 3 || c.top < b.top - 4 || c.bottom > b.bottom + 4) { o.push(`「${e.textContent || "線"}」が形の枠から出る ${s.getAttribute("aria-label")}`); break; } }
   }
