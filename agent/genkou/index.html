@@ -64,6 +64,7 @@
     <div class="gyou" id="shiki-hinagata"><span class="mei">雛形</span></div>
     <div class="gyou" id="rui-retsu"><span class="mei">段の種類</span></div>
     <div class="gyou"><span class="mei">呼び名</span><div class="hako" id="h-mei" contenteditable="plaintext-only" role="textbox" aria-label="定理の呼び名" data-hint="五項補題など"></div></div>
+    <div class="gyou" hidden><span class="mei">式の番號</span><button type="button" id="shiki-ban" aria-pressed="false">振る</button></div>
     <div class="gyou" id="sanshou-retsu"></div>
     <p class="note">式は TeX の儘で持ち、紙には返り點を付けて縱に組む。紙の式を選ぶと此處で直せる。番號は段の竝びから振り、間に挾めば參照も付いて替はる。</p>
   </section>
@@ -84,6 +85,7 @@
     <div class="gyou" data-han="keiro"><span class="mei">罫の色</span></div>
     <div class="gyou" data-han="rubi"><span class="mei">ふりがな</span></div>
     <div class="gyou" data-han="shiki"><span class="mei">式の組み方</span></div>
+    <div class="gyou" data-han="midashi"><span class="mei">見出しの番號</span></div>
     <div class="gyou"><span class="mei">訓點</span><button type="button" id="kunten" aria-pressed="true">見せる</button></div>
   </section>
   <section data-na="sagasu" hidden>
@@ -109,6 +111,7 @@
     <div class="gyou" data-han="hashira"><span class="mei">柱</span></div>
     <div class="gyou" data-han="chou"><span class="mei">丁付</span></div>
     <div class="gyou" data-han="tobira"><span class="mei">扉</span></div>
+    <div class="gyou" data-han="mokuji"><span class="mei">目次</span></div>
     <p class="note" id="suru-note"></p>
     <p class="note">字詰・行數・罫・ふりがなは「版面」のとほりに刷る。PDF にするには、刷る窓で「PDF に保存」を選ぶ。餘白は紙の中に取つてあるので、刷る窓の餘白は「無し」、倍率は百のまま。</p>
   </section>

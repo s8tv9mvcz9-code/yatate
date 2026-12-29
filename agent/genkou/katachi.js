@@ -15,6 +15,7 @@
 //   { t: "sanshou", s, k }     參照。同じく一字で、k は指す段の id（番號は持たない）
 //
 // 定理の類は段に付く: r 種類・i id・y 呼び名・z 上の定理の續き（teiri.js）。
+// 見出しと別行の式も、參照で指せるやうに i を持てる。i の在る別行の式には番號が付く。
 //
 // 段は書き換へずに作り直す（同じ段は同じ物のまま殘る）ので、紙は變はつた段だけを描き直せば濟む。
 
@@ -30,12 +31,12 @@ export const KAERI = ["レ", "一", "二", "三", "四", "上", "中", "下", "�
 
 /** 版面の既定 — 半丁十行二十字・界線は朱 */
 export const HANMEN = { jizume: 20, gyou: 10, kei: "gyou", keiro: "shu", rubi: "eranda", kyoukaku: "sohen", taisai: "hira", ji: 22,
-  yoshi: "a5", hashira: "dai", chou: "aru", tobira: "nashi", gyobi: "sou", shiki: "wa" };
+  yoshi: "a5", hashira: "dai", chou: "aru", tobira: "nashi", gyobi: "sou", shiki: "wa", midashi: "nashi", mokuji: "nashi" };
 const ERABU = {
   kei: ["nashi", "gyou", "masu"], keiro: ["sumi", "shu", "ai"], rubi: ["nashi", "eranda", "sou"],
   kyoukaku: ["nashi", "tanpen", "sohen"], taisai: ["hira", "wasou"],
   yoshi: ["a4yoko", "a4", "b5", "a5", "b6"], hashira: ["dai", "nashi"], chou: ["aru", "nashi"], tobira: ["nashi", "aru"],
-  gyobi: ["sou", "tan", "nashi"], shiki: ["wa", "kaeri"],
+  gyobi: ["sou", "tan", "nashi"], shiki: ["wa", "kaeri"], midashi: ["nashi", "ban"], mokuji: ["nashi", "aru"],
 };
 
 export const KANJI = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff々〆〇]|[\ud840-\ud8bf][\udc00-\udfff]/;
@@ -49,10 +50,14 @@ export const dan = (m = "", s = [], o = {}) => {
   if (o.c) d.c = true;
   if (o.h) d.h = Math.min(3, Math.max(1, o.h | 0));
   if (o.k) d.k = true;
-  if (RUI.includes(o.r) && /^[a-z0-9]{1,12}$/.test(o.i || "")) {
+  const id = /^[a-z0-9]{1,12}$/.test(o.i || "");
+  if (RUI.includes(o.r) && id) {
     d.r = o.r; d.i = o.i;
     if (typeof o.y === "string" && o.y) d.y = o.y.slice(0, 60);
-  } else if (o.z) d.z = true;
+  } else {
+    if (o.z) d.z = true;
+    if (id && (d.h || betsugyou(d))) d.i = o.i;
+  }
   return d;
 };
 const onaji = ({ m, s, ...o }) => o;
@@ -140,6 +145,8 @@ export function okikaheru(dans, a, b, ins = "") {
     const owari = tsunagu(!bun || !ato.m ? saigo : ugoku ? dan(saigo.m, saigo.s, { r: moto.r, i: moto.i, y: moto.y, z: moto.z })
       : dan(saigo.m, saigo.s, { z: a.p === b.p ? moto.r || moto.z : dans[b.p].z }), ato);
     const hajime = tsunagu(mae, naka[0]);
+    // 見出しや番號附きの式の頭で改めれば、其れも id ごと後ろへ動く
+    if (ugoku && !moto.r && (moto.h || moto.i)) Object.assign(owari, dan(owari.m, owari.s, { ...onaji(owari), h: moto.h, i: moto.i }));
     atarashii = [mae.m || kara ? hajime : dan(hajime.m, hajime.s, { ...onaji(naka[0]), ...(naka[0].j ? {} : { j: mae.j }), ...(bun && ugoku && moto.z ? { z: true } : {}) }), ...naka.slice(1, -1), owari];
     caret = { p: a.p + naka.length - 1, o: saigo.m.length };
   }
@@ -238,7 +245,7 @@ export function kiyomeru(o) {
   g.dan = ds.filter((d) => d && typeof d.m === "string").map((d) => {
     const x = shikinashi(dan(d.m.replace(/[\n\r]/g, ""), Array.isArray(d.s) ? d.s.filter((y) => y && typeof y === "object") : [], d));
     // 同じ id が二つ在れば、參照は初めの方を指す。後の方には別の id を
-    if (x.r) { const moto = x.i; for (let n = 2; ids.has(x.i); n++) x.i = moto.slice(0, 9) + "x" + n; ids.add(x.i); }
+    if (x.i) { const moto = x.i; for (let n = 2; ids.has(x.i); n++) x.i = moto.slice(0, 9) + "x" + n; ids.add(x.i); }
     return x;
   });
   if (!g.dan.length) g.dan = [dan("")];

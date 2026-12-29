@@ -37,6 +37,7 @@ const NA = {
   yoshi: Object.fromEntries(Object.entries(YOSHI).map(([k, y]) => [k, y.na])), hashira: { dai: "題", nashi: "無し" },
   chou: { aru: "付ける", nashi: "無し" }, tobira: { nashi: "無し", aru: "付ける" },
   taisai: { hira: "洋綴ぢ", wasou: "和裝（袋綴ぢ）" }, kyoukaku: { sohen: "雙邊", tanpen: "單邊", nashi: "無し" }, shiki: { wa: "和の記法", kaeri: "返り點" }, gyobi: { sou: "雙魚尾", tan: "單魚尾", nashi: "無し" },
+  midashi: { nashi: "無し", ban: "章・節・項" }, mokuji: { nashi: "無し", aru: "付ける" },
 };
 const SUU = { jizume: [14, 17, 20, 23, 25, 30, 40], gyou: [7, 8, 9, 10, 11, 12, 14, 16, 18, 20], ji: [16, 18, 20, 22, 26, 32] };
 
@@ -296,6 +297,9 @@ function shikiErabi() {
   else if (shikiEra) { shikiEra = null; if (document.activeElement !== $("h-shiki")) $("h-shiki").textContent = ""; }
   shikiMiru();
   if (d && document.activeElement !== $("h-mei")) $("h-mei").textContent = d.y || "";
+  const betsu = !!d && K.betsugyou(d) && !d.r;
+  $("shiki-ban").parentElement.hidden = !betsu;
+  $("shiki-ban").setAttribute("aria-pressed", String(betsu && !!d.i));
   for (const t of document.querySelectorAll("[data-rui]")) t.setAttribute("aria-pressed", String(!!d && (d.r || (d.z ? "tsuzuki" : "")) === t.dataset.rui && !!t.dataset.rui));
 }
 function shikiHiku() {
@@ -303,13 +307,13 @@ function shikiHiku() {
   sanshouRetsu();
 }
 function sanshouRetsu() {
-  const rs = T.banme(g.dan).retsu;
+  const rs = T.banme(g.dan, g.han).retsu;
   $("sanshou-retsu").hidden = !rs.length;
   $("sanshou-retsu").replaceChildren(el("span", "mei", "參照"), ...rs.map((x) => {
     const t = el("button", "", x.mei);
     t.type = "button";
     t.addEventListener("mousedown", (e) => e.preventDefault());
-    t.onclick = () => { const { a, b } = kami.sel, r = K.okikaheru(g.dan, a, b, [K.sanshouji(x.i)]); kaeru(r.dan, r.caret); };
+    t.onclick = () => { const { a, b } = kami.sel, { dan, i } = T.idTsukeru(g.dan, x.p), r = K.okikaheru(dan, a, b, [K.sanshouji(i)]); kaeru(r.dan, r.caret); sanshouRetsu(); };
     return t;
   }));
 }
@@ -350,6 +354,12 @@ for (const [r, na] of [...Object.entries(T.RUI).map(([k, v]) => [k, v.na]), ["ts
   };
   $("rui-retsu").append(b);
 }
+/** 別行の式に番號を振る・外す */
+$("shiki-ban").onclick = () => {
+  const sel = kami.sel, p = sel.a.p, d = g.dan[p];
+  kaeru(d.i ? g.dan.with(p, K.dan(d.m, d.s, { ...d, i: "" })) : T.idTsukeru(g.dan, p).dan, sel);
+  shikiHiku();
+};
 $("h-shiki").addEventListener("input", shikiMiru);
 $("h-shiki").addEventListener("keydown", (e) => { if (kakutei(e) && !e.shiftKey) { e.preventDefault(); ($("shiki-ireru").hidden ? $("shiki-betsu") : $("shiki-ireru")).click(); } });
 $("shiki-ireru").onclick = () => shikiIreru(false);
@@ -402,8 +412,8 @@ function hanmen() {
   document.body.dataset.kyoukaku = h.kyoukaku;
   for (const na of ["kyoukaku", "gyobi"]) document.querySelector(`[data-han="${na}"]`).hidden = h.taisai !== "wasou";
   kami.mikata(h.rubi);
-  kami.shikiMuki(h.shiki, h.jizume);
-  if (dete === "shiki") shikiMiru();
+  kami.shikiMuki(h.shiki, h.jizume, h.midashi);
+  if (dete === "shiki") shikiHiku();
   for (const b of document.querySelectorAll("[data-ne]")) b.setAttribute("aria-pressed", String(String(h[b.dataset.na]) === b.dataset.ne));
 }
 for (const r of document.querySelectorAll("[data-han]")) {
@@ -426,7 +436,7 @@ $("kunten").onclick = () => {
 // ── 刷る ── 組みは kumi.js。下見の頁と刷る頁は同じ物
 const shitamiChu = () => !$("suri").hidden;
 function kumiageru() {
-  kami.shikiMuki(g.han.shiki, g.han.jizume);
+  kami.shikiMuki(g.han.shiki, g.han.jizume, g.han.midashi);
   const n = kumu($("suri"), $("kami").children, g, kansuu);
   $("suru-note").textContent = g.han.taisai === "wasou"
     ? kansuu(n) + "丁。" + YOSHI[g.han.yoshi].ori + "の紙に片面で刷り、字を外にして版心で二つに折り、折り目でない方を綴ぢる"
@@ -731,14 +741,14 @@ $("file").onchange = async () => {
   hiku("dasu");
 };
 /** 段の s〜e の文。式は TeX、參照は今の名に開く */
-const hirakuBun = (d, na = T.banme(g.dan).na, s = 0, e = d.m.length) => d.m.slice(s, e).replace(/\ufffc/g, (_, o) => {
+const hirakuBun = (d, na = T.banme(g.dan, g.han).na, s = 0, e = d.m.length) => d.m.slice(s, e).replace(/\ufffc/g, (_, o) => {
   const x = d.s.find((y) => y.s === s + o && (y.t === "shiki" || y.t === "sanshou"));
   return !x ? "" : x.t === "shiki" ? "$" + x.x + "$" : na.get(x.k) || "（參照先無し）";
 });
 /** 印を除いた文。定理の頭には今の番號を書く */
 function honbun() {
-  const b = T.banme(g.dan);
-  return g.dan.map((d, p) => (b.dan[p].mei ? b.dan[p].mei + "　" : "") + hirakuBun(d, b.na)).join("\n") + "\n";
+  const b = T.banme(g.dan, g.han);
+  return g.dan.map((d, p) => (b.dan[p].mei ? b.dan[p].mei + "　" : "") + hirakuBun(d, b.na) + (b.dan[p].ban ? "　" + b.dan[p].ban : "")).join("\n") + "\n";
 }
 for (const b of document.querySelectorAll("[data-dasu]")) b.onclick = () => {
   const k = b.dataset.dasu;

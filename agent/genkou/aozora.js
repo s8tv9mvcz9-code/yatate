@@ -76,7 +76,10 @@ export function kakuDan(d, opt = {}) {
   }
   if (d.h && d.m) out += `［＃「${d.m}」は${MIDASHI[d.h]}］`;
   if (d.r) out = `［＃${RUI[d.r].na}${d.y ? `「${d.y}」` : ""}（${d.i}）］` + out;
-  else if (d.z) out = "［＃続き］" + out;
+  else {
+    if (d.i) out = `［＃番号（${d.i}）］` + out;     // 見出し・番號附きの式の id。番號其の物は書かない
+    if (d.z) out = "［＃続き］" + out;
+  }
   if (d.c) out = "［＃地付き］" + out;
   else if (d.j) out = `［＃${zen(d.j)}字下げ］` + out;
   return (d.k ? "［＃改丁］\n" : "") + out;
@@ -136,6 +139,7 @@ export function yomuDan(gyou, k = false) {
       if ((q = /^「(.+)」に傍点$/.exec(n)) && mae(q[1]) >= 0) { s.push({ t: "boten", s: mae(q[1]), e: mae(q[1]) + q[1].length }); toru(); continue; }
       if ((q = /^「(.+)」は縦中横$/.exec(n)) && mae(q[1]) >= 0) { s.push({ t: "tcy", s: mae(q[1]), e: mae(q[1]) + q[1].length }); toru(); continue; }
       if ((q = /^「(.+)」は(大|中|小)見出し$/.exec(n)) && m) { o.h = { 大: 1, 中: 2, 小: 3 }[q[2]]; toru(); continue; }
+      if (!m && (q = /^番号（([a-z0-9]{1,12})）$/.exec(n))) { o.i = q[1]; toru(); continue; }
       if (!m && (q = /^([０-９0-9]+)字下げ$/.exec(n))) { o.j = han(q[1]); toru(); continue; }
       if (!m && (q = RUI_RE.exec(n))) { o.r = RUI_GYAKU[q[1]]; o.y = q[2]; o.i = q[3]; toru(); continue; }
       if (!m && n === "続き") { o.z = true; toru(); continue; }
