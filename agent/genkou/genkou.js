@@ -276,7 +276,8 @@ for (const b of document.querySelectorAll("[data-dan]")) b.onclick = () => {
 
 // ── 式・定理 ── 式は TeX の儘。組み方は shiki.js、番號は teiri.js
 const HINAGATA = [["等しい", "イ=ロ"], ["添字", "イ_ヌ"], ["分數", "\\frac{イ}{ロ}"], ["總和", "\\sum_{ヌ=1}^{ル}イ_ヌ"], ["寫し", "ヘ\\colon イ\\to ロ"], ["核", "\\ker ヘ"],
-  ["像", "\\operatorname{im}ヘ"], ["圖式", "\\begin{CD} イ @>ヘ>> ロ \\\\ @VトVV @VVチV \\\\ ハ @>>リ> ニ \\end{CD}"]];
+  ["像", "\\operatorname{im}ヘ"], ["絶對値", "|イ|"], ["何乘根", "\\sqrt[3]{イ}"], ["行列", "\\begin{pmatrix} イ & ロ \\\\ ハ & ニ \\end{pmatrix}"],
+  ["行列式", "\\begin{vmatrix} イ & ロ \\\\ ハ & ニ \\end{vmatrix}"], ["場合分け", "\\begin{cases} イ & イ\\ge 0 \\\\ -イ & イ<0 \\end{cases}"], ["圖式", "\\begin{CD} イ @>ヘ>> ロ \\\\ @VトVV @VVチV \\\\ ハ @>>リ> ニ \\end{CD}"]];
 let shikiEra = null;                  // 直してゐる紙の式 { p, o }
 const shikiBun = () => $("h-shiki").innerText.replace(/\s*\n\s*/g, " ").trim();
 function shikiMiru() {

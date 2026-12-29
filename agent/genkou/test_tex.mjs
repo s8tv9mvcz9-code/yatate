@@ -18,4 +18,5 @@ g.han.midashi = "ban"; g.han.mokuji = "aru";
 g.dan.push(K.dan("核と像", [], { h: 1 }), K.dan("核", [], { h: 2, i: "setsu" }), K.dan("細目", [], { h: 3, i: "kou" }), K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: "イ=ロ" }], { i: "shikia" }),
   K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: String.raw`\begin{CD} イ @>ヘ>> ロ \end{CD}` }], { i: "shikib" }),
   K.dan(K.SHIKI.repeat(4), ["setsu", "kou", "shikia", "shikib"].map((k, s) => ({ t: "sanshou", s, k }))));
+for (const x of [String.raw`|イ+ロ|\le |イ|+\left\|ロ\right\|`, String.raw`\sqrt[3]{イ}`, String.raw`\begin{pmatrix}イ&\cdots\\\vdots&\ddots\end{pmatrix}`, String.raw`\begin{vmatrix}イ&ロ\\ハ&ニ\end{vmatrix}`, String.raw`\begin{cases}イ&イ\ge 0\\-イ&イ<0\end{cases}`]) g.dan.push(shiki(x));
 process.stdout.write(texni(g));
