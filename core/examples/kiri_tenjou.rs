@@ -1,14 +1,14 @@
 //! 正しい切り方が、安い順の幾つ目までに在るかを數へる（`kiri_tenjou -- 表.tsv [--dasu]`）。
 //!
 //! 切り方ごとに、文節の候補（上位 12）を選び直して答へに屆くかを見る。屆く最初の番號の分布を出す。
-use yatate_core::{bunsetsu, kyuji::to_kyuji};
+use yatate_core::{bunsetsu, kyuji::to_kyuji, odoriji::hiraku_bun};
 
 fn todoku(want: &str, segs: &[bunsetsu::Bunsetsu]) -> bool {
     let mut pos = vec![0usize];
     for s in segs {
         let mut nx = Vec::new();
         for c in s.candidates.iter().take(12) {
-            let k = to_kyuji(&c.surface);
+            let k = to_kyuji(&hiraku_bun(&c.surface));
             for &p in &pos {
                 if want[p..].starts_with(&k) && !nx.contains(&(p + k.len())) {
                     nx.push(p + k.len());
@@ -36,7 +36,7 @@ fn main() {
         let k = bunsetsu::kumikata(q, 32);
         let at = k
             .iter()
-            .position(|(_, s)| w.split('|').any(|w| todoku(&to_kyuji(w), s)));
+            .position(|(_, s)| w.split('|').any(|w| todoku(&to_kyuji(&hiraku_bun(w)), s)));
         kazu[at.map_or(33, |a| a + 1)] += 1;
         if dasu && at != Some(0) {
             println!(

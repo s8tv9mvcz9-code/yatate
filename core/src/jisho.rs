@@ -230,6 +230,9 @@ pub fn lookup(yomi: &str) -> Vec<Word> {
             out.push(w);
         }
     }
+    for w in &mut out {
+        crate::naoshi::hiyou(w, yomi);
+    }
     sort_words(&mut out);
     out
 }
@@ -398,6 +401,9 @@ pub fn rekishi_ok(w: &Word, yomi: &str) -> bool {
     if !w.surface.chars().any(is_kanji) {
         return true;
     }
+    if crate::naoshi::iru("ふお") && !fu_o_ok(w.surface, yomi, yomi) {
+        return false;
+    }
     // 外來語の宛字（燐寸 まっち・瓦斯 がす）は字音でないので、字音の表にも小書きの決まりにも照らさない
     if crate::generated::jisho_table::ATEJI
         .binary_search(&(yomi, w.surface))
@@ -409,6 +415,7 @@ pub fn rekishi_ok(w: &Word, yomi: &str) -> bool {
     if crate::generated::jisho_table::HOI
         .binary_search_by(|&(y, s, _)| (y, s).cmp(&(yomi, w.surface)))
         .is_ok()
+        || crate::naoshi::go(yomi, w.surface)
     {
         return true;
     }
@@ -876,6 +883,11 @@ fn sokuon_tsu(hist: &str, modern: &str) -> String {
 /// 読みなら字音の表・送り仮名の行の規則・文語の辞書から歴史的仮名遣ひの綴りを立てる（考える → かんがへる・
 /// 金剛 → こむがう）。立たなければ `None`（その語は歴史的仮名遣ひの読みで打てない）。補完の候補の読み（確定を取り消して読みへ戻すときに使ふ）に。
 pub fn rekishi_yomi(w: &Word) -> Option<String> {
+    // 倒（たふ）・仰 扇 煽（あふ）
+    if !w.bungo && crate::naoshi::iru("ふお") && !fu_o_ok(w.surface, w.yomi, w.yomi) {
+        let h = w.yomi.replace("たお", "たふ").replace("だお", "だふ");
+        return Some(h.replace("あお", "あふ"));
+    }
     rekishi_yomi_soto(w).map(|h| rubi_ni_yoru(w, h))
 }
 
@@ -1054,6 +1066,14 @@ fn seisho(w0: &Word, hist: &str) -> bool {
     // 小書きと並の字の違ひだけなら [`kanazukai_penalty`] に任せる（冠しゃ → 冠しや を軽くしない）
     if narabi(w0.yomi) == narabi(hist) {
         return false;
+    }
+    if crate::naoshi::iru("途中送り") {
+        // 途中に漢字の在る語だけ（出来てゐる・奏する を輕くしない）
+        let sc: Vec<char> = w0.surface.chars().collect();
+        let k = sc.iter().rposition(|&c| is_kanji_ji(c)).unwrap_or(0);
+        if sc[..k].iter().any(|&c| !is_kanji_ji(c)) && tochuu_okuri(&sc, hist, w0.yomi).is_some() {
+            return true;
+        }
     }
     // 漢語は字音の表の見立て（[`kanazukai_penalty`]）に任せる（一字の 樣 やう は仮名で書くことも多い）
     if !w0
@@ -1678,6 +1698,9 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
             .iter()
             .any(|v| crate::kyuji::to_kyuji(v.surface) == want && !rekishi_ok(v, y))
     });
+    for (end, w) in &mut out {
+        crate::naoshi::hiyou(w, &rest[..*end]);
+    }
     out
 }
 
@@ -2264,6 +2287,13 @@ pub(crate) fn respell(mut w: Word, hist: &str, modern: &str, before_u: bool) -> 
     {
         return None;
     }
+    if kuki_sokuon(hist, modern) && !(w.surface.chars().count() >= 2 && jion::fit(w.surface, hist))
+    {
+        return None;
+    }
+    if crate::naoshi::iru("ふお") && !fu_o_ok(w.surface, hist, modern) {
+        return None;
+    }
     let is_hira = |c: &char| ('\u{3041}'..='\u{309F}').contains(c);
     let sc: Vec<char> = w.surface.chars().collect();
     let t_len = sc.iter().rev().take_while(|c| is_hira(c)).count();
@@ -2272,6 +2302,15 @@ pub(crate) fn respell(mut w: Word, hist: &str, modern: &str, before_u: bool) -> 
     // ただ読みの頭（送り仮名の前まで）を打ち手が現代の綴りと同じに書いてゐるなら、途中の仮名は
     // そのまま表記に残ればよいので採る（すれちがふ → すれ違ふ・とびかふ → 飛び交ふ）。
     let mid_kana = k.iter().any(is_hira);
+    if mid_kana && crate::naoshi::iru("途中送り") {
+        if let Some(s) = tochuu_okuri(&sc, hist, modern) {
+            if misspelt(&s, hist, modern) {
+                return None;
+            }
+            w.surface = intern(s);
+            return Some(w);
+        }
+    }
     if !t.is_empty() {
         let t: String = t.iter().collect();
         let rk = modern.strip_suffix(t.as_str())?;
@@ -2299,7 +2338,19 @@ pub(crate) fn respell(mut w: Word, hist: &str, modern: &str, before_u: bool) -> 
             };
             (ok && head_ok).then_some(tail)
         })?;
-        if !okurigana_ok(w.lcid, &tail) {
+        // 變はる・加はる・交はす・疑はしい のハ行は語幹の一部で、活用の行の決まりには掛からない
+        let kanji: String = k.iter().collect();
+        let gokan_ha =
+            !kanji.is_empty() && gokan_ha(&kanji, &tail) && crate::naoshi::iru("語幹のは");
+        if !gokan_ha && !okurigana_ok(w.lcid, &tail) {
+            // 思ひつく・食ひしばる は 思ひ｜つく に割つて確かめる
+            if !kanji.is_empty() && crate::naoshi::iru("途中送り") {
+                let s = tochuu_okuri(&sc, hist, modern)?;
+                if !misspelt(&s, hist, modern) {
+                    w.surface = intern(s);
+                    return Some(w);
+                }
+            }
             return None;
         }
         if tail != t {
@@ -2314,6 +2365,176 @@ pub(crate) fn respell(mut w: Word, hist: &str, modern: &str, before_u: bool) -> 
         return None;
     }
     Some(w)
+}
+
+/// 綴り `hist` から現代の綴り `modern` へ、字の尻の「く・き」を促音に換へて屆いたか（がくき → がっき）。
+/// 促音が、綴りの「つ」から出來る數より多ければさうである。
+fn kuki_sokuon(hist: &str, modern: &str) -> bool {
+    let kazu = |s: &str| s.chars().filter(|&c| c == 'っ' || c == 'つ').count();
+    kazu(modern) > kazu(hist)
+}
+
+/// 「たお・あお」と讀む語の綴り。倒れる・倒す は「たふ」、仰ぐ・扇ぐ・煽る は「あふ」と書き（契沖『和字正濫鈔』）、
+/// ほかの語（青い あをい・手折る たをる）は「ふ」では書かない。
+fn fu_o_ok(surface: &str, hist: &str, modern: &str) -> bool {
+    let fukumu = |s: &str, v: &[&str]| v.iter().any(|x| s.contains(x));
+    let au = |ji: &[&str], gendai: &[&str], fu: &[&str]| {
+        !fukumu(modern, gendai) || fukumu(surface, ji) == fukumu(hist, fu)
+    };
+    au(&["倒"], &["たお", "だお"], &["たふ", "だふ"])
+        && au(&["仰", "扇", "煽"], &["あお"], &["あふ"])
+}
+
+/// 途中に送り假名を持つ語（折り返す・舞い上がる・使い方）を、歷史的假名遣ひの綴り `hist` で立てる（折り返す・舞ひ上がる・使ひ方）。
+///
+/// 途中の送り假名の後で二つに割り、前（をり → 折り）も後（かへす → 返す）も、其の綴りで辭書から引ける時だけ立てる。
+/// 綴りの正しさは語ごとの引き方（[`lookup`]）に任せるので、合口と開口・現代の綴りの篩は一語の時と同じに效く。
+fn tochuu_okuri(sc: &[char], hist: &str, modern: &str) -> Option<String> {
+    let hira = |c: &char| ('\u{3041}'..='\u{309F}').contains(c);
+    let a = sc.iter().take_while(|c| !hira(c)).count();
+    let p = a + sc[a..].iter().take_while(|c| hira(c)).count();
+    // 假名で始まる語は、頭が二字以上の物（お菓子・ご恩 は一語の引き方に任せる）
+    if p == a || (a == 0 && (p < 2 || p == sc.len())) {
+        return None;
+    }
+    // 途中に漢字が無い語（思いつく）は、割り目を假名の中に探す
+    let wari = if p < sc.len() { p..p + 1 } else { a + 1..p };
+    wari.into_iter()
+        .find_map(|p| tochuu_okuri_at(sc, a, p, hist, modern))
+}
+
+/// 途中送りの片割れ `s`（正字）の送りが誤りか。一語の引き方は 消へる・無ひ のやうな綴りも許すが、複合語へは廣げない。
+/// ヤ行の下二段（消え・冷え・覺え）を「へ」で、ハ行四段でない語（無い・長い・臭い・老い）を「ひ」で、ハ行四段（拂ふ・醉ふ）を
+/// 現代の綴りで書いた物を誤りとする。
+fn katawa_ayamari(lcid: u16, s: &[char]) -> bool {
+    use crate::generated::kokugo_table::{HA_YODAN_GOKAN, YA_SHIMO2_GOKAN};
+    /// 形容詞の品詞 ID
+    const KEIYOUSHI: std::ops::RangeInclusive<u16> = 13..=146;
+    let aru = |hyou: &[&str], k: char| hyou.iter().any(|g| crate::kyuji::to_kyuji(g).ends_with(k));
+    s.windows(2)
+        .filter(|w| is_kanji_ji(w[0]))
+        .any(|w| match w[1] {
+            // 國語の規則表に無いヤ行の語幹（煮ゆ・凍ゆ・悶ゆ・萎ゆ）も
+            'へ' => aru(YA_SHIMO2_GOKAN, w[0]) || "煮凍悶萎".contains(w[0]),
+            // 臭（にほふ）は四段だが、形容詞の 臭い は「ひ」で書かない
+            'ひ' => !aru(HA_YODAN_GOKAN, w[0]) || KEIYOUSHI.contains(&lcid) || w[0] == '臭',
+            'う' | 'え' => aru(HA_YODAN_GOKAN, w[0]),
+            _ => false,
+        })
+}
+
+/// [`tochuu_okuri`] の、割り目を表記の `p` 字目に決めた形。`a` は頭の漢字の數。
+fn tochuu_okuri_at(sc: &[char], a: usize, p: usize, hist: &str, modern: &str) -> Option<String> {
+    let hira = |c: &char| ('\u{3041}'..='\u{309F}').contains(c);
+    // 書き分けの在る假名を、現代の綴りの儘に打つたかも知れない
+    let magiru = |h: &str| {
+        h.replace("いふ", "").char_indices().any(|(i, c)| {
+            "いえおうわじずゐゑをぢづ".contains(c) || i > 0 && "はひふへほ".contains(c)
+        })
+    };
+    let okuri: String = sc[a..p].iter().collect();
+    // 辭書の表記の一片 `part`（送りは現代の綴り）を、綴り `h` で引いた形に直す
+    let hiku = |part: &[char], h: &str, m: &str| -> Option<String> {
+        let onaji = |x: char, y: char| {
+            x == y
+                || matches!(
+                    (x, y),
+                    ('ひ' | 'ゐ', 'い')
+                        | ('ふ', 'う')
+                        | ('へ' | 'ゑ', 'え')
+                        | ('ほ' | 'を', 'お')
+                        | ('は', 'わ')
+                        | ('ぢ', 'じ')
+                        | ('づ', 'ず')
+                        | ('つ', 'っ')
+                )
+        };
+        let part_k: Vec<char> = crate::kyuji::to_kyuji(&part.iter().collect::<String>())
+            .chars()
+            .collect();
+        let sagasu = |h: &str| {
+            // 送りに見えない書き誤り: 入る を「ひる」、歸る・返る を「かえ」
+            let ari = |v: &[char]| part_k.iter().any(|c| v.contains(c));
+            if ari(&['入']) && h.contains('ひ') && !m.contains('ひ')
+                || ari(&['歸', '返']) && h.contains("かえ")
+            {
+                return None;
+            }
+            lookup(h).into_iter().find_map(|w| {
+                let s: Vec<char> = crate::kyuji::to_kyuji(w.surface).chars().collect();
+                let au =
+                    s.len() == part_k.len() && s.iter().zip(&part_k).all(|(&x, &y)| onaji(x, y));
+                (au && !katawa_ayamari(w.lcid, &s)).then(|| {
+                    // 漢字は辭書の表記の字體の儘、假名だけを打ち手の綴りに
+                    let naosu = |(&p, &x): (&char, &char)| if hira(&p) { x } else { p };
+                    part.iter().zip(&s).map(naosu).collect::<String>()
+                })
+            })
+        };
+        // 後の語の頭の濁り（聲｜がはり・笑ひ｜ごゑ）は清んで引く
+        let sumu = |h: &str| {
+            let c = h.chars().next()?;
+            let s = crate::odoriji::sei(c);
+            (s != c).then(|| format!("{s}{}", &h[c.len_utf8()..]))
+        };
+        // 假名だけの片は辭書の別の語（を・ほつ）に取らせず、綴りだけで見る
+        let kana = part.iter().all(hira);
+        (!kana)
+            .then(|| sagasu(h).or_else(|| sagasu(&sumu(h)?)))
+            .flatten()
+            // 書き分けの無い綴り（かた・ぬし）は其の儘
+            // 突つ込む・引つ越す の頭と、假名で始まる語（ひつくり返す・あつといふ間に）の頭。大書きの促音と いふ の外は
+            // 現代の綴りと同じ物だけ
+            .or_else(|| {
+                let naosu = |s: &str| s.replace('っ', "つ").replace("という", "といふ");
+                // 書き分けの在る假名は、漢字の動詞が其の綴りで引ける時（まはる → 回る・ついた → 付いた。ひ は なひ・ひる と紛れるので除く）か、追つ・押つ の頭だけ
+                let hikeru = || {
+                    !h.contains('ひ')
+                        && lookup(h).iter().any(|w| {
+                            w.surface.chars().any(is_kanji_ji)
+                                && (561..=1280).contains(&w.lcid)
+                                && w.yomi == m
+                        })
+                };
+                if kana && magiru(h) {
+                    return hikeru().then(|| h.to_string());
+                }
+                let tashika = !magiru(h) || matches!(part, ['追' | '押', 'っ']);
+                ((kana || part.last() == Some(&'っ')) && tashika && h == naosu(m))
+                    .then(|| naosu(&part.iter().collect::<String>()))
+            })
+            // 申し｜譯ない の樣に、漢字の後が形容詞の「ない」の物
+            .or_else(|| {
+                let n = part.iter().take_while(|c| !hira(c)).count();
+                let nai: String = part[n..].iter().collect();
+                let kanji: String = part_k[..n].iter().collect();
+                let y = h.strip_suffix(nai.as_str())?;
+                let aru = n > 0
+                    && nai.starts_with('な')
+                    && lookup(y)
+                        .iter()
+                        .any(|w| crate::kyuji::to_kyuji(w.surface) == kanji);
+                aru.then(|| part.iter().collect())
+            })
+            .or_else(|| (h == m && !magiru(h)).then(|| part.iter().collect()))
+    };
+    let fuku = |v: Vec<String>, m: &str| v.iter().any(|x| x == m);
+    hist.char_indices().skip(1).find_map(|(j, _)| {
+        modern.char_indices().skip(1).find_map(|(i, _)| {
+            let (ha, hb, ma, mb) = (&hist[..j], &hist[j..], &modern[..i], &modern[i..]);
+            if !ma.ends_with(&okuri)
+                || !fuku(to_modern(ha, true), ma)
+                || !fuku(to_modern(hb, true), mb)
+            {
+                return None;
+            }
+            Some(format!(
+                "{}{}",
+                hiku(&sc[..p], ha, ma)?,
+                hiku(&sc[p..], hb, mb)?
+            ))
+        })
+    })
 }
 
 /// 打ち手の送り仮名 `tail` が、品詞（左の品詞 ID）から見て歴史的仮名遣ひであり得るか。
@@ -2344,6 +2565,20 @@ fn okurigana_ok(lcid: u16, tail: &str) -> bool {
         };
     }
     true
+}
+
+/// 送り假名 `tail` のハ行の字が、どれも語幹の は・ほ（變はる・加はる・交はす・疑はしい・愛ほしい）か。後ろに必ず活用の語尾が
+/// 續く。ひ・ふ・へ は語尾や補助用言（書ひた・良ひと・してひる）と見分けられないので數へない。据わる・植わる・坐わる
+/// （据ゑる・植ゑる・ゐる の類）と 斷わる（事割る）はワ行なので除く。
+fn gokan_ha(kanji: &str, tail: &str) -> bool {
+    // 送りの頭（變｜はる・交｜はす・愛｜ほしい）か、形容詞の「はし」（嘆｜かはしい）・横｜たはる。二つの語の繫ぎ目に在る物
+    // （飛び｜まはる）は割つて確かめる（[`tochuu_okuri`]）
+    let nokori = tail
+        .strip_prefix(['は', 'ほ'])
+        .or_else(|| tail.strip_prefix("たは"))
+        .or_else(|| tail.split_once("はし").map(|(_, r)| r));
+    !kanji.contains(['据', '植', '坐', '座', '断', '斷'])
+        && nokori.is_some_and(|r| !r.is_empty() && !r.contains(|c| "はひふへほゐゑ".contains(c)))
 }
 
 /// 仮名だけの自立語を打ち手の仮名で書き直したときに足す費用。
@@ -3152,6 +3387,10 @@ fn kana_steps(cs: &[char], head: bool, out: &mut Vec<(usize, String)>) {
     if let Some(m) = one {
         out.push((1, m.to_string()));
     }
+    // 倒（たふ）・仰 扇 煽（あふ）— 語中の「ふ」を「お」と讀む。此の字に限るのは [`fu_o_ok`]
+    if n1 == Some('ふ') && matches!(c, 'た' | 'だ' | 'あ') && crate::naoshi::iru("ふお") {
+        out.push((2, format!("{c}お")));
+    }
     // くわ・ぐわ（合拗音）、くわう・ぐわう
     if matches!(c, 'く' | 'ぐ') && n1 == Some('わ') {
         let k = if c == 'く' {
@@ -3268,6 +3507,15 @@ pub fn kana_variants(rest: &str, whole: bool, f: &mut dyn FnMut(usize, &str)) {
         if i > 0 && chars[i] == 'む' && chars.get(i + 1).is_some_and(|&n| !hatsuon_follows(n)) {
             steps.push((1, "ん".to_string()));
         }
+        // 漢語の字の境の促音（樂器 がくき → がっき・石器 せきき → せっき）。綴りは く・き の儘（[`sokuon_tsu`]）。
+        // 此の一歩で引いた語は、字音の表にちやうど適ふ漢語に限る（[`kuki_sokuon`]）
+        if i > 0
+            && matches!(chars[i], 'く' | 'き')
+            && chars.get(i + 1).is_some_and(|&n| "かきくけこ".contains(n))
+            && crate::naoshi::iru("くき促音")
+        {
+            steps.push((1, "っ".to_string()));
+        }
         for (k, m) in steps.drain(..) {
             let next = format!("{modern}{m}");
             if !gendai::any_with_prefix(&next) {
@@ -3336,7 +3584,8 @@ pub mod gendai {
             return None;
         }
         let at = (p * CID_COUNT + n) * 2;
-        Some(u16::from_le_bytes([CONN[at], CONN[at + 1]]) as i32 - WORD_OFFSET)
+        let c = u16::from_le_bytes([CONN[at], CONN[at + 1]]) as i32 - WORD_OFFSET;
+        Some(c + crate::naoshi::setsuzoku(prev, next))
     }
 
     /// 意味の繋がりの費用 — `[前の自立語の意味ID][次の自立語の意味ID]` の i16
@@ -3636,7 +3885,7 @@ pub fn seed_omoshi(w: &Word) -> i32 {
         && gendai::enabled()
         && bungo_row(w.yomi).is_some_and(|(_, items)| items.iter().any(|(s, ..)| *s == w.surface));
     if harvested {
-        SEED_JIRITSU_COST
+        crate::naoshi::tei!(SEED_JIRITSU_COST)
     } else {
         0
     }
@@ -3646,7 +3895,9 @@ pub fn seed_omoshi(w: &Word) -> i32 {
 fn seed_cost(freq: u32, pos: Pos) -> i32 {
     match pos {
         // 普段の言葉の辞書を外した組み立てでは、釣り合はせる相手が無い
-        Pos::Jiritsu if gendai::enabled() => word_cost(freq) + SEED_JIRITSU_COST,
+        Pos::Jiritsu if gendai::enabled() => {
+            word_cost(freq) + crate::naoshi::tei!(SEED_JIRITSU_COST)
+        }
         _ => word_cost(freq),
     }
 }
@@ -3840,6 +4091,58 @@ mod tests {
             let want = (x as f64).log2() * 256.0;
             let got = log2_fp(x) as f64;
             assert!((got - want).abs() <= 1.0, "log2_fp({x}) = {got} ≠ {want}");
+        }
+    }
+
+    /// 正かなで打つた讀み `yomi` から、表記 `hyou` が一語で引けるか。
+    #[cfg(feature = "gendai")]
+    fn hikeru(yomi: &str, hyou: &str) -> bool {
+        prefix_matches(yomi)
+            .iter()
+            .any(|(n, w)| *n == yomi.len() && crate::kyuji::to_kyuji(w.surface) == hyou)
+    }
+
+    #[test]
+    #[cfg(feature = "gendai")] // 普段の言葉の辞書を引く
+    fn 正かなの綴りで類ごとに届く() {
+        for (yomi, hyou) in [
+            // 途中に送り仮名を持つ語
+            ("をりかへす", "折り返す"),
+            ("まうしあげる", "申し上げる"),
+            ("つかひかた", "使ひ方"),
+            ("まうしわけない", "申し譯ない"),
+            ("つつこむ", "突つ込む"),
+            ("ひつくりかへす", "ひつくり返す"),
+            ("おもひつく", "思ひつく"),
+            // 語幹のハ行（活用の語尾ではない）
+            ("かはる", "變はる"),
+            ("くははる", "加はる"),
+            ("まじはる", "交はる"),
+            // 字の尻の く・き が促音になる漢語
+            ("がくき", "樂器"),
+            ("せきき", "石器"),
+            ("とくきよ", "特許"),
+            // 倒（たふ）・仰（あふ）
+            ("たふれる", "倒れる"),
+            ("あふぐ", "仰ぐ"),
+        ] {
+            assert!(hikeru(yomi, hyou), "{yomi} で {hyou} が引けない");
+        }
+        // 現代の綴り・書き誤りは届かないまま
+        for (yomi, hyou) in [
+            ("おりかえす", "折り返す"),
+            ("つかいかた", "使い方"),
+            ("かわる", "變わる"),
+            ("たおれる", "倒れる"),
+            ("あおぐ", "仰ぐ"),
+            ("ひろふ", "廣ふ"),
+            ("すはり", "据はり"),
+            ("よひと", "良ひと"),
+            ("こげくさひ", "焦げ臭ひ"),
+            ("おもひなおす", "思ひ直す"),
+            ("よつぱらう", "醉つ拂う"),
+        ] {
+            assert!(!hikeru(yomi, hyou), "{yomi} で {hyou} が引けてしまふ");
         }
     }
 

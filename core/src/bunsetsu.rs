@@ -23,6 +23,7 @@
 
 use crate::jisho::{self, gendai, Pos, Word, UNKNOWN_CHAR_COST};
 use crate::kyuji::to_kyuji;
+use crate::naoshi::tei;
 use crate::okuri;
 use crate::rensetsu;
 use crate::seiji::to_seiji;
@@ -61,8 +62,8 @@ fn conn(prev: usize, cur: Kind) -> i32 {
         (_, Kind::Fuzoku) => 0,
         // 自立語・未知語は文節を起こす。ただし未知語が続く間は一続きにする。
         (p, Kind::Unknown) if p == Kind::Unknown as usize => 0,
-        (p, _) if p == Kind::Fuzoku as usize => NEW_BUNSETSU_AFTER_FUZOKU,
-        _ => NEW_BUNSETSU_AFTER_JIRITSU,
+        (p, _) if p == Kind::Fuzoku as usize => tei!(NEW_BUNSETSU_AFTER_FUZOKU),
+        _ => tei!(NEW_BUNSETSU_AFTER_JIRITSU),
     }
 }
 
@@ -175,7 +176,7 @@ fn link(prev: &State, cid: u16, kind: Kind, fixed: bool, bungo: bool) -> i32 {
     if prev.kind != BOS {
         if let Some(c) = gendai::connection(prev.cid, cid) {
             if bungo {
-                return c.min(head(prev, kind, fixed) - SEED_FALLBACK);
+                return c.min(head(prev, kind, fixed) - tei!(SEED_FALLBACK));
             }
             return c;
         }
@@ -199,7 +200,7 @@ fn bos(cid: u16, kind: Kind, fixed: bool, bungo: bool, tango: bool) -> i32 {
     let Some(c) = gendai::connection(gendai::BOS_CID, cid) else {
         return naive;
     };
-    let c = (c + gendai::WORD_OFFSET - BOS_BASE) * BOS_PERMILLE / 1000;
+    let c = (c + gendai::WORD_OFFSET - BOS_BASE) * tei!(BOS_PERMILLE) / 1000;
     if bungo {
         c.min(naive + BOS_BUNGO_CAP)
     } else {
@@ -264,8 +265,8 @@ fn pair(prev: &State, w: &Word, id: u32) -> (i32, u32) {
         Pos::Fuzoku => (0, prev.ctx),
         Pos::Jiritsu if id == rensetsu::KANA_ONLY => (0, prev.ctx),
         Pos::Jiritsu => {
-            let s = rensetsu::strength(prev.ctx, id) * RENSETSU_PERMILLE / 1000;
-            (-s.min(RENSETSU_CAP), id)
+            let s = rensetsu::strength(prev.ctx, id) * tei!(RENSETSU_PERMILLE) / 1000;
+            (-s.min(tei!(RENSETSU_CAP)), id)
         }
     }
 }
@@ -273,7 +274,7 @@ fn pair(prev: &State, w: &Word, id: u32) -> (i32, u32) {
 /// 語 `w` を置くときの意味の繋がりの費用と、置いた後に引き継ぐ意味 ID。
 fn meaning(prev: &State, w: &Word) -> (i32, u16) {
     if w.pos == Pos::Jiritsu && gendai::is_meaningful(w.mid) {
-        let m = gendai::meaning(prev.mid, w.mid) * MEANING_PERMILLE / 1000;
+        let m = gendai::meaning(prev.mid, w.mid) * tei!(MEANING_PERMILLE) / 1000;
         (m + kiru_omoshi(prev, w, m), w.mid)
     } else {
         (0, prev.mid)
@@ -1073,7 +1074,9 @@ fn michi_n(yomi: &str, n: usize) -> Vec<(i32, Vec<PathNode>)> {
                 at = tsugi;
             }
             let owari = iikiri(&path);
-            let futoi = out.first().is_some_and(|(c, _)| hiyou > c + KIRI_HABA);
+            let futoi = out
+                .first()
+                .is_some_and(|(c, _)| hiyou > c + tei!(KIRI_HABA));
             let mut kagi = sakai(&path);
             let onaji = meishi.contains(&kagi);
             let tohoi = !onaji && out.first().is_some_and(|(c, _)| hiyou > c + IIKIRI_HABA);
@@ -2277,7 +2280,7 @@ fn kumu(path: Vec<PathNode>, oboe: &mut Kumioboe) -> Vec<Bunsetsu> {
 
 /// 符號の無い讀みを文節へ分ける。
 fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
-    let mut michi = michi_n(yomi, KIRI);
+    let mut michi = michi_n(yomi, tei!(KIRI) as usize);
     if michi.is_empty() {
         return Vec::new();
     }
@@ -2306,6 +2309,7 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
     }
     kanagaki(&mut out);
     keishiki_meishi(&mut out);
+    hojo(&mut out);
     kandoushi(&mut out);
     shuujoshi(&mut out);
     han(&mut out);
@@ -2667,15 +2671,69 @@ fn keishiki_meishi(segs: &mut [Bunsetsu]) {
         }
         let seg = &mut segs[i];
         let cur = seg.surface().to_string();
-        let Some(&(k, kana)) = KEISHIKI_MEISHI.iter().find(|&&(k, _)| cur.starts_with(k)) else {
-            continue;
-        };
-        let rest = &cur[k.len()..];
-        if rest.chars().any(is_kanji_char) {
+        let pick = KEISHIKI_MEISHI
+            .iter()
+            .copied()
+            .chain(crate::naoshi::keishiki())
+            .filter_map(|(k, kana)| Some((kana, cur.strip_prefix(k)?)))
+            .filter(|(_, rest)| !rest.chars().any(is_kanji_char))
+            .find_map(|(kana, rest)| {
+                let want = format!("{kana}{rest}");
+                seg.candidates.iter().position(|c| c.surface == want)
+            });
+        if let Some(j) = pick {
+            seg.chosen = j;
+        }
+    }
+}
+
+/// 補助用言 — 「て」「で」や「お〜」「ご〜」の後で補助に使ふ用言を假名で書く（送つて頂く → 送つていただく・增えて行く →
+/// 增えていく・見て見る → 見てみる・間違ひかも知れない → 間違ひかもしれない）。
+///
+/// 出典は「公用文における漢字使用等について」（平成22年内閣訓令第1号）の 1 (2) キ（假名で書く …ていく・…ていただく・
+/// …てみる・…かもしれない）。規則を一つづつ入れて、直る文と崩れる文を見て採つた（`kenkyu/graph/`）。來る・置く は
+/// 效き目が無かつたので採らない。
+fn hojo(segs: &mut [Bunsetsu]) {
+    const HOJO: [(&str, &str, &str); 6] = [
+        ("頂", "いただ", "て頂"),
+        ("戴", "いただ", "て頂"),
+        ("致", "いた", "ご致"),
+        ("行", "い", "て行"),
+        ("見", "み", "て見"),
+        ("知", "し", "かも知"),
+    ];
+    for i in 1..segs.len() {
+        let cur = crate::kyuji::to_kyuji(segs[i].surface());
+        let mae = segs[i - 1].surface();
+        let te = mae.ends_with('て')
+            || (mae.ends_with("んで") || mae.ends_with("いで")) && mae.chars().any(is_kanji_char);
+        // ご｜理解｜頂く・お知らせ｜頂ける。助詞の付いた物（お茶を頂く）は本動詞
+        let go = |s: &str| matches!(s, "ご" | "お" | "御");
+        let o = (i >= 2 && go(segs[i - 2].surface()) || mae.starts_with(['ご', 'お', '御']))
+            && !mae.ends_with(['を', 'は', 'が', 'も', 'に', 'で', 'と']);
+        let hit = HOJO.iter().any(|&(k, kana, na)| {
+            let ato = match cur.strip_prefix(k) {
+                // 見える・見せる は別の語、行ふ・行なふ は おこなふ
+                Some(r) => {
+                    !r.is_empty()
+                        && !r.chars().any(is_kanji_char)
+                        && !(k == "見" && r.starts_with(['え', 'せ']))
+                }
+                None => false,
+            };
+            ato && segs[i].yomi.starts_with(kana)
+                && crate::naoshi::iru(na)
+                && match na {
+                    "て頂" | "ご致" => te || o,
+                    "かも知" => mae.ends_with("かも"),
+                    _ => te,
+                }
+        });
+        if !hit {
             continue;
         }
-        let want = format!("{kana}{rest}");
-        if let Some(j) = seg.candidates.iter().position(|c| c.surface == want) {
+        let seg = &mut segs[i];
+        if let Some(j) = seg.candidates.iter().position(|c| c.surface == seg.yomi) {
             seg.chosen = j;
         }
     }
@@ -3617,6 +3675,19 @@ mod tests {
         assert_eq!(compose(&segment("ときがたつ")).chars().next(), Some('時'));
         assert_eq!(compose(&segment("いえ、ちがひます")), "いえ、違ひます");
         assert_eq!(compose(&segment("なにいつてるんだい")), "何言つてるんだい");
+    }
+
+    #[test]
+    #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
+    fn 補助用言は仮名で書く() {
+        // 踊り字（いたゞく）は開いて比べる
+        let kaku = |y: &str| crate::odoriji::hiraku_bun(&compose(&segment(y)));
+        // 公用文における漢字使用等について（平成22年内閣訓令第1号）1(2)キ の用例を正かなで
+        assert_eq!(kaku("はうこくしていただく"), "報告していただく");
+        assert_eq!(kaku("あめかもしれない"), "雨かもしれない");
+        assert_eq!(kaku("つぎのとほりである"), "次のとほりである");
+        // 本動詞の「頂く」「行く」には触らない
+        assert_eq!(kaku("がくかうへいく"), "学校へ行く");
     }
 
     #[test]

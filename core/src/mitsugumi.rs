@@ -9,6 +9,7 @@
 //! 繋いで探す。形態素解析器は要らない）。表の作り方は `scripts/gen_mitsugumi.py`。点はすべて整数で、
 //! 端末によつて選びが変はることは無い。
 use crate::bunsetsu::Bunsetsu;
+use crate::naoshi::tei;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -252,11 +253,15 @@ impl Hyou {
                 }
             }
             let c = text[i];
-            let shiranu = if kanji(c) { SHIRANU_KANJI } else { SHIRANU };
+            let shiranu = if kanji(c) {
+                tei!(SHIRANU_KANJI)
+            } else {
+                tei!(SHIRANU)
+            };
             let tsuduki = jisho && i > 0 && onaji_shurui(text[i - 1], c);
             for &(h, c) in &cur {
                 let v = if tsuduki && h == Mae::NASHI {
-                    SHIRANU_TSUDUKI
+                    tei!(SHIRANU_TSUDUKI)
                 } else {
                     shiranu
                 };
@@ -384,7 +389,7 @@ fn ten(segs: &mut [Bunsetsu], yougen: Option<usize>, oboe: &mut Oboe) -> Option<
     for (i, seg) in segs.iter().enumerate() {
         let kouho: Vec<usize> = std::iter::once(seg.chosen)
             .chain((0..seg.candidates.len()).filter(|&k| k != seg.chosen))
-            .take(if hitotsu { 1 } else { KOUHO })
+            .take(if hitotsu { 1 } else { tei!(KOUHO) as usize })
             .collect();
         let yasui = kouho
             .iter()
@@ -428,14 +433,14 @@ fn ten(segs: &mut [Bunsetsu], yougen: Option<usize>, oboe: &mut Oboe) -> Option<
             if kata >= 4 && kata_nagasa(&c.surface) < kata {
                 continue;
             }
-            let sa = c.cost.saturating_sub(yasui).min(HIYOU_CAP) * HIYOU / 256;
-            let bachi = sa + if k == seg.chosen { 0 } else { KAHERU };
+            let sa = c.cost.saturating_sub(yasui).min(tei!(HIYOU_CAP)) * tei!(HIYOU) / 256;
+            let bachi = sa + if k == seg.chosen { 0 } else { tei!(KAHERU) };
             for (m, &(h, t)) in michi.iter().enumerate() {
                 for (h2, v) in text
                     .iter()
                     .flat_map(|&t| oboe.nobasu(&hyou, h, t, c.in_jisho))
                 {
-                    let t = t + bachi + v * OMOSA;
+                    let t = t + bachi + v * tei!(OMOSA);
                     match nx.iter_mut().find(|e| e.0 == h2) {
                         Some(e) if e.1 <= t => {}
                         Some(e) => *e = (h2, t, m, k),
@@ -452,10 +457,10 @@ fn ten(segs: &mut [Bunsetsu], yougen: Option<usize>, oboe: &mut Oboe) -> Option<
     let ((mut saigo, h), mut m) = michi
         .iter()
         .enumerate()
-        .map(|(m, &(h, t))| ((t + hyou.hiyou(h, BUNMATSU) * OMOSA, h), m))
+        .map(|(m, &(h, t))| ((t + hyou.hiyou(h, BUNMATSU) * tei!(OMOSA), h), m))
         .min()?;
     if yougen.is_some() {
-        saigo += (hyou.owari(h) - hyou.hiyou(h, BUNMATSU)) * OMOSA;
+        saigo += (hyou.owari(h) - hyou.hiyou(h, BUNMATSU)) * tei!(OMOSA);
     }
     for (seg, a) in segs.iter_mut().zip(&ato).rev() {
         let (mae, k) = a[m];
@@ -484,10 +489,10 @@ pub fn kiri(kumi: Vec<Kumi>) -> Vec<Bunsetsu> {
         // 用言で言ひ切る道は、名詞で終はる道と切り方が同じなので、切り方を動かす費用は拂はない
         let (sa, kaheru) = match (i, yougen) {
             (0, _) => (0, 0),
-            (_, Some(_)) => ((c - yasui).min(IIKIRI_CAP), 0),
-            _ => (c - yasui, KIRI_KAHERU),
+            (_, Some(_)) => ((c - yasui).min(tei!(IIKIRI_CAP)), 0),
+            _ => (c - yasui, tei!(KIRI_KAHERU)),
         };
-        let t = t + sa * HIYOU / 256 + kaheru;
+        let t = t + sa * tei!(HIYOU) / 256 + kaheru;
         if ichi.as_ref().map_or(true, |(k, _)| t < *k) {
             ichi = Some((t, i));
         }

@@ -36,6 +36,8 @@ pub mod kehai;
 pub mod kouin;
 pub mod kyuji;
 pub mod mitsugumi;
+#[doc(hidden)]
+pub mod naoshi;
 pub mod oboe;
 pub mod odoriji;
 pub mod okuri;
