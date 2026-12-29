@@ -2406,15 +2406,18 @@ fn tochuu_okuri(sc: &[char], hist: &str, modern: &str) -> Option<String> {
 /// 途中送りの片割れ `s`（正字）の送りが誤りか。一語の引き方は 消へる・無ひ のやうな綴りも許すが、複合語へは廣げない。
 /// ヤ行の下二段（消え・冷え・覺え）を「へ」で、ハ行四段でない語（無い・長い・臭い・老い）を「ひ」で、ハ行四段（拂ふ・醉ふ）を
 /// 現代の綴りで書いた物を誤りとする。
-fn katawa_ayamari(s: &[char]) -> bool {
+fn katawa_ayamari(lcid: u16, s: &[char]) -> bool {
     use crate::generated::kokugo_table::{HA_YODAN_GOKAN, YA_SHIMO2_GOKAN};
+    /// 形容詞の品詞 ID
+    const KEIYOUSHI: std::ops::RangeInclusive<u16> = 13..=146;
     let aru = |hyou: &[&str], k: char| hyou.iter().any(|g| crate::kyuji::to_kyuji(g).ends_with(k));
     s.windows(2)
         .filter(|w| is_kanji_ji(w[0]))
         .any(|w| match w[1] {
             // 國語の規則表に無いヤ行の語幹（煮ゆ・凍ゆ・悶ゆ・萎ゆ）も
             'へ' => aru(YA_SHIMO2_GOKAN, w[0]) || "煮凍悶萎".contains(w[0]),
-            'ひ' => !aru(HA_YODAN_GOKAN, w[0]),
+            // 臭（にほふ）は四段だが、形容詞の 臭い は「ひ」で書かない
+            'ひ' => !aru(HA_YODAN_GOKAN, w[0]) || KEIYOUSHI.contains(&lcid) || w[0] == '臭',
             'う' | 'え' => aru(HA_YODAN_GOKAN, w[0]),
             _ => false,
         })
@@ -2461,7 +2464,7 @@ fn tochuu_okuri_at(sc: &[char], a: usize, p: usize, hist: &str, modern: &str) ->
                 let s: Vec<char> = crate::kyuji::to_kyuji(w.surface).chars().collect();
                 let au =
                     s.len() == part_k.len() && s.iter().zip(&part_k).all(|(&x, &y)| onaji(x, y));
-                (au && !katawa_ayamari(&s)).then(|| {
+                (au && !katawa_ayamari(w.lcid, &s)).then(|| {
                     // 漢字は辭書の表記の字體の儘、假名だけを打ち手の綴りに
                     let naosu = |(&p, &x): (&char, &char)| if hira(&p) { x } else { p };
                     part.iter().zip(&s).map(naosu).collect::<String>()
@@ -4135,6 +4138,7 @@ mod tests {
             ("ひろふ", "廣ふ"),
             ("すはり", "据はり"),
             ("よひと", "良ひと"),
+            ("こげくさひ", "焦げ臭ひ"),
             ("おもひなおす", "思ひ直す"),
             ("よつぱらう", "醉つ拂う"),
         ] {
