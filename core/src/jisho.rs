@@ -2656,7 +2656,10 @@ fn misspelt(surface: &str, hist: &str, modern: &str) -> bool {
     //
     // 一字の漢語（縁 ゑん・棒 ばう・項 かう・島 たう）は、綴りが字音の規則に適ひ、現代の綴りが適はないなら、同じく規則が勝つ。
     // ルビに えん・ぼう と現代の綴りで振つた物が混じるので、正しい綴りを誤りと見て、どう打つても出なくなつてゐた。
-    let ichiji = surface.chars().count() == 1 && crate::naoshi::iru("一字の字音");
+    // 小書きを均せば現代の綴りと同じ物（球 きゆう）は、規則の綴りの證にならないので開けない。
+    let ichiji = surface.chars().count() == 1
+        && narabi(hist) != narabi(modern)
+        && crate::naoshi::iru("一字の字音");
     if (hist.contains('む') || ichiji) && jion::fit(surface, hist) && !jion::fit(surface, modern) {
         return false;
     }
@@ -3926,6 +3929,13 @@ mod tests {
             };
             assert!(deru(yomi), "{yomi} で {ji} が出ない");
             assert!(!deru(gendai), "{gendai} で {ji} が出る");
+        }
+        // 字音の表に現代の綴りが混じる字（球 きう・周 しう・銃 じう）を、小書きを均しただけの綴りで出さない
+        for (yomi, ji) in [("きゆう", "球"), ("しゆう", "周"), ("じゆう", "銃")] {
+            assert!(
+                prefix_matches(yomi).iter().all(|(_, w)| w.surface != ji),
+                "{yomi} で {ji} が出る"
+            );
         }
     }
 
