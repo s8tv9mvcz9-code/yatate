@@ -261,7 +261,7 @@ function yomitoru(moto) {
         if (!b.length) {                    // 空の元に付いた添字は、前の物へ順に付く
           const m = moto1(out);
           if (["鎹", "冪", "轉", "階"].includes(m[0]) || !x.sub === !x.sup) dame("纏まりに付く番號");
-          const e = tsukeru(["字", "仮"], x.sub, x.sup);
+          const e = tsukeru(["字", "假"], x.sub, x.sup);
           if (e[0] !== "添") dame("前置の空の冪");
           out.push(soeru(m, e[2] ? [["左", e[2]]] : [["右", e[3]]], false));
           continue;
@@ -368,7 +368,7 @@ export function haku(retsu, tsume = false) {
       case "轉": { const b = katachi(x[1]); return migi(b, sen(B(0.42, 0.22, 0.22), "違", [-0.19, 0.04, 0.19, 0.42], "M-.19 .04L.19 .42M.19 .04L-.19 .42", 0.07), x[1][0] === "鎹" ? Math.max(0, b.h - 0.5) : 0.02); }
       case "冪": { const b = katachi(x[1]), s = z(), p = maru(naka(() => R(x[2]))); return oku(utsushi(b), p, b.r + p.l * s + 0.03, x[1][0] === "鎹" ? Math.max(0, b.h - p.h * s) : 0, s); }
       case "添": case "順": {
-        const b = katachi(x[1]), o = utsushi(b), s = z(), jun = x[0] === "順", dai = x[1][0] === "角" ? 0.62 : b.l;
+        const b = katachi(x[1]), o = utsushi(b), s = z(), jun = x[0] === "順", dai = x[1][0] === "角" ? 0.62 : tsume && x[1][0] === "菱" && !x[1][2] ? 0.66 : b.l;      // 菱の左下は空いてゐるので、文の中では番號を寄せる
         let y = 0;
         for (const [g, q] of jun ? x[2] : [["左", x[2]], ["右", x[3]]]) {
           if (!q) continue;

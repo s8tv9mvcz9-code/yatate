@@ -93,6 +93,7 @@ jobs:
           node agent/test_page.mjs
           node agent/genkou/test_genkou.mjs
           node agent/genkou/test_shiki.mjs
+          node agent/genkou/test_wa.mjs
 
   # 原稿の「TeX で出す」を、本物の LuaLaTeX で組んでみる（番號と參照が落ち着くまで二度）。
   tex:

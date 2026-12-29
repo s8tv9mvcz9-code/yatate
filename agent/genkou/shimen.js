@@ -206,6 +206,7 @@ export class Shimen {
   constructor(el, { onUtsu = () => {}, onTe = () => {}, onErabu = () => {}, onKimeru = () => {} } = {}) {
     this.el = el;
     this.rubi = "eranda";
+    this.shikiKumi = "wa"; this.jizume = 20;      // 式の組み方と、一行の字の數
     this.onUtsu = onUtsu;
     this.onTe = onTe;
     this.onErabu = onErabu;
@@ -287,10 +288,13 @@ export class Shimen {
         const e = es[k++];
         if (!e) return;
         if (t.type.name === "shiki") {
-          const kagi = (betsu ? "別" : "文") + t.attrs.x;
+          const wa = this.shikiKumi === "wa", nagasa = this.jizume - (betsu ? n.attrs.j || 2 : 0);
+          const kagi = (betsu ? "別" : "文") + (wa ? nagasa : "返") + t.attrs.x;
           if (e.kagi === kagi) return;
           e.kagi = kagi;
-          p.classList.toggle("zushiki", !!kakuShiki(e, t.attrs.x, betsu).zu && betsu);
+          const r = kakuShiki(e, t.attrs.x, betsu, { hou: this.shikiKumi, nagasa });
+          p.classList.toggle("zushiki", betsu && !!(r.zu || r.wa));
+          p.classList.toggle("washiki", betsu && !!r.wa);
         } else {
           const na = b.na.get(t.attrs.k) || "";
           if (e.kagi === na && e.textContent) return;
@@ -299,10 +303,13 @@ export class Shimen {
           e.textContent = na || "（參照先無し）";
         }
       });
-      if (!betsu) p.classList.remove("zushiki");
+      if (!betsu) p.classList.remove("zushiki", "washiki");
     });
     this.banme = b;
   }
+
+  /** 式の組み方と字詰。替はれば描き直す */
+  shikiMuki(hou, jizume) { if (hou === this.shikiKumi && jizume === this.jizume) return; this.shikiKumi = hou; this.jizume = jizume; this._banme(); }
 
   _hajime(dans) {
     return EditorState.create({ doc: this._doc(dans), plugins: [history({ depth: 500, newGroupDelay: 900 }), keymap(baseKeymap), this._naoshi()] });

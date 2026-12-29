@@ -70,12 +70,33 @@ const el = (cls, bun) => { const e = document.createElement("div"); e.className 
 
 /** 段の i 番目の字の場所へ Range の端を置く爲の、文の節と其の始まり */
 function fushi(p) {
-  const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), out = [];
+  // 形の中の字は數へない（切り口が繪の中に落ちる）
+  const w = document.createTreeWalker(p, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, (n) => (n.nodeType === 3 ? NodeFilter.FILTER_ACCEPT : n.localName === "svg" ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP)), out = [];
   let n, s = 0;
   while ((n = w.nextNode())) { out.push({ n, s }); s += n.length; }
   return { fs: out, naga: s };
 }
 const tokoro = (fs, i) => { let k = fs.length - 1; while (k > 0 && fs[k].s > i) k--; return [fs[k].n, i - fs[k].s]; };
+
+/** 段を、別の行へ送つた式の前後で分ける。分けた片の竝びを返す */
+function wakeru(p) {
+  const out = [p];
+  for (const e of p.querySelectorAll(".shiki.okuru")) {
+    const kiru = (na) => {
+      const r = document.createRange(), q = out[out.length - 1];
+      r[na](e); r.setEnd(q, q.childNodes.length);
+      if (!r.toString().trim() && !r.cloneContents().querySelector("svg")) return;
+      const a = document.createRange(); a.setStart(q, 0); a[na === "setStartBefore" ? "setEndBefore" : "setEndAfter"](e);
+      if (!a.toString() && !a.cloneContents().querySelector("svg")) return;
+      const z = q.cloneNode(false);
+      z.append(r.extractContents()); z.classList.add("tsuzuki"); q.classList.add("nakaba");
+      q.after(z); out.push(z);
+    };
+    kiru("setStartBefore"); kiru("setStartAfter");
+  }
+  for (const q of out) if (q.querySelector(":scope > .shiki.okuru, :scope > * > .shiki.okuru") && out.length > 1) q.classList.add("zushiki", "okuridan");
+  return out;
+}
 
 /** 段の gyou 行目の頭の字の位置（二分して探す。全ての字は量らない） */
 function atama(p, fs, naga, gyou, okuri) {
@@ -142,10 +163,12 @@ export function kumu(su, moto, g, kansuu) {
   const nagare = el("han nagare");
   nagare.append(...[...moto].map((p) => p.cloneNode(true)));
   for (const e of nagare.querySelectorAll(".ProseMirror-separator, .ProseMirror-trailingBreak")) if (e.parentElement.textContent) e.remove();   // 編輯の爲の詰め物は刷らない
+  // 文から別の行へ送つた式は割れないので、段を其の前後で分けて、圖式の段と同じに扱ふ
+  const dans = [...nagare.children].flatMap((p, i) => { const d = g.dan[i] || {}; return wakeru(p).map((q, k) => (k ? { ...d, h: false, k: false } : d)); });
   su.replaceChildren(nagare);
   const ps = [...nagare.children];
   const wari = wariate(ps.map((p, i) => {
-    const d = g.dan[i] || {};
+    const d = dans[i];
     return { n: Math.max(1, Math.round(p.getBoundingClientRect().width / s.okuri)), h: !!d.h, k: !!d.k, w: p.classList.contains("zushiki") };
   }), gyou);
 

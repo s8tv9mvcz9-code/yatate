@@ -36,7 +36,7 @@ const NA = {
   rubi: { nashi: "無し", eranda: "付けた語だけ", sou: "總ルビ" },
   yoshi: Object.fromEntries(Object.entries(YOSHI).map(([k, y]) => [k, y.na])), hashira: { dai: "題", nashi: "無し" },
   chou: { aru: "付ける", nashi: "無し" }, tobira: { nashi: "無し", aru: "付ける" },
-  taisai: { hira: "洋綴ぢ", wasou: "和裝（袋綴ぢ）" }, kyoukaku: { sohen: "雙邊", tanpen: "單邊", nashi: "無し" }, gyobi: { sou: "雙魚尾", tan: "單魚尾", nashi: "無し" },
+  taisai: { hira: "洋綴ぢ", wasou: "和裝（袋綴ぢ）" }, kyoukaku: { sohen: "雙邊", tanpen: "單邊", nashi: "無し" }, shiki: { wa: "和の記法", kaeri: "返り點" }, gyobi: { sou: "雙魚尾", tan: "單魚尾", nashi: "無し" },
 };
 const SUU = { jizume: [14, 17, 20, 23, 25, 30, 40], gyou: [7, 8, 9, 10, 11, 12, 14, 16, 18, 20], ji: [16, 18, 20, 22, 26, 32] };
 
@@ -281,7 +281,7 @@ const shikiBun = () => $("h-shiki").innerText.replace(/\s*\n\s*/g, " ").trim();
 function shikiMiru() {
   const x = shikiBun(), s = $("shiki-shitami");
   const e = document.createElement("span");
-  const r = x ? kakuShiki(e, x, true) : null;
+  const r = x ? kakuShiki(e, x, true, { hou: g.han.shiki, nagasa: 14 }) : null;
   s.replaceChildren(...(x ? [e] : []));
   $("shiki-ireru").textContent = shikiEra ? "直す" : "入れる";
   $("shiki-ireru").disabled = $("shiki-betsu").disabled = !x;
@@ -402,6 +402,8 @@ function hanmen() {
   document.body.dataset.kyoukaku = h.kyoukaku;
   for (const na of ["kyoukaku", "gyobi"]) document.querySelector(`[data-han="${na}"]`).hidden = h.taisai !== "wasou";
   kami.mikata(h.rubi);
+  kami.shikiMuki(h.shiki, h.jizume);
+  if (dete === "shiki") shikiMiru();
   for (const b of document.querySelectorAll("[data-ne]")) b.setAttribute("aria-pressed", String(String(h[b.dataset.na]) === b.dataset.ne));
 }
 for (const r of document.querySelectorAll("[data-han]")) {
@@ -424,6 +426,7 @@ $("kunten").onclick = () => {
 // ── 刷る ── 組みは kumi.js。下見の頁と刷る頁は同じ物
 const shitamiChu = () => !$("suri").hidden;
 function kumiageru() {
+  kami.shikiMuki(g.han.shiki, g.han.jizume);
   const n = kumu($("suri"), $("kami").children, g, kansuu);
   $("suru-note").textContent = g.han.taisai === "wasou"
     ? kansuu(n) + "丁。" + YOSHI[g.han.yoshi].ori + "の紙に片面で刷り、字を外にして版心で二つに折り、折り目でない方を綴ぢる"
