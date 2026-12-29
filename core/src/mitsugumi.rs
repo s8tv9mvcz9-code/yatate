@@ -35,6 +35,9 @@ const KIRI_KAHERU: i32 = 500;
 /// 用言で言ひ切る道の、一番安い道との費用の差の頭打ち。意味の組の當て推量（雨と北・方角と天氣）で開いた差に、
 /// 「雨は來た」が負けないやうにする。
 const IIKIRI_CAP: i32 = 1600;
+/// 選ばれなかつた切り方の形を、一つの文節に幾つまで足すか。置く場所は、選んだ語から數へて幾つ後か。
+const KIRI_KOUHO: usize = 2;
+const KIRI_BASHO: usize = 2;
 /// 表に無い字の費用（刻み）。漢字とそれ以外。
 const SHIRANU_KANJI: i32 = 208;
 const SHIRANU: i32 = 176;
@@ -480,6 +483,7 @@ pub fn kiri(kumi: Vec<Kumi>) -> Vec<Bunsetsu> {
     let mut ichi: Option<(i32, usize)> = None;
     // 組み方と、文節ごとの、選び直す前の候補の番號
     let mut zenbu: Vec<(Vec<Bunsetsu>, Vec<usize>)> = Vec::with_capacity(kumi.len());
+    let mut tens: Vec<i32> = Vec::with_capacity(kumi.len());
     let mut oboe = Oboe::default();
     for (i, (c, mut segs, yougen)) in kumi.into_iter().enumerate() {
         let moto = segs.iter().map(|s| s.chosen).collect();
@@ -497,6 +501,7 @@ pub fn kiri(kumi: Vec<Kumi>) -> Vec<Bunsetsu> {
             ichi = Some((t, i));
         }
         zenbu.push((segs, moto));
+        tens.push(t);
     }
     let Some((_, i)) = ichi else {
         return Vec::new();
@@ -505,6 +510,11 @@ pub fn kiri(kumi: Vec<Kumi>) -> Vec<Bunsetsu> {
     for (hoka, moto) in &zenbu {
         awaseru(&mut saki, hoka, moto);
     }
+    // 點の良い道から
+    tens.remove(i);
+    let mut jun: Vec<usize> = (0..zenbu.len()).collect();
+    jun.sort_by_key(|&k| tens[k]);
+    kiri_kouho(&mut saki, jun.iter().map(|&k| &zenbu[k].0[..]));
     saki
 }
 
@@ -538,6 +548,51 @@ fn awaseru(saki: &mut [Bunsetsu], hoka: &[Bunsetsu], moto: &[usize]) {
     }
 }
 
+/// 選ばれなかつた切り方の形を、同じ讀みを受け持つ文節の候補に足す（いろます → 色｜増す の「色増す」）。
+///
+/// 選んだ道が一つの文節にした所を、別の道が幾つかに切つてゐれば、繫いだ形が其の文節の候補になる。切り方を直さずに、
+/// 選ぶだけで濟む。一番目は動かさず、一つの文節に [`KIRI_KOUHO`] まで。
+fn kiri_kouho<'a>(saki: &mut [Bunsetsu], hoka: impl Iterator<Item = &'a [Bunsetsu]>) {
+    let kagi = |s: &str| crate::kyuji::to_kyuji(s);
+    let mut kazu = vec![0; saki.len()];
+    for h in hoka {
+        let mut owari = 0; // 選んだ道の、讀みの上での場所
+        for (a, n) in saki.iter_mut().zip(&mut kazu) {
+            let hajime = owari;
+            owari += a.yomi.len();
+            let mut at = 0;
+            let naka: Vec<&Bunsetsu> = h
+                .iter()
+                .filter(|b| {
+                    let s = at;
+                    at += b.yomi.len();
+                    at > hajime && s < owari
+                })
+                .collect();
+            // 讀みが一字の片（ど｜星だ・き｜座）は、殆どが當て推量なので出さない
+            if naka.len() < 2
+                || *n >= KIRI_KOUHO
+                || naka.iter().any(|b| b.yomi.chars().count() < 2)
+                || naka.iter().map(|b| b.yomi.len()).sum::<usize>() != a.yomi.len()
+            {
+                continue;
+            }
+            let surface: String = naka.iter().map(|b| b.surface()).collect();
+            if a.candidates
+                .iter()
+                .any(|c| kagi(&c.surface) == kagi(&surface))
+            {
+                continue;
+            }
+            *n += 1;
+            let i = (a.chosen + KIRI_BASHO).min(a.candidates.len());
+            let moto = a.candidates[a.chosen].clone();
+            a.candidates
+                .insert(i, crate::bunsetsu::Cand { surface, ..moto });
+        }
+    }
+}
+
 #[cfg(all(test, feature = "gendai"))]
 mod tests {
     use super::*;
@@ -554,6 +609,39 @@ mod tests {
         // 「に」の後は「冠する」より「関する」
         let ni = h.tsugi(Mae::NASHI, h.go("に").unwrap());
         assert!(h.hiyou(ni, h.go("関する").unwrap()) < h.hiyou(ni, h.go("冠する").unwrap()));
+    }
+
+    /// 選ばれなかつた切り方の形は、選ぶだけで出る。一番目は其の儘、讀みの一字の片（ど｜星だ）は出さない。
+    #[test]
+    fn 別の切り方の形が候補に出る() {
+        for (yomi, bun, iru) in [
+            (
+                "かぞへきれないほどのほし",
+                "かぞへきれないほどの",
+                "数へ切れない程の",
+            ),
+            ("きえるといふ", "きえるといふ", "消えると言ふ"),
+        ] {
+            let segs = segment(yomi);
+            let s = segs
+                .iter()
+                .find(|s| s.yomi == bun)
+                .unwrap_or_else(|| panic!("{yomi}: {segs:?}"));
+            assert_eq!(s.chosen, 0, "{yomi}");
+            assert!(
+                s.candidates.iter().any(|c| c.surface == iru),
+                "{yomi}: {:?}",
+                s.candidates
+            );
+            let mut mita = std::collections::HashSet::new();
+            assert!(
+                s.candidates.iter().all(|c| mita.insert(&c.surface)),
+                "重なる候補 {yomi}"
+            );
+        }
+        assert!(segment("どほしだ")
+            .iter()
+            .all(|s| s.candidates.iter().all(|c| c.surface != "ど星だ")));
     }
 
     #[test]

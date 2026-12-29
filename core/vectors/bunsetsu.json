@@ -134,7 +134,7 @@
     {"yomi": "でんしゃが", "chosen": 1,
      "candidates": [{"surface": "出んしゃが", "cost": 3395, "in_jisho": true}, {"surface": "でんしゃが", "cost": 4774, "in_jisho": true}, {"surface": "殿しゃが", "cost": 7812, "in_jisho": true}, {"surface": "伝しゃが", "cost": 7936, "in_jisho": true}, {"surface": "デンしゃが", "cost": 8111, "in_jisho": true}, {"surface": "電しゃが", "cost": 8235, "in_jisho": true}, {"surface": "傅しゃが", "cost": 8891, "in_jisho": true}, {"surface": "田しゃが", "cost": 9515, "in_jisho": true}, {"surface": "デンシャガ", "cost": 42000, "in_jisho": false}]},
     {"yomi": "おくれています", "chosen": 0,
-     "candidates": [{"surface": "遅れています", "cost": 4454, "in_jisho": true}, {"surface": "送れています", "cost": 6526, "in_jisho": true}, {"surface": "贈れています", "cost": 7195, "in_jisho": true}, {"surface": "後れています", "cost": 9505, "in_jisho": true}, {"surface": "起くれています", "cost": 11823, "in_jisho": true}, {"surface": "おくれています", "cost": 28000, "in_jisho": false}, {"surface": "オクレテイマス", "cost": 56000, "in_jisho": false}]}
+     "candidates": [{"surface": "遅れています", "cost": 4454, "in_jisho": true}, {"surface": "送れています", "cost": 6526, "in_jisho": true}, {"surface": "遅れて居ます", "cost": 4454, "in_jisho": true}, {"surface": "贈れています", "cost": 7195, "in_jisho": true}, {"surface": "後れています", "cost": 9505, "in_jisho": true}, {"surface": "起くれています", "cost": 11823, "in_jisho": true}, {"surface": "おくれています", "cost": 28000, "in_jisho": false}, {"surface": "オクレテイマス", "cost": 56000, "in_jisho": false}]}
    ]},
   {"query": "",
    "yomi_list": [],
