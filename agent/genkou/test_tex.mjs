@@ -21,4 +21,5 @@ g.dan.push(K.dan("核と像", [], { h: 1 }), K.dan("核", [], { h: 2, i: "setsu"
 for (const x of [String.raw`|イ+ロ|\le |イ|+\left\|ロ\right\|`, String.raw`\sqrt[3]{イ}`, String.raw`\begin{pmatrix}イ&\cdots\\\vdots&\ddots\end{pmatrix}`, String.raw`\begin{vmatrix}イ&ロ\\ハ&ニ\end{vmatrix}`, String.raw`\begin{cases}イ&イ\ge 0\\-イ&イ<0\end{cases}`]) g.dan.push(shiki(x));
 g.dan.push(K.tsunagu(K.dan("註と索引の見出し"), K.chuuji("見出しの註 50% & 1_2")), K.tsunagu(K.tsunagu(K.dan("核"), K.sakuinji("核@!|", "かく")), K.chuuji("註の文［＃数式「\\frac{イ}{ロ}」］")));
 g.dan[g.dan.length - 2].h = 1;
+g.dan.push(K.dan(K.SHIKI, [{ t: "hyou", s: 0, a: true, x: [["名", "式 & 50%"], ["核", "［＃数式「\\ker f」］"], ["長い升", "寫しの核は部分群であり、環の寫しなら兩側の理想子に成る。長い升は折り返しても隣の升を押し出さない。"]] }], { i: "hyou1", y: "核と像" }), K.sanshouji("hyou1"));
 process.stdout.write(texni(g));

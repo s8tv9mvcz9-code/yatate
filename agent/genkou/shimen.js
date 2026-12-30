@@ -16,7 +16,7 @@ import { Schema, Slice, Fragment, EditorState, TextSelection, Plugin, EditorView
 import { FUSHI, dan, jichou, yomiwari, HANI, SHIKI } from "./katachi.js";
 import { kakuShiki } from "./shikikami.js";
 import { banme } from "./teiri.js";
-import { shikiChuuki } from "./aozora.js";
+import { chuuBun, shikiChuuki } from "./aozora.js";
 
 /** 字の竝びの丈（全角の幾つ分か）。英數字は凡そ半分に寢る */
 const take = (x) => [...(x || "")].reduce((n, c) => n + (/[ -~]/.test(c) ? 0.5 : 1), 0);
@@ -30,7 +30,7 @@ const katagi = new Schema({
   nodes: {
     doc: { content: "dan+" },
     dan: {
-      content: "(text | shiki | sanshou | chuu | sakuin)*",
+      content: "(text | shiki | sanshou | chuu | sakuin | hyou)*",
       attrs: { j: { default: 0 }, c: { default: false }, h: { default: 0 }, k: { default: false }, r: { default: "" }, i: { default: "" }, y: { default: "" }, z: { default: false } },
       parseDOM: [{ tag: "p" }],
       toDOM: ({ attrs: a }) => ["p", {
@@ -43,6 +43,7 @@ const katagi = new Schema({
     sanshou: { inline: true, atom: true, attrs: { k: {} }, leafText: () => SHIKI, toDOM: () => ["span", { class: "sanshou" }] },
     chuu: { inline: true, atom: true, attrs: { y: {} }, leafText: () => SHIKI, toDOM: () => ["span", { class: "chuu" }] },
     sakuin: { inline: true, atom: true, attrs: { g: {}, y: {} }, leafText: () => SHIKI, toDOM: () => ["span", { class: "sakuin" }] },
+    hyou: { inline: true, atom: true, attrs: { x: {}, a: { default: true } }, leafText: () => SHIKI, toDOM: () => ["span", { class: "hyou" }] },
   },
   marks: {
     rb: {
@@ -201,6 +202,22 @@ export function danKaku(d, { rubi, hou, nagasa, na }) {
   });
   return p;
 }
+/** 表を描く。縱書きの格子で、行は右から左へ、升は上から下へ竝ぶ */
+function hyouKaku(e, { x, a }, hitori, opt) {
+  e.classList.toggle("mama", !hitori);
+  e.title = hitori ? "" : "表は一つの段に獨りで置く";
+  if (!hitori) { e.replaceChildren("［表］"); return; }
+  e.setAttribute("role", "table");
+  const w = document.createElement("span");
+  w.className = "koushi"; w.style.setProperty("--retsu", String(x[0].length));
+  x.forEach((r, i) => {
+    const g = document.createElement("span");
+    g.className = "hgyou" + (a && !i && x.length > 1 ? " atama" : "") + (i ? "" : " hajime") + (i === x.length - 1 ? " shimai" : ""); g.setAttribute("role", "row");
+    for (const c of r) { const m = document.createElement("span"); m.className = "masu"; m.setAttribute("role", "cell"); m.append(...danKaku(chuuBun(c), opt).childNodes); g.append(m); }
+    w.append(g);
+  });
+  e.replaceChildren(w);
+}
 
 const oku = (e, na, v) => { if (v) { if (e.getAttribute(na) !== v) e.setAttribute(na, v); } else if (e.hasAttribute(na)) e.removeAttribute(na); };
 /** 段の要素。番號と別行の印を後から書くので、其の屬性の變はりを直しと取り違へさせない */
@@ -238,7 +255,7 @@ export class Shimen {
     this.view = new EditorView({ mount: el }, {
       state: this._hajime([dan("")]),
       dispatchTransaction: (tr) => this._okuru(tr),
-      nodeViews: { dan: (n) => new DanView(n), shiki: (n) => new FushiView(n), sanshou: (n) => new FushiView(n), chuu: (n) => new FushiView(n), sakuin: (n) => new FushiView(n) },
+      nodeViews: { dan: (n) => new DanView(n), shiki: (n) => new FushiView(n), sanshou: (n) => new FushiView(n), chuu: (n) => new FushiView(n), sakuin: (n) => new FushiView(n), hyou: (n) => new FushiView(n) },
       handleKeyDown: (_, ev) => {
         if (ev.key === "Enter" && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { this.onTe("ireru", "\n"); return true; }
         return this._toku(ev);
@@ -302,13 +319,19 @@ export class Shimen {
       p.classList.toggle("naka", x.naka);
       p.classList.toggle("owari", x.owari);
       p.classList.toggle("betsu", betsu);
-      const es = n.childCount && p.querySelectorAll(":scope .shiki, :scope .sanshou, :scope .chuu, :scope .sakuin");
+      const es = n.childCount && p.querySelectorAll(":scope .shiki, :scope .sanshou, :scope .chuu, :scope .sakuin, :scope .hyou");
       let k = 0;
       n.forEach((t) => {
         if (t.isText) return;
         const e = es[k++], ban = t.type.name === "chuu" ? b.chuu[cn++].ban : "";
         if (!e) return;
         if (ban) { if (e.textContent !== ban) e.textContent = ban; oku(e, "title", t.attrs.y); return; }
+        if (t.type.name === "hyou") {
+          const kagi = JSON.stringify([n.childCount, this.rubi, this.shikiKumi, this.jizume, t.attrs, t.attrs.x.flat().flatMap((c) => [...c.matchAll(/［＃参照「([a-z0-9]+)」］/g)].map((m) => b.na.get(m[1]) || ""))]);
+          p.classList.toggle("zushiki", n.childCount === 1); p.classList.toggle("hyoudan", n.childCount === 1);
+          if (e.kagi !== kagi) { e.kagi = kagi; hyouKaku(e, t.attrs, n.childCount === 1, { rubi: this.rubi, hou: this.shikiKumi, nagasa: Math.max(4, Math.floor(this.jizume / t.attrs.x[0].length) - 1), na: b.na }); }
+          return;
+        }
         if (t.type.name === "sakuin") { oku(e, "data-go", t.attrs.g); oku(e, "data-yomi", t.attrs.y); oku(e, "title", `索引: ${t.attrs.g}（${t.attrs.y}）`); return; }
         if (t.type.name === "shiki") {
           const wa = this.shikiKumi === "wa", nagasa = this.jizume - (n.attrs.j || (betsu ? 2 : 0)) - (x.ban ? 4 : 0);   // 番號の場所を空ける
@@ -326,7 +349,9 @@ export class Shimen {
           e.textContent = na || "（參照先無し）";
         }
       });
-      if (!betsu) p.classList.remove("zushiki", "washiki");
+      const hyou = n.childCount === 1 && n.firstChild.type.name === "hyou";
+      if (!betsu && !hyou) p.classList.remove("zushiki", "washiki");
+      if (!hyou) p.classList.remove("hyoudan");
     });
     this.banme = b;
   }

@@ -100,6 +100,29 @@ function wakeru(p) {
   return out;
 }
 
+/** 一頁に收まらない表を、行の間で分ける。見出しの行は片ごとに繰り返す。題の一行も數へる。saisho は始めの頁に殘る行 */
+function hyouWake(p, gyou, okuri, saisho) {
+  const w = p.querySelector(".koushi"), rs = w ? [...w.children] : [], out = [p];
+  const n = rs.map((r) => Math.max(1, Math.round(Math.max(...[...r.children].map((c) => c.getBoundingClientRect().width)) / okuri)));
+  const dai = p.dataset.mei ? 1 : 0;
+  if (rs.length < 2 || n.reduce((a, b) => a + b, dai) <= gyou) return out;
+  const atama = rs[0].classList.contains("atama") ? rs[0] : null;
+  // 始めの頁に見出しと次の一行が入らなければ、次の頁から始める
+  let q = p, l = dai + (n[0] + (atama ? n[1] : 0) + dai <= saisho ? gyou - saisho : 0), aru = 0;
+  rs.forEach((r, i) => {
+    if (l + n[i] > gyou && aru) {
+      const z = p.cloneNode(true), k = z.querySelector(".koushi");
+      k.replaceChildren(); z.classList.add("tsuzuki"); q.classList.add("nakaba");
+      q.after(z); q = z; out.push(z); l = 0; aru = 0;
+      if (atama) { const t = atama.cloneNode(true); t.classList.add("futatabi"); k.append(t); l = n[0]; }
+    }
+    if (q !== p) q.querySelector(".koushi").append(r);
+    l += n[i];
+    if (r !== atama) aru++;
+  });
+  return out;
+}
+
 /** 段の gyou 行目の頭の字の位置（二分して探す。全ての字は量らない） */
 function atama(p, fs, naga, gyou, okuri) {
   const migi = p.getBoundingClientRect().right, r = document.createRange();
@@ -239,10 +262,13 @@ export function kumu(su, moto, g, kansuu, chuuKaku) {
   const dans = moto2.flatMap(({ p, d }) => { return wakeru(p).map((q, k) => (k ? { ...d, h: false, k: false } : d)); });
   su.replaceChildren(nagare);
   const ps = [...nagare.children];
-  const wari = wariate(ps.map((p, i) => {
-    const d = dans[i];
-    return { n: Math.max(1, Math.round(p.getBoundingClientRect().width / s.okuri)), h: !!d.h, k: !!d.k, w: p.classList.contains("zushiki") };
-  }), gyou);
+  const hakaru = (p, i) => ({ n: Math.max(1, Math.round(p.getBoundingClientRect().width / s.okuri)), h: !!dans[i].h, k: !!dans[i].k, w: p.classList.contains("zushiki") });
+  for (let i = 0; i < ps.length; i++) if (ps[i].classList.contains("hyoudan") && !ps[i].classList.contains("tsuzuki")) {
+    const mae = i && !dans[i].k ? wariate(ps.slice(0, i).map(hakaru), gyou).at(-1).reduce((n, x) => n + x.b - x.a, 0) : 0;
+    const xs = hyouWake(ps[i], gyou, s.okuri, gyou - mae);
+    if (xs.length > 1) { ps.splice(i, 1, ...xs); dans.splice(i, 1, ...xs.map((_, k) => (k ? { ...dans[i], h: false, k: false } : dans[i]))); }
+  }
+  const wari = wariate(ps.map(hakaru), gyou);
 
   // 頁を跨ぐ段の切れ目を、動かす前に全て量る
   const kire = new Map();

@@ -195,6 +195,7 @@ function hiku(na) {
   if (dete === "sagasu") $("h-nani").focus();
   if (dete === "shiki") shikiHiku();
   if (dete === "chuu") chuuHiku();
+  if (dete === "hyou") hyouErabi();
   if (dete === "suikou") suikou(); else kesuHikari("suikou");
   if (!dete) kesuHikari("sagasu");
   if (mae === "koe" || dete === "koe") koeHiku(dete === "koe");
@@ -238,6 +239,7 @@ function miseruErabi() {
   koeErabi();
   if (dete === "shiki") shikiErabi();
   if (dete === "chuu") chuuErabi();
+  if (dete === "hyou") hyouErabi();
   if (dete !== "tsukeru") { kesuHikari("eranda"); return; }
   const { a, b } = kami.sel;
   const d = g.dan[a.p];
@@ -352,7 +354,7 @@ function chuuHiku() { chuuErabi(); chuuRetsu(); }
 function chuuIreru(ji) {
   const { a, b } = kami.sel, iu = (t) => { $("chuu-note").textContent = t; };
   if (!ji.s.length) return iu(ran("h-go") && !ran("h-goyomi") ? "索引の讀みを入れて下さい（竝べる順に使ふ）" : "文が空か、長過ぎる");
-  if (K.betsugyou(g.dan[b.p])) return iu("別行の式には付けられない。前か後の文に付けて下さい");
+  if (K.betsugyou(g.dan[b.p]) || K.hyouDan(g.dan[b.p])) return iu("別行の式や表には付けられない。前か後の文に付けて下さい");
   iu("");
   const era = chuuEra && chuuEra.t === ji.s[0].t, r = K.okikaheru(g.dan, era ? a : b, b, [ji]);
   kaeru(r.dan, r.caret);
@@ -361,6 +363,34 @@ function chuuIreru(ji) {
 }
 $("chuu-ireru").onclick = () => chuuIreru(K.chuuji(A.ranChuu(ran("h-chuu"))));
 $("saku-ireru").onclick = () => chuuIreru(K.sakuinji(ran("h-go"), ran("h-goyomi")));
+
+// ── 表 ──
+let hyouEra = -1;
+/** 紙の表の段に居れば、欄に出して直す */
+function hyouErabi() {
+  const { a, b } = kami.sel, d = g.dan[a.p], x = d && a.p === b.p && K.hyouDan(d) ? d.s[0] : null;
+  const p = x ? a.p : -1;
+  if (p !== hyouEra || x) {
+    if (document.activeElement !== $("h-hyou") && (x || hyouEra >= 0)) $("h-hyou").textContent = x ? A.hyouRan(x.x) : "";
+    if (document.activeElement !== $("h-hyoudai") && (x || hyouEra >= 0)) $("h-hyoudai").textContent = x ? d.y || "" : "";
+    if (x) $("hyou-atama").setAttribute("aria-pressed", String(x.a));
+  }
+  hyouEra = p;
+  $("hyou-ireru").textContent = x ? "直す" : "入れる";
+}
+$("hyou-atama").onclick = () => $("hyou-atama").setAttribute("aria-pressed", String($("hyou-atama").getAttribute("aria-pressed") !== "true"));
+$("hyou-ireru").onclick = () => {
+  const x = A.ranHyou($("h-hyou").innerText), ji = K.hyouji(x, $("hyou-atama").getAttribute("aria-pressed") === "true"), y = ran("h-hyoudai");
+  if (!ji.s.length) { $("hyou-note").textContent = x.length ? `大き過ぎる（${kansuu(K.HYOU.gyou)}行・${kansuu(K.HYOU.retsu)}列まで）` : "表が空"; return; }
+  $("hyou-note").textContent = "";
+  const { a, b } = kami.sel, d = g.dan[a.p];
+  if (hyouEra >= 0) { kaeru(g.dan.with(hyouEra, K.dan(ji.m, ji.s, { ...g.dan[hyouEra], y })), { p: hyouEra, o: 0 }); hyouErabi(); return; }
+  // 前後の文から切り離して一段に。後ろに書き續ける段を必ず殘す
+  const z = !!(d.r || d.z), r = K.okikaheru(g.dan, a, b, [...(a.o ? [K.dan("")] : []), K.dan(ji.m, ji.s, { z, y }), K.dan("", [], { z })]);
+  kaeru(r.dan, r.caret);
+  $("h-hyou").textContent = $("h-hyoudai").textContent = "";
+  hyouErabi();
+};
 
 function shikiIreru(betsu) {
   const x = shikiBun();
@@ -511,7 +541,7 @@ $("suru").onclick = suru;
 // ── 筆 ── 矢立の變換と硝子の鍵盤（web 版の部品）。書記の Mac で web 版を組んで在れば載る
 let fude = null, fuderu = false;
 const HIKAE_FUDE = "yatate/genkou/fude";
-const ENTER = { dai: () => $("kami").focus(), "h-nani": () => susumu(1), "h-to": () => $("kaeru").click(), "h-saku": () => $("h-saku").blur(), "h-mei": () => $("h-mei").blur(),
+const ENTER = { dai: () => $("kami").focus(), "h-nani": () => susumu(1), "h-to": () => $("kaeru").click(), "h-saku": () => $("h-saku").blur(), "h-mei": () => $("h-mei").blur(), "h-hyou": undefined, "h-hyoudai": () => $("hyou-ireru").click(), "h-goyomi": () => $("saku-ireru").click(), "h-chuu": () => $("chuu-ireru").click(), "h-go": () => $("h-goyomi").focus(),
   "h-rubi": () => document.querySelector('[data-tsuke="rubi"]').click(), "h-hidari": () => document.querySelector('[data-tsuke="hidari"]').click() };
 /** 打ちかけを確定してから、頁の働きをする（紙の打ちかけは原稿の形に入つてゐないため） */
 const kimeru = () => { if (fude && fuderu) fude.commit(); };
@@ -788,12 +818,12 @@ $("file").onchange = async () => {
 /** 段の s〜e の文。式は TeX、參照は今の名に開く */
 const hirakuBun = (d, na = T.banme(g.dan, g.han).na, s = 0, e = d.m.length) => d.m.slice(s, e).replace(/\ufffc/g, (_, o) => {
   const x = d.s.find((y) => y.s === s + o && K.FUSHI.has(y.t));
-  return !x || x.t === "sakuin" ? "" : x.t === "chuu" ? `（註: ${hirakuBun(A.chuuBun(x.y), na)}）` : x.t === "shiki" ? "$" + x.x + "$" : na.get(x.k) || "（參照先無し）";
+  return !x || x.t === "sakuin" ? "" : x.t === "hyou" ? x.x.map((r) => r.map((c) => hirakuBun(A.chuuBun(c), na)).join("\t")).join("\n") : x.t === "chuu" ? `（註: ${hirakuBun(A.chuuBun(x.y), na)}）` : x.t === "shiki" ? "$" + x.x + "$" : na.get(x.k) || "（參照先無し）";
 });
 /** 印を除いた文。定理の頭には今の番號を書く */
 function honbun() {
   const b = T.banme(g.dan, g.han);
-  return g.dan.map((d, p) => (b.dan[p].mei ? b.dan[p].mei + "　" : "") + hirakuBun(d, b.na) + (b.dan[p].ban ? "　" + b.dan[p].ban : "")).join("\n") + "\n";
+  return g.dan.map((d, p) => (b.dan[p].mei ? b.dan[p].mei + (K.hyouDan(d) ? "\n" : "　") : "") + hirakuBun(d, b.na) + (b.dan[p].ban ? "　" + b.dan[p].ban : "")).join("\n") + "\n";
 }
 for (const b of document.querySelectorAll("[data-dasu]")) b.onclick = () => {
   const k = b.dataset.dasu;

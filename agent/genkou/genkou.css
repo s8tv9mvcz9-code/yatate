@@ -114,6 +114,18 @@ body[data-kei="masu"] :is(#kami, #suri .han) { --masu: color-mix(in srgb, var(--
 .chuu { font-size: .55em; line-height: 0; vertical-align: super; white-space: nowrap; }
 #kami .sakuin::before { content: "索"; position: absolute; margin-block-start: -.9em; margin-inline-start: -1em; font-size: .45em; line-height: 1; color: var(--shu); cursor: pointer; }
 #suri .sakuin { display: none; }
+/* 表 — 縱書きの格子。行は右から左へ、升は上から下へ。罫は場所を取らず、行の幅は送りの整數倍の儘にする */
+p.hyoudan .hyou { display: block; position: relative; z-index: 1; text-indent: 0; }
+.hyou.mama { color: var(--shu); }
+.koushi { display: grid; grid-template-columns: repeat(var(--retsu), auto); justify-content: center; column-gap: 1em; }
+.hgyou { display: contents; }
+.masu { display: block; position: relative; min-inline-size: 1em; min-block-size: var(--okuri); line-height: var(--okuri); overflow-wrap: anywhere; }
+.atama > .masu { font-weight: 600; }
+.masu::before, .masu::after { content: none; position: absolute; inset-inline: -.5em; block-size: 0; border-block-start: 1px solid currentColor; }
+.hajime > .masu::before, .futatabi > .masu::before { content: ""; inset-block-start: 0; }
+.atama > .masu::after, .shimai > .masu::after { content: ""; inset-block-end: 0; }
+.hajime > .masu::before, .shimai > .masu::after { border-block-start-width: 1.6px; }
+:is(#kami, #suri) p.hyoudan[data-mei]:not(.tsuzuki)::before { display: block; text-align: center; margin-inline-end: 0; }
 #suri p.chuumei, #suri p.sakuingyou { font-weight: 600; } #suri p.chuudan, #suri p.sakuingo { padding-inline-start: 1em; }
 .ProseMirror-selectednode { background: light-dark(rgba(22, 94, 131, .22), rgba(127, 178, 214, .3)); }
 img.ProseMirror-separator { display: inline !important; border: none !important; margin: 0 !important; width: 0 !important; height: 0 !important; }
@@ -178,6 +190,7 @@ body[data-kunten="0"] .kt.tate { background: none; padding: 0; }
 #shiki-shitami:empty { display: none; }
 #koe-tochu { margin: 0; font: 17px/1.8 var(--mincho); color: var(--usu); max-inline-size: 26em; }
 #koe-tochu:empty { display: none; }
+#h-hyou { white-space: pre-wrap; overflow: auto; inline-size: 16em; max-inline-size: 100%; min-block-size: 8em; max-block-size: 16em; }
 #h-koe { white-space: pre-wrap; overflow: auto; inline-size: 16em; max-inline-size: 100%; min-block-size: 4.6em; max-block-size: 9em; }
 #hikidashi #koe-kouho button { font: 17px/1.4 var(--mincho); min-block-size: 2.4em; }
 #suikou-retsu { display: flex; flex-direction: column; gap: .5em; }

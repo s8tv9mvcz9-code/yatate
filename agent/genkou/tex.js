@@ -2,7 +2,7 @@
 //
 // 式は書き手の書いた TeX の儘出す（縱組みの字の竝びからは起こさない）。番號は紙と同じく、
 // 定理の類を通して數へる環境に任せ、參照は \ref にする。
-import { FUSHI, SHIKI, betsugyou } from "./katachi.js";
+import { FUSHI, SHIKI, betsugyou, hyouDan } from "./katachi.js";
 import { RUI, banme } from "./teiri.js";
 import { kumu } from "./shiki.js";
 import { chuuBun } from "./aozora.js";
@@ -69,7 +69,7 @@ export function texni(g) {
   // 參照の書き方。番號の無い見出しは、文で指す
   for (const x of b.retsu) if (x.i) {
     const d = g.dan[x.p];
-    na.set(x.i, d.r ? `${RUI[d.r].na}\\ref{${x.i}}` : d.h ? (furu ? `\\ref{${x.i}}` : nigasu(x.na)) : `式\\eqref{${x.i}}`);
+    na.set(x.i, d.r ? `${RUI[d.r].na}\\ref{${x.i}}` : hyouDan(d) ? `表\\ref{${x.i}}` : d.h ? (furu ? `\\ref{${x.i}}` : nigasu(x.na)) : `式\\eqref{${x.i}}`);
   }
   let ima = "";
   const tojiru = () => { if (ima) out.push(`\\end{${ima}}`, ""); ima = ""; };
@@ -88,6 +88,15 @@ export function texni(g) {
       out.push(d.i && !d.r ? `\\begin{equation}\\label{${d.i}} ${shiki(x)} \\end{equation}` : `\\[ ${shiki(x)} \\]`, "");
       return;
     }
+    if (hyouDan(d)) {
+      const { x, a } = d.s.find((y) => y.t === "hyou"), n = x[0].length;
+      // 長い升は折り返す。全角四十字ほどの行を、列の一番長い升で分ける
+      const nagai = x[0].map((_, i) => Math.max(...x.map((r) => chuuBun(r[i]).m.length), 1)), kei = nagai.reduce((p, q) => p + q, 0);
+      const retsu = kei + 2 * n > 38 ? nagai.map((k) => `p{${Math.max(0.05, (k / kei) * (0.94 - 0.025 * n)).toFixed(3)}\\linewidth}`).join("") : "l".repeat(n);
+      out.push("\\begin{table}[ht]", "\\centering", `\\caption{${nigasu(d.y || "")}}${d.i ? `\\label{${d.i}}` : ""}`, `\\begin{tabular}{${retsu}}`, "\\hline",
+        ...x.map((r, k) => r.map((c) => bun(chuuBun(c), na, g.han.rubi === "sou", tsukau)).join(" & ") + " \\\\" + (a && !k && x.length > 1 ? " \\hline" : "")), "\\hline", "\\end{tabular}", "\\end{table}", "");
+      return;
+    }
     const t = bun(d, na, g.han.rubi === "sou", tsukau);
     const soe = d.h && d.s.some((x) => x.t === "chuu" || x.t === "sakuin") ? `[{${bun(d, na, g.han.rubi === "sou", tsukau, true)}}]` : "";
     if (d.h) out.push(`\\${["", "section", "subsection", "subsubsection"][d.h]}${soe}{${t}}${d.i && furu ? `\\label{${d.i}}` : ""}`, "");
@@ -97,7 +106,7 @@ export function texni(g) {
   });
   tojiru();
   const rui = Object.keys(RUI).filter((r) => RUI[r].kazu && g.dan.some((d) => d.r === r)), hajime = rui[0];
-  const cd = g.dan.some((d) => d.s.some((x) => (x.t === "shiki" ? [x] : x.t === "chuu" ? chuuBun(x.y).s.filter((y) => y.t === "shiki") : []).some((y) => kumu(y.x).zu)));
+  const cd = g.dan.some((d) => d.s.some((x) => (x.t === "shiki" ? [x] : x.t === "chuu" ? chuuBun(x.y).s.filter((y) => y.t === "shiki") : x.t === "hyou" ? x.x.flat().flatMap((c) => chuuBun(c).s.filter((y) => y.t === "shiki")) : []).some((y) => kumu(y.x).zu)));
   return ["% 矢立の書き出し。lualatex で組む（番號と參照が落ち着くまで二度）",
     "\\documentclass{ltjsarticle}", `\\usepackage{amsmath,amssymb,amsthm${cd ? ",amscd" : ""}}`,
     ...Object.entries(MACRO).filter(([k]) => tsukau.has(k)).map(([, v]) => v),

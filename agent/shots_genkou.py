@@ -499,6 +499,42 @@ CHUU = r"""async () => {
 }""" % "此の節では寫しの核と像を調べ、部分群に成る事を確かめてから、五項補題を使つて同型を示す。"
 
 
+# 表 — 引出しから入れて直し、參照で指し、一頁に收まらなければ行の間で分けて見出しを繰り返す
+HYOU = r"""async () => {
+  const G = window.genkou, o = [], neru = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (i) => document.getElementById(i), k = $('kami'), su = $('suri');
+  const eq = (na, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) o.push(na + ' ' + JSON.stringify(a) + ' ≠ ' + JSON.stringify(b)); };
+  const osu = (s) => document.querySelector(s).click(), nose = (gs) => G.kaeru(gs.map((x) => G.yomuDan(x)), { p: 0, o: 0 });
+  nose(['前後']); osu('[data-hiku="hyou"]');
+  G.kami.erabu({ p: 0, o: 1 }); await neru(60);
+  $('h-hyou').textContent = '名｜式\n核｜$\\frac{イ}{ロ}$\n長い升｜寫しの核は部分群であり、環の寫しなら兩側の理想子に成る'; $('h-hyoudai').textContent = '例'; $('hyou-ireru').click(); await neru(60);
+  eq('切り離して入る', [G.g.dan.map((d) => d.m), k.children[1].dataset.mei], [['前', '\ufffc', '後'], '表一　例']);
+  const masu = [...k.querySelectorAll('.masu')], w = (e) => e.getBoundingClientRect();
+  eq('升', [masu.length, masu[0].textContent, k.querySelectorAll('.masu .wh svg').length], [6, '名', 1]);
+  if (!(w(masu[0]).left >= w(masu[2]).right - 1 && w(masu[1]).top >= w(masu[0]).bottom - 1)) o.push('行は右から左へ、升は上から下へ竝ぶ筈');
+  const okuri = parseFloat(getComputedStyle(k).lineHeight), n = w(k.children[1]).width / okuri;
+  if (Math.abs(n - Math.round(n)) > 0.03) o.push('表の幅が行の送りの整數倍でない ' + n.toFixed(2));
+  if (w(k.querySelector('.koushi')).bottom > w(k).bottom + 1) o.push('表が紙から出る');
+  G.kami.erabu({ p: 1, o: 0 }, { p: 1, o: 1 }); await neru(60);
+  eq('選べば欄に出る', [$('h-hyou').textContent.split('\n').length, $('h-hyoudai').textContent], [3, '例']);
+  $('h-hyou').textContent = 'い｜ろ'; $('hyou-ireru').click(); await neru(60);
+  eq('直す', [G.g.dan.length, G.g.dan[1].s[0].x, G.g.dan[1].y], [3, [['い', 'ろ']], '例']);
+  osu('#hikidashi section:not([hidden]) .tojiru'); osu('[data-hiku="shiki"]');
+  G.kami.erabu({ p: 2, o: 1 }); [...$('sanshou-retsu').querySelectorAll('button')].pop().click();
+  eq('參照', k.querySelector('.sanshou').textContent, '表一');
+  osu('#hikidashi section:not([hidden]) .tojiru');
+  // 長い表
+  const gyou = Array.from({ length: 24 }, (_, i) => `「第${i + 1}」「値${i + 1}」`).join('／');
+  G.noseru({ dai: '表', dan: ['前の文。', `［＃表題「長い表」］［＃見出し付きの表「名」「値」／${gyou}］`, '後の文。'].map((x) => G.yomuDan(x)) }, null, 0);
+  await neru(100); G.shitami(true); await neru(150);
+  const hen = [...su.querySelectorAll('p.hyoudan')];
+  eq('分けた表', [hen.length > 2, hen.every((p) => p.querySelector('.atama .masu').textContent === '名'), [...su.querySelectorAll('.hgyou:not(.atama)')].map((g) => g.firstChild.textContent).join()], [true, true, Array.from({ length: 24 }, (_, i) => '第' + (i + 1)).join()]);
+  eq('前の頁の殘りから始まる', su.querySelector('.han').querySelectorAll('.hgyou').length, G.g.han.gyou - 2);
+  for (const h of su.querySelectorAll('.han')) { const b = w(h); for (const m of h.querySelectorAll('.masu')) if (w(m).left < b.left - 1 || w(m).right > b.right + 1) { o.push('升が頁から出る'); break; } }
+  G.shitami(false);
+  return o;
+}"""
+
+
 def toru(page, michi):
     page.screenshot(path=str(michi))
     # 成果物を取りに行けない所からも見られるやう、名の合ふ繪は小さくして記錄（log）にも出す
@@ -739,6 +775,10 @@ def tamesu(page, base, kind, tag, out, bad):
         bad += [f"{tag} 註の刷り（{taisai}）: {b}" for b in m["bad"]]
         r = page.evaluate("() => [[...document.querySelectorAll('#suri .chuudan')].map((e) => e.textContent.slice(0, 7)), [...document.querySelectorAll('#suri .sakuingyou')].map((e) => e.textContent), [...document.querySelectorAll('#suri .sakuingo')].map((e) => e.textContent.split('　')[1].split('・').length), document.querySelectorAll('#suri .chuudan .wh').length]")
         must(m["kireta"] > 0 and r[0] == ["（註一）　中程", "（註二）　終り", "（註一）　番號"] and r[1] == ["か", "さ", "や"] and len(r[2]) == 3 and r[2][0] >= 2 and r[3] > 0, f"註と索引の頁（{taisai}） {m['kireta']} {r}")
+    page.evaluate("() => window.genkou.shitami(false)")
+    bad += [f"{tag} 表: {b}" for b in page.evaluate(HYOU)]
+    page.evaluate("() => window.genkou.shitami(true)")
+    toru(page, out / f"{tag}-g4-hyou.png")
     page.evaluate("(g) => { window.genkou.shitami(false); window.genkou.noseru(g, null, 0); }", moto)
     page.wait_for_timeout(150)
     page.evaluate(NOSERU, ["甲［＃数式「イ=ロ」］乙", "丙丁戊"])

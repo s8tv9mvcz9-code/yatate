@@ -4,7 +4,7 @@
 // 參照は番號でなく段の id を指す。指す段が消えれば、默つて古い番號を殘さずに、切れてゐると見せる。
 //   段の r … 種類 ／ i … id ／ y … 呼び名（五項補題） ／ z … 上の定理の續きの段
 import { suuji } from "./shiki.js";
-import { betsugyou } from "./katachi.js";
+import { betsugyou, hyouDan } from "./katachi.js";
 
 /** 種類。kazu が在れば番號を振る（定理・補題・定義…は通し番號） */
 export const RUI = {
@@ -26,7 +26,7 @@ export const SHOU = ["", "章", "節", "項"];
 export function banme(dans, han) {
   const na0 = new Map(), retsu = [], out = [], chuu = [], sakuin = [];
   const furu = !!han && han.midashi === "ban", shou = [0, 0, 0, 0];
-  let n = 0, sn = 0, cn = 0, hajime = 0, ima = "";
+  let n = 0, sn = 0, cn = 0, hn = 0, hajime = 0, ima = "";
   const shimeru = (p) => { for (; hajime < chuu.length; hajime++) chuu[hajime].ato = p; };
   dans.forEach((d, p) => {
     const x = { mei: "", naka: false, owari: false, ban: "" };
@@ -47,6 +47,10 @@ export function banme(dans, han) {
     } else if (!d.r && d.i && betsugyou(d)) {
       x.ban = `（${suuji(String(++sn))}）`;
       sasu("式" + x.ban, "式" + x.ban);
+    } else if (!d.r && hyouDan(d)) {
+      const na = "表" + suuji(String(++hn));
+      x.mei = na + (d.y ? "　" + d.y : "");
+      sasu(na, x.mei);
     }
     if (d.h === 1 && !d.r) { shimeru(p - 1); cn = 0; }
     for (const y of d.s) {

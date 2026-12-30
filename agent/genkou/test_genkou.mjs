@@ -180,4 +180,19 @@ assert.equal(K.kiyomeru(null).dan.length, 1);
   assert.deepEqual(r.map((x) => [x.gyou, x.go.map((v) => v.g + v.basho)]), [["か", ["核1,3", "ガロア2", "圈5"]], ["さ", ["像1"]], ["わ", ["居る4"]]]);
 }
 
+// 表 — 書式の往復・題と番號・欄
+{
+  const x = [["甲", "乙「丙」"], ["「丁」", ""], ["［＃数式「\\frac{イ}{ロ}」］", "戊／己"]], t = K.dan(K.SHIKI, [{ t: "hyou", s: 0, x, a: true }], { i: "a1", y: "例" });
+  assert.deepEqual([t.y, t.i, K.hyouDan(t)], ["例", "a1", true]);
+  assert.deepEqual(A.yomuDan(A.kakuDan(t)), t);
+  for (const c of ["」", "「」「」", "」／「", "」＼］", "］", "／", "」＼／"]) for (const a of [true, false]) assert.deepEqual(A.yomuDan(A.kakuDan(K.hyouji([[c, c], ["", c]], a))), K.hyouji([[c, c], ["", c]], a), c);
+  assert.deepEqual(A.yomuDan("［＃表「甲」「乙」／「丙」］").s[0].x, [["甲", "乙"], ["丙", ""]]);
+  assert.equal(A.yomuDan("［＃表］").m, "［＃表］");
+  assert.deepEqual(A.ranHyou(A.hyouRan(x)), x);
+  assert.deepEqual(A.ranHyou("い\tろ\n\nは｜$x$｜＼｜"), [["い", "ろ", ""], ["は", "［＃数式「x」］", "｜"]]);
+  assert.deepEqual(K.hyouji([[]]).s, []); assert.deepEqual(K.hyouji([["a"], ["b", "c"]]).s, []); assert.deepEqual(K.hyouji([["", " "]]).s, []);
+  const b = T.banme([t, K.dan("間"), { ...t, i: "b2", y: undefined }], K.HANMEN);
+  assert.deepEqual([b.dan.map((d) => d.mei), [...b.na]], [["表一　例", "", "表二"], [["a1", "表一"], ["b2", "表二"]]]);
+}
+
 console.log("原稿の形の試験: 全て通つた");
