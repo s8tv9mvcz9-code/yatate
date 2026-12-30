@@ -4,7 +4,6 @@
 // 定理の類を通して數へる環境に任せ、參照は \ref にする。
 import { FUSHI, SHIKI, betsugyou, hyouDan, sashieDan } from "./katachi.js";
 import { RUI, banme } from "./teiri.js";
-import { kumu } from "./shiki.js";
 import { chuuBun } from "./aozora.js";
 
 const NIGE = { "\\": "\\textbackslash{}", "{": "\\{", "}": "\\}", "$": "\\$", "&": "\\&", "#": "\\#", "%": "\\%", "_": "\\_",
@@ -120,9 +119,9 @@ export function texni(g) {
   });
   tojiru();
   const rui = Object.keys(RUI).filter((r) => RUI[r].kazu && g.dan.some((d) => d.r === r)), hajime = rui[0];
-  const cd = g.dan.some((d) => d.s.some((x) => (x.t === "shiki" ? [x] : x.t === "chuu" ? chuuBun(x.y).s.filter((y) => y.t === "shiki") : x.t === "hyou" ? x.x.flat().flatMap((c) => chuuBun(c).s.filter((y) => y.t === "shiki")) : []).some((y) => kumu(y.x).zu)));
+  const kankyou = (na) => g.dan.some((d) => d.s.some((x) => (x.t === "shiki" ? [x] : x.t === "chuu" ? chuuBun(x.y).s.filter((y) => y.t === "shiki") : x.t === "hyou" ? x.x.flat().flatMap((c) => chuuBun(c).s.filter((y) => y.t === "shiki")) : []).some((y) => y.x.includes(`\\begin{${na}}`))));
   return ["% 矢立の書き出し。lualatex で組む（番號と參照が落ち着くまで二度）",
-    "\\documentclass{ltjsarticle}", `\\usepackage{amsmath,amssymb,amsthm${cd ? ",amscd" : ""}}`,
+    "\\documentclass{ltjsarticle}", `\\usepackage{amsmath,amssymb,amsthm${kankyou("CD") ? ",amscd" : ""}}`, ...(kankyou("tikzcd") ? ["\\usepackage{tikz-cd}"] : []),
     ...Object.entries(MACRO).filter(([k]) => tsukau.has(k)).map(([, v]) => v),
     "\\setlength{\\parindent}{0pt}", "\\theoremstyle{definition}",
     ...rui.map((r) => (r === hajime ? `\\newtheorem{${r}}{${RUI[r].na}}` : `\\newtheorem{${r}}[${hajime}]{${RUI[r].na}}`)),

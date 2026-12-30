@@ -452,6 +452,29 @@ KATACHI = r"""() => {
   return [...new Set(o)].slice(0, 6);
 }"""
 
+# 枠の無い行列と、斜めの矢の圖式（tikzcd）。圖も字も自分の枠と紙から出ない
+YAZU = [
+    r"別行の枠の無い行列と、文の中の［＃数式「\begin{matrix}イ&ロ\end{matrix}」］。",
+    r"［＃数式「リ=\begin{matrix}イ_{11}&\cdots&イ_{1ル}\\\vdots&\ddots&\vdots\\イ_{ヲ1}&\cdots&イ_{ヲル}\end{matrix}+ヌ」］",
+    r"［＃数式「\begin{pmatrix}\begin{matrix}イ&ロ\\ハ&ニ\end{matrix}&0\\0&\begin{matrix}ホ&ヘ\\ト&チ\end{matrix}\end{pmatrix}」］",
+    "三角の圖式。",
+    r"""［＃数式「\begin{tikzcd} イ \arrow[r,"ヘ"] \arrow[rd,"チ"'] & ロ \arrow[d,"ト"] \\ & ハ \end{tikzcd}」］""",
+    r"""［＃数式「\begin{tikzcd} ヨ \arrow[rrd,"ヘ"] \arrow[rdd,"ト"'] \arrow[rd,dashed,"\varphi"] \\ & イ \arrow[r,hook] \arrow[d,two heads] & ロ \arrow[d,"ヌ"] \\ & ハ \arrow[r,"リ"'] & ニ \end{tikzcd}」］""",
+    r"""［＃数式「\begin{tikzcd} & イ \arrow[ld] \arrow[rr] \arrow[dd] && ロ \arrow[ld] \arrow[dd] \\ ハ \arrow[rr] \arrow[dd] && ニ \arrow[dd] \\ & ホ \arrow[ld] \arrow[rr] && ヘ \arrow[ld] \\ ト \arrow[rr] && チ \end{tikzcd}」］""",
+    "圖の後の文。",
+]
+YAZU_MIRU = r"""() => {
+  const k = document.getElementById("kami"), okuri = parseFloat(getComputedStyle(k).lineHeight), kb = k.getBoundingClientRect(), o = [];
+  if (k.querySelector(".mama")) o.push("組めない式 " + k.querySelector(".mama").title);
+  [...k.children].forEach((p, i) => { const n = p.getBoundingClientRect().width / okuri; if (Math.abs(n - Math.round(n)) > 0.03) o.push(`${i + 1}段の幅 ${n.toFixed(2)}`); });
+  for (const s of k.querySelectorAll(".shiki svg")) {
+    const b = s.getBoundingClientRect();
+    if (b.top < kb.top - 1 || b.bottom > kb.bottom + 1) o.push("圖が紙から出る " + s.getAttribute("aria-label"));
+    for (const e of s.children) { const c = e.getBoundingClientRect(); if (c.left < b.left - 3 || c.right > b.right + 3 || c.top < b.top - 4 || c.bottom > b.bottom + 4) { o.push(`「${e.textContent || "線"}」が圖の枠から出る ${s.getAttribute("aria-label")}`); break; } }
+  }
+  return o.slice(0, 6);
+}"""
+
 # 式を押して選び、切り取つて貼る。式だけを選んだ時は、寫しの中身が段でなく式の節になる（紙の上の選び方では通らない道）
 KIRIHARI = r"""() => {
   const G = window.genkou, v = G.kami.view, c = new DataTransfer(), nage = (na) => v.dom.dispatchEvent(new ClipboardEvent(na, { clipboardData: c, bubbles: true, cancelable: true }));
@@ -868,6 +891,25 @@ def tamesu(page, base, kind, tag, out, bad):
             page.wait_for_timeout(150)
             toru(page, out / f"{tag}-g11-wa-suru.png")
     page.evaluate("() => { Object.assign(window.genkou.g.han, { jizume: 20, gyou: 10 }); window.genkou.shitami(false); }")
+
+    # 枠の無い行列と斜めの矢
+    page.evaluate(NOSERU, YAZU)
+    page.wait_for_timeout(150)
+    bad += [f"{tag} 斜めの矢: {b}" for b in page.evaluate(HAKARU)["bad"] + page.evaluate(YAZU_MIRU)]
+    page.evaluate("() => { document.getElementById('tsukue').scrollLeft = 0; getSelection().removeAllRanges(); }")
+    toru(page, out / f"{tag}-g12-yazu.png")
+    page.evaluate("() => { document.getElementById('tsukue').scrollLeft = -99999; }")
+    toru(page, out / f"{tag}-g12-yazu2.png")
+    for ji, gyou in ((14, 8), (20, 10)):
+        page.evaluate("([jizume, gyou]) => { Object.assign(window.genkou.g.han, { jizume, gyou }); window.genkou.shitami(true); }", [ji, gyou])
+        bad += [f"{tag} 斜めの矢を刷る {ji}×{gyou}: {b}" for b in page.evaluate(SURI)["bad"]]
+    page.wait_for_timeout(150)
+    toru(page, out / f"{tag}-g13-yazu-suru.png")
+    if kind == "chromium":
+        page.emulate_media(color_scheme="light")
+        (out / f"{tag}-g13.pdf").write_bytes(page.pdf(prefer_css_page_size=True, print_background=False))
+        page.emulate_media(color_scheme="dark" if tag.endswith("dark") else "light")
+    page.evaluate("() => window.genkou.shitami(false)")
 
     # 刷る — 紙と字詰を替へても、字が落ちず、行が溢れず、印が殘る
     page.evaluate("() => { window.genkou.g.saku = '清少納言'; }")

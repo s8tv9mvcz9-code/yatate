@@ -5,6 +5,7 @@
 // 和の記法（wa.js）は形なので、別行も文の中も SVG で描く。
 import { kumu } from "./shiki.js";
 import { kumuWa, hiraku, nekasu } from "./wa.js";
+import { FUDA, TATE, okuZu } from "./yazu.js";
 
 const el = (na, cls, bun) => { const e = document.createElement(na); if (cls) e.className = cls; if (bun) e.textContent = bun; return e; };
 const svg = (na, o) => { const e = document.createElementNS(document.getElementById("gyobi").content.querySelector("svg").namespaceURI, na); for (const [k, v] of Object.entries(o)) e.setAttribute(k, typeof v === "number" ? +v.toFixed(2) : v); return e; };
@@ -49,9 +50,8 @@ const NEKASU = /[（）［］｛｝…ー]/;       // 縱では寢かせる約�
 /** 字の竝びの丈（字の幾つ分か）。和の記法は箱 { h, l, r, d } で來る */
 const take = (ji) => (ji.d ? ji.h : ji.reduce((n, x) => n + 1 + aki(x), 0));
 const aru = (ji) => (ji.d ? ji.h > 0 : ji.length > 0);
-/** 軸から左右へ要る幅（矢の端の爲） */
-const hidariHaba = (ji) => (ji.d ? ji.l + 0.2 : ji.some((z) => z.k) ? 1.05 : 0.7);
-const migiHaba = (ji) => (ji.d ? ji.r + 0.2 : ji.some((z) => waki(z).owari) ? 1.15 : 0.7);
+/** 軸から左右へ要る幅と丈 */
+const hakoKa = (ji) => (ji.d ? ji : { l: ji.some((z) => z.k) ? 0.85 : 0.5, r: ji.some((z) => waki(z).owari) ? 0.95 : 0.5, h: take(ji) });
 const LSEN = 0.036;                     // 小さく組んだ形でも、線は此より細くしない
 /** 箱を、軸 x・上 y から描く */
 function hako(g, b, x, y, o = 1) {
@@ -85,56 +85,44 @@ function tateji(g, ji, x, y, o = 1) {
     y += (1 + aki(z)) * o;
   }
 }
-const FUDA = 0.7;                       // 矢の札の字の大きさ
-/** 圖の寸法と、升目の場所（字の幾つ分か）。畫面が無くても數へられる */
-export function zunoKata(zu) {
-  const TATE = ["shita", "ue", "tatehitoshi"];
-  const ten = (g, d) => zu.ten.find((t) => t.g === g && t.d === d);
+/** 圖の寸法と、線と札の場所（字の幾つ分か）。畫面が無くても數へられる。置けない圖なら oku は null */
+export function zunoKata(zu, nobi = 0) {
   // 行の眞中から上と下へ要る丈。橫の矢の札は片側にだけ付く事が多いので、別々に數へる
   const take2 = (d, k) => Math.max(0.5, ...zu.ten.filter((t) => t.d === d).map((t) => take(t.ji) / 2),
-    ...zu.ya.filter((y) => y.d === d && !TATE.includes(y.muki)).map((y) => (aru(y[k]) ? take(y[k]) * FUDA + 0.25 : 0)));
+    ...zu.ya.filter((y) => y.d === d && /^(?:hidari|migi)$/.test(y.muki)).map((y) => (aru(y[k]) ? take(y[k]) * FUDA + 0.25 : 0)));
   const ue = [], shita = [];
   for (let d = 0; d < zu.dan; d++) { ue.push(take2(d, "a")); shita.push(take2(d, "z")); }
-  const V = Array.from({ length: zu.dan - 1 }, (_, d) => Math.max(1.9, ...zu.ya.filter((y) => y.d === d && TATE.includes(y.muki)).map((y) => Math.max(take(y.a), take(y.z)) * FUDA + 0.9)));
+  const V = Array.from({ length: zu.dan - 1 }, (_, d) => nobi * 0.4 + Math.max(1.9, ...zu.ya.filter((y) => y.d === d && TATE.includes(y.muki)).map((y) => Math.max(take(y.a), take(y.z)) * FUDA + 0.9)));
   // 和の記法の頂點は左右に擴がるので、隣との間も其れだけ空ける
   const habas = zu.ten.filter((t) => t.ji.d).map((t) => t.ji.l + t.ji.r);
-  const OKU = Math.max(3.4, ...habas.map((x) => x + 1.7)), YOHAKU = Math.max(1.45, ...zu.ten.filter((t) => t.ji.d).map((t) => Math.max(t.ji.l, t.ji.r) + 0.3)), naka = [0.3 + ue[0]];          // 行の眞中
+  const OKU = nobi * 0.5 + Math.max(3.4, ...habas.map((x) => x + 1.7)), YOHAKU = Math.max(1.45, ...zu.ten.filter((t) => t.ji.d).map((t) => Math.max(t.ji.l, t.ji.r) + 0.3)), naka = [0.3 + ue[0]];          // 行の眞中
   for (let d = 1; d < zu.dan; d++) naka.push(naka[d - 1] + shita[d - 1] + V[d - 1] + ue[d]);
   const l = naka[zu.dan - 1] + shita[zu.dan - 1] + 0.3, gyou = Math.ceil(((zu.retsu - 1) * OKU + (zu.retsu > 1 || zu.ya.length ? 2 * YOHAKU : Math.max(OKURI, ...habas.map((x) => x + 0.6)))) / OKURI - 0.001);
   const w = gyou * OKURI, x0 = (g) => (w + (zu.retsu - 1) * OKU) / 2 - g * OKU;
-  return { TATE, ten, naka, l, w, gyou, x0 };
+  const oku = okuZu(zu, { x: x0, y: naka }, hakoKa);
+  return oku || nobi > 11 ? { oku, naka, l, w, gyou, x0 } : zunoKata(zu, nobi + 1);      // 札や矢が込み合へば、間を廣げて置き直す
+}
+/** 矢の線と、先・元の形。等しは二本線 */
+function yaEl({ x1, y1, x2, y2, sugata }) {
+  const L = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / L, uy = (y2 - y1) / L, aru = (k) => sugata.includes(k), out = [];
+  /** 進む向きに u、右手に v */
+  const P = (x, y, u, v) => `${((x + ux * u - uy * v) * U).toFixed(1)} ${((y + uy * u + ux * v) * U).toFixed(1)}`;
+  const hiku = (d, o = {}) => out.push(svg("path", { d, fill: "none", stroke: "currentColor", "stroke-width": SEN, ...o }));
+  if (aru("hitoshi")) { for (const v of [-0.1, 0.1]) hiku(`M${P(x1, y1, 0, v)}L${P(x2, y2, 0, v)}`); return out; }
+  hiku(`M${P(x1, y1, 0, 0)}L${P(x2, y2, 0, 0)}`, aru("ten") ? { "stroke-dasharray": "4 3" } : {});
+  const saki = (x, y, u) => hiku(`M${P(x, y, u - 0.32, 0.17)}L${P(x, y, u, 0)}L${P(x, y, u - 0.32, -0.17)}`, { "stroke-linejoin": "miter" });
+  if (!aru("sakinashi")) { saki(x2, y2, 0); if (aru("futasaki")) saki(x2, y2, -0.22); }
+  if (aru("o")) saki(x1, y1, 0.3);
+  for (const [k, v] of [["kagi", -1], ["kagiura", 1]]) if (aru(k)) hiku(`M${P(x1, y1, 0, 0)}C${P(x1, y1, -0.2, 0)} ${P(x1, y1, -0.2, 0.26 * v)} ${P(x1, y1, 0.04, 0.26 * v)}`);
+  return out;
 }
 export function zuEl(zu, na = "") {
-  const { TATE, ten, naka, l, w, gyou, x0 } = zunoKata(zu);
+  const { oku, l, w, gyou } = zunoKata(zu);
   const s = svg("svg", { viewBox: `0 0 ${(w * U).toFixed(1)} ${(l * U).toFixed(1)}`, role: "img", "aria-label": na });
   if (zu.ten.some((t) => t.ji.d)) s.append(shiro(0, gyou, 0, l));
-  const sen = (x1, y1, x2, y2) => s.append(svg("path", { d: `M${(x1 * U).toFixed(1)} ${(y1 * U).toFixed(1)}L${(x2 * U).toFixed(1)} ${(y2 * U).toFixed(1)}`, fill: "none", stroke: "currentColor", "stroke-width": SEN }));
-  const saki = (x, y, dx, dy) => {       // 矢の先
-    const a = 0.32, b = 0.17;
-    const P = (u, v) => `${((x + dx * u - dy * v) * U).toFixed(1)} ${((y + dy * u + dx * v) * U).toFixed(1)}`;
-    s.append(svg("path", { d: `M${P(-a, b)}L${P(0, 0)}L${P(-a, -b)}`, fill: "none", stroke: "currentColor", "stroke-width": SEN, "stroke-linejoin": "miter" }));
-  };
-  for (const t of zu.ten) tateji(s, t.ji, x0(t.g), naka[t.d] - take(t.ji) / 2);
-  for (const y of zu.ya) {
-    if (TATE.includes(y.muki)) {
-      const x = x0(y.g), a = ten(y.g, y.d), b = ten(y.g, y.d + 1);
-      const y1 = naka[y.d] + take(a.ji) / 2 + 0.22, y2 = naka[y.d + 1] - take(b.ji) / 2 - 0.22;
-      if (y.muki === "tatehitoshi") { sen(x - 0.1, y1, x - 0.1, y2); sen(x + 0.1, y1, x + 0.1, y2); }
-      else { sen(x, y1, x, y2); if (y.muki === "shita") saki(x, y2, 0, 1); else saki(x, y1, 0, -1); }
-      const m = (y1 + y2) / 2;
-      if (aru(y.a)) tateji(s, y.a, x + (y.a.d ? 0.16 + y.a.l * FUDA : 0.68), m - take(y.a) * FUDA / 2, FUDA);
-      if (aru(y.z)) tateji(s, y.z, x - (y.z.d ? 0.16 + y.z.r * FUDA : y.z.some((z) => waki(z).owari) ? 1.02 : 0.68), m - take(y.z) * FUDA / 2, FUDA);
-    } else {
-      const c = naka[y.d];
-      // 脇の小さな字に矢を掛けない
-      const x1 = x0(y.g) - hidariHaba(ten(y.g, y.d).ji), x2 = x0(y.g + 1) + migiHaba(ten(y.g + 1, y.d).ji);
-      if (y.muki === "yokohitoshi") { sen(x1, c - 0.1, x2, c - 0.1); sen(x1, c + 0.1, x2, c + 0.1); }
-      else { sen(x1, c, x2, c); if (y.muki === "hidari") saki(x2, c, -1, 0); else saki(x1, c, 1, 0); }
-      const m = (x1 + x2) / 2;
-      if (aru(y.a)) tateji(s, y.a, m, c - 0.14 - take(y.a) * FUDA, FUDA);
-      if (aru(y.z)) tateji(s, y.z, m, c + 0.14, FUDA);
-    }
-  }
+  for (const t of oku.ten) tateji(s, t.ji, t.x, t.b[1]);
+  for (const y of oku.sen) s.append(...yaEl(y));
+  for (const f of oku.fuda) tateji(s, f.ji, f.x, f.y, FUDA);
   return zuWaku(s, gyou, l);
 }
 function zuWaku(s, gyou, l) {
@@ -184,7 +172,9 @@ function hen1(b, na) {
 
 /** 式の要素の中身を（TeX から）描く。betsu は別行（圖式は別行でだけ描く）。hou は組み方（wa か kaeri）、nagasa は一行に使へる字の數 */
 export function kakuShiki(e, tex, betsu, { hou = "wa", nagasa = 20 } = {}) {
-  const r = hou === "kaeri" ? kumu(tex) : kumuWa(tex), bun = r.wa && !betsu && hairuKa(r.wa.bun, nagasa);
+  let r = hou === "kaeri" ? kumu(tex) : kumuWa(tex);
+  if (r.zu && betsu && !zunoKata(r.zu).oku) r = { mama: "未だ組めない: 矢や札が升目に掛かる圖式" };
+  const bun = r.wa && !betsu && hairuKa(r.wa.bun, nagasa);
   const mama = r.mama || (r.zu && !betsu);
   e.className = "shiki" + (mama ? " mama" : r.wa && !betsu && !bun ? " okuru" : "");
   e.title = r.mama || (mama ? "圖式は一つの段に獨りで置く" : "");

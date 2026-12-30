@@ -1,11 +1,14 @@
 // 和の記法の試驗 — 見本四十二式の讀み戻しと、違ふ式が同じ紙面にならない事。node agent/genkou/test_wa.mjs
 import assert from "node:assert/strict";
 import { kumuWa, haku, hiraku, hen, yomimodosu } from "./wa.js";
+import { kumu } from "./shiki.js";
+import { yomuZu } from "./yazu.js";
+import { zunoKata } from "./shikikami.js";
 import { MIHON, SHIKI42, oginau } from "./test_mihon.js";
 
 assert.equal(SHIKI42.length, 42);
 let tootta = 0, ogi = 0, hairu = 0;
-const mita = new Map();
+const mita = new Map(), mu = (g, k = "matrix") => `\\begin{${k}}${g}\\end{${k}}`;
 const chigau = (x) => {
   const r = kumuWa(x);
   assert.ok(r.wa, `${x}: ${r.mama}`);
@@ -31,17 +34,22 @@ for (const x of ["イ+(ロ+ハ)", "イ+ロ+ハ", "(イ+ロ)+ハ", "イ(ロハ)",
   "\\sqrt[3]{イ}", "\\sqrt[ヌ]{イ+ロ}", "\\sqrt[ヌ+1]{イ}", "3\\sqrt{イ}", "\\sqrt[3]{イ}^2", "\\sqrt{\\sqrt[3]{イ}}", "\\sqrt[3]{\\sqrt{イ}}",
   ...["pmatrix", "vmatrix"].flatMap((k) => ["イ&ロ\\\\ハ&ニ", "イ&ハ\\\\ロ&ニ", "イロ&ハ", "イ&ロハ", "イ\\\\ロ", "イ+ロ&-ハ\\\\0&\\frac{イ}{ロ}", "イ_{11}&\\cdots&イ_{1ル}\\\\\\vdots&\\ddots&\\vdots\\\\イ_{ヲ1}&\\cdots&イ_{ヲル}", "\\sum_{ヌ=1}^{ル}イ_ヌ&|ロ|^2"].map((g) => `\\begin{${k}}${g}\\end{${k}}`)),
   "\\begin{pmatrix}イ&ロ\\\\ハ&ニ\\end{pmatrix}^2", "\\begin{pmatrix}イ&ロ\\\\ハ&ニ\\end{pmatrix}\\begin{pmatrix}イ\\\\ロ\\end{pmatrix}=0", "\\begin{pmatrix}\\begin{pmatrix}イ&ロ\\end{pmatrix}&ハ\\\\ニ&ホ\\end{pmatrix}", "\\begin{pmatrix}イ\\end{pmatrix}",
+  // 枠の無い行列 — 一行・一列・入れ子・區分けの行列・平方根や分數の中
+  ...["イ&ロ\\\\ハ&ニ", "イ&ハ\\\\ロ&ニ", "イ&ロ", "イ\\\\ロ", "イロ\\\\ハ", "イ&ロハ", "イ+ロ&-ハ\\\\0&\\frac{イ}{ロ}", "イ_{11}&\\cdots\\\\\\vdots&\\ddots", "\\sum_{ヌ=1}^{ル}イ_ヌ&|ロ|^2\\\\1&イ^2"].flatMap((g) => [mu(g), "リ=" + mu(g) + "+ヌ", "(" + mu(g) + "+ヌ)^2", `\\sqrt{${mu(g)}}`, `\\frac{${mu(g)}}{ヌ}`]),
+  ...["pmatrix", "vmatrix", "matrix", "cases"].flatMap((k) => [mu("イ&ロ\\\\ハ&ニ"), mu("イ&ロ"), mu("イ\\\\ロ")].flatMap((a) => [`${a}&0\\\\0&1`, `イ&${a}`, `${a}\\\\ロ`, `\\frac{${a}}{ロ}&1`].map((g) => mu(g, k)))),
   "|イ|=\\begin{cases}イ&イ\\ge 0\\\\-イ&イ<0\\end{cases}", "ヘ(イ)=\\begin{cases}1&イ\\in ロ\\\\0&\\text{他}\\end{cases}", "\\begin{cases}イ+ロ=1\\\\イ-ロ=0\\end{cases}"]) chigau(x);
 assert.deepEqual(kumuWa("ト_4(イ)=チ_3(ハ)").wa.retsu[0], ["添", ["菱", "ト", false], [["數", "4"]], null]);
 assert.deepEqual(kumuWa("イ\\xrightarrow{\\sim}ロ").wa, kumuWa("イ\\xrightarrow{\\cong}ロ").wa, "矢の札の \\sim は同型");
 assert.deepEqual(kumuWa("((イ))+(\\sqrt{ロ})").wa, kumuWa("イ+\\sqrt{ロ}").wa, "意味の變はらない括弧は落とす");
-for (const x of ["a+イ", "甲乙+一", "イ+", "=イ", "\\foo", "", "\\int_0^1イ", "|イ", "イ|ロ", "\\begin{pmatrix}イ&\\\\ロ&ハ\\end{pmatrix}", "\\begin{pmatrix}イ&ロ\\\\ハ\\end{pmatrix}", "\\begin{matrix}イ\\end{matrix}", "\\begin{pmatrix}イ\\end{pmatrix}\\begin{bmatrix}イ\\end{bmatrix}", "(イ+ロ)_ヌ", "イ%ロ"]) assert.ok(kumuWa(x).mama, x + " は TeX の儘見せる");
+for (const x of ["a+イ", "甲乙+一", "イ+", "=イ", "\\foo", "", "\\int_0^1イ", "|イ", "イ|ロ", "\\begin{pmatrix}イ&\\\\ロ&ハ\\end{pmatrix}", "\\begin{pmatrix}イ&ロ\\\\ハ\\end{pmatrix}", "\\begin{matrix}イ\\end{matrix}", "\\begin{pmatrix}イ\\end{pmatrix}\\begin{bmatrix}イ\\end{bmatrix}", "(イ+ロ)_ヌ", "イ%ロ",
+  mu("イ&ロ") + "^2", mu("イ&ロ") + mu("ハ&ニ"), "イ_{" + mu("イ&ロ") + "}", "\\begin{array}{c|c}イ&ロ\\end{array}", "\\left(\\begin{array}{cc}イ&ロ\\\\\\hline ハ&ニ\\end{array}\\right)"]) assert.ok(kumuWa(x).mama, x + " は TeX の儘見せる");
+assert.deepEqual(kumuWa("\\begin{array}{cc}イ&ロ\\end{array}").wa, kumuWa(mu("イ&ロ")).wa, "array も枠の無い行列");
 assert.deepEqual(kumuWa("イ=ロ+ハ-ニ").wa.tan.length, 4, "折れるのは等し・加へる・引くの前");
 assert.deepEqual(kumuWa("イ=-ロ").wa.tan.length, 2, "負の前では折らない");
 
 // 讀み手は繪だけを見てゐる — 繪を崩せば、元の列には戻らない
 let kuzushi = 0;
-for (const x of [...SHIKI42.map(oginau), "|イ|^2+\\sqrt[3]{ロ}", "\\begin{pmatrix}イ&ロ\\\\ハ&ニ\\end{pmatrix}", "\\begin{vmatrix}イ_1&ロ\\\\ハ&ニ^2\\end{vmatrix}", "\\begin{cases}イ&ロ\\\\ハ&ニ\\end{cases}"]) {
+for (const x of [...SHIKI42.map(oginau), "|イ|^2+\\sqrt[3]{ロ}", "\\begin{pmatrix}イ&ロ\\\\ハ&ニ\\end{pmatrix}", "\\begin{vmatrix}イ_1&ロ\\\\ハ&ニ^2\\end{vmatrix}", mu("イ_1&ロ\\\\ハ&ニ^2"), mu(mu("イ&ロ\\\\ハ&ニ") + "&0\\\\0&1", "pmatrix"), "\\begin{cases}イ&ロ\\\\ハ&ニ\\end{cases}"]) {
   const w = kumuWa(x).wa, ps = hiraku({ d: [{ b: w.tan.length > 1 ? kumi(w) : w.tan[0], x: 0, y: 0, s: 1 }] }).filter((p) => p.a), moto = JSON.stringify(w.retsu);
   const yomi = (qs) => { try { return JSON.stringify(yomimodosu(qs)); } catch { return ""; } };
   assert.equal(yomi(ps), moto);
@@ -61,6 +69,37 @@ function kumi(w) { const o = { h: 0, l: 0, r: 0, d: [] }; for (const y of haku(w
   assert.ok(Math.abs(m1.y + m1.b.h - (m3.y + m3.b.h)) < 1e-9, "前の尻が揃ふ");
   assert.ok(kumuWa("\\begin{split}イ&=ロ\\\\&=ハ\\end{split}").zu);
   for (const x of ["=イ", "\\begin{aligned}=イ\\end{aligned}", "\\begin{aligned}イ&=ロ=\\end{aligned}", "\\begin{aligned}イ&=ロ&ハ&=ニ\\end{aligned}", "\\begin{aligned}イ&(=ロ)\\end{aligned}", "ホ+\\begin{aligned}イ&=ロ\\end{aligned}"]) assert.ok(kumuWa(x).mama, x);
+}
+
+// 矢の圖 — 斜め・段を飛ぶ・竝ぶ矢。線の端と札の場所だけから、どの升目からどこへ行く矢か讀み戻せる
+{
+  const tz = (x) => `\\begin{tikzcd} ${x} \\end{tikzcd}`, sankaku = tz('イ \\arrow[r,"ヘ"] \\arrow[rd,"チ"\'] & ロ \\arrow[d,"ト"] \\\\ & ハ');
+  const z = zunoKata(kumuWa(sankaku).zu), na = (t) => hiraku(t.ji)[0].t, { ten, sen, fuda } = z.oku;
+  assert.deepEqual(yomuZu(z.oku).map((y) => [na(ten[y.kara]), na(ten[y.made]), !!y.a, !!y.z]), [["イ", "ロ", true, false], ["イ", "ハ", false, true], ["ロ", "ハ", true, false]]);
+  const [i, ro, ha] = ten;
+  assert.ok(i.x === ro.x && ro.y > i.y && ha.x < ro.x && ha.y === ro.y, "右へ進む矢は下へ、下へ進む矢は左へ廻る");
+  const at = (c) => fuda.find((f) => na(f) === c), haba = (s, y) => s.x1 + ((s.x2 - s.x1) * (y - s.y1)) / (s.y2 - s.y1);
+  assert.ok(at("ヘ").x > i.x && at("チ").x < haba(sen[1], at("チ").y + 0.35), "上の札は右、下の札は左");
+  // CD で書いた圖と、同じ圖を tikzcd で書いた物は、同じ紙面
+  const onaji = (a, b) => { const f = (x) => Object.values(zunoKata(x).oku).map((o) => o.map((y) => JSON.stringify({ ...y, ya: 0 })).sort()); assert.deepEqual(f(a), f(b)); };
+  for (const k of [kumu, kumuWa]) onaji(k("\\begin{CD} イ @>ヘ>> ロ @<ホ<< ル \\\\ @VトVV @VVチV @| \\\\ ハ @>>リ> ニ @= ヲ \\end{CD}").zu,
+    k(tz('イ \\arrow[r,"ヘ"] \\arrow[d,"ト"\'] & ロ \\arrow[d,"チ"] & ル \\arrow[l,"ホ"\'] \\arrow[d,equals] \\\\ ハ \\arrow[r,"リ"\'] & ニ \\arrow[r,equals] & ヲ')).zu);
+  // 端の番號で書いても同じ（quiver の書き方）
+  assert.equal(JSON.stringify(kumuWa(tz('イ & ロ \\\\ & ハ \\arrow["ヘ", from=1-1, to=1-2] \\arrow["チ"\', from=1-1, to=2-2] \\arrow["ト", from=1-2, to=2-2]')).zu), JSON.stringify(kumuWa(sankaku).zu));
+  for (const x of ['& イ \\arrow[ld] \\arrow[rr] \\arrow[dd] && ロ \\arrow[ld] \\arrow[dd] \\\\ ハ \\arrow[rr] \\arrow[dd] && ニ \\arrow[dd] \\\\ & ホ \\arrow[ld] \\arrow[rr] && ヘ \\arrow[ld] \\\\ ト \\arrow[rr] && チ',
+    'ヨ \\arrow[rrd,"ヘ"] \\arrow[rdd,"ト"\'] \\arrow[rd,dashed,"ナ"] \\\\ & イ \\arrow[r] \\arrow[d] & ロ \\arrow[d] \\\\ & ハ \\arrow[r] & ニ', 'イ \\arrow[r,shift left,"ヘ"] \\arrow[r,shift right,"ト"\'] & ロ \\arrow[r,two heads] & ハ \\\\ ニ \\arrow[u,hook,"リ"] \\arrow[ru,tail,"ヌ"\']',
+    'イ \\arrow[rd] & ロ \\arrow[ld] \\\\ ハ & ニ', '\\frac{イ}{ロ} \\arrow[r] \\arrow[rd,"\\operatorname{im}ヘ"\'] & \\sum_{ヌ=1}^{ル}イ_ヌ \\arrow[d,"ト\\circ チ"] \\\\ & \\begin{pmatrix}イ&ロ\\\\ハ&ニ\\end{pmatrix}']) {
+    const r = kumuWa(tz(x)), o = r.zu && zunoKata(r.zu).oku;
+    assert.ok(o, x + ": " + r.mama);
+    // 札を線の向う側へ移せば、讀みが變はる。札の無い矢は、向きを返せば變はる
+    const mae = JSON.stringify(yomuZu(o));
+    o.fuda.forEach((f, i) => { const s = o.sen[f.ya], dx = s.x2 - s.x1, dy = s.y2 - s.y1, cx = (f.b[0] + f.b[2]) / 2, cy = (f.b[1] + f.b[3]) / 2, d = (2 * ((cx - s.x1) * dy - (cy - s.y1) * dx)) / (dx * dx + dy * dy);
+      assert.notEqual(JSON.stringify(yomuZu({ ...o, fuda: o.fuda.with(i, { ...f, b: [f.b[0] - d * dy, f.b[1] + d * dx, f.b[2] - d * dy, f.b[3] + d * dx] }) })), mae, x + ": 札を返しても氣附かない"); });
+    o.sen.forEach((s, i) => assert.notEqual(JSON.stringify(yomuZu({ ...o, sen: o.sen.with(i, { ...s, x1: s.x2, y1: s.y2, x2: s.x1, y2: s.y1 }) })), mae, x + ": 矢を返しても氣附かない"));
+  }
+  assert.equal(zunoKata(kumuWa(tz("イ \\arrow[rr] & ロ & ハ")).zu).oku, null, "間の升目を貫く矢は組まない");
+  for (const x of ["イ \\arrow[r]", "イ \\arrow[r] & ", "イ \\arrow[r,bend left] & ロ", 'イ \\arrow[r,"ヘ"description] & ロ', "イ \\arrow{r}{ヘ} & ロ", "イ \\arrow[r,Rightarrow] & ロ", "イ \\arrow[] & ロ", 'イ \\arrow[r,"ヘ] & ロ', "イ \\arrow[r,\"a\"] & ロ", ""]) assert.ok(kumuWa(tz(x)).mama, x + " は TeX の儘見せる");
+  assert.ok(kumuWa("ホ+" + sankaku).mama);
 }
 
 for (const m of MIHON.bun.matchAll(/数式「(.*?)」］/g)) { const r = kumuWa(m[1]); assert.ok(r.wa || r.zu, m[1] + ": " + r.mama); }
