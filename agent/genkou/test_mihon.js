@@ -1,6 +1,4 @@
 // 五項補題の一節。試驗と檢査の見本で、頁には載せない。變數はイロハ。
-import * as K from "./katachi.js";
-import * as A from "./aozora.js";
 const zu = String.raw`\begin{CD} イ_1 @>ヘ_1>> イ_2 @>ヘ_2>> イ_3 @>ヘ_3>> イ_4 @>ヘ_4>> イ_5 \\ @V{ト_1}VV @V{ト_2}VV @V{ト_3}VV @V{ト_4}VV @V{ト_5}VV \\ ロ_1 @>>チ_1> ロ_2 @>>チ_2> ロ_3 @>>チ_3> ロ_4 @>>チ_4> ロ_5 \end{CD}`;
 export const MIHON = { dai: "五項補題", zu, bun: String.raw`［＃「完全列」は大見出し］
 ［＃定義「完全」（kanzen）］加群の寫し［＃数式「ヘ\colon イ\to ロ」］と［＃数式「ト\colon ロ\to ハ」］が［＃数式「\operatorname{im}ヘ=\ker ト」］を滿たす時、［＃数式「ロ」］に於て完全なりと云ふ。
@@ -68,22 +66,3 @@ export function oginau(t) {
   }
   return out;
 }
-/** 原稿の部品を一通り持つ見本（ODF と EPUB の試驗） */
-export const zenbu = () => {
-  const g = K.atarashii("平家物語 <一> & 二");
-  g.saku = "無名氏";
-  g.han = { ...g.han, mokuji: "aru", midashi: "ban", gyou: 14, jizume: 30 };
-  g.dan = ["祇園精舎［＃「祇園精舎」は大見出し］", "｜祇園精舎《ぎをんしやうじや》の鐘の聲、諸行無常の響あり。沙羅雙樹の花の色、盛者必衰の理を顯す。", "　又𠮷野の花は［＃「花は」に傍点］散る。"].map((x) => A.yomuDan(x));
-  g.dan.push(K.dan("式は" + K.SHIKI + "である。", [{ t: "shiki", s: 2, x: "\\frac{a}{b}<1" }], { r: "teiri", i: "t1", y: "小さい定理" }), K.dan("續きの段。", [], { z: true }), K.dan("明らか。", [], { r: "shoumei", i: "s1" }),
-    K.dan(K.SHIKI + "と" + K.SHIKI + "と" + K.SHIKI + "と" + K.SHIKI + "を見よ。", [{ t: "sanshou", s: 0, k: "t1" }, { t: "sanshou", s: 2, k: "q1" }, { t: "sanshou", s: 4, k: "h1" }, { t: "sanshou", s: 6, k: "b1" }]),
-    K.dan("鐘" + K.SHIKI + "の聲" + K.SHIKI + "。", [{ t: "chuu", s: 1, y: "寺の鐘《かね》。" }, { t: "sakuin", s: 4, g: "鐘", y: "かね" }]), K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: "\\sum_{k=1}^n k=\\frac{n(n+1)}{2}" }], { i: "q1" }),
-    K.dan(K.SHIKI, [{ t: "hyou", s: 0, a: true, x: [["名", "數"], ["甲", "一 & 二"]] }], { i: "h1", y: "數の表" }),
-    K.dan(K.SHIKI, [{ t: "sashie", s: 0, w: 1, h: 1, g: 4, e: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" }], { i: "e1", y: "點" }),
-    K.dan("學而時習之", [{ t: "okuri", s: 0, y: "ビテ" }, { t: "kaeri", s: 3, k: "レ" }]), K.dan("岩澤健吉、代數函數論。", [], { r: "bunken", i: "b1" }), K.dan("終り。", [], { c: true }), K.dan("次の頁。", [], { k: true }));
-  // 左の讀み・竪點・縱中橫と傍點の重なり・字下げ・節と其の參照・表と註の中の印
-  g.dan.push(K.dan("未來と二〇二六年12月", [{ t: "rubi", s: 0, e: 1, y: "いまダ" }, { t: "hidari", s: 0, e: 1, y: "ザル" }, { t: "okuri", s: 0, y: "ダ" }, { t: "kaeri", s: 0, k: "レ" }, { t: "hidari", s: 3, e: 5, y: "ふたつ" }, { t: "tcy", s: 8, e: 10 }, { t: "boten", s: 7, e: 11 }]),
-    K.dan("五十音圖", [{ t: "tate", s: 0 }, { t: "tate", s: 1 }, { t: "kaeri", s: 2, k: "一レ" }], { j: 1 }), K.dan("三字下げ  空白 ", [], { j: 3 }), K.dan("核と像", [], { h: 2, i: "kaku" }), K.dan("像", [], { h: 3 }),
-    K.dan("證す。", [], { r: "shoumei", i: "s2", y: "補題の" }), K.dan(K.SHIKI, [{ t: "hyou", s: 0, a: false, x: [["鐘《かね》", String.raw`［＃数式「\ker f」］`], ["", "［＃参照「kaku」］"]] }], { z: true }), K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: "イ=ロ" }], { z: true }), K.dan("", []),
-    K.dan(K.SHIKI + "と" + K.SHIKI, [{ t: "sanshou", s: 0, k: "kaku" }, { t: "chuu", s: 2, y: String.raw`式［＃数式「\frac{1}{2}」］と［＃参照「t1」］` }]), K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: MIHON.zu }], { i: "zu1", j: 4 }));
-  return g;
-};

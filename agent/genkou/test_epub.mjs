@@ -1,6 +1,7 @@
 // EPUB への書き出し。--dasu で檔を標準出力へ（CI で epubcheck に掛ける）
 import * as K from "./katachi.js";
-import { MIHON, zenbu } from "./test_mihon.js";
+import { MIHON } from "./test_mihon.js";
+import { zenbu } from "./test_zenbu.js";
 import { unzip, xml } from "./yomiword.js";
 
 // 式を描く所だけ、畫面の代りの小さい木を使ふ（shikikami.js の觸る物だけ）
