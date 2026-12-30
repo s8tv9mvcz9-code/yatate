@@ -15,6 +15,9 @@ import { kakuShiki } from "./shikikami.js";
 import { texni } from "./tex.js";
 import { docx } from "./word.js";
 import { yomiWord } from "./yomiword.js";
+import { odt } from "./odt.js";
+import { yomiOdt } from "./yomiodt.js";
+import { epub } from "./epub.js";
 
 const $ = (s) => document.getElementById(s);
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.map(String)); return e; };
@@ -891,10 +894,10 @@ $("file").onchange = async () => {
   if (!f) return;
   await nokosu();
   let y, x = [];
-  if (/\.docx$/i.test(f.name)) {
-    try { y = await yomiWord(new Uint8Array(await f.arrayBuffer())); } catch (e) { shiraseru("讀めなかつた — " + e.message); return; }
+  if (/\.(odt|docx)(\.zip)?$/i.test(f.name)) {
+    try { y = await (/\.odt(\.zip)?$/i.test(f.name) ? yomiOdt : yomiWord)(new Uint8Array(await f.arrayBuffer())); } catch (e) { shiraseru("讀めなかつた — " + e.message); return; }
     const n = y.nakatta;
-    x = [n.e && "插繪 " + kansuu(n.e), n.shiki && "Word の數式 " + kansuu(n.shiki), n.kajou && "箇條書きの印 " + kansuu(n.kajou)].filter(Boolean);
+    x = [n.e && "插繪 " + kansuu(n.e), n.shiki && "數式 " + kansuu(n.shiki), n.kajou && "箇條書きの印 " + kansuu(n.kajou)].filter(Boolean);
   } else y = A.yomu(A.hodoku(await f.arrayBuffer()));
   noseru({ ...K.atarashii(y.dai || f.name.replace(/\.[^.]*$/, "")), saku: y.saku || "", dan: y.dan, han: g.han }, null, 0, true);
   $("yonda-note").textContent = x.length ? "此の檔から入らなかつた物 — " + x.join("・") : "";
@@ -912,10 +915,10 @@ function honbun() {
 }
 for (const b of document.querySelectorAll("[data-dasu]")) b.onclick = () => {
   const k = b.dataset.dasu;
-  const bun = k === "word" ? docx(g) : k === "tex" ? texni(g) : k === "sunao" ? honbun() : A.kaku(g, { kanbun: k === "unicode" ? "unicode" : "chuki", yomi: g.han.rubi === "sou" });
+  const bun = k === "odt" ? odt(g) : k === "epub" ? epub(g, { id }) : k === "word" ? docx(g) : k === "tex" ? texni(g) : k === "sunao" ? honbun() : A.kaku(g, { kanbun: k === "unicode" ? "unicode" : "chuki", yomi: g.han.rubi === "sou" });
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([bun], { type: k === "word" ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "text/plain;charset=utf-8" }));
-  a.download = (g.dai || "無題").replace(/[\\/:*?"<>|\s]+/g, "_") + (k === "word" ? ".docx" : k === "tex" ? ".tex" : ".txt");
+  a.href = URL.createObjectURL(new Blob([bun], { type: k === "odt" ? "application/vnd.oasis.opendocument.text" : k === "epub" ? "application/epub+zip" : k === "word" ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "text/plain;charset=utf-8" }));
+  a.download = (g.dai || "無題").replace(/[\\/:*?"<>|\s]+/g, "_") + (k === "odt" ? ".odt" : k === "epub" ? ".epub" : k === "word" ? ".docx" : k === "tex" ? ".tex" : ".txt");
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };

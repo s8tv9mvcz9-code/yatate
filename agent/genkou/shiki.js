@@ -31,7 +31,7 @@ export const ATONA = { "\\ker": "核", ker: "核", im: "像", Im: "像", coker: 
 const YORI = "自", SOU = "總", FU = "負";
 /** 其の儘置く記號 */
 const JI = { "\\partial": "∂", "\\infty": "∞", "\\cdots": "…", "\\ldots": "…", "\\dots": "…", "\\emptyset": "∅", "\\varnothing": "∅", "\\ell": "ℓ" };
-const GIRISHA = Object.fromEntries(("alpha α beta β gamma γ delta δ epsilon ϵ varepsilon ε zeta ζ eta η theta θ iota ι kappa κ lambda λ mu μ nu ν xi ξ pi π rho ρ sigma σ tau τ upsilon υ phi ϕ varphi φ chi χ psi ψ omega ω "
+export const GIRISHA = Object.fromEntries(("alpha α beta β gamma γ delta δ epsilon ϵ varepsilon ε zeta ζ eta η theta θ iota ι kappa κ lambda λ mu μ nu ν xi ξ pi π rho ρ sigma σ tau τ upsilon υ phi ϕ varphi φ chi χ psi ψ omega ω "
   + "Gamma Γ Delta Δ Theta Θ Lambda Λ Xi Ξ Pi Π Sigma Σ Upsilon Υ Phi Φ Psi Ψ Omega Ω").split(" ").reduce((a, x, i, z) => (i % 2 ? a : [...a, ["\\" + x, z[i + 1]]]), []));
 export const FUTOJI = { Z: "ℤ", Q: "ℚ", R: "ℝ", C: "ℂ", N: "ℕ", P: "ℙ", H: "ℍ" };
 export const KAKKO = { "(": "（", ")": "）", "[": "［", "]": "］", "\\{": "｛", "\\}": "｝", "\\lbrace": "｛", "\\rbrace": "｝" };

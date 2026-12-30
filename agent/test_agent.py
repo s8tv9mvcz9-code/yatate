@@ -647,9 +647,12 @@ class TestServe(Base):
         for n in ya.GENKOU_FILES:
             code, h, body = self.get("/genkou/" + n)
             self.assertEqual((code, h["Content-Type"]), (200, ya.GENKOU_FILES[n]))
-            if n == "word.js":   # .docx の XML の名前空間。名であつて、取りに行く番地ではない
+            # .docx・.odt・.epub の XML の名前空間。名であつて、取りに行く番地ではない
+            na = {"word.js": ("schemas.openxmlformats.org/",), "odt.js": ("www.w3.org/1999/xlink", "purl.org/dc/elements/1.1/", "openoffice.org/2004/writer"), "mathtex.js": ("www.w3.org/1998/Math/MathML",), "epub.js": ("www.w3.org/1999/xhtml", "www.idpf.org/2007/op", "purl.org/dc/elements/1.1/")}.get(n, ())
+            if na:
                 self.assertNotIn("fetch(", body, n)
-                body = body.replace("http://schemas.openxmlformats.org/", "")
+            for x in na:
+                body = body.replace("http://" + x, "")
             for bad in ("http://", "innerHTML", "eval(") if not n.startswith("oss/") else ("eval(",):
                 self.assertNotIn(bad, body, n)
         for ng in ("/genkou/../yatate_agent.py", "/genkou/tana.py", "/genkou/test_genkou.mjs"):

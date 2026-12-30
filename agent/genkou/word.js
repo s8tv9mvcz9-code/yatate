@@ -17,8 +17,8 @@ export function zip(mono) {
   let at = 0, nagasa = 0;
   for (const [na, x] of mono) {
     const n = enc.encode(na), d = typeof x === "string" ? enc.encode(x) : x;
-    // 版 2.0・壓縮無し・1980-01-01（同じ原稿からは同じ檔が出る）
-    const kyou = [[20, 2], [0, 2], [0, 2], [0, 2], [0x21, 2], [crc32(d), 4], [d.length, 4], [d.length, 4], [n.length, 2], [0, 2]];
+    // 版 2.0・壓縮無し・1980-01-01 の零時二秒（同じ原稿からは同じ檔が出る。零時丁度は Java の讀み手が「日附無し」と讀む）
+    const kyou = [[20, 2], [0, 2], [0, 2], [1, 2], [0x21, 2], [crc32(d), 4], [d.length, 4], [d.length, 4], [n.length, 2], [0, 2]];
     const h = narabi([0x04034b50, 4], ...kyou);
     mae.push(h, n, d);
     const c = narabi([0x02014b50, 4], [20, 2], ...kyou, [0, 2], [0, 2], [0, 2], [0, 4], [at, 4]);
@@ -35,7 +35,7 @@ export function zip(mono) {
 
 // ── 字と印 ──
 /** XML に置けない制禦の字は落とす */
-const nige = (s) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+export const nige = (s) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const ren = (t, p = "") => (t ? `<w:r>${p ? `<w:rPr>${p}</w:rPr>` : ""}<w:t xml:space="preserve">${nige(t)}</w:t></w:r>` : "");
 /** Word が後で組む欄。moto は組む前に見せる字 */
 const ran = (shirei, moto = "") => `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${nige(shirei)} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${ren(moto)}<w:r><w:fldChar w:fldCharType="end"/></w:r>`;
@@ -88,7 +88,7 @@ function bun(d, q) {
 }
 
 // ── 版面 ──
-const YOSHI = { a4yoko: [16838, 11906], a4: [11906, 16838], b5: [10319, 14571], a5: [8391, 11906], b6: [7257, 10319] };   // 二十分の一ポイント
+export const YOSHI = { a4yoko: [16838, 11906], a4: [11906, 16838], b5: [10319, 14571], a5: [8391, 11906], b6: [7257, 10319] };   // 二十分の一ポイント
 const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
 const ATAMA = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
