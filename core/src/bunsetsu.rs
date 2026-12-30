@@ -43,6 +43,8 @@ pub const FUZOKU_CHAIN: i32 = 200;
 /// 文頭にいきなり付属語が来る費用。ほぼ起きないので高く取る。
 pub const FUZOKU_AT_HEAD: i32 = 4000;
 
+mod naka;
+
 const INF: i32 = i32::MAX / 4;
 const BOS: usize = 3;
 
@@ -1011,13 +1013,24 @@ type Hens = Vec<Vec<Vec<Hen>>>;
 /// 一番安い邊より是だけ高い邊は殘さない。
 const HEN_HABA: i32 = 9000;
 
-fn relax_hen(slot: &mut Slot, cand: State, hens: Option<&mut Vec<Vec<Hen>>>) {
+/// `subete` なら、組が滿ちて弾かれた道・押し退けられた道の邊も、同じ組の状態に附けて殘す（同じ品詞の同音の語
+/// ——貼る・張る・腫る——を全て數へ上げる時。二つ組の番號は附けた先の物になる）。
+fn relax_hen(slot: &mut Slot, cand: State, hens: Option<&mut Vec<Vec<Hen>>>, subete: bool) {
+    let kagi = (cand.kind, cand.cid, cand.pend, musubi::key(cand.musubi));
     let at = relax(slot, cand);
-    let (Some((i, oshinoke)), Some(hens)) = (at, hens) else {
+    let Some(hens) = hens else {
         return;
     };
+    let (i, oshinoke) = match at {
+        Some(x) => x,
+        None if subete => match slot.groups[&kagi].last() {
+            Some(&i) => (i, false),
+            None => return,
+        },
+        None => return,
+    };
     hens.resize(slot.states.len().max(hens.len()), Vec::new());
-    if oshinoke {
+    if oshinoke && !subete {
         hens[i].clear();
     }
     let (p, si, w) = cand.back.expect("辺は前を持つ");
@@ -1027,14 +1040,22 @@ fn relax_hen(slot: &mut Slot, cand: State, hens: Option<&mut Vec<Vec<Hen>>>) {
 }
 
 /// 文節の切り方の違ふ道を、安い順に `n` 本まで（道と、文末までの費用）。
-fn michi_n(yomi: &str, n: usize) -> Vec<(i32, Vec<PathNode>)> {
+fn michi_n(yomi: &str, n: usize, hiki: &mut Hiki) -> Vec<(i32, Vec<PathNode>)> {
     use std::cmp::Reverse;
     if yomi.is_empty() {
         return Vec::new();
     }
     let owari = yomi.len();
     let mut hens: Hens = vec![Vec::new(); owari + 1];
-    let slots = forward_hen(yomi, false, State::bos(), Some(&mut hens));
+    let slots = forward_hen(
+        yomi,
+        0..owari,
+        false,
+        State::bos(),
+        Some(&mut hens),
+        false,
+        hiki,
+    );
     // 後ろから辿る。殘りの見積もりは其の状態の費用そのもの（一番安い道なので外れない）
     // 節: 位置・状態・後ろの費用・（後ろの節, 語の始まりと終はり, 語）
     let mut fushi: Vec<(usize, usize, i32, usize, usize, Option<Word>)> = Vec::new();
@@ -1338,15 +1359,65 @@ pub fn segment_in(context: &str, yomi: &str) -> Vec<Bunsetsu> {
     segs
 }
 
+/// 讀みの位置ごとに引いた語の控へ。文を一度引けば、文節の中を組み直す時（[`naka`]）は引き直さない。
+/// 組は（語の長さ・語・二つ組の番號・助詞を呑んだ漢語の費用）。
+struct Hiki(Vec<Option<std::rc::Rc<[HikiGo]>>>);
+type HikiGo = (usize, Word, u32, i32);
+
+impl Hiki {
+    fn new(yomi: &str) -> Hiki {
+        Hiki(vec![None; yomi.len()])
+    }
+
+    fn hiku(&mut self, yomi: &str, pos: usize) -> std::rc::Rc<[HikiGo]> {
+        self.0[pos]
+            .get_or_insert_with(|| {
+                let rest = &yomi[pos..];
+                jisho::prefix_matches(rest)
+                    .into_iter()
+                    .map(|(len, w)| {
+                        let id = match w.pos {
+                            Pos::Jiritsu => rensetsu::word_id(w.surface),
+                            Pos::Fuzoku => rensetsu::NO_WORD,
+                        };
+                        (len, w, id, magire::cost(&w, &rest[..len]))
+                    })
+                    .collect()
+            })
+            .clone()
+    }
+}
+
 /// 格子を前から張る。`seed` は位置 0 の状態（文頭、または前の文脈を引き継いだ状態）。
 fn forward(yomi: &str, fixed: bool, seed: State) -> Vec<Slot> {
-    forward_hen(yomi, fixed, seed, None)
+    forward_hen(
+        yomi,
+        0..yomi.len(),
+        fixed,
+        seed,
+        None,
+        false,
+        &mut Hiki::new(yomi),
+    )
 }
 
 /// [`forward`] と同じで、`hens` を渡せば邊も殘す（切り方を幾つも比べる變換だけが使ふ）。
-fn forward_hen(yomi: &str, fixed: bool, seed: State, mut hens: Option<&mut Hens>) -> Vec<Slot> {
+fn forward_hen(
+    yomi: &str,
+    hani: std::ops::Range<usize>,
+    fixed: bool,
+    seed: State,
+    mut hens: Option<&mut Hens>,
+    subete: bool,
+    hiki: &mut Hiki,
+) -> Vec<Slot> {
+    let zentai = yomi;
+    let atama = hani.start;
+    let yomi = &yomi[hani];
     let n = yomi.len();
     let tango = is_tango(yomi);
+    // 讀みの全體が一語か。文の途中の文節は、文の一部なので語だけとは見ない
+    let zen = n == zentai.len();
     let mut slots: Vec<Slot> = vec![Slot::default(); n + 1];
     relax(&mut slots[0], seed);
 
@@ -1355,26 +1426,8 @@ fn forward_hen(yomi: &str, fixed: bool, seed: State, mut hens: Option<&mut Hens>
             continue;
         }
         let rest = &yomi[pos..];
-        let words = jisho::prefix_matches(rest);
-        let ids: Vec<u32> = words
-            .iter()
-            .map(|(_, w)| match w.pos {
-                Pos::Jiritsu => rensetsu::word_id(w.surface),
-                Pos::Fuzoku => rensetsu::NO_WORD,
-            })
-            .collect();
+        let words = hiki.hiku(zentai, atama + pos);
         let ch_len = rest.chars().next().map(|c| c.len_utf8()).unwrap_or(0);
-        // 語ごとの、助詞を呑んだ漢語の費用（名詞の後に置く時だけ足す）
-        let magire: Vec<i32> = words
-            .iter()
-            .map(|(len, w)| {
-                if fixed {
-                    0
-                } else {
-                    magire::cost(w, &rest[..*len])
-                }
-            })
-            .collect();
         for si in 0..slots[pos].states.len() {
             let prev = slots[pos].states[si];
             if prev.cost >= INF {
@@ -1382,7 +1435,8 @@ fn forward_hen(yomi: &str, fixed: bool, seed: State, mut hens: Option<&mut Hens>
             }
 
             // ① 辞書の前方一致
-            for (((len, w), &id), &mag) in words.iter().zip(&ids).zip(&magire) {
+            for (len, w, id, mag) in words.iter().filter(|w| w.0 <= rest.len()) {
+                let (id, mag) = (*id, if fixed { 0 } else { *mag });
                 let kind = node_kind(&Some(*w));
                 let (mm, mid) = meaning(&prev, w);
                 let (pp, ctx) = pair(&prev, w, id);
@@ -1393,7 +1447,7 @@ fn forward_hen(yomi: &str, fixed: bool, seed: State, mut hens: Option<&mut Hens>
                 };
                 let cost = prev.cost
                     + step
-                    + go_cost(w, pos == 0 && *len == n)
+                    + go_cost(w, zen && pos == 0 && *len == n)
                     + mm
                     + pp
                     + setsuzoku::cost(&prev, w)
@@ -1416,6 +1470,7 @@ fn forward_hen(yomi: &str, fixed: bool, seed: State, mut hens: Option<&mut Hens>
                         back: Some((pos, si, Some(*w))),
                     },
                     hens.as_deref_mut().map(|h| &mut h[pos + len]),
+                    subete,
                 );
             }
 
@@ -1448,6 +1503,7 @@ fn forward_hen(yomi: &str, fixed: bool, seed: State, mut hens: Option<&mut Hens>
                         back: Some((pos, si, None)),
                     },
                     hens.as_deref_mut().map(|h| &mut h[pos + ch_len]),
+                    subete,
                 );
             }
         }
@@ -1813,7 +1869,7 @@ pub mod debug {
 pub struct Cand {
     /// 表記。**新字体のまま**であり、旧字体は確定のとき核が定める。
     pub surface: String,
-    /// 費用（小さいほど確からしい）。並びはこの昇順・同点は表記の辞書順。
+    /// 費用（小さいほど確からしい）。並びは、選んだ形が先頭、後は前後の文節との續き方も見た點の順（[`naka`]）。
     pub cost: i32,
     /// 辞書に有る語から出た候補か（仮名のままの控へは false）。
     pub in_jisho: bool,
@@ -2271,20 +2327,15 @@ pub fn segment(yomi: &str) -> Vec<Bunsetsu> {
     segs
 }
 
-/// 活用した用言の文節に、同じ読みの他の用言を足す（たちました の 経ちました に 立ちました・建ちました）。
+/// 活用した用言の文節に足す、同じ読みの他の用言（たちました の 経ちました に 立ちました・建ちました）と、其の費用。
 ///
 /// 普段の言葉の辞書は活用した形を丸ごと一語で持つので、其の一語しか候補に出ない。語幹へ戻して、同じ活用の用言を
 /// 起こす（[`katsuyou_kyoudai`]）。後ろの助詞は、選んだ形が仮名で書いてゐる所だけを其の儘繋ぐ。
-/// 選び終へた後に足すので、選んだ形は動かない。
-fn kyoudai_tasu(seg: &mut Bunsetsu) {
-    let erabu = seg.surface().to_string();
+/// 竝べるのは [`naka`]（組み直した形と一緒に、文としての續き方の順）。
+fn kyoudai(seg: &Bunsetsu) -> Vec<(String, i32)> {
+    let erabu = seg.surface();
     let kana = !erabu.chars().any(is_kanji_char);
-    for (at, _) in seg
-        .yomi
-        .char_indices()
-        .rev()
-        .map(|(i, c)| (i + c.len_utf8(), c))
-    {
+    for at in seg.yomi.char_indices().rev().map(|(i, c)| i + c.len_utf8()) {
         let (y, ato) = seg.yomi.split_at(at);
         if !erabu.ends_with(ato) {
             break;
@@ -2293,48 +2344,16 @@ fn kyoudai_tasu(seg: &mut Bunsetsu) {
             .into_iter()
             .map(|(s, c)| (format!("{s}{ato}"), c))
             .collect();
-        let kagi: Vec<String> = seg
-            .candidates
-            .iter()
-            .map(|c| to_kyuji(&c.surface))
-            .collect();
         // 選んだ形が用言でない（猶蔦）時は、起こした形のどれかが既に候補に在る時だけ
-        if hako.is_empty() || !(kana || hako.iter().any(|(s, _)| kagi.contains(&to_kyuji(s)))) {
-            continue;
+        let aru = |s: &str| {
+            let k = to_kyuji(s);
+            seg.candidates.iter().any(|c| to_kyuji(&c.surface) == k)
+        };
+        if !hako.is_empty() && (kana || hako.iter().any(|(s, _)| aru(s))) {
+            return hako;
         }
-        // 選んだ形のすぐ後に、兄弟を安い順に。仮名書きが五番目までに在つたなら、三つ目の後に残す
-        let kana_i = seg.candidates.iter().position(|c| c.surface == seg.yomi);
-        let kana_i = kana_i.filter(|&i| i > seg.chosen && i < 5);
-        let mut naka: Vec<Cand> = Vec::new();
-        for (surface, cost) in hako {
-            let k = to_kyuji(&surface);
-            if naka.iter().any(|c| to_kyuji(&c.surface) == k) {
-                continue;
-            }
-            match seg
-                .candidates
-                .iter()
-                .position(|c| to_kyuji(&c.surface) == k)
-            {
-                Some(i) if i <= seg.chosen => {}
-                Some(i) => naka.push(seg.candidates.remove(i)),
-                None => naka.push(Cand {
-                    surface,
-                    cost,
-                    in_jisho: true,
-                }),
-            }
-        }
-        if kana_i.is_some() {
-            if let Some(i) = seg.candidates.iter().position(|c| c.surface == seg.yomi) {
-                let c = seg.candidates.remove(i);
-                naka.insert(naka.len().min(3), c);
-            }
-        }
-        let at = seg.chosen + 1;
-        seg.candidates.splice(at..at, naka);
-        return;
     }
+    Vec::new()
 }
 
 /// 組み上がつた文節の候補で、一語の中の重なりを**符號で書いた形を、開いた形より先に**する（ただ → たゞ・ただ、
@@ -2346,7 +2365,6 @@ fn kyoudai_tasu(seg: &mut Bunsetsu) {
 /// 縱書きの紙）だけ先にする。立てなければ開いた形の後ろに在る。
 /// 開いた形は必ず候補に殘す。組む途中の段は表の語（開いた形）と較べるので、最後に一度だけ掛ける。
 pub(crate) fn fugou_saki(seg: &mut Bunsetsu, kunoji: bool) {
-    kyoudai_tasu(seg);
     let mut ato = Vec::new();
     let mut i = 0;
     while i < seg.candidates.len() {
@@ -2399,7 +2417,7 @@ fn segment_ura(yomi: &str) -> Vec<Bunsetsu> {
 pub fn kumikata(yomi: &str, n: usize) -> Vec<(i32, Vec<Bunsetsu>)> {
     let mut out: Vec<(i32, Vec<Bunsetsu>)> = Vec::new();
     let mut oboe = Kumioboe::new();
-    for (c, path) in michi_n(yomi, n) {
+    for (c, path) in michi_n(yomi, n, &mut Hiki::new(yomi)) {
         let segs = kumu(path, &mut oboe);
         let onaji = |a: &[Bunsetsu]| {
             a.len() == segs.len() && a.iter().zip(&segs).all(|(x, y)| x.yomi == y.yomi)
@@ -2424,7 +2442,7 @@ pub fn kiri_michi(yomi: &str, n: usize) -> Vec<(i32, String)> {
         ),
         None => format!("{}/不", p.yomi),
     };
-    michi_n(yomi, n)
+    michi_n(yomi, n, &mut Hiki::new(yomi))
         .into_iter()
         .map(|(c, p)| (c, p.iter().map(miru).collect::<Vec<_>>().join(" ")))
         .collect()
@@ -2472,7 +2490,8 @@ fn kumu(path: Vec<PathNode>, oboe: &mut Kumioboe) -> Vec<Bunsetsu> {
 
 /// 符號の無い讀みを文節へ分ける。
 fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
-    let mut michi = michi_n(yomi, tei!(KIRI) as usize);
+    let mut hiki = Hiki::new(yomi);
+    let mut michi = michi_n(yomi, tei!(KIRI) as usize, &mut hiki);
     if michi.is_empty() {
         return Vec::new();
     }
@@ -2481,6 +2500,7 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
     let atama = path[0].word.map(|w| (w, path[0].yomi.clone()));
     let hitotsu = path.len() == 1;
     let mut oboe = Kumioboe::new();
+    let mut ten = crate::mitsugumi::Oboe::default();
     let mut out = crate::mitsugumi::kiri(
         michi
             .drain(..)
@@ -2494,6 +2514,7 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
                 (c, segs, ban)
             })
             .collect(),
+        &mut ten,
     );
 
     if let ([seg], Some((w, y))) = (&mut out[..], &atama) {
@@ -2509,6 +2530,8 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
     de_setsuzoku(&mut out);
     // 同じ読みの語を、係り先・係り元の語で選ぶ規則（國語の規則表の「語の組」）
     crate::bunmyaku::kumi(&mut out);
+    // 一番目が決まつた後に、文節の中を組み直した形を足して竝べる
+    naka::tasu(yomi, &mut out, false, &mut hiki, &mut ten);
     out
 }
 
@@ -3193,6 +3216,16 @@ fn sakaime(segs: &mut [Bunsetsu]) {
 /// （「けふは」なら 今日＋は で、候補は「今日は」と「けふは」になる）。
 pub fn one(yomi: &str) -> Option<Bunsetsu> {
     let mut seg = one_ura(yomi)?;
+    // 符號の在る讀みは、形を打つたまゝに戾した後なので觸らない
+    if !crate::odoriji::has_mark(yomi) {
+        naka::tasu(
+            yomi,
+            std::slice::from_mut(&mut seg),
+            true,
+            &mut Hiki::new(yomi),
+            &mut crate::mitsugumi::Oboe::default(),
+        );
+    }
     fugou_saki(&mut seg, false);
     Some(seg)
 }
@@ -3516,19 +3549,33 @@ mod tests {
     }
 
     #[test]
-    fn 候補は費用の昇順で並ぶ() {
-        let segs = segment("ものをおもふ");
-        for s in &segs {
-            for w in s.candidates.windows(2) {
-                assert!(
-                    w[0].cost < w[1].cost
-                        || (w[0].cost == w[1].cost && w[0].surface < w[1].surface),
-                    "{}: {:?} → {:?} の並びが決定的でない",
-                    s.yomi,
-                    w[0],
-                    w[1]
-                );
+    fn 候補の並びは決定的で_選んだ形が頭に来る() {
+        for yomi in ["ものをおもふ", "さうばはこうごきにとどまつてゐる"] {
+            let segs = segment(yomi);
+            assert_eq!(segs, segment(yomi));
+            for s in &segs {
+                assert_eq!(s.chosen, 0, "{}", s.yomi);
+                let mut mita = std::collections::HashSet::new();
+                assert!(s.candidates.iter().all(|c| mita.insert(&c.surface)));
             }
+        }
+    }
+
+    /// 頭の語と尻尾の境の違ふ形も、其の文節の候補に在る（區切りを直さずに選べる）。
+    #[test]
+    fn 境の違ふ形が候補に出る() {
+        for (yomi, iru) in [
+            ("らくはくのたね", "は苦の"),
+            ("しゆつさんをきにたいしよく", "を機に"),
+            ("きよせいをはる", "を張る"),
+            ("さういふやうなきが", "気が"),
+        ] {
+            let segs = segment(yomi);
+            assert!(
+                segs.iter()
+                    .any(|s| s.candidates.iter().any(|c| c.surface == iru)),
+                "{yomi}: {iru} が無い {segs:?}"
+            );
         }
     }
 

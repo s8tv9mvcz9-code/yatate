@@ -1,17 +1,20 @@
 //! 届くかを先に、何番目かを次に数へる。候補に出てゐれば選び直せるが、出てゐなければ打てない。
 //!
 //! ```text
-//! cargo run --release --example todoki -- 表.tsv [表.tsv …] [--shinkana 表.tsv] [--dasu 外れ.tsv]
+//! cargo run --release --example todoki -- 表.tsv [表.tsv …] [--shinkana 表.tsv] [--dasu 外れ.tsv] [--hayaku]
 //! ```
 //!
 //! `--shinkana 表.tsv` で渡した表は、答へが新字新かなの作品のもの（思う）。候補を新字新かなへ直してから比べる。
+//!
+//! `--hayaku` は「区切りを直せば届く」と「届かない」を分けずに、前の方へ纏める（四倍ほど速い）。
 //!
 //! 表は `歴史的仮名遣ひの読み<TAB>答へ1|答へ2`。字体と小書きの違ひは問はない。一文ごとに次のどれかへ分ける。
 //!
 //! - **一番目**: 何もせずに当たる
 //! - **選べば届く**: いまの区切りのまゝ、文節の候補を選び直せば当たる（要る候補がいちばん奥で何番目か）
 //! - **区切りを直せば届く**: 文節を伸び縮みさせて、候補を選べば当たる
-//! - **届かない**: どう区切つても候補に無い。足りない所（読み → 形）を `--dasu` へ書く（區切りの外れは、今の區切りを書く）
+//! - **届かない**: どう区切つても候補に無い。足りない所（読み → 形）を `--dasu` へ書く（區切りの外れと
+//!   選べば屆く外れは、今の區切りと形、區切りの外れは候補に形の無い文節も書く）
 use std::collections::HashMap;
 use yatate_core::{
     bunsetsu::{self, Bunsetsu},
@@ -77,6 +80,42 @@ fn erabeba(segs: &[Bunsetsu], want: &[char], shin: bool) -> Option<usize> {
         at = nx;
     }
     at.get(&want.len()).copied()
+}
+
+/// 今の区切りのまゝで、候補に形の無い文節（続いたものは纏める）と、其処に要る形。飛ばす文節の少ない道を採る。
+/// 一つだけなら其の文節の候補を足せば済み、二つ以上続けば切れ目が違ふ。
+fn nai_bunsetsu(segs: &[Bunsetsu], want: &[char], shin: bool) -> Vec<(Vec<String>, String)> {
+    type Michi = (usize, Vec<(Vec<String>, String)>, bool);
+    let mut at: HashMap<usize, Michi> = HashMap::from([(0, (0, Vec::new(), false))]);
+    for s in segs {
+        let c = kouho(s, shin);
+        let mut nx: HashMap<usize, Michi> = HashMap::new();
+        let mut oku = |p: usize, m: Michi| match nx.get(&p) {
+            Some(e) if (e.0, e.1.len()) <= (m.0, m.1.len()) => {}
+            _ => {
+                nx.insert(p, m);
+            }
+        };
+        for (&p, m) in &at {
+            for t in c.iter().filter(|t| want[p..].starts_with(t)) {
+                oku(p + t.len(), (m.0, m.1.clone(), false));
+            }
+            for q in p..=want.len().min(p + s.yomi.chars().count()) {
+                let mut l = m.1.clone();
+                let w: String = want[p..q].iter().collect();
+                match l.last_mut() {
+                    Some(e) if m.2 => {
+                        e.0.push(s.yomi.clone());
+                        e.1 += &w;
+                    }
+                    _ => l.push((vec![s.yomi.clone()], w)),
+                }
+                oku(q, (m.0 + 1, l, true));
+            }
+        }
+        at = nx;
+    }
+    at.remove(&want.len()).map(|m| m.1).unwrap_or_default()
 }
 
 /// どう区切つても届かない所。届けば空。読みと答へを頭から合はせ、候補に無い所だけを飛ばす道のうち、飛ばす字の少ないもの。
@@ -164,23 +203,45 @@ fn hakaru(
     wants: &[Vec<char>],
     memo: &mut HashMap<String, Vec<Vec<char>>>,
     shin: bool,
-) -> Kekka {
+    hayaku: bool,
+) -> (Kekka, String) {
     let segs = bunsetsu::segment(yomi);
+    let ima = segs
+        .iter()
+        .map(|b| format!("{}:{}", b.yomi, b.surface()))
+        .collect::<Vec<_>>()
+        .join("｜");
     match wants.iter().filter_map(|w| erabeba(&segs, w, shin)).min() {
-        Some(1) => return Kekka::Ichiban,
-        Some(k) => return Kekka::Erabeba(k),
+        Some(1) => return (Kekka::Ichiban, ima),
+        Some(k) => return (Kekka::Erabeba(k), ima),
         None => {}
+    }
+    let nai = wants
+        .iter()
+        .map(|w| nai_bunsetsu(&segs, w, shin))
+        .min_by_key(|v| v.iter().map(|x| x.0.len()).sum::<usize>())
+        .unwrap_or_default();
+    let ima = format!(
+        "{ima}\t{}",
+        nai.iter()
+            .map(|(y, w)| format!("{}→{w}", y.join("｜")))
+            .collect::<Vec<_>>()
+            .join("・")
+    );
+    if hayaku {
+        return (Kekka::Kugiri, ima);
     }
     let t = wants
         .iter()
         .map(|w| tarinai(yomi, w, memo, shin))
         .min_by_key(|t| t.iter().map(|(a, b)| a.len() + b.len()).sum::<usize>())
         .unwrap_or_default();
-    if t.is_empty() {
+    let k = if t.is_empty() {
         Kekka::Kugiri
     } else {
         Kekka::Nashi(t)
-    }
+    };
+    (k, ima)
 }
 
 fn main() {
@@ -205,6 +266,8 @@ fn main() {
         args.drain(i..i + 2);
         p
     });
+    let hayaku = args.iter().any(|a| a == "--hayaku");
+    args.retain(|a| a != "--hayaku");
     let mut hyou: Vec<(String, bool)> = Vec::new();
     let mut shin = false;
     for a in args {
@@ -215,6 +278,7 @@ fn main() {
         }
     }
     let mut nashi = String::new();
+    let mut erabu = String::new();
     for (path, shin) in &hyou {
         let text = std::fs::read_to_string(path).expect("表が読めない");
         let rows: Vec<(String, String)> = text
@@ -226,7 +290,7 @@ fn main() {
             })
             .collect();
         let k = std::thread::available_parallelism().map_or(1, |n| n.get());
-        let parts: Vec<Vec<Kekka>> = std::thread::scope(|s| {
+        let parts: Vec<Vec<(Kekka, String)>> = std::thread::scope(|s| {
             let hs: Vec<_> = (0..k)
                 .map(|t| {
                     let rows = &rows;
@@ -237,7 +301,7 @@ fn main() {
                             .step_by(k)
                             .map(|(y, w)| {
                                 let w: Vec<Vec<char>> = w.split('|').map(sorohe).collect();
-                                hakaru(y, &w, &mut memo, *shin)
+                                hakaru(y, &w, &mut memo, *shin, hayaku)
                             })
                             .collect()
                     })
@@ -252,18 +316,17 @@ fn main() {
         // 一番目・二〜五番目・六番目より奥・区切り・届かない
         let mut c = [0usize; 5];
         for (i, (y, w)) in rows.iter().enumerate() {
-            match &parts[i % k][i / k] {
+            let (kekka, ima) = &parts[i % k][i / k];
+            match kekka {
                 Kekka::Ichiban => c[0] += 1,
-                Kekka::Erabeba(r) if *r <= 5 => c[1] += 1,
-                Kekka::Erabeba(_) => c[2] += 1,
+                Kekka::Erabeba(r) => {
+                    c[if *r <= 5 { 1 } else { 2 }] += 1;
+                    erabu += &format!("{name}\t{}\t選べば{r}\t{ima}\t\t{y}\t{w}\n", i + 1);
+                }
                 Kekka::Kugiri => {
                     c[3] += 1;
                     // 今の區切り（讀み:形）も書く。直すのは切り方なので、足りない語は無い
-                    let k: Vec<String> = bunsetsu::segment(y)
-                        .iter()
-                        .map(|b| format!("{}:{}", b.yomi, b.surface()))
-                        .collect();
-                    nashi += &format!("{name}\t{}\t區切り\t{}\t{y}\t{w}\n", i + 1, k.join("｜"));
+                    nashi += &format!("{name}\t{}\t區切り\t{ima}\t{y}\t{w}\n", i + 1);
                 }
                 Kekka::Nashi(t) => {
                     c[4] += 1;
@@ -285,6 +348,6 @@ fn main() {
         );
     }
     if let Some(p) = dasu {
-        std::fs::write(p, nashi).expect("書けない");
+        std::fs::write(p, nashi + &erabu).expect("書けない");
     }
 }

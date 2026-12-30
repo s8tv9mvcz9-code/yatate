@@ -132,21 +132,43 @@ fn chars(s: &str) -> Vec<char> {
     s.chars().collect()
 }
 
+/// 規則の表を、字の並びにした物。変換は候補の一つ一つを新字新かなへ直して表を引くので、一度だけ作る。
+struct HyouJi {
+    /// 元・先・語頭だけか。長い行から
+    go: Vec<(Vec<char>, Vec<char>, bool)>,
+    chouon: Vec<(Vec<char>, Vec<char>)>,
+    dz: Vec<Vec<char>>,
+    ha_yodan: Vec<Vec<char>>,
+}
+
+fn hyou_ji() -> &'static HyouJi {
+    static H: std::sync::OnceLock<HyouJi> = std::sync::OnceLock::new();
+    H.get_or_init(|| {
+        let mut go: Vec<(Vec<char>, Vec<char>, bool)> = hyou::KANA_GO
+            .iter()
+            .map(|&(gendai, rekishi, head)| (chars(rekishi), chars(gendai), head))
+            .collect();
+        // 小書きの語（ちよつと → ちょっと）も同じ当て方で
+        go.extend(
+            hyou::KOGAKI_GO
+                .iter()
+                .map(|&(ookaki, kogaki)| (chars(ookaki), chars(kogaki), true)),
+        );
+        go.sort_by_key(|(f, _, _)| std::cmp::Reverse(f.len()));
+        HyouJi {
+            go,
+            chouon: CHOUON.iter().map(|(a, b)| (chars(a), chars(b))).collect(),
+            dz: hyou::DZ_NOKOSU.iter().map(|w| chars(w)).collect(),
+            ha_yodan: hyou::HA_YODAN_GOKAN.iter().map(|w| chars(w)).collect(),
+        }
+    })
+}
+
 /// 仮名の段だけ（字体は触らない）。引用の外も内も直す（読み手に渡す文なので）。
 fn kana(s: &mut Vec<char>) {
     // 1. 規則の表の「仮名語」を逆に（さういふ → そういう・いはゆる → いわゆる）。長い行から
-    let mut rows: Vec<(Vec<char>, Vec<char>, bool)> = hyou::KANA_GO
-        .iter()
-        .map(|&(gendai, rekishi, head)| (chars(rekishi), chars(gendai), head))
-        .collect();
-    // 小書きの語（ちよつと → ちょっと）も同じ当て方で
-    rows.extend(
-        hyou::KOGAKI_GO
-            .iter()
-            .map(|&(ookaki, kogaki)| (chars(ookaki), chars(kogaki), true)),
-    );
-    rows.sort_by_key(|(f, _, _)| std::cmp::Reverse(f.len()));
-    replace_rows(s, &rows);
+    let hyou = hyou_ji();
+    replace_rows(s, &hyou.go);
 
     // 2. 長音。漢字の後の「はう」（思はう）は ハ四 の未然形＋う なので「おう」
     let mut out = Vec::with_capacity(s.len());
@@ -184,10 +206,9 @@ fn kana(s: &mut Vec<char>) {
                 continue;
             }
         }
-        for (from, to) in CHOUON {
-            let f = chars(from);
-            if starts_at(s, i, &f) {
-                out.extend(to.chars());
+        for (f, to) in &hyou.chouon {
+            if starts_at(s, i, f) {
+                out.extend(to);
                 i += f.len();
                 continue 'cho;
             }
@@ -198,7 +219,6 @@ fn kana(s: &mut Vec<char>) {
     *s = out;
 
     // 3. 字ごとに — ハ行転呼・ゐゑを・ぢづ・促音
-    let keep_dz: Vec<Vec<char>> = hyou::DZ_NOKOSU.iter().map(|w| chars(w)).collect();
     let mut out: Vec<char> = Vec::with_capacity(s.len());
     for i in 0..s.len() {
         let c = s[i];
@@ -240,8 +260,8 @@ fn kana(s: &mut Vec<char>) {
             {
                 'お'
             }
-            'ぢ' if prev != Some('ち') && !in_word(s, i, &keep_dz) => 'じ',
-            'づ' if prev != Some('つ') && !in_word(s, i, &keep_dz) => 'ず',
+            'ぢ' if prev != Some('ち') && !in_word(s, i, &hyou.dz) => 'じ',
+            'づ' if prev != Some('つ') && !in_word(s, i, &hyou.dz) => 'ず',
             'つ' if sokuon(&out, s, i) => 'っ',
             _ => c,
         };
@@ -257,10 +277,10 @@ fn jougo(s: &[char], i: usize) -> bool {
 
 /// 直前の漢字がハ行四段の語幹か（言は・思は の は は わ、本は の は は助詞）。
 fn ha_yodan(out: &[char]) -> bool {
-    hyou::HA_YODAN_GOKAN.iter().any(|g| {
-        let g = chars(g);
-        out.len() >= g.len() && out[out.len() - g.len()..] == g[..]
-    })
+    hyou_ji()
+        .ha_yodan
+        .iter()
+        .any(|g| out.len() >= g.len() && out[out.len() - g.len()..] == g[..])
 }
 
 /// `s[i]` が、残す語（はなぢ・みかづき）の中にあるか。
