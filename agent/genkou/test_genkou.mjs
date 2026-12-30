@@ -195,7 +195,7 @@ assert.equal(K.kiyomeru(null).dan.length, 1);
   assert.deepEqual([b.dan.map((d) => d.mei), [...b.na]], [["表一　例", "", "表二"], [["a1", "表一"], ["b2", "表二"]]]);
 }
 
-// 挿繪
+// 插繪
 {
   const x = { t: "sashie", s: 0, e: "data:image/png;base64,iVBORw0KGgo=", w: 30, h: 20, g: 5 }, d = K.dan(K.SHIKI, [x], { i: "z1", y: "寫し" });
   assert.deepEqual([K.sashieDan(d), d.y, d.i], [true, "寫し", "z1"]);

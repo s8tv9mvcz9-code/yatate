@@ -126,7 +126,7 @@ p.hyoudan .hyou { display: block; position: relative; z-index: 1; text-indent: 0
 .hajime > .masu::before, .futatabi > .masu::before { content: ""; inset-block-start: 0; }
 .atama > .masu::after, .shimai > .masu::after { content: ""; inset-block-end: 0; }
 .hajime > .masu::before, .shimai > .masu::after { border-block-start-width: 1.6px; }
-/* 挿繪 — 取る行の數で大きさを決め、題は左に添へる。字詰に餘れば縮む */
+/* 插繪 — 取る行の數で大きさを決め、題は左に添へる。字詰に餘れば縮む */
 p.sashiedan .sashie { display: block; position: relative; z-index: 1; block-size: calc(min(var(--gyou-kazu), var(--zu-saidai, 999) - 1) * var(--okuri)); }
 .sashie img { display: block; box-sizing: border-box; width: 100%; height: 100%; padding: .3em; object-fit: contain; }
 .sashie.mama img { display: inline; width: 1em; height: 1em; padding: 0; outline: 1px solid var(--shu); }

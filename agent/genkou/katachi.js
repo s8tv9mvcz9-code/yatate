@@ -16,7 +16,7 @@
 //   { t: "chuu",   s, y }      註。同じく一字で、y は註の文（青空の注記付きの一行。式・ふりがな・參照も入る）。番號は竝びから振り、文は章の終りに集めて組む
 //   { t: "sakuin", s, g, y }   索引の印。同じく一字で、g は載せる語・y は其の讀み。紙には場所を取らない
 //   { t: "hyou",   s, x, a }   表。同じく一字で、一つの段に獨りで置く。x は行の竝び [[升, …], …]（升は注記付きの一行）、a は一行目が見出しか
-//   { t: "sashie", s, e, w, h, g }  挿繪。表と同じく段に獨りで置く。e は PNG か JPEG の data: 番地、w・h は元の畫素、g は取る行の數
+//   { t: "sashie", s, e, w, h, g }  插繪。表と同じく段に獨りで置く。e は PNG か JPEG の data: 番地、w・h は元の畫素、g は取る行の數
 //
 // 定理の類は段に付く: r 種類・i id・y 呼び名・z 上の定理の續き（teiri.js）。
 // 見出しと別行の式も、參照で指せるやうに i を持てる。i の在る別行の式には番號が付く。
@@ -63,7 +63,7 @@ export const dan = (m = "", s = [], o = {}) => {
   } else {
     if (o.z) d.z = true;
     if (id && (d.h || betsugyou(d) || daiDan(d))) d.i = o.i;
-    if (daiDan(d) && typeof o.y === "string" && o.y) d.y = o.y.slice(0, 60);   // 表と挿繪の題
+    if (daiDan(d) && typeof o.y === "string" && o.y) d.y = o.y.slice(0, 60);   // 表と插繪の題
   }
   return d;
 };

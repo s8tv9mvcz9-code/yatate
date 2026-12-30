@@ -535,12 +535,12 @@ HYOU = r"""async () => {
 }"""
 
 
-# 挿繪 — 選んだ繪を縮めて原稿の中に持ち、行の送りの整數倍の幅で載せる
+# 插繪 — 選んだ繪を縮めて原稿の中に持ち、行の送りの整數倍の幅で載せる
 SASHIE = r"""async () => {
   const G = window.genkou, o = [], neru = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (i) => document.getElementById(i), k = $('kami'), su = $('suri');
   const eq = (na, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) o.push(na + ' ' + JSON.stringify(a) + ' ≠ ' + JSON.stringify(b)); };
   G.shitami(false);
-  G.noseru({ dai: '挿繪', dan: [G.yomuDan('前後')] }, null, 0);
+  G.noseru({ dai: '插繪', dan: [G.yomuDan('前後')] }, null, 0);
   document.querySelector('[data-hiku="hyou"]').click();
   G.kami.erabu({ p: 0, o: 1 }); await neru(60);
   const c = document.createElement('canvas'); c.width = 2400; c.height = 1200;
@@ -808,7 +808,7 @@ def tamesu(page, base, kind, tag, out, bad):
     bad += [f"{tag} 表: {b}" for b in page.evaluate(HYOU)]
     page.evaluate("() => window.genkou.shitami(true)")
     toru(page, out / f"{tag}-g4-hyou.png")
-    bad += [f"{tag} 挿繪: {b}" for b in page.evaluate(SASHIE)]
+    bad += [f"{tag} 插繪: {b}" for b in page.evaluate(SASHIE)]
     toru(page, out / f"{tag}-g4-sashie.png")
     page.evaluate("() => window.genkou.shitami(false)")
     page.evaluate("(g) => { window.genkou.shitami(false); window.genkou.noseru(g, null, 0); }", moto)

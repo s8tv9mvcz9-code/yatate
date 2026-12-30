@@ -18,7 +18,7 @@
   <button type="button" data-hiku="tsukeru" aria-expanded="false">讀み・訓點</button>
   <button type="button" data-hiku="shiki" aria-expanded="false">式・定理</button>
   <button type="button" data-hiku="chuu" aria-expanded="false">註・索引</button>
-  <button type="button" data-hiku="hyou" aria-expanded="false">表・挿繪</button>
+  <button type="button" data-hiku="hyou" aria-expanded="false">表・插繪</button>
   <button type="button" data-hiku="suikou" aria-expanded="false" hidden>推敲</button>
   <button type="button" data-hiku="hanmen" aria-expanded="false">版面</button>
   <button type="button" data-hiku="sagasu" aria-expanded="false">探す</button>
@@ -81,7 +81,7 @@
     <p class="note">選んだ所の直ぐ後に入る。註の中の式は $ で挾む。註は章の終りに集め、番號は竝びから振る。索引は刷る時に卷末へ五十音順に起こし、印は刷らない。</p>
   </section>
   <section data-na="hyou" hidden>
-    <h2>表・挿繪</h2>
+    <h2>表・插繪</h2>
     <div class="gyou"><button type="button" class="tojiru">閉ぢる</button></div>
     <div id="hyou-bu">
     <div class="gyou"><div class="hako" id="h-hyou" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="表の中身" data-hint="甲｜乙｜丙"></div><button type="button" class="omo" id="hyou-ireru">入れる</button></div>
@@ -90,8 +90,8 @@
     <div class="gyou"><button type="button" id="hyou-atama" aria-pressed="true">一行目を見出しに</button></div>
     <p class="note">一行に一行を書き、升は「｜」で分ける。式は $ で挾む。表計算の升目を寫して貼つても入る。番號は竝びから振り、「式・定理」の參照で指せる。</p>
     </div>
-    <div class="gyou"><span class="mei">挿繪</span><button type="button" class="omo" id="e-erabu">繪を選ぶ</button><button type="button" data-e="1" disabled>大きく</button><button type="button" data-e="-1" disabled>小さく</button><input type="file" id="e-file" accept="image/*" hidden></div>
-    <div class="gyou" hidden><span class="mei">繪の題</span><div class="hako" id="h-edai" contenteditable="plaintext-only" role="textbox" aria-label="挿繪の題"></div></div>
+    <div class="gyou"><span class="mei">插繪</span><button type="button" class="omo" id="e-erabu">繪を選ぶ</button><button type="button" data-e="1" disabled>大きく</button><button type="button" data-e="-1" disabled>小さく</button><input type="file" id="e-file" accept="image/*" hidden></div>
+    <div class="gyou" hidden><span class="mei">繪の題</span><div class="hako" id="h-edai" contenteditable="plaintext-only" role="textbox" aria-label="插繪の題"></div></div>
     <p class="note" id="e-note" aria-live="polite"></p>
   </section>
   <section data-na="suikou" hidden>

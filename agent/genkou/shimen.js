@@ -331,12 +331,12 @@ export class Shimen {
           const { e: moto, w, h, g } = t.attrs, hitori = n.childCount === 1;
           p.classList.toggle("zushiki", hitori); p.classList.toggle("sashiedan", hitori);
           if (!e.firstChild) { const i = document.createElement("img"); i.src = moto; i.draggable = false; e.append(i); }
-          e.firstChild.alt = n.attrs.y; e.classList.toggle("mama", !hitori); e.title = hitori ? "" : "挿繪は一つの段に獨りで置く";
+          e.firstChild.alt = n.attrs.y; e.classList.toggle("mama", !hitori); e.title = hitori ? "" : "插繪は一つの段に獨りで置く";
           e.style.setProperty("--gyou-kazu", String(g)); e.style.setProperty("--hiritsu", (h / w).toFixed(4));
           return;
         }
         if (t.type.name === "hyou") {
-          const kagi = JSON.stringify([n.childCount, this.rubi, this.shikiKumi, this.jizume, t.attrs, t.attrs.x.flat().flatMap((c) => [...c.matchAll(/［＃参照「([a-z0-9]+)」］/g)].map((m) => b.na.get(m[1]) || ""))]);
+          const kagi = JSON.stringify([n.childCount, this.rubi, this.shikiKumi, this.jizume, t.attrs, t.attrs.x.flat().flatMap((c) => chuuBun(c).s.filter((y) => y.t === "sanshou").map((y) => b.na.get(y.k) || ""))]);
           p.classList.toggle("zushiki", n.childCount === 1); p.classList.toggle("hyoudan", n.childCount === 1);
           if (e.kagi !== kagi) { e.kagi = kagi; hyouKaku(e, t.attrs, n.childCount === 1, { rubi: this.rubi, hou: this.shikiKumi, nagasa: Math.max(4, Math.floor(this.jizume / t.attrs.x[0].length) - 1), na: b.na }); }
           return;

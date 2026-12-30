@@ -354,7 +354,7 @@ function chuuHiku() { chuuErabi(); chuuRetsu(); }
 function chuuIreru(ji) {
   const { a, b } = kami.sel, iu = (t) => { $("chuu-note").textContent = t; };
   if (!ji.s.length) return iu(ran("h-go") && !ran("h-goyomi") ? "索引の讀みを入れて下さい（竝べる順に使ふ）" : "文が空か、長過ぎる");
-  if (K.betsugyou(g.dan[b.p]) || K.daiDan(g.dan[b.p])) return iu("別行の式・表・挿繪には付けられない。前か後の文に付けて下さい");
+  if (K.betsugyou(g.dan[b.p]) || K.daiDan(g.dan[b.p])) return iu("別行の式・表・插繪には付けられない。前か後の文に付けて下さい");
   iu("");
   const era = chuuEra && chuuEra.t === ji.s[0].t, r = K.okikaheru(g.dan, era ? a : b, b, [ji]);
   kaeru(r.dan, r.caret);
@@ -383,7 +383,7 @@ function hyouErabi() {
   $("hyou-bu").hidden = !!e;
   $("hyou-ireru").textContent = x ? "直す" : "入れる";
 }
-// 挿繪 — 端末の中で縮めて、原稿の中に持つ
+// 插繪 — 端末の中で縮めて、原稿の中に持つ
 $("e-erabu").onclick = () => $("e-file").click();
 $("e-file").onchange = async () => {
   const f = $("e-file").files[0], iu = (t) => { $("e-note").textContent = t; };
@@ -858,7 +858,7 @@ $("file").onchange = async () => {
 /** 段の s〜e の文。式は TeX、參照は今の名に開く */
 const hirakuBun = (d, na = T.banme(g.dan, g.han).na, s = 0, e = d.m.length) => d.m.slice(s, e).replace(/\ufffc/g, (_, o) => {
   const x = d.s.find((y) => y.s === s + o && K.FUSHI.has(y.t));
-  return !x || x.t === "sakuin" ? "" : x.t === "sashie" ? "［挿繪］" : x.t === "hyou" ? x.x.map((r) => r.map((c) => hirakuBun(A.chuuBun(c), na)).join("\t")).join("\n") : x.t === "chuu" ? `（註: ${hirakuBun(A.chuuBun(x.y), na)}）` : x.t === "shiki" ? "$" + x.x + "$" : na.get(x.k) || "（參照先無し）";
+  return !x || x.t === "sakuin" ? "" : x.t === "sashie" ? "［插繪］" : x.t === "hyou" ? x.x.map((r) => r.map((c) => hirakuBun(A.chuuBun(c), na)).join("\t")).join("\n") : x.t === "chuu" ? `（註: ${hirakuBun(A.chuuBun(x.y), na)}）` : x.t === "shiki" ? "$" + x.x + "$" : na.get(x.k) || "（參照先無し）";
 });
 /** 印を除いた文。定理の頭には今の番號を書く */
 function honbun() {
