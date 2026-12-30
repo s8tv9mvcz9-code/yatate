@@ -70,14 +70,19 @@ export function texni(g) {
   // 參照の書き方。番號の無い見出しは、文で指す
   for (const x of b.retsu) if (x.i) {
     const d = g.dan[x.p];
-    na.set(x.i, d.r ? `${RUI[d.r].na}\\ref{${x.i}}` : hyouDan(d) || sashieDan(d) ? `${hyouDan(d) ? "表" : "圖"}\\ref{${x.i}}` : d.h ? (furu ? `\\ref{${x.i}}` : nigasu(x.na)) : `式\\eqref{${x.i}}`);
+    na.set(x.i, d.r === "bunken" ? `\\cite{${x.i}}` : d.r ? `${RUI[d.r].na}\\ref{${x.i}}` : hyouDan(d) || sashieDan(d) ? `${hyouDan(d) ? "表" : "圖"}\\ref{${x.i}}` : d.h ? (furu ? `\\ref{${x.i}}` : nigasu(x.na)) : `式\\eqref{${x.i}}`);
   }
   let ima = "", en = 0;
   const tojiru = () => { if (ima) out.push(`\\end{${ima}}`, ""); ima = ""; };
   g.dan.forEach((d, p) => {
-    if (d.r || !b.dan[p].naka) tojiru();
+    const tsugi = d.r === "bunken" && ima === "thebibliography";
+    if (!tsugi && (d.r || !b.dan[p].naka)) tojiru();
     if (d.k && p) out.push("\\clearpage", "");
-    if (d.r) {
+    if (d.r === "bunken") {
+      if (!tsugi) out.push("\\begin{thebibliography}{99}");
+      ima = "thebibliography";
+      out.push(`\\bibitem{${d.i}}`);
+    } else if (d.r) {
       ima = d.r === "shoumei" ? "proof" : d.r;
       out.push(`\\begin{${ima}}${d.y ? `[{${ima === "proof" ? "證明（" + nigasu(d.y) + "）" : nigasu(d.y)}}]` : ""}` + (RUI[d.r].kazu ? `\\label{${d.i}}` : ""));
     }

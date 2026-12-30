@@ -318,6 +318,7 @@ export class Shimen {
       oku(p, "data-mei", x.mei);
       oku(p, "data-ban", x.ban);
       p.classList.toggle("naka", x.naka);
+      p.classList.toggle("bunken", n.attrs.r === "bunken");
       p.classList.toggle("owari", x.owari);
       p.classList.toggle("betsu", betsu);
       const es = n.childCount && p.querySelectorAll(":scope .shiki, :scope .sanshou, :scope .chuu, :scope .sakuin, :scope .hyou, :scope .sashie");

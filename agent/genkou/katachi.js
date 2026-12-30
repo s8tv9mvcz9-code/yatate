@@ -30,7 +30,7 @@ export const FUSHI = new Set(["shiki", "sanshou", "chuu", "sakuin", "hyou", "sas
 /** 式・參照・註・索引の印の立つ一字。必ず FUSHI の印を一つ伴ふ */
 export const SHIKI = "\ufffc";
 export const NAGASA = 4000;                                                  // 一つの式の TeX の長さの限り
-const RUI = ["teiri", "hodai", "meidai", "kei", "teigi", "rei", "shoumei"];
+const RUI = ["teiri", "hodai", "meidai", "kei", "teigi", "rei", "shoumei", "bunken"];
 
 /** 返り點（『注記一覧』の書き方。レ點は片假名の レ） */
 export const KAERI = ["レ", "一", "二", "三", "四", "上", "中", "下", "甲", "乙", "丙", "丁", "天", "地", "人", "一レ", "上レ", "甲レ", "天レ"];
