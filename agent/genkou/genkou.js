@@ -11,6 +11,7 @@ import * as V from "./koe.js";
 import * as T from "./teiri.js";
 import { kakuShiki } from "./shikikami.js";
 import { texni } from "./tex.js";
+import { docx } from "./word.js";
 
 const $ = (s) => document.getElementById(s);
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.map(String)); return e; };
@@ -867,10 +868,10 @@ function honbun() {
 }
 for (const b of document.querySelectorAll("[data-dasu]")) b.onclick = () => {
   const k = b.dataset.dasu;
-  const bun = k === "tex" ? texni(g) : k === "sunao" ? honbun() : A.kaku(g, { kanbun: k === "unicode" ? "unicode" : "chuki", yomi: g.han.rubi === "sou" });
+  const bun = k === "word" ? docx(g) : k === "tex" ? texni(g) : k === "sunao" ? honbun() : A.kaku(g, { kanbun: k === "unicode" ? "unicode" : "chuki", yomi: g.han.rubi === "sou" });
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([bun], { type: "text/plain;charset=utf-8" }));
-  a.download = (g.dai || "無題").replace(/[\\/:*?"<>|\s]+/g, "_") + (k === "tex" ? ".tex" : ".txt");
+  a.href = URL.createObjectURL(new Blob([bun], { type: k === "word" ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "text/plain;charset=utf-8" }));
+  a.download = (g.dai || "無題").replace(/[\\/:*?"<>|\s]+/g, "_") + (k === "word" ? ".docx" : k === "tex" ? ".tex" : ".txt");
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
@@ -906,7 +907,7 @@ addEventListener("resize", awaseru);
 if (window.visualViewport) window.visualViewport.addEventListener("resize", awaseru);
 
 // 試験（shots.py）が紙と形を見る口
-window.genkou = { koeTsunagu, get hajimatta() { return hajimatta; }, get g() { return g; }, get id() { return id; }, get jotai() { return jotai; }, kami, kaeru, noseru, kumiageru, shitami, nokosu, texni: () => texni(g), honbun, kiyomeru: K.kiyomeru, yomuDan: A.yomuDan, get fude() { return fuderu ? fude : null; } };
+window.genkou = { koeTsunagu, get hajimatta() { return hajimatta; }, get g() { return g; }, get id() { return id; }, get jotai() { return jotai; }, kami, kaeru, noseru, kumiageru, shitami, nokosu, texni: () => texni(g), docx: () => docx(g), honbun, kiyomeru: K.kiyomeru, yomuDan: A.yomuDan, get fude() { return fuderu ? fude : null; } };
 // 前の原稿が屆くまでは紙に書かせない。先に打つた字は、後から屆いた原稿に消されてしまふ
 $("tsukue").inert = $("obi").inert = true;
 const hajimatta = hajime().finally(() => { $("tsukue").inert = $("obi").inert = false; });
