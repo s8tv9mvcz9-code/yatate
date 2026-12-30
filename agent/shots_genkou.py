@@ -499,6 +499,7 @@ YAZU = [
     r"""［＃数式「\begin{tikzcd} イ \arrow[r,"ヘ"] \arrow[rd,"チ"'] & ロ \arrow[d,"ト"] \\ & ハ \end{tikzcd}」］""",
     r"""［＃数式「\begin{tikzcd} ヨ \arrow[rrd,"ヘ"] \arrow[rdd,"ト"'] \arrow[rd,dashed,"\varphi"] \\ & イ \arrow[r,hook] \arrow[d,two heads] & ロ \arrow[d,"ヌ"] \\ & ハ \arrow[r,"リ"'] & ニ \end{tikzcd}」］""",
     r"""［＃数式「\begin{tikzcd} ヨ \arrow[rrd,bend left,"ヘ"] \arrow[rdd,bend right,"ト"'] \arrow[rd,dashed] \\ & イ \arrow[r] \arrow[d] & ロ \arrow[d] \\ & ハ \arrow[r,"リ"'] & ニ \end{tikzcd}」］""",
+    r"""［＃数式「\begin{tikzcd} イ \arrow[loop above,"ヘ"] \arrow[r,"ト"] & ロ \arrow[loop below,"チ"] \arrow[loop right,dashed,"リ"] \end{tikzcd}」］""",
     r"""［＃数式「リ=\left(\begin{array}{cc|c}1&0&イ\\0&1&ロ\\\hline 0&0&1\end{array}\right)」］""",
     r"""［＃数式「\begin{array}{c||cc}イ&0&1\\\hline\hline 0&ハ&ニ\\1&ホ&ヘ\end{array}」］""",
     r"""［＃数式「\begin{tikzcd} & イ \arrow[ld] \arrow[rr] \arrow[dd] && ロ \arrow[ld] \arrow[dd] \\ ハ \arrow[rr] \arrow[dd] && ニ \arrow[dd] \\ & ホ \arrow[ld] \arrow[rr] && ヘ \arrow[ld] \\ ト \arrow[rr] && チ \end{tikzcd}」］""",

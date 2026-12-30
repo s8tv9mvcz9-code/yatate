@@ -97,22 +97,33 @@ function kumi(w) { const o = { h: 0, l: 0, r: 0, d: [] }; for (const y of haku(w
     'ヨ \\arrow[rrd,bend left,"ヘ"] \\arrow[rdd,bend right,"ト"\'] \\arrow[rd,dashed,"ナ"] \\\\ & イ \\arrow[r] \\arrow[d] & ロ \\arrow[d] \\\\ & ハ \\arrow[r] & ニ', 'イ \\arrow[r,bend left=60,equals] \\arrow[d,bend right,hook] & ロ \\\\ ハ \\arrow[u,bend right,two heads,"リ"\'] & ニ'];
   // quiver の曲げ方は、同じ手の bend に讀む。紙の枠から線がはみ出さない
   assert.deepEqual(kumuWa(tz('イ \\arrow["ヘ", curve={height=-12pt}, from=1-1, to=1-2] & ロ')).zu, kumuWa(tz('イ \\arrow[r,bend left=30,"ヘ"] & ロ')).zu);
-  for (const x of MAGE) { const k = zunoKata(kumuWa(tz(x)).zu); for (const s of k.oku.sen) for (let u = 0; u <= 20; u++) { const m = michi(s, u / 20); assert.ok(m.x > 0 && m.x < k.w && m.y > 0 && m.y < k.l, x + ": 線が圖の外へ出る"); } }
+  // 己へ返る矢 — 上下左右、斜め、quiver の書き方、幾つも、札と線の姿
+  const LOOP = ['イ \\arrow[loop above,"ヘ"] \\arrow[r,"ト"] & ロ \\arrow[loop below,"チ"]', 'イ \\arrow[loop left,"ヘ"] \\arrow[r,"ト"] & ロ \\arrow[loop right,"チ"]', 'イ \\arrow["ヘ", loop, from=1-1, to=1-1, in=55, out=125, distance=10mm] \\arrow["チ"\', loop, from=1-1, to=1-1, in=325, out=235, distance=10mm]',
+    'イ \\arrow[loop, out=160, in=110, dashed, "ヘ"] \\arrow[r,shift left,"ト"] \\arrow[r,shift right,"リ"\'] & \\operatorname{im}ヘ \\arrow[loop above,"\\frac{イ}{ロ}"] \\arrow[d] \\\\ & ハ \\arrow[loop below,two heads]', 'ヨ \\arrow[loop above,"1_イ"] \\arrow[loop below,"ヘ"] \\arrow[loop left,"ト"] \\arrow[loop right,"チ"]', '\\begin{pmatrix}イ&ロ\\\\ハ&ニ\\end{pmatrix} \\arrow[loop left] \\arrow[r,bend left] & ロ'];
+  {
+    const { ten: [t], sen, fuda } = zunoKata(kumuWa(tz(LOOP[4])).zu).oku, saki = sen.map((s) => { const m = michi(s, 0.5); return [Math.round(m.x - t.x), Math.round(m.y - t.y)].map((v) => Math.sign(v) + 0); });
+    assert.deepEqual(saki, [[1, 0], [-1, 0], [0, -1], [0, 1]], "上は右、下は左、左は上、右は下へ廻る");
+    fuda.forEach((f) => { const m = michi(sen[f.ya], 0.5), [x, y] = saki[f.ya]; assert.ok(((f.b[0] + f.b[2]) / 2 - m.x) * x + ((f.b[1] + f.b[3]) / 2 - m.y) * y > 0.2, "札は輪の外"); });
+    // 輪を裏返す、出入りを入れ替へる、隣の方へ廻す。どれも讀みが變はる
+    for (const x of LOOP) { const o = zunoKata(kumuWa(tz(x)).zu).oku, mae = JSON.stringify(yomuZu(o)), kae = (i, s) => JSON.stringify(yomuZu({ ...o, sen: o.sen.with(i, s) }));
+      o.sen.forEach((s, i) => { if (!s.wa) return; const [a, b, c, d] = s.wa, X = s.x1 + s.x2, Y = s.y1 + s.y2; assert.notEqual(kae(i, { ...s, wa: [X - c, Y - d, X - a, Y - b] }), mae); assert.notEqual(kae(i, { ...s, x1: s.x2, y1: s.y2, x2: s.x1, y2: s.y1, wa: [c, d, a, b] }), mae); }); }
+  }
+  for (const x of [...MAGE, ...LOOP]) { const k = zunoKata(kumuWa(tz(x)).zu); for (const s of k.oku.sen) for (let u = 0; u <= 20; u++) { const m = michi(s, u / 20); assert.ok(m.x > 0 && m.x < k.w && m.y > 0 && m.y < k.l, x + ": 線が圖の外へ出る"); } }
   for (const x of ['& イ \\arrow[ld] \\arrow[rr] \\arrow[dd] && ロ \\arrow[ld] \\arrow[dd] \\\\ ハ \\arrow[rr] \\arrow[dd] && ニ \\arrow[dd] \\\\ & ホ \\arrow[ld] \\arrow[rr] && ヘ \\arrow[ld] \\\\ ト \\arrow[rr] && チ',
     'ヨ \\arrow[rrd,"ヘ"] \\arrow[rdd,"ト"\'] \\arrow[rd,dashed,"ナ"] \\\\ & イ \\arrow[r] \\arrow[d] & ロ \\arrow[d] \\\\ & ハ \\arrow[r] & ニ', 'イ \\arrow[r,shift left,"ヘ"] \\arrow[r,shift right,"ト"\'] & ロ \\arrow[r,two heads] & ハ \\\\ ニ \\arrow[u,hook,"リ"] \\arrow[ru,tail,"ヌ"\']',
-    'イ \\arrow[rd] & ロ \\arrow[ld] \\\\ ハ & ニ', '\\frac{イ}{ロ} \\arrow[r] \\arrow[rd,"\\operatorname{im}ヘ"\'] & \\sum_{ヌ=1}^{ル}イ_ヌ \\arrow[d,"ト\\circ チ"] \\\\ & \\begin{pmatrix}イ&ロ\\\\ハ&ニ\\end{pmatrix}', ...MAGE]) {
+    'イ \\arrow[rd] & ロ \\arrow[ld] \\\\ ハ & ニ', '\\frac{イ}{ロ} \\arrow[r] \\arrow[rd,"\\operatorname{im}ヘ"\'] & \\sum_{ヌ=1}^{ル}イ_ヌ \\arrow[d,"ト\\circ チ"] \\\\ & \\begin{pmatrix}イ&ロ\\\\ハ&ニ\\end{pmatrix}', ...MAGE, ...LOOP]) {
     const r = kumuWa(tz(x)), o = r.zu && zunoKata(r.zu).oku;
     assert.ok(o, x + ": " + r.mama);
     // 札を線の向う側へ移せば、讀みが變はる。札の無い矢は、向きを返せば變はる
     const mae = JSON.stringify(yomuZu(o));
-    o.fuda.forEach((f, i) => { const s = o.sen[f.ya], dx = s.x2 - s.x1, dy = s.y2 - s.y1, cx = (f.b[0] + f.b[2]) / 2, cy = (f.b[1] + f.b[3]) / 2, d = (2 * ((cx - s.x1) * dy - (cy - s.y1) * dx)) / (dx * dx + dy * dy);
+    o.fuda.forEach((f, i) => { const s = o.sen[f.ya]; if (s.wa) return; const dx = s.x2 - s.x1, dy = s.y2 - s.y1, cx = (f.b[0] + f.b[2]) / 2, cy = (f.b[1] + f.b[3]) / 2, d = (2 * ((cx - s.x1) * dy - (cy - s.y1) * dx)) / (dx * dx + dy * dy);
       assert.notEqual(JSON.stringify(yomuZu({ ...o, fuda: o.fuda.with(i, { ...f, b: [f.b[0] - d * dy, f.b[1] + d * dx, f.b[2] - d * dy, f.b[3] + d * dx] }) })), mae, x + ": 札を返しても氣附かない"); });
     // 曲りを逆の手へ張れば變はる
     o.sen.forEach((s, i) => { if (s.cx === undefined) return; const dx = s.x2 - s.x1, dy = s.y2 - s.y1, d = (2 * ((s.cx - s.x1) * dy - (s.cy - s.y1) * dx)) / (dx * dx + dy * dy); assert.notEqual(JSON.stringify(yomuZu({ ...o, sen: o.sen.with(i, { ...s, cx: s.cx - d * dy, cy: s.cy + d * dx }) })), mae, x + ": 曲りを返しても氣附かない"); });
     o.sen.forEach((s, i) => assert.notEqual(JSON.stringify(yomuZu({ ...o, sen: o.sen.with(i, { ...s, x1: s.x2, y1: s.y2, x2: s.x1, y2: s.y1 }) })), mae, x + ": 矢を返しても氣附かない"));
   }
   assert.equal(zunoKata(kumuWa(tz("イ \\arrow[rr] & ロ & ハ")).zu).oku, null, "間の升目を貫く矢は組まない");
-  for (const x of ["イ \\arrow[r]", "イ \\arrow[r] & ", "イ \\arrow[r,bend left=85] & ロ", "イ \\arrow[r,bend left,bend right] & ロ", "イ \\arrow[r,out=30,in=150] & ロ", 'イ \\arrow[r,"ヘ"description] & ロ', "イ \\arrow{r}{ヘ} & ロ", "イ \\arrow[r,Rightarrow] & ロ", "イ \\arrow[] & ロ", 'イ \\arrow[r,"ヘ] & ロ', "イ \\arrow[r,\"a\"] & ロ", ""]) assert.ok(kumuWa(tz(x)).mama, x + " は TeX の儘見せる");
+  for (const x of ["イ \\arrow[r]", "イ \\arrow[r] & ", "イ \\arrow[r,bend left=85] & ロ", "イ \\arrow[r,bend left,bend right] & ロ", "イ \\arrow[r,out=30,in=150] & ロ", "イ \\arrow[loop]", "イ \\arrow[from=1-1,to=1-1]", "イ \\arrow[r,loop above] & ロ", 'イ \\arrow[loop above,"ヘ"\']', "イ \\arrow[loop above,equals]", "イ \\arrow[loop above,bend left]", "イ \\arrow[r,distance=3em] & ロ", 'イ \\arrow[r,"ヘ"description] & ロ', "イ \\arrow{r}{ヘ} & ロ", "イ \\arrow[r,Rightarrow] & ロ", "イ \\arrow[] & ロ", 'イ \\arrow[r,"ヘ] & ロ', "イ \\arrow[r,\"a\"] & ロ", ""]) assert.ok(kumuWa(tz(x)).mama, x + " は TeX の儘見せる");
   assert.ok(kumuWa("ホ+" + sankaku).mama);
 }
 
