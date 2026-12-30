@@ -35,7 +35,7 @@ export function zip(mono) {
 
 // ── 字と印 ──
 /** XML に置けない制禦の字は落とす */
-const nige = (s) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+export const nige = (s) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const ren = (t, p = "") => (t ? `<w:r>${p ? `<w:rPr>${p}</w:rPr>` : ""}<w:t xml:space="preserve">${nige(t)}</w:t></w:r>` : "");
 /** Word が後で組む欄。moto は組む前に見せる字 */
 const ran = (shirei, moto = "") => `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${nige(shirei)} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${ren(moto)}<w:r><w:fldChar w:fldCharType="end"/></w:r>`;

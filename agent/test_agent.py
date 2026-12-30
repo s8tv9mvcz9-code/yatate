@@ -647,8 +647,8 @@ class TestServe(Base):
         for n in ya.GENKOU_FILES:
             code, h, body = self.get("/genkou/" + n)
             self.assertEqual((code, h["Content-Type"]), (200, ya.GENKOU_FILES[n]))
-            # .docx と .odt の XML の名前空間。名であつて、取りに行く番地ではない
-            na = {"word.js": ("schemas.openxmlformats.org/",), "odt.js": ("www.w3.org/1999/xlink", "purl.org/dc/elements/1.1/", "openoffice.org/2004/writer"), "mathtex.js": ("www.w3.org/1998/Math/MathML",)}.get(n, ())
+            # .docx・.odt・.epub の XML の名前空間。名であつて、取りに行く番地ではない
+            na = {"word.js": ("schemas.openxmlformats.org/",), "odt.js": ("www.w3.org/1999/xlink", "purl.org/dc/elements/1.1/", "openoffice.org/2004/writer"), "mathtex.js": ("www.w3.org/1998/Math/MathML",), "epub.js": ("www.w3.org/1999/xhtml", "www.idpf.org/2007/op", "purl.org/dc/elements/1.1/")}.get(n, ())
             if na:
                 self.assertNotIn("fetch(", body, n)
             for x in na:
