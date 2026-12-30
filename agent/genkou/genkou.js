@@ -292,7 +292,7 @@ function shikiMiru() {
   s.replaceChildren(...(x ? [e] : []));
   $("shiki-ireru").textContent = shikiEra ? "直す" : "入れる";
   $("shiki-ireru").disabled = $("shiki-betsu").disabled = !x;
-  $("shiki-note").textContent = r && r.mama ? r.mama + "。此の儘入れれば TeX の字の儘で載る" : r && r.zu ? "圖式は一つの段に獨りで置く" : "";
+  $("shiki-note").textContent = r && r.mama ? r.mama + "。此の儘入れれば TeX の字の儘で載る" : r && r.zu ? "圖式と揃へた式は、一つの段に獨りで置く" : "";
   $("shiki-ireru").hidden = !!(r && r.zu && !shikiEra);
 }
 /** 紙で式を一つ選んでゐれば、欄に出して直せるやうに */
