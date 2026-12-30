@@ -21,6 +21,6 @@ export const zenbu = () => {
     K.dan("證す。", [], { r: "shoumei", i: "s2", y: "補題の" }), K.dan(K.SHIKI, [{ t: "hyou", s: 0, a: false, x: [["鐘《かね》", String.raw`［＃数式「\ker f」］`], ["", "［＃参照「kaku」］"]] }], { z: true }), K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: "イ=ロ" }], { z: true }), K.dan("", []),
     K.dan(K.SHIKI + "と" + K.SHIKI, [{ t: "sanshou", s: 0, k: "kaku" }, { t: "chuu", s: 2, y: String.raw`式［＃数式「\frac{1}{2}」］と［＃参照「t1」］` }]), K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: MIHON.zu }], { i: "zu1", j: 4 }),
     // 矢の圖と、枠の無い行列
-    K.shikiji(String.raw`\begin{tikzcd} イ \arrow[r,"ヘ"] \arrow[rd,"\frac{ト}{チ}"'] & ロ \arrow[d,dashed,"リ"] \\ & ハ \end{tikzcd}`), K.shikiji(String.raw`\begin{matrix} a & b \\ c & d \end{matrix}`));
+    K.shikiji(String.raw`\begin{tikzcd} イ \arrow[r,"ヘ"] \arrow[rd,"\frac{ト}{チ}"'] & ロ \arrow[d,dashed,"リ"] \\ & ハ \end{tikzcd}`), K.shikiji(String.raw`\begin{matrix} a & b \\ c & d \end{matrix}`), K.shikiji(String.raw`リ=\left(\begin{array}{c|c:c} イ & ロ & 0 \\ \hline ハ & 0 & 1 \end{array}\right)`));
   return g;
 };

@@ -24,7 +24,7 @@ KOTOBA.delete("等");
 // ["字",c] ["角",c] 大文字 ["數",桁] ["菱",c,二重か] ["平",x] 均し
 // ["添",x,左の列,右の列] ["順",x,[[側,列]…]] 番號 ／ ["冪",x,列] ["階",x] ["轉",x]
 // ["割",右,左] ["根",列,何乘根の數?] ["鎹",列] ["挾",列,線の數] 絶對値・ノルム
-// ["枡",圍ひ,[行…]] 行列・行列式・場合分け（圍ひが「無」なら枠の無い行列）。行は [成分の列…] ／ ["山"|"鳥居"|"丸山",列,始|null,終|null] ["谷",偏か,[物…],幾階]
+// ["枡",圍ひ,[行…],仕切り?] 行列・行列式・場合分け（圍ひが「無」なら枠の無い行列）。仕切りは [[行の間…],[成分の間…]]。行は [成分の列…] ／ ["山"|"鳥居"|"丸山",列,始|null,終|null] ["谷",偏か,[物…],幾階]
 // 印: ["＋"] ["／"] ["‖"] ["、"] ["漢",語] ["括",字]
 /** 圍ひの無い表（matrix・smallmatrix・array）。揃へた式（aligned の類）は別 */
 const arrayKa = (x) => x.type === "array" && (x.envClasses || []).every((c) => c === "array" || c === "small");
@@ -175,15 +175,20 @@ function yomitoru(moto, tsukatta) {
   /** 行列・行列式・場合分け。k.left が無ければ枠の無い行列 */
   function gyouretsu(k) {
     const { cols, hLinesBeforeRow } = k.body[0];
-    if ((cols || []).some((c) => c.type === "separator") || (hLinesBeforeRow || []).some((h) => h.length)) dame("仕切りの線の在る行列");
-    const g = k.body[0].body.map((r) => r.map((c) => kiyo(nakami(c)))).filter((r) => r.some((c) => c.length));
+    const zen = k.body[0].body.map((r) => r.map((c) => kiyo(nakami(c)))), aru = (r) => r.some((c) => c.length), g = zen.filter(aru);
     if (!g.length) dame("空の行列");
     const kakoi = !k.left ? "無" : (k.left === "(" && k.right === ")") || (k.left === "[" && k.right === "]") ? "枡" : HASAMI[k.left] === 1 && HASAMI[k.right] === 1 ? "線" : k.left === "\\{" && k.right === "." ? "軒" : dame("行列の圍ひ");
     if (kakoi === "枡") oboeru("枡", k.left === "(" ? "丸括弧の行列" : "角括弧の行列");
     if (kakoi !== "軒" && g.some((r) => r.length !== g[0].length)) dame("行ごとに成分の數が違ふ行列");
     if (kakoi === "無" && g.length === 1 && g[0].length === 1) dame("一つだけの、枠の無い行列");
     const q = g.map((r) => r.map((c) => (c.length ? retsu(c) : dame("行列の空いた成分"))));
-    return kakoi === "線" && q.length === 1 && q[0].length === 1 ? ["挾", q[0][0], 1] : ["枡", kakoi, q];
+    // 仕切りの線 [行の間, 成分の間]。[幾つ目の前, 實線か點線か]
+    const oku = (m, i, n, ten) => { if (!i || i >= n || m.has(i)) dame(m.has(i) ? "二重の仕切りの線" : "行列の外側の線"); m.set(i, ten ? "點" : "實"); }, gm = new Map(), sm = new Map();
+    let j = 0;
+    for (const c of cols || []) if (c.type === "separator") oku(sm, j, g[0].length, c.separator === ":"); else j++;
+    (hLinesBeforeRow || []).forEach((hs, i) => { for (const h of hs) oku(gm, zen.slice(0, i).filter(aru).length, g.length, h); });
+    if ((gm.size || sm.size) && g.some((r) => r.length !== g[0].length)) dame("行ごとに成分の數が違ふ行列");
+    return kakoi === "線" && q.length === 1 && q[0].length === 1 ? ["挾", q[0][0], 1] : ["枡", kakoi, q, ...(gm.size || sm.size ? [[[...gm], [...sm]]] : [])];
   }
 
   function narabi(xs) {
@@ -362,18 +367,29 @@ function hasami(b, n) {
   return sen(o, n === 2 ? "二挾" : "挾", [-w, SOTO - 0.02, w, h - SOTO + 0.02], y.map((v) => `M${f(-w)} ${f(v)}H${f(w)}`).join(""), n === 2 ? 0.05 : 0.07);
 }
 const GYOUMA = 0.24, SEIBUNMA = 0.55;      // 行の間と、行の中の成分の間
+const SENMA = 0.12;                        // 仕切りの線の在る所で、間に足す空き
 const MASUJI = 0.84, MUJI = 0.78;          // 成分の字の大きさ。枠の無い行列は、他に無い此の割の小ささで見分ける
 /** 成分の中に枠の無い行列が在るか（字の大きさで見る）。在れば外の行間と成分の間を廣げて、中の間と紛れないやうにする */
 const irikoKa = (ps, s) => ps.some((p) => [MUJI, MUJI * MASUJI].some((k) => Math.abs(p.s - s * k) < 1e-6));
 /** 行は右から左、成分は上から下。成分の頭は列ごとに揃へる */
-function masu(kakoi, g) {
+function masu(kakoi, g, shikiri = [[], []]) {
   const nashi = kakoi === "無", s = nashi ? MUJI : MASUJI, ue = kakoi === "軒" ? 0.36 : nashi ? 0 : 0.2, retsu = Math.max(...g.map((r) => r.length)), ys = [ue];
   const [GYOU, SEI] = g.flat().some((c) => irikoKa(hiraku(c), 1)) ? [0.5, 1] : [GYOUMA, SEIBUNMA];
-  for (let j = 0; j < retsu; j++) ys.push(ys[j] + Math.max(...g.map((r) => (r[j] ? r[j].h * s : 0))) + SEI);
+  const [gm, sm] = shikiri.map((x) => new Map(x)), ma = (m, i) => (m.has(i) ? SENMA : 0);
+  for (let j = 0; j < retsu; j++) ys.push(ys[j] + Math.max(...g.map((r) => (r[j] ? r[j].h * s : 0))) + SEI + ma(sm, j + 1));
   const h = ys[retsu] - SEI + (kakoi === "軒" ? 0.06 : ue), R = g.map((r) => Math.max(...r.map((c) => c.r)) * s), L = g.map((r) => Math.max(...r.map((c) => c.l)) * s);
-  const w = R.reduce((n, x, i) => n + x + L[i], (g.length - 1) * GYOU) / 2 + (nashi ? 0 : 0.16), o = B(h, w, w);
+  const w = R.reduce((n, x, i) => n + x + L[i], (g.length - 1) * GYOU + gm.size * SENMA) / 2 + (nashi ? 0 : 0.16), o = B(h, w, w);
   let x = nashi ? w : w - 0.16;
-  g.forEach((r, i) => { r.forEach((c, j) => oku(o, c, x - R[i], ys[j], s)); x -= R[i] + L[i] + GYOU; });
+  // 仕切りの線は成分と同じ大きさの組に入れる（讀み手は、大きさで何の行列の線かを見分ける）
+  const hiku = (na, ten, x1, y1, x2, y2) => {
+    const n = ten ? Math.max(2, Math.round((Math.hypot(x2 - x1, y2 - y1) / s + 0.16) / 0.36)) : 1, k = ten ? 0.55 : 1, at = (u) => `${f((x1 + (x2 - x1) * u) / s)} ${f((y1 + (y2 - y1) * u) / s)}`;
+    oku(o, sen(B(0, 0, 0), (ten ? "點" : "") + na, [x1 / s, y1 / s, x2 / s, y2 / s], Array.from({ length: n }, (_, i) => `M${at(i / (n - 1 + k))}L${at((i + k) / (n - 1 + k))}`).join(""), 0.045), 0, 0, s);
+  };
+  g.forEach((r, i) => {
+    if (gm.has(i)) { x -= SENMA; const y = kakoi === "軒" ? 0.14 : nashi ? 0 : 0.06; hiku("縱仕切", gm.get(i) === "點", x + (GYOU + SENMA) / 2, y, x + (GYOU + SENMA) / 2, h - (kakoi === "軒" ? 0 : y)); }
+    r.forEach((c, j) => oku(o, c, x - R[i], ys[j], s)); x -= R[i] + L[i] + GYOU;
+  });
+  for (const [j, t] of sm) hiku("橫仕切", t === "點", -w + (nashi ? 0 : 0.04), ys[j] - (SEI + SENMA) / 2, w - (nashi ? 0 : 0.04), ys[j] - (SEI + SENMA) / 2);
   o.aki = nashi ? 0.4 : 0.16;
   if (nashi) return o;
   const p = { 枡: `M${f(-w)} .03H${f(w)}V${f(h - 0.03)}H${f(-w)}Z`, 線: `M${f(-w)} .04H${f(w)}M${f(-w)} ${f(h - 0.04)}H${f(w)}`, 軒: `M${f(-w)} .3V.05H${f(w)}V.3` }[kakoi];
@@ -433,7 +449,7 @@ export function haku(retsu, tsume = false) {
       case "鎹": return kasugai(R(x[1]));
       case "根": { const o = kane(R(x[1])); if (!x[2]) return o; const p = naka(() => R(x[2])); return oku(o, p, -(o.l + 0.02 + p.r * SUSO), 0, SUSO); }
       case "挾": return hasami(R(x[1]), x[2]);
-      case "枡": return masu(x[1], x[2].map((r) => r.map(R)));
+      case "枡": return masu(x[1], x[2].map((r) => r.map(R)), x[3]);
       case "割": { const a = R(x[1]), c = R(x[2]), s = MASUJI, h = Math.max(a.h, c.h) * s + 0.16, o = B(h, 0.1, 0.1); oku(o, a, a.l * s + 0.1, (h - a.h * s) / 2, s); oku(o, c, -(c.r * s + 0.1), (h - c.h * s) / 2, s); return sen(o, "一引", [0, 0.02, 0, h - 0.02], `M0 .02V${f(h - 0.02)}`, 0.06); }
       case "階": { const b = katachi(x[1]); return migi(b, sen(B(0.42, 0.25, 0.25), "鱗", [-0.23, 0.03, 0.23, 0.4], "M0 .03L.23 .4H-.23Z", 0.06), x[1][0] === "鎹" ? Math.max(0, b.h - 0.5) : 0.03); }
       case "轉": { const b = katachi(x[1]); return migi(b, sen(B(0.42, 0.22, 0.22), "違", [-0.19, 0.04, 0.19, 0.42], "M-.19 .04L.19 .42M.19 .04L-.19 .42", 0.07), x[1][0] === "鎹" ? Math.max(0, b.h - 0.5) : 0.02); }
@@ -491,17 +507,29 @@ export function yomimodosu(ps) {
       const o = ookisa(b), mae = ks[ks.length - 1], masu = [MUJI, MUJI * MUJI].some((k) => Math.abs(o - s * k) < E);
       if (mae && (masu ? mae.masu : o < s - E)) mae.qs.push(...b); else ks.push({ qs: b.slice(), masu });
     }
-    return ks.map((k) => (k.masu ? ["枡", "無", masume(k.qs, s, s * MUJI)] : hitotsu(k.qs, s)));
+    return ks.map((k) => (k.masu ? ["枡", "無", ...masume(k.qs, s, s * MUJI)] : hitotsu(k.qs, s)));
   };
   /** 行列の升目。右の行から。行の中は、成分の間の廣い空きで分ける */
-  const masume = (qs, s, naka) => {
+  const masume = (zen, s, naka) => {
+    const shikiri = zen.filter((p) => /仕切$/.test(p.k || "") && Math.abs(p.s - naka) < E), qs = zen.filter((p) => !shikiri.includes(p));
     const gs = [], [GYOU, SEI] = irikoKa(qs, naka) ? [0.36, 0.7] : [0.12, 0.36]; let hashi = Infinity;
     for (const p of qs.toSorted((a, b) => b.a[2] - a.a[2])) { if (p.a[2] < hashi - GYOU * s) gs.push([]); gs[gs.length - 1].push(p); hashi = Math.min(hashi, p.a[0]); }
-    return gs.map((r) => {
+    const ks = gs.map((r) => {
       const ks = []; let shita = -Infinity;
       for (const p of r.toSorted((a, b) => a.a[1] - b.a[1])) { if (p.a[1] > shita + SEI * s) ks.push([]); ks[ks.length - 1].push(p); shita = Math.max(shita, p.a[3]); }
-      return ks.map((k) => retsu(k, naka));
+      return ks;
     });
+    const g = ks.map((r) => r.map((k) => retsu(k, naka)));
+    if (!shikiri.length) return [g];
+    // 線は、其の右に在る行の數と、其の上に在る成分の數で讀む。皆を端から端まで分けてゐなければ仕切りでない
+    const han = (xs) => [0, 1, 2, 3].map((i) => (i < 2 ? Math.min : Math.max)(...xs.map((p) => p.a[i]))), soto = han(qs), kazoe = (xs) => (xs.every((x) => x === 1 || x === -1) ? xs.filter((x) => x > 0).length : chigau());
+    const yomu = (tate) => shikiri.filter((p) => p.k.includes(tate ? "縱" : "橫") && ((tate ? p.a[3] - p.a[1] : p.a[2] - p.a[0]) >= 0 || chigau())).map((p) => {
+      if (tate ? p.a[1] > soto[1] + E || p.a[3] < soto[3] - E : p.a[0] > soto[0] + E || p.a[2] < soto[2] - E) chigau();
+      const n = tate ? [kazoe(gs.map((r) => { const b = han(r); return b[0] > p.a[0] ? 1 : b[2] < p.a[0] ? -1 : 0; }))]
+        : ks.map((r) => kazoe(r.map((k) => { const b = han(k); return b[3] < p.a[1] ? 1 : b[1] > p.a[1] ? -1 : 0; })));
+      return new Set(n).size === 1 && n[0] > 0 && n[0] < (tate ? gs.length : ks[0].length) ? [n[0], p.k.startsWith("點") ? "點" : "實"] : chigau();
+    }).toSorted((a, b) => a[0] - b[0]);
+    return [g, [yomu(true), yomu(false)]];
   };
   const go = (cs) => {
     const t = cs.map((p) => p.t).join("");
@@ -544,7 +572,7 @@ export function yomimodosu(ps) {
         return e[0] === "冪" && e[1][0] === "谷" && e[2].length === 1 && e[2][0][0] === "數" ? ["谷", c.k === "星谷", w, +e[2][0][1]] : chigau();
       }
       if (["枡", "線", "軒"].includes(c.k)) {
-        return waki(["枡", c.k, masume(uchi, s, s * MASUJI)], hidari, migi, s);
+        return waki(["枡", c.k, ...masume(uchi, s, s * MASUJI)], hidari, migi, s);
       }
       if (["角", "菱", "二重菱"].includes(c.k)) { const n = go(uchi); return n[0] === "字" ? waki(c.k === "角" ? ["角", n[1]] : ["菱", n[1], c.k === "二重菱"], hidari, migi, s) : chigau(); }
       return chigau();

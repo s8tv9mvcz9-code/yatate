@@ -38,18 +38,23 @@ for (const x of ["イ+(ロ+ハ)", "イ+ロ+ハ", "(イ+ロ)+ハ", "イ(ロハ)",
   ...["イ&ロ\\\\ハ&ニ", "イ&ハ\\\\ロ&ニ", "イ&ロ", "イ\\\\ロ", "イロ\\\\ハ", "イ&ロハ", "イ+ロ&-ハ\\\\0&\\frac{イ}{ロ}", "イ_{11}&\\cdots\\\\\\vdots&\\ddots", "\\sum_{ヌ=1}^{ル}イ_ヌ&|ロ|^2\\\\1&イ^2"].flatMap((g) => [mu(g), "リ=" + mu(g) + "+ヌ", "(" + mu(g) + "+ヌ)^2", `\\sqrt{${mu(g)}}`, `\\frac{${mu(g)}}{ヌ}`]),
   ...["pmatrix", "vmatrix", "matrix", "cases"].flatMap((k) => [mu("イ&ロ\\\\ハ&ニ"), mu("イ&ロ"), mu("イ\\\\ロ")].flatMap((a) => [`${a}&0\\\\0&1`, `イ&${a}`, `${a}\\\\ロ`, `\\frac{${a}}{ロ}&1`].map((g) => mu(g, k)))),
   "|イ|=\\begin{cases}イ&イ\\ge 0\\\\-イ&イ<0\\end{cases}", "ヘ(イ)=\\begin{cases}1&イ\\in ロ\\\\0&\\text{他}\\end{cases}", "\\begin{cases}イ+ロ=1\\\\イ-ロ=0\\end{cases}"]) chigau(x);
+// 仕切りの線 — 縱・橫・兩方、實線と點線、圍ひの有る無し、入れ子。線の有る無しと場所で紙面が違ふ
+const hako = (cols, g) => `\\begin{array}{${cols}}${g}\\end{array}`, KAKOI = [["", ""], ["\\left(", "\\right)"], ["\\left|", "\\right|"], ["\\left\\{", "\\right."]];
+for (const [a, z] of KAKOI) for (const [c, g] of [["c|c", "イ&ロ\\\\ハ&ニ"], ["c:c", "イ&ロ\\\\ハ&ニ"], ["cc", "イ&ロ\\\\\\hline ハ&ニ"], ["cc", "イ&ロ\\\\\\hdashline ハ&ニ"], ["c|c", "イ&ロ\\\\\\hline ハ&ニ"], ["c|cc", "イ&ロ&ヘ\\\\ハ&ニ&ホ"], ["cc|c", "イ&ロ&ヘ\\\\ハ&ニ&ホ"], ["c|c|c", "イ&ロ&ヘ\\\\ハ&ニ&ホ"],
+  ["c|c", "イ+ヌ&ロ\\\\\\hline ハ&ニ\\\\\\hline \\frac{イ}{ロ}&\\sum_{ヌ=1}^{ル}イ_ヌ"], ["c|c", mu("イ&ロ\\\\ハ&ニ") + "&0\\\\\\hline 0&1"], ["c|c", hako("c|c", "イ&ロ\\\\\\hline ハ&ニ") + "&0\\\\\\hline 0&1"], ["c|c", mu("イ&ロ\\\\ハ&ニ", "pmatrix") + "&0\\\\\\hline 0&1"]]) chigau("リ=" + a + hako(c, g) + z);
+assert.deepEqual(kumuWa(hako("c|c:c", "イ&ロ&ハ\\\\\\hline ニ&ホ&ヘ")).wa.retsu[0][3], [[[1, "實"]], [[1, "實"], [2, "點"]]]);
 assert.deepEqual(kumuWa("ト_4(イ)=チ_3(ハ)").wa.retsu[0], ["添", ["菱", "ト", false], [["數", "4"]], null]);
 assert.deepEqual(kumuWa("イ\\xrightarrow{\\sim}ロ").wa, kumuWa("イ\\xrightarrow{\\cong}ロ").wa, "矢の札の \\sim は同型");
 assert.deepEqual(kumuWa("((イ))+(\\sqrt{ロ})").wa, kumuWa("イ+\\sqrt{ロ}").wa, "意味の變はらない括弧は落とす");
 for (const x of ["a+イ", "甲乙+一", "イ+", "=イ", "\\foo", "", "\\int_0^1イ", "|イ", "イ|ロ", "\\begin{pmatrix}イ&\\\\ロ&ハ\\end{pmatrix}", "\\begin{pmatrix}イ&ロ\\\\ハ\\end{pmatrix}", "\\begin{matrix}イ\\end{matrix}", "\\begin{pmatrix}イ\\end{pmatrix}\\begin{bmatrix}イ\\end{bmatrix}", "(イ+ロ)_ヌ", "イ%ロ",
-  mu("イ&ロ") + "^2", mu("イ&ロ") + mu("ハ&ニ"), "イ_{" + mu("イ&ロ") + "}", "\\begin{array}{c|c}イ&ロ\\end{array}", "\\left(\\begin{array}{cc}イ&ロ\\\\\\hline ハ&ニ\\end{array}\\right)"]) assert.ok(kumuWa(x).mama, x + " は TeX の儘見せる");
+  mu("イ&ロ") + "^2", mu("イ&ロ") + mu("ハ&ニ"), "イ_{" + mu("イ&ロ") + "}", "\\begin{array}{|c|c|}イ&ロ\\end{array}", "\\begin{array}{c||c}イ&ロ\\end{array}", "\\begin{array}{cc}\\hline イ&ロ\\\\ハ&ニ\\end{array}", "\\begin{array}{cc}イ&ロ\\\\ハ&ニ\\\\\\hline\\end{array}"]) assert.ok(kumuWa(x).mama, x + " は TeX の儘見せる");
 assert.deepEqual(kumuWa("\\begin{array}{cc}イ&ロ\\end{array}").wa, kumuWa(mu("イ&ロ")).wa, "array も枠の無い行列");
 assert.deepEqual(kumuWa("イ=ロ+ハ-ニ").wa.tan.length, 4, "折れるのは等し・加へる・引くの前");
 assert.deepEqual(kumuWa("イ=-ロ").wa.tan.length, 2, "負の前では折らない");
 
 // 讀み手は繪だけを見てゐる — 繪を崩せば、元の列には戻らない
 let kuzushi = 0;
-for (const x of [...SHIKI42.map(oginau), "|イ|^2+\\sqrt[3]{ロ}", "\\begin{pmatrix}イ&ロ\\\\ハ&ニ\\end{pmatrix}", "\\begin{vmatrix}イ_1&ロ\\\\ハ&ニ^2\\end{vmatrix}", mu("イ_1&ロ\\\\ハ&ニ^2"), mu(mu("イ&ロ\\\\ハ&ニ") + "&0\\\\0&1", "pmatrix"), "\\begin{cases}イ&ロ\\\\ハ&ニ\\end{cases}"]) {
+for (const x of [...SHIKI42.map(oginau), "|イ|^2+\\sqrt[3]{ロ}", "\\begin{pmatrix}イ&ロ\\\\ハ&ニ\\end{pmatrix}", "\\begin{vmatrix}イ_1&ロ\\\\ハ&ニ^2\\end{vmatrix}", mu("イ_1&ロ\\\\ハ&ニ^2"), mu(mu("イ&ロ\\\\ハ&ニ") + "&0\\\\0&1", "pmatrix"), "\\begin{cases}イ&ロ\\\\ハ&ニ\\end{cases}", hako("c|c", "イ&ロ\\\\\\hline ハ&ニ"), "\\left(" + hako("c:cc", "イ&ロ_1&ホ\\\\\\hline ハ&ニ&ヘ^2") + "\\right)"]) {
   const w = kumuWa(x).wa, ps = hiraku({ d: [{ b: w.tan.length > 1 ? kumi(w) : w.tan[0], x: 0, y: 0, s: 1 }] }).filter((p) => p.a), moto = JSON.stringify(w.retsu);
   const yomi = (qs) => { try { return JSON.stringify(yomimodosu(qs)); } catch { return ""; } };
   assert.equal(yomi(ps), moto);

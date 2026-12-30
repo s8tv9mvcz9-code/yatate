@@ -105,7 +105,7 @@ export async function yomiOdt(b) {
         return;
       }
       const zu = im && ko(y, "svg:desc"), tz = zu ? ji(zu).trim() : "";
-      if (/^\\begin\{tikzcd\}[^]*\\end\{tikzcd\}$/.test(tz) && tz.length <= K.NAGASA) { f({ t: "shiki", x: tz }); return; }      // 矢の圖は繪で來る
+      if (/\\begin\{(tikzcd|array)\}[^]*\\end\{\1\}/.test(tz) && tz.length <= K.NAGASA) { f({ t: "shiki", x: tz }); return; }      // 矢の圖と、仕切りの線の在る行列は繪で來る
       if (!im) { const h = ko(y, "draw:text-box"); if (h) for (const v of h.c) if (v.n === "text:p") aruku(v); return; }
       const d = im.a["xlink:href"] && toru(im.a["xlink:href"]), q = d && sunpou(d);
       if (!q || uchi) { nakatta.e++; return; }

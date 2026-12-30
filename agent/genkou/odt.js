@@ -2,7 +2,7 @@
 //
 // ふりがな・傍點・註・索引・表・插繪・見出しは、規格の持つ物にする。式は MathML（TeX の原文を添へる）。
 // 定理・式・圖表・文獻の番號は數へる欄、參照は其の栞を指す欄なので、受け取つた側で段を動かしても付いて替はる。
-// 矢の圖（tikzcd）は MathML に無いので、紙と同じ形の SVG の繪にして、TeX を繪の説き明かしに書く。
+// 矢の圖（tikzcd）と行列の仕切りの線は、MathML に無いか、LibreOffice が落とすので、紙と同じ形の SVG の繪にして、TeX を繪の説き明かしに書く。
 // 書記が振つた字（「定理一」など）は YMei の印で包み、讀み戻す時に本文と分ける（yomiodt.js）。
 import { FUSHI, SHIKI, betsugyou, daiDan, hyouDan, jichou, sashieDan } from "./katachi.js";
 import { RUI, banme, sakuinRetsu } from "./teiri.js";
@@ -18,6 +18,8 @@ const KAZU = 'style:num-format="一, 二, 三, ..."';
 const NS = ["office", "style", "text", "table", "drawing:draw", "meta", "manifest"].map((x) => { const [a, b] = x.split(":"); return `xmlns:${b || a}="urn:oasis:names:tc:opendocument:xmlns:${a}:1.0"`; }).join(" ")
   + ' xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:ooow="http://openoffice.org/2004/writer"';
 const ATAMA = '<?xml version="1.0" encoding="UTF-8"?>\n';
+/** 仕切りの線の在る行列 */
+export const SHIKIRI = /\\h(?:dash)?line|\\begin\{array\}\s*(?:\[\w\]\s*)?\{[^{}]*[|:]/;
 const NAMAE = (i) => "yatate-" + i;
 
 /** 原稿 → .odt の中身（Uint8Array）。o.egaku は圖を SVG にする手（epub.js の egaku）。無ければ圖は TeX の字の儘 */
@@ -35,9 +37,9 @@ export function odt(g, o = {}) {
     return kata.get(kg).na;
   };
   const obj = (x, betsu) => {
-    if (/^\s*\\begin\{tikzcd\}/.test(x)) {
-      const [z] = (o.egaku && o.egaku(x, true, { hou: g.han.shiki, nagasa: g.han.jizume })) || [];
-      if (!z) return span("YTex", ji(x));
+    const yazu = /^\s*\\begin\{tikzcd\}/.test(x), [z] = (o.egaku && (yazu || SHIKIRI.test(x)) && o.egaku(x, true, { hou: yazu ? g.han.shiki : "wa", nagasa: g.han.jizume })) || [];
+    if (yazu && !z) return span("YTex", ji(x));
+    if (z) {
       const s = Math.min(okisa, (W - 2 * yohaku) / z.w, dantake / z.h), na = `Pictures/z${++en}.svg`;
       e.push([na, ATAMA + z.svg.replace(/<rect[^>]*class="shiro"[^>]*?(?:\/>|><\/rect>)/g, "").replace(/ (?:style|role|aria-label)="[^"]*"/g, "").replace(/currentColor/g, "#000").replace("<svg", `<svg width="${(z.w * s).toFixed(1)}pt" height="${(z.h * s).toFixed(1)}pt" font-family="Noto Serif CJK JP, Hiragino Mincho ProN, Yu Mincho, serif"`), "image/svg+xml"]);
       return `<draw:frame draw:name="圖${en}" draw:style-name="YE" text:anchor-type="as-char" svg:width="${(z.w * s).toFixed(1)}pt" svg:height="${(z.h * s).toFixed(1)}pt"><draw:image xlink:href="${na}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/><svg:desc>${nige(x)}</svg:desc></draw:frame>`;
