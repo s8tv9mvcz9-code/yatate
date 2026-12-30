@@ -5,7 +5,7 @@
 // 和の記法（wa.js）は形なので、別行も文の中も SVG で描く。
 import { kumu } from "./shiki.js";
 import { kumuWa, hiraku, nekasu } from "./wa.js";
-import { FUDA, TATE, okuZu } from "./yazu.js";
+import { FUDA, TATE, michi, okuZu } from "./yazu.js";
 
 const el = (na, cls, bun) => { const e = document.createElement(na); if (cls) e.className = cls; if (bun) e.textContent = bun; return e; };
 const svg = (na, o) => { const e = document.createElementNS(document.getElementById("gyobi").content.querySelector("svg").namespaceURI, na); for (const [k, v] of Object.entries(o)) e.setAttribute(k, typeof v === "number" ? +v.toFixed(2) : v); return e; };
@@ -100,16 +100,28 @@ export function zunoKata(zu, nobi = 0) {
   const l = naka[zu.dan - 1] + shita[zu.dan - 1] + 0.3, gyou = Math.ceil(((zu.retsu - 1) * OKU + (zu.retsu > 1 || zu.ya.length ? 2 * YOHAKU : Math.max(OKURI, ...habas.map((x) => x + 0.6)))) / OKURI - 0.001);
   const w = gyou * OKURI, x0 = (g) => (w + (zu.retsu - 1) * OKU) / 2 - g * OKU;
   const oku = okuZu(zu, { x: x0, y: naka }, hakoKa);
-  return oku || nobi > 11 ? { oku, naka, l, w, gyou, x0 } : zunoKata(zu, nobi + 1);      // 札や矢が込み合へば、間を廣げて置き直す
+  if (!oku) return nobi > 11 ? { oku, naka, l, w, gyou, x0 } : zunoKata(zu, nobi + 1);      // 札や矢が込み合へば、間を廣げて置き直す
+  // 曲げた矢が升目の外へ張り出せば、其の分だけ紙を廣げる
+  const mage = oku.sen.filter((s) => s.cx !== undefined);
+  if (!mage.length) return { oku, naka, l, w, gyou, x0 };
+  const xs = [], ys = [];
+  for (const s of mage) for (let k = 0; k <= 24; k++) { const m = michi(s, k / 24); xs.push(m.x - 0.2, m.x + 0.2); ys.push(m.y - 0.2, m.y + 0.2); }
+  for (const f of oku.fuda) { xs.push(f.b[0] - 0.1, f.b[2] + 0.1); ys.push(f.b[1] - 0.1, f.b[3] + 0.1); }
+  const yoko = Math.max(0, -Math.min(...xs), Math.max(...xs) - w), ue2 = Math.max(0, -Math.min(...ys)), shita2 = Math.max(0, Math.max(...ys) - l);
+  if (!yoko && !ue2 && !shita2) return { oku, naka, l, w, gyou, x0 };
+  const gyou2 = Math.ceil((w + 2 * yoko) / OKURI - 0.001), dx = ((gyou2 - gyou) * OKURI) / 2, naka2 = naka.map((y) => y + ue2), x2 = (g) => x0(g) + dx;
+  return { oku: okuZu(zu, { x: x2, y: naka2 }, hakoKa), naka: naka2, l: l + ue2 + shita2, w: gyou2 * OKURI, gyou: gyou2, x0: x2 };
 }
 /** 矢の線と、先・元の形。等しは二本線 */
-function yaEl({ x1, y1, x2, y2, sugata }) {
-  const L = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / L, uy = (y2 - y1) / L, aru = (k) => sugata.includes(k), out = [];
-  /** 進む向きに u、右手に v */
-  const P = (x, y, u, v) => `${((x + ux * u - uy * v) * U).toFixed(1)} ${((y + uy * u + ux * v) * U).toFixed(1)}`;
+function yaEl(s) {
+  const { x1, y1, x2, y2, cx, cy, sugata } = s, aru = (k) => sugata.includes(k), out = [], moto = michi(s, 0), saki0 = michi(s, 1), magaru = cx !== undefined;
+  /** 其の端の進む向きに u、右手に v */
+  const P = (x, y, u, v) => { const { ux, uy } = x === x1 && y === y1 ? moto : saki0; return `${((x + ux * u - uy * v) * U).toFixed(1)} ${((y + uy * u + ux * v) * U).toFixed(1)}`; };
+  /** 元から先への線。v だけ右手へずらす */
+  const suji = (v) => { if (!magaru) return `M${P(x1, y1, 0, v)}L${P(x2, y2, 0, v)}`; const m = michi(s, 0.5); return `M${P(x1, y1, 0, v)}Q${((cx - m.uy * v) * U).toFixed(1)} ${((cy + m.ux * v) * U).toFixed(1)} ${P(x2, y2, 0, v)}`; };
   const hiku = (d, o = {}) => out.push(svg("path", { d, fill: "none", stroke: "currentColor", "stroke-width": SEN, ...o }));
-  if (aru("hitoshi")) { for (const v of [-0.1, 0.1]) hiku(`M${P(x1, y1, 0, v)}L${P(x2, y2, 0, v)}`); return out; }
-  hiku(`M${P(x1, y1, 0, 0)}L${P(x2, y2, 0, 0)}`, aru("ten") ? { "stroke-dasharray": "4 3" } : {});
+  if (aru("hitoshi")) { for (const v of [-0.1, 0.1]) hiku(suji(v)); return out; }
+  hiku(suji(0), aru("ten") ? { "stroke-dasharray": "4 3" } : {});
   const saki = (x, y, u) => hiku(`M${P(x, y, u - 0.32, 0.17)}L${P(x, y, u, 0)}L${P(x, y, u - 0.32, -0.17)}`, { "stroke-linejoin": "miter" });
   if (!aru("sakinashi")) { saki(x2, y2, 0); if (aru("futasaki")) saki(x2, y2, -0.22); }
   if (aru("o")) saki(x1, y1, 0.3);

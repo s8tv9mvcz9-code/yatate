@@ -40,10 +40,10 @@ if (typeof process !== "undefined") {
   await yomimodosu();
   await gembunNashi();
   { // 矢の圖は紙と同じ形の繪。描けない所では TeX の字で出し、どちらも讀み戻せる。段組は紙の決まり
-    const g = mihon(), z = await unzip(odt({ ...g, han: { ...g.han, dangumi: 2 } }), () => true), t = (n) => new TextDecoder().decode(z.get(n)), e = t("Pictures/z2.svg");
+    const g = mihon(false), z = await unzip(odt({ ...g, han: { ...g.han, dangumi: 2 } }), () => true), t = (n) => new TextDecoder().decode(z.get(n)), e = t("Pictures/z2.svg");
     if (!/^<\?xml[^>]*>\n<svg [^>]*width="[\d.]+pt"/.test(e) || !e.includes("stroke-dasharray") || /currentColor|undefined|NaN/.test(e)) throw new Error("矢の圖の繪: " + e.slice(0, 300));
     if (!t("styles.xml").includes('<style:columns fo:column-count="2"')) throw new Error("段組");
-    await yomimodosu(dasu(g));
+    await yomimodosu(dasu(mihon()));
   }
   mathModosu();
   if (process.argv[2] === "--shiki") {
@@ -55,10 +55,10 @@ if (typeof process !== "undefined") {
       if (y.nakatta.shiki || y.dan.length !== SHIKI.length) process.exit(1);
     }
   } else if (process.argv[2] === "--dasu") process.stdout.write(odt(mihon()));
-  else if (process.argv[2] === "--dan") { const g = mihon(); process.stdout.write(odt({ ...g, han: { ...g.han, dangumi: 2, jizume: 18 } })); }
+  else if (process.argv[2] === "--dan") { const g = mihon(false); process.stdout.write(odt({ ...g, han: { ...g.han, dangumi: 2, jizume: 18 } })); }
   else if (process.argv[2]) {   // 他の道具が保存し直した檔。書式の細部は變はり得るので、文と作りを見る
-    const y = await yomiOdt(new Uint8Array((await import("node:fs")).readFileSync(process.argv[2]))), g = mihon();
-    const t = (ds) => ds.map((d) => [d.m, d.h || 0, d.r || "", d.s.map((x) => x.t + (x.x && x.t === "shiki" ? x.x : x.k || x.y || "")).sort().join()].join("|"));
+    const y = await yomiOdt(new Uint8Array((await import("node:fs")).readFileSync(process.argv[2]))), g = mihon(process.argv[3] !== "--dan");
+    const t = (ds) => ds.map((d) => [d.m, d.h || 0, d.r || "", d.dk || "", d.nu || "", d.s.map((x) => x.t + (x.x && x.t === "shiki" ? x.x : x.k || x.y || "")).sort().join()].join("|"));
     const a = t(y.dan), b = t(g.dan);
     for (let i = 0; i < b.length; i++) if (a[i] !== b[i]) console.log(`違ふ ${i}: ${a[i]} ／ 元 ${b[i]}`);
     console.log("入らなかつた物", JSON.stringify(y.nakatta));

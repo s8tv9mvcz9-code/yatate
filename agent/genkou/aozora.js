@@ -111,7 +111,8 @@ export function kakuDan(d, opt = {}) {
   }
   if (d.c) out = "［＃地付き］" + out;
   else if (d.j) out = `［＃${zen(d.j)}字下げ］` + out;
-  return (d.k ? "［＃改丁］\n" : "") + out;
+  if (d.nu) out = "［＃段抜き］" + out;
+  return (d.k ? "［＃改丁］\n" : "") + (d.dk ? `［＃ここから${zen(d.dk)}段組み］\n` : "") + out;
 }
 
 export function kaku(genkou, opt = {}) {
@@ -120,9 +121,9 @@ export function kaku(genkou, opt = {}) {
 }
 
 // ── 讀む ─────────────────────────────────────────────
-/** 注記の付いた一行を段に。先の行の「改丁」は k で渡す */
-export function yomuDan(gyou, k = false) {
-  let m = "", bou = -1, kugiri = 0, o = { k };
+/** 注記の付いた一行を段に。先の行の「改丁」は k で、「ここから…段組み」は dk で渡す */
+export function yomuDan(gyou, k = false, dk = 0) {
+  let m = "", bou = -1, kugiri = 0, o = { k, dk };
   const s = [];
   const tsugi = () => { // 直前の字の頭
     const n = m.length && /[\udc00-\udfff]/.test(m[m.length - 1]) ? 2 : 1;
@@ -177,6 +178,7 @@ export function yomuDan(gyou, k = false) {
       if (!m && (q = /^([０-９0-9]+)字下げ$/.exec(n))) { o.j = han(q[1]); toru(); continue; }
       if (!m && (q = RUI_RE.exec(n))) { o.r = RUI_GYAKU[q[1]]; o.y = q[2]; o.i = q[3]; toru(); continue; }
       if (!m && (q = /^[表図]題「(.+)」$/.exec(n))) { o.y = q[1]; toru(); continue; }
+      if (!m && /^段[抜拔]き$/.test(n)) { o.nu = true; toru(); continue; }
       if (!m && n === "続き") { o.z = true; toru(); continue; }
       if (!m && n === "地付き") { o.c = true; toru(); continue; }
     }
@@ -202,16 +204,18 @@ export function yomu(bun, { atama = false } = {}) {
   }
   while (gs.length > 1 && !gs[gs.length - 1]) gs.pop();
   const out = [];
-  let k = false, jj = 0;
+  let k = false, jj = 0, dk = 0;
   for (const g of gs) {
     let q;
     if (/^［＃改(丁|ページ|頁)］$/.test(g)) { k = true; continue; }
     if ((q = /^［＃ここから([０-９0-9]+)字下げ］$/.exec(g))) { jj = han(q[1]); continue; }
     if (g === "［＃ここで字下げ終わり］") { jj = 0; continue; }
-    const d = yomuDan(g, k);
+    if ((q = /^［＃ここから([１-３1-3])段組み(?:、[^］]*)?］$/.exec(g))) { dk = han(q[1]); continue; }
+    if (g === "［＃ここで段組み終わり］") { dk = 1; continue; }
+    const d = yomuDan(g, k, dk);
     if (jj && !d.j) d.j = jj;
     out.push(d);
-    k = false;
+    k = false; dk = 0;
   }
   return { dai, saku, dan: out.length ? out : [dan("")] };
 }

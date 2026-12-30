@@ -18,7 +18,7 @@ g.han.midashi = "ban"; g.han.mokuji = "aru";
 g.dan.push(K.dan("核と像", [], { h: 1 }), K.dan("核", [], { h: 2, i: "setsu" }), K.dan("細目", [], { h: 3, i: "kou" }), K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: "イ=ロ" }], { i: "shikia" }),
   K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: String.raw`\begin{CD} イ @>ヘ>> ロ \end{CD}` }], { i: "shikib" }),
   K.dan(K.SHIKI.repeat(4), ["setsu", "kou", "shikia", "shikib"].map((k, s) => ({ t: "sanshou", s, k }))));
-for (const x of [String.raw`\begin{tikzcd} イ \arrow[r,"ヘ"] \arrow[rd,"チ"'] & ロ \arrow[d,"ト"] \arrow[r,hook,shift left] & ニ \\ & ハ \arrow[ru,dashed,two heads,"\frac{イ}{ロ}"'{pos=0.4}] \end{tikzcd}`, String.raw`\begin{matrix}イ&ロ\\ハ&ニ\end{matrix}`]) g.dan.push(K.dan(K.SHIKI, [{ t: "shiki", s: 0, x }]));
+for (const x of [String.raw`\begin{tikzcd} イ \arrow[r,"ヘ"] \arrow[rd,"チ"'] & ロ \arrow[d,"ト"] \arrow[r,hook,shift left] & ニ \\ & ハ \arrow[ru,dashed,two heads,"\frac{イ}{ロ}"'{pos=0.4}] \end{tikzcd}`, String.raw`\begin{tikzcd} イ \arrow[r,bend left=40,"ヘ"] \arrow["ト"', curve={height=12pt}, from=1-1, to=1-2] & ロ \end{tikzcd}`, String.raw`\begin{matrix}イ&ロ\\ハ&ニ\end{matrix}`, String.raw`\left(\begin{array}{c|c:c}イ&ロ&0\\\hline ハ&0&1\end{array}\right)`]) g.dan.push(K.dan(K.SHIKI, [{ t: "shiki", s: 0, x }]));
 for (const x of [String.raw`|イ+ロ|\le |イ|+\left\|ロ\right\|`, String.raw`\sqrt[3]{イ}`, String.raw`\begin{pmatrix}イ&\cdots\\\vdots&\ddots\end{pmatrix}`, String.raw`\begin{vmatrix}イ&ロ\\ハ&ニ\end{vmatrix}`, String.raw`\begin{cases}イ&イ\ge 0\\-イ&イ<0\end{cases}`]) g.dan.push(shiki(x));
 g.dan.push(K.tsunagu(K.dan("註と索引の見出し"), K.chuuji("見出しの註 50% & 1_2")), K.tsunagu(K.tsunagu(K.dan("核"), K.sakuinji("核@!|", "かく")), K.chuuji("註の文［＃数式「\\frac{イ}{ロ}」］")));
 g.dan[g.dan.length - 2].h = 1;
@@ -26,5 +26,6 @@ g.dan.push(K.dan(K.SHIKI, [{ t: "hyou", s: 0, a: true, x: [["名", "式 & 50%"],
 g.dan.push(K.dan(K.SHIKI, [{ t: "sashie", s: 0, w: 96, h: 64, g: 6, e: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAIAAABqVuVZAAAAhUlEQVR42u3YMREAIAwEwchBE3KwiwkMEAQ8y1Cm2urmazdvzHX9v90XIECAAAECBCgWCMT7HhAgQIAAAQKUCwRCSQMCBAgQIED2IKGopAEBAgQIECB7kFBU0oAAAQIECJA9CBwgQIAAAQIEyB6kpAEBAgQIECBA9iAlDQgQIECAAAGKuD9U/T6k8tR/QwAAAABJRU5ErkJggg==" }], { i: "zu1", y: "市松" }), K.sanshouji("zu1"));
 g.dan.push(K.dan("證明は次に在る。"), K.sanshouji("bun2"), K.dan("岩澤健吉、代數函數論", [], { r: "bunken", i: "bun1" }), K.dan("高木貞治、代數的整數論", [], { r: "bunken", i: "bun2" }), K.dan("續きの文。"));
 g.dan.push(K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: "\\begin{aligned}(a+b)^2&=(a+b)(a+b)\\\\&=a^2+2ab+b^2\\end{aligned}" }], { i: "sorou" }));
+g.dan.push(K.dan("二段に替へる。".repeat(9), [], { dk: 2 }), K.dan("段を拔く見出し", [], { h: 1, nu: true }), K.dan("二段の續き。"), K.dan("一段に戻る。", [], { dk: 1, k: true }));
 g.han.dangumi = 3;       // 段組の道（multicols）も通す
 process.stdout.write(texni(g));

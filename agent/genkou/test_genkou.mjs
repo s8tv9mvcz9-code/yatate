@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as K from "./katachi.js";
 import * as T from "./teiri.js";
 import * as A from "./aozora.js";
-import { wariate, sunpou, YOSHI } from "./kumi.js";
+import { danKata, kumiwari, sunpou, YOSHI } from "./kumi.js";
 import { kakikaheru } from "./fudegami.js";
 import { kiru, chigai, miru, kagi } from "./suikou.js";
 import { yure } from "./yure.js";
@@ -113,7 +113,8 @@ assert.deepEqual(K.kiyomeru(JSON.parse(JSON.stringify(g))), g);
 assert.equal(K.kiyomeru(null).dan.length, 1);
 // 頁割り — 段の行數から頁へ。畫面は要らない
 {
-  const w = (ns, gyou) => wariate(ns.map((n) => (typeof n === "number" ? { n } : n)), gyou).map((m) => m.map((x) => [x.p, x.a, x.b]));
+  const hiraku = (xs) => xs.map((x) => [x.p, x.a, x.b]), wd = (ns, gyou, D) => kumiwari(ns.map((n) => (typeof n === "number" ? { n, D } : { D, ...n })), gyou).flatMap((m) => (m.length ? m[0].dan : Array(D).fill([])).map(hiraku));
+  const w = (ns, gyou) => wd(ns, gyou, 1);
   assert.deepEqual(w([3, 9, 1], 5), [[[0, 0, 3], [1, 0, 2]], [[1, 2, 7]], [[1, 7, 9], [2, 0, 1]]]);
   assert.deepEqual(w([5, 5], 5), [[[0, 0, 5]], [[1, 0, 5]]]);                        // 丁度で白い頁を作らない
   assert.deepEqual(w([4, { n: 1, h: true }, 3], 5), [[[0, 0, 4]], [[1, 0, 1], [2, 0, 3]]]);   // 見出しは次の行と離さない
@@ -121,7 +122,6 @@ assert.equal(K.kiyomeru(null).dan.length, 1);
   assert.deepEqual(w([{ n: 1, k: true }], 5), [[[0, 0, 1]]]);                         // 初めの改丁で白紙を出さない
   assert.deepEqual(w([5, 5, { n: 1, k: true }], 5).length, 3);
   // 段組 — 段を積んで一頁。改丁は次の丁の表の、上の段から。終りの頁の空いた段は白い儘殘す
-  const wd = (ns, gyou, D) => wariate(ns.map((n) => (typeof n === "number" ? { n } : n)), gyou, D).map((m) => m.map((x) => [x.p, x.a, x.b]));
   assert.deepEqual(wd([12], 5, 2), [[[0, 0, 5]], [[0, 5, 10]], [[0, 10, 12]], []]);
   assert.deepEqual(wd([1, { n: 1, k: true }], 5, 2), [[[0, 0, 1]], [], [], [], [[1, 0, 1]], []]);
   assert.deepEqual(wd([10, { n: 1, k: true }], 5, 2).map((m) => m.length), [1, 1, 0, 0, 1, 0]);
@@ -129,6 +129,27 @@ assert.equal(K.kiyomeru(null).dan.length, 1);
   for (const yoshi of Object.keys(YOSHI)) for (const taisai of ["hira", "wasou"]) for (const dangumi of [2, 3]) {
     const s = sunpou({ yoshi, jizume: 20, gyou: 14, taisai, dangumi }), take = dangumi * (s.ji * 20.62 + 6) + (dangumi - 1) * 2 * s.ji;
     assert.ok((take * 25.4) / 96 <= s.h - s.ten - s.chi + 0.01, `${yoshi} ${taisai} ${dangumi}段 が餘白へはみ出す`);
+  }
+  // 途中で段の數を替へる・段を拔く見出し — 前の組は各段の行數を揃へて閉ぢ、同じ頁の左へ次の組を續ける
+  const wk = (ns, gyou) => kumiwari(ns.map(([n, D, o]) => ({ n, D, ...o })), gyou).map((m) => m.map((k) => [k.D, k.gyou, ...k.dan.map(hiraku)]));
+  assert.deepEqual(wk([[6, 2], [2, 1, { h: true }], [9, 2]], 10), [[[2, 3, [[0, 0, 3]], [[0, 3, 6]]], [1, 2, [[1, 0, 2]]], [2, 5, [[2, 0, 5]], [[2, 5, 9]]]]]);
+  assert.deepEqual(wk([[3, 2], [4, 1]], 10), [[[2, 2, [[0, 0, 2]], [[0, 2, 3]]], [1, 8, [[1, 0, 4]]]]]);
+  assert.deepEqual(wk([[16, 2], [2, 1, { h: true }], [5, 2]], 10).map((m) => m.map((k) => k[1])), [[10], [2, 8]], "段を拔く見出しは、頁の終りに獨りで殘さず次の頁へ");
+  assert.deepEqual(wk([[4, 1], [30, 2]], 10).map((m) => m.map((k) => k.slice(0, 2))), [[[1, 4], [2, 6]], [[2, 10]]], "後の頁は元の儘");
+  assert.deepEqual(wk([[3, 2, { w: true }], [2, 2], [1, 1]], 10)[0][0], [2, 3, [[0, 0, 3]], [[1, 0, 2]]], "割らない物より狹くはしない");
+  assert.deepEqual(wk([[3, 2], [2, 1, { k: true }]], 10).map((m) => m.map((k) => k[1])), [[10], [], [10]], "改丁の前は揃へない");
+  for (const yoshi of Object.keys(YOSHI)) for (const dangumi of [1, 2, 3]) for (const jizume of [14, 20, 40]) for (const D of [1, 2, 3]) {
+    const han = { yoshi, jizume, gyou: 14, dangumi }, s = sunpou(han), k = danKata(han, D), take = (n, m, kan) => n * (m * s.ji + 0.62 * s.ji + 6) + (n - 1) * kan;
+    if (k.jizume > 4) assert.ok(k.kan >= (D > 1 ? 2 * s.ji - 0.01 : 0) && Math.abs(take(D, k.jizume, k.kan) - take(dangumi, jizume, 2 * s.ji)) < (D > 1 ? 0.01 : s.ji), `${yoshi} ${dangumi}段の紙の ${D}段の丈`);
+  }
+  {
+    const ds = ["序。", "［＃ここから２段組み］\n本文。", "［＃段抜き］核［＃「核」は大見出し］", "續き。", "［＃改丁］\n［＃ここから１段組み］\n終り。"].join("\n"), y = A.yomu(ds).dan;
+    assert.deepEqual([y.map((d) => d.dk || 0), y.map((d) => !!d.nu), K.danSuu(y, 3), y[4].k], [[0, 2, 0, 0, 1], [false, false, true, false, false], [3, 2, 1, 2, 1], true]);
+    assert.equal(A.kaku({ dai: "", saku: "", dan: y }).trim(), ds);
+    assert.deepEqual(K.kiyomeru({ dan: y }).dan, y);
+    assert.equal(A.yomu("［＃ここから２段組み、段間に罫］\nあ\n［＃ここで段組み終わり］\nい").dan.map((d) => d.dk).join(), "2,1");
+    const o = K.okikaheru(y, { p: 1, o: 0 }, { p: 1, o: 0 }, "\n").dan;
+    assert.deepEqual([o[1].dk, o[2].dk], [2, undefined], "頭で改めても、段の數の替はる所は動かない");
   }
   assert.deepEqual([K.kiyomeru({ han: { dangumi: "2" } }), K.kiyomeru({ han: { dangumi: 9 } }), K.kiyomeru({})].map((x) => x.han.dangumi), [2, 3, 1]);
   for (const yoshi of Object.keys(YOSHI)) for (const [jizume, gyou] of [[20, 10], [40, 18], [5, 3], [60, 30]]) {

@@ -65,9 +65,11 @@ body[data-keiro="sumi"] { --keiro: var(--kei-sumi); } body[data-keiro="shu"] { -
 body[data-kei="gyou"] :is(#kami, #suri .han), body[data-kei="masu"] :is(#kami, #suri .han) { --kei: var(--keiro); outline: 1px solid var(--keiro); outline-offset: 2px; }
 body[data-kei="masu"] :is(#kami, #suri .han) { --masu: color-mix(in srgb, var(--keiro) 55%, transparent); }
 :is(#kami, #suri) p.d { margin: 0; padding-inline-start: calc(var(--jisage, 0) * 1em); min-block-size: var(--okuri); position: relative; }
+/* 段の數を替へた所と、段を拔く見出しの行の長さ（kumi.js の danKata） */
+:is(#kami, #suri) p.d[style*="--jizume"] { inline-size: calc(var(--jizume) * var(--ji)); }
 :is(#kami, #suri) p.chitsuki { text-align: end; }
 :is(#kami, #suri) p.midashi { font-weight: 600; }
-#kami p.kaichou::after { content: "改丁"; position: absolute; inset-block-start: 0; inset-inline-start: calc(100% + 2px); font: 10px/1 var(--gothic); color: var(--shu); }
+#kami p[data-shirushi]::after { content: attr(data-shirushi); position: absolute; inset-block-start: 0; inset-inline-start: calc(100% + 2px); font: 10px/1 var(--gothic); color: var(--shu); white-space: nowrap; }
 #kami.kara p:first-child::after { content: attr(data-hint); color: var(--usu); position: absolute; inset-inline-start: 0; inset-block-start: 0; pointer-events: none; }
 
 /* ふりがな（右）・左のふりがな。字の脇に描くだけで、紙の上の字にはならない。
@@ -160,8 +162,7 @@ p.zushiki .shiki, .zu { display: block; }
 :is(#kami, #suri) p.d[data-mei]:not(.tsuzuki, .sashiedan)::before { content: attr(data-mei); font-weight: 600; margin-inline-end: 1em; }
 /* 文獻 — 二行目からは番號の分だけ下げる */
 :is(#kami, #suri) p.d.bunken { padding-inline-start: 2em; } :is(#kami, #suri) p.d.bunken:not(.tsuzuki)::before { margin-inline: -2em .5em; font-weight: 400; }
-:is(#kami, #suri) p.d.owari:not(.nakaba, .kaichou, .sashiedan)::after { content: "證畢"; font-size: .7em; margin-inline-start: 1.2em; color: var(--usu); }
-#suri p.d.owari.kaichou:not(.nakaba, .sashiedan)::after { content: "證畢"; font-size: .7em; margin-inline-start: 1.2em; }
+:is(#kami, #suri) p.d.owari:not(.nakaba, .sashiedan)::after { content: "證畢"; font-size: .7em; margin-inline-start: 1.2em; color: var(--usu); }
 .tcy { text-combine-upright: all; -webkit-text-combine: horizontal; }
 body[data-kunten="0"] .kt[data-o]::before, body[data-kunten="0"] .kt[data-k]::after { display: none; }
 body[data-kunten="0"] .kt { --aki: 0 !important; }
@@ -275,13 +276,21 @@ body.garasu #obi { max-block-size: none; }   /* 紙が低くなると帶の列�
   transform: scale(var(--shuku, 1)); transform-origin: 0 0; display: flex; align-items: center; justify-content: center;
   -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 /* 段組 — 上の段から下へ積む。間は字の二倍（kumi.js の DANKAN） */
-#suri .dangumi { flex: none; display: flex; flex-direction: column; gap: calc(var(--ji) * 2); }
-#suri :is(.men, .dangumi) > .han { flex: none; block-size: calc(var(--gyou) * var(--okuri)); position: relative; background: none; }
+#suri .dangumi { flex: none; display: flex; flex-direction: column; gap: var(--dankan, calc(var(--ji) * 2)); }
+#suri :is(.men, .dangumi, .kumi) > .han { flex: none; block-size: calc(var(--gyou) * var(--okuri)); position: relative; background: none; }
+/* 一頁の中で段の數の違ふ組を、右から竝べる。匡郭は組ごとに閉ぢず、天地と兩端だけに引き、組の境は一本の線にする */
+#suri .kumi { flex: none; display: flex; flex-direction: row-reverse; align-items: flex-start; }
+#suri .kumi .han { outline: none !important; }
+#suri .kumi .han::after { content: none; position: absolute; inset: -2px 0 -2px calc(var(--ji) * .05); pointer-events: none; border: 0 solid var(--keiro); border-top-width: 1px; border-bottom-width: 1px; border-left-width: .5pt; }
+body:is([data-kei="gyou"], [data-kei="masu"]) #suri .kumi .han::after { content: ""; }
+#suri .kumi :is(.migihashi.han, .migihashi > .han)::after { right: -2px; border-right-width: 1px; }
+#suri .kumi :is(.hidarihashi.han, .hidarihashi > .han)::after { left: -2px; border-left-width: 1px; }
+#suri .kyou .kumi .han::after { border-width: 0 0 0 .5pt; } #suri .kyou .kumi :is(.hidarihashi.han, .hidarihashi > .han)::after { border-width: 0; }
 #suri .kei { position: absolute; inset: 0; pointer-events: none; }
 #suri .kei i { position: absolute; display: block; }
 #suri .kei .tate { top: 0; bottom: 0; border-left: .5pt solid var(--keiro); }
 #suri .kei .yoko { left: 0; right: 0; border-top: .4pt solid color-mix(in srgb, var(--keiro) 55%, transparent); }
-#suri .men.shiro > :is(.han, .dangumi) { visibility: hidden; }
+#suri .men.shiro > :is(.han, .dangumi, .kumi) { visibility: hidden; }
 #suri .nagare { position: absolute; top: 0; right: 0; visibility: hidden; }
 /* 柱と丁付 — 小口（表は左、裏は右）に縱に置く */
 #suri .waki { position: absolute; top: 9%; bottom: 9%; width: 9mm; writing-mode: vertical-rl; display: flex; justify-content: space-between; align-items: center;
@@ -298,7 +307,7 @@ body.garasu #obi { max-block-size: none; }   /* 紙が低くなると帶の列�
 body[data-kyoukaku="tanpen"] #suri .kyou { padding: 0; border-width: 1pt; } body[data-kyoukaku="tanpen"] #suri .uchi { border: none; }
 body[data-kyoukaku="nashi"] #suri :is(.kyou, .uchi) { border-color: transparent; }
 #suri .kyou .han { flex: none; block-size: calc(var(--gyou) * var(--okuri)); position: relative; background: none; outline: none !important; }
-#suri .kyou .dangumi > .han + .han::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: calc(var(--ji) * -1); border-inline-start: .5pt solid var(--keiro); }
+#suri .kyou .dangumi > .han + .han::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: calc(var(--dankan, calc(var(--ji) * 2)) / -2); border-inline-start: .5pt solid var(--keiro); }
 body[data-kyoukaku="nashi"] #suri .kyou .dangumi > .han::before { border-color: transparent; }
 #suri .hanshin { flex: none; box-sizing: border-box; width: var(--hanshin); border-inline: .5pt solid var(--keiro); display: flex; flex-direction: column; align-items: center; padding-block: calc(var(--jizume) * var(--ji) * .14);
   position: relative; font: 9pt/1.2 var(--mincho); letter-spacing: .12em; white-space: nowrap; }

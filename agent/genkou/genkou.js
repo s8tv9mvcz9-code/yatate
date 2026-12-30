@@ -4,7 +4,7 @@ import * as K from "./katachi.js";
 import * as A from "./aozora.js";
 import * as O from "./oku.js";
 import { danKaku, Shimen } from "./shimen.js";
-import { YOSHI, kumu } from "./kumi.js";
+import { YOSHI, danKata, kumu } from "./kumi.js";
 import { FudeKami } from "./fudegami.js";
 import { miru, kagi } from "./suikou.js";
 import { yure } from "./yure.js";
@@ -54,7 +54,7 @@ let yogore = 0, nokoshita = 0;          // 書き換へた囘數と、殘した�
 let toki = 0, jotai = "";               // 殘した時・知らせ
 
 const kami = new Shimen($("kami"), {
-  onUtsu: (dans) => { g = { ...g, dan: dans }; if (!koeJibun) { koeAto = null; koeGuchi = koeGuchi && kami.sel; } kawatta(); },
+  onUtsu: (dans) => { g = { ...g, dan: dans }; if (!koeJibun) { koeAto = null; koeGuchi = koeGuchi && kami.sel; } const mae = kamiNaga; if (kamiJizume() !== mae) hanmen(); kawatta(); },
   onTe: (shu, bun) => te(shu, bun),
   onErabu: () => miseruErabi(),
   onKimeru: () => kimeru(),
@@ -283,15 +283,16 @@ for (const b of document.querySelectorAll("[data-in]")) b.onclick = () => {
 $("hazusu").onclick = () => eranda(K.hazusu);
 for (const b of document.querySelectorAll("[data-dan]")) b.onclick = () => {
   const o = { sageru: (d) => ({ j: (d.j || 0) + 1 }), ageru: (d) => ({ j: Math.max(0, (d.j || 0) - 1) }), chi: (d) => ({ c: !d.c, j: 0 }),
-    midashi: (d) => ({ h: d.h ? (d.h + 1) % 4 : 1 }), kai: (d) => ({ k: !d.k }) }[b.dataset.dan];
+    midashi: (d) => ({ h: d.h ? (d.h + 1) % 4 : 1 }), kai: (d) => ({ k: !d.k }), dansuu: (d) => ({ dk: ((d.dk || 0) + 1) % 4 }), nuki: (d) => ({ nu: !d.nu, h: d.h || 1 }) }[b.dataset.dan];
   eranda((d) => K.dangoto(d, o(d)), true);
 };
 
 // ── 式・定理 ── 式は TeX の儘。組み方は shiki.js、番號は teiri.js
 const HINAGATA = [["等しい", "イ=ロ"], ["添字", "イ_ヌ"], ["分數", "\\frac{イ}{ロ}"], ["總和", "\\sum_{ヌ=1}^{ル}イ_ヌ"], ["寫し", "ヘ\\colon イ\\to ロ"], ["核", "\\ker ヘ"],
-  ["像", "\\operatorname{im}ヘ"], ["絶對値", "|イ|"], ["何乘根", "\\sqrt[3]{イ}"], ["行列", "\\begin{pmatrix} イ & ロ \\\\ ハ & ニ \\end{pmatrix}"], ["枠の無い行列", "\\begin{matrix} イ & ロ \\\\ ハ & ニ \\end{matrix}"],
+  ["像", "\\operatorname{im}ヘ"], ["絶對値", "|イ|"], ["何乘根", "\\sqrt[3]{イ}"], ["行列", "\\begin{pmatrix} イ & ロ \\\\ ハ & ニ \\end{pmatrix}"], ["枠の無い行列", "\\begin{matrix} イ & ロ \\\\ ハ & ニ \\end{matrix}"], ["仕切りの在る行列", "\\left(\\begin{array}{c|c} イ & ロ \\\\ \\hline ハ & ニ \\end{array}\\right)"],
   ["行列式", "\\begin{vmatrix} イ & ロ \\\\ ハ & ニ \\end{vmatrix}"], ["場合分け", "\\begin{cases} イ & イ\\ge 0 \\\\ -イ & イ<0 \\end{cases}"], ["圖式", "\\begin{CD} イ @>ヘ>> ロ \\\\ @VトVV @VVチV \\\\ ハ @>>リ> ニ \\end{CD}"],
-  ["斜めの矢の圖式", "\\begin{tikzcd} イ \\arrow[r,\"ヘ\"] \\arrow[rd,\"チ\"'] & ロ \\arrow[d,\"ト\"] \\\\ & ハ \\end{tikzcd}"]];
+  ["斜めの矢の圖式", "\\begin{tikzcd} イ \\arrow[r,\"ヘ\"] \\arrow[rd,\"チ\"'] & ロ \\arrow[d,\"ト\"] \\\\ & ハ \\end{tikzcd}"],
+  ["曲げた矢の圖式", "\\begin{tikzcd} イ \\arrow[r,bend left,\"ヘ\"] \\arrow[r,bend right,\"ト\"'] & ロ \\end{tikzcd}"]];
 let shikiEra = null;                  // 直してゐる紙の式 { p, o }
 /** 欄の TeX。一行だけの註と、廻りの \[ \] は落とす（圖を描く道具 quiver の書き出しを其の儘貼れるやうに） */
 const shikiBun = () => $("h-shiki").innerText.replace(/^[^\S\n]*%.*$/gm, "").replace(/\s*\n\s*/g, " ").trim().replace(/^\\\[\s*([^]*?)\s*\\\]$/, "$1");
@@ -519,7 +520,7 @@ function awaseru() {
   if (innerWidth !== haba) { haba = innerWidth; takasa = 0; }
   takasa = koeChu || (dai && !fude.garasu) ? h : Math.max(takasa, h);
   const c = getComputedStyle(t);
-  const ji = Math.max(12, Math.min(g.han.ji, Math.floor((takasa - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom) - 7) / (g.han.jizume + 0.62))));
+  const ji = Math.max(12, Math.min(g.han.ji, Math.floor((takasa - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom) - 7) / (kamiJizume() + 0.62))));
   const r = document.documentElement.style;
   r.setProperty("--ji", ji + "px");
   const okuri = Math.round(ji * 2.1);
@@ -528,16 +529,21 @@ function awaseru() {
   r.setProperty("--haba", Math.max(3, Math.floor((t.clientWidth - 2 * parseFloat(c.paddingLeft)) / okuri)) * okuri + "px");
   if (shitamiChu()) chijimeru();
 }
+/** 紙の行の長さ。途中で段の數を減らした所は一行が長いので、一番長い所に合はせる（段を拔く見出しは數へない） */
+const danJizume = () => Object.fromEntries([1, 2, 3].map((D) => [D, danKata(g.han, D).jizume]));
+let kamiNaga = 0;
+function kamiJizume() { const m = danJizume(); return (kamiNaga = Math.max(...new Set(K.danSuu(g.dan.map((d) => ({ dk: d.dk })), g.han.dangumi).map((D) => m[D])))); }
 function hanmen() {
-  const h = g.han, r = document.documentElement.style;
-  r.setProperty("--jizume", String(h.jizume));
+  const h = g.han;
+  document.documentElement.style.setProperty("--jizume", String(h.jizume));
+  $("kami").style.setProperty("--jizume", String(kamiJizume()));
   awaseru();
   document.body.dataset.kei = h.kei;
   document.body.dataset.keiro = h.keiro;
   document.body.dataset.kyoukaku = h.kyoukaku;
   for (const na of ["kyoukaku", "gyobi"]) document.querySelector(`[data-han="${na}"]`).hidden = h.taisai !== "wasou";
   kami.mikata(h.rubi);
-  kami.shikiMuki(h.shiki, h.jizume, h.midashi);
+  kami.shikiMuki(h.shiki, h.jizume, h.midashi, h.dangumi, danJizume());
   if (dete === "shiki") shikiHiku();
   for (const b of document.querySelectorAll("[data-ne]")) b.setAttribute("aria-pressed", String(String(h[b.dataset.na]) === b.dataset.ne));
 }
@@ -561,8 +567,8 @@ $("kunten").onclick = () => {
 // ── 刷る ── 組みは kumi.js。下見の頁と刷る頁は同じ物
 const shitamiChu = () => !$("suri").hidden;
 function kumiageru() {
-  kami.shikiMuki(g.han.shiki, g.han.jizume, g.han.midashi);
-  const n = kumu($("suri"), $("kami").children, g, kansuu, (y) => danKaku(A.chuuBun(y), { rubi: g.han.rubi, hou: g.han.shiki, nagasa: g.han.jizume - 1, na: kami.banme.na }));
+  kami.shikiMuki(g.han.shiki, g.han.jizume, g.han.midashi, g.han.dangumi, danJizume());
+  const n = kumu($("suri"), $("kami").children, g, kansuu, (y, jizume) => danKaku(A.chuuBun(y), { rubi: g.han.rubi, hou: g.han.shiki, nagasa: jizume - 1, na: kami.banme.na }));
   $("suru-note").textContent = g.han.taisai === "wasou"
     ? kansuu(n) + "丁。" + YOSHI[g.han.yoshi].ori + "の紙に片面で刷り、字を外にして版心で二つに折り、折り目でない方を綴ぢる"
     : kansuu(n) + "頁（紙の表と裏に刷れば" + kansuu(Math.ceil(n / 2)) + "枚）";

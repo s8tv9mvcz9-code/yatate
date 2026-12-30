@@ -7,7 +7,7 @@ import { kumu, hirogeru, junban, naraberu, utsu, yomu } from "./shiki.js";
 import { zunoKata } from "./shikikami.js";
 import { texni, nigasu, shiki } from "./tex.js";
 import { kakikaheru } from "./fudegami.js";
-import { wariate } from "./kumi.js";
+import { kumiwari } from "./kumi.js";
 import { danNode, nodeDan } from "./shimen.js";
 import { MIHON } from "./test_mihon.js";
 
@@ -175,6 +175,6 @@ for (const x of ["\\section{序}", "\\subsection{核}\\label{sec}", "\\begin{equ
 assert.ok(texni({ ...hon, han: {} }).includes("「核」と式\\eqref{shiki2}") && texni({ ...hon, han: {} }).includes("secnumdepth"));
 
 // ── 頁割り ── 圖式は切らない
-assert.deepEqual(wariate([{ n: 8 }, { n: 3, w: true }, { n: 1 }], 10), [[{ p: 0, a: 0, b: 8 }], [{ p: 1, a: 0, b: 3 }, { p: 2, a: 0, b: 1 }]]);
+assert.deepEqual(kumiwari([{ n: 8 }, { n: 3, w: true }, { n: 1 }], 10).map((m) => m[0].dan[0]), [[{ p: 0, a: 0, b: 8 }], [{ p: 1, a: 0, b: 3 }, { p: 2, a: 0, b: 1 }]]);
 
 console.log(`式の試験 ok（無作爲の木 ${atta} 讀み戻し・${kotowaru} 斷り）`);
