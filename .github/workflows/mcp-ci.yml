@@ -150,6 +150,16 @@ jobs:
           cd .. && python3 scripts/check_odf.py odf/mihon.html
           node agent/genkou/test_odt.mjs odf/ato/mihon.odt
 
+      # 段組。上の段から下の段へ續き、段の間を跨ぐ字が無い
+      - name: 二段に組んで刷る
+        run: |
+          node agent/genkou/test_odt.mjs --dan > odf/dan.odt
+          cd odf
+          soffice --headless --convert-to pdf dan.odt
+          pdftoppm -r 80 -png dan.pdf dan
+          pdftotext -bbox-layout dan.pdf dan.html
+          cd .. && python3 scripts/check_odf.py odf/dan.html 2
+
       # 見本の式を一通り。開いた時に誤りの印（¿）が出ず、保存し直した後も元の TeX に戻る
       - name: 式を開いて保存し直す
         run: |

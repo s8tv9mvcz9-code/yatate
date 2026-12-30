@@ -12,8 +12,8 @@ import { crc32, nige, zip } from "./word.js";
 const ATAMA = '<?xml version="1.0" encoding="UTF-8"?>\n', XHTML = "http://www.w3.org/1999/xhtml", OPS = "http://www.idpf.org/2007/ops";
 const U = 20;                            // SVG の座標で一字の大きさ（shikikami.js）
 
-/** 式を SVG の字に。[{ svg, w, h }]（w・h は字の幾つ分か）。組めない式は空 */
-function egaku(tex, betsu, opt) {
+/** 式を SVG の字に（odt.js も圖に使ふ）。[{ svg, w, h }]（w・h は字の幾つ分か）。組めない式は空 */
+export function egaku(tex, betsu, opt) {
   const e = document.createElement("span");
   kakuShiki(e, tex, betsu, opt);
   if (e.className.includes("mama")) return [];

@@ -1,14 +1,16 @@
 // OpenDocument への書き出しと讀み戻し。--dasu で檔を標準出力へ（CI で LibreOffice に開かせる）
 import * as K from "./katachi.js";
-import { odt } from "./odt.js";
+import { odt as dasu } from "./odt.js";
 import { zip } from "./word.js";
 import { yomiOdt } from "./yomiodt.js";
 import { jiNarabi, mathTex } from "./mathtex.js";
 import { MIHON, SHIKI42, oginau } from "./test_mihon.js";
 import { zenbu as mihon } from "./test_zenbu.js";
+import "./test_ki.js";
+import { egaku } from "./epub.js";
 import { temml } from "./shiki.js";
 import { unzip, xml } from "./yomiword.js";
-const R = String.raw;
+const R = String.raw, odt = (g) => dasu(g, { egaku });
 
 /** 出して讀めば元の原稿に戻る（插繪の行の數は、寸法から起こすので見ない） */
 export async function yomimodosu(z) {
@@ -26,7 +28,7 @@ export async function gembunNashi() {
 }
 /** 式だけの原稿。他の道具の保存し直した檔でも、式の戻る事を見る */
 export const SHIKI = [...SHIKI42.map(oginau), R`|イ+ロ|\le |イ|`, R`\sqrt[3]{イ}`, R`\begin{pmatrix}イ&\cdots\\\vdots&\ddots\end{pmatrix}`, R`\begin{vmatrix}イ&ロ\\ハ&ニ\end{vmatrix}`, R`\begin{cases}イ&イ\ge 0\\-イ&イ<0\end{cases}`,
-  R`f\colon A\xrightarrow[g]{\sim}B`, R`\operatorname{im}ヘ=\ker ト`, R`\mathbb{Z}/p\mathbb{Z}`, R`\vec{v}\cdot\hat{x}`, R`f'(x)+f''(x)`, R`\lim_{n\to\infty}a_n`, R`\text{若し}x>0`, R`\begin{aligned}(a+b)^2&=(a+b)(a+b)\\&=a^2+2ab+b^2\end{aligned}`, MIHON.zu];
+  R`f\colon A\xrightarrow[g]{\sim}B`, R`\operatorname{im}ヘ=\ker ト`, R`\mathbb{Z}/p\mathbb{Z}`, R`\vec{v}\cdot\hat{x}`, R`f'(x)+f''(x)`, R`\lim_{n\to\infty}a_n`, R`\text{若し}x>0`, R`\begin{aligned}(a+b)^2&=(a+b)(a+b)\\&=a^2+2ab+b^2\end{aligned}`, R`\begin{matrix}イ&ロ\\ハ&ニ\end{matrix}`, R`\begin{array}{cc}a&b\\c&d\end{array}`, R`x=\begin{pmatrix}A&\begin{matrix}0\\0\end{matrix}\\B&1\end{pmatrix}`, MIHON.zu];
 export const shikiMihon = () => ({ ...K.atarashii("式"), dan: SHIKI.map((x) => K.shikiji(x)) });
 /** MathML から起こした TeX を組めば、同じ字が竝ぶ */
 function mathModosu() {
@@ -37,6 +39,12 @@ function mathModosu() {
 if (typeof process !== "undefined") {
   await yomimodosu();
   await gembunNashi();
+  { // 矢の圖は紙と同じ形の繪。描けない所では TeX の字で出し、どちらも讀み戻せる。段組は紙の決まり
+    const g = mihon(), z = await unzip(odt({ ...g, han: { ...g.han, dangumi: 2 } }), () => true), t = (n) => new TextDecoder().decode(z.get(n)), e = t("Pictures/z2.svg");
+    if (!/^<\?xml[^>]*>\n<svg [^>]*width="[\d.]+pt"/.test(e) || !e.includes("stroke-dasharray") || /currentColor|undefined|NaN/.test(e)) throw new Error("矢の圖の繪: " + e.slice(0, 300));
+    if (!t("styles.xml").includes('<style:columns fo:column-count="2"')) throw new Error("段組");
+    await yomimodosu(dasu(g));
+  }
   mathModosu();
   if (process.argv[2] === "--shiki") {
     if (!process.argv[3]) process.stdout.write(odt(shikiMihon()));
@@ -47,6 +55,7 @@ if (typeof process !== "undefined") {
       if (y.nakatta.shiki || y.dan.length !== SHIKI.length) process.exit(1);
     }
   } else if (process.argv[2] === "--dasu") process.stdout.write(odt(mihon()));
+  else if (process.argv[2] === "--dan") { const g = mihon(); process.stdout.write(odt({ ...g, han: { ...g.han, dangumi: 2, jizume: 18 } })); }
   else if (process.argv[2]) {   // 他の道具が保存し直した檔。書式の細部は變はり得るので、文と作りを見る
     const y = await yomiOdt(new Uint8Array((await import("node:fs")).readFileSync(process.argv[2]))), g = mihon();
     const t = (ds) => ds.map((d) => [d.m, d.h || 0, d.r || "", d.s.map((x) => x.t + (x.x && x.t === "shiki" ? x.x : x.k || x.y || "")).sort().join()].join("|"));

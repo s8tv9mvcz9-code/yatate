@@ -17,7 +17,7 @@ import { docx } from "./word.js";
 import { yomiWord } from "./yomiword.js";
 import { odt } from "./odt.js";
 import { yomiOdt } from "./yomiodt.js";
-import { epub } from "./epub.js";
+import { egaku, epub } from "./epub.js";
 
 const $ = (s) => document.getElementById(s);
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.map(String)); return e; };
@@ -915,7 +915,7 @@ function honbun() {
 }
 for (const b of document.querySelectorAll("[data-dasu]")) b.onclick = () => {
   const k = b.dataset.dasu;
-  const bun = k === "odt" ? odt(g) : k === "epub" ? epub(g, { id }) : k === "word" ? docx(g) : k === "tex" ? texni(g) : k === "sunao" ? honbun() : A.kaku(g, { kanbun: k === "unicode" ? "unicode" : "chuki", yomi: g.han.rubi === "sou" });
+  const bun = k === "odt" ? odt(g, { egaku }) : k === "epub" ? epub(g, { id }) : k === "word" ? docx(g) : k === "tex" ? texni(g) : k === "sunao" ? honbun() : A.kaku(g, { kanbun: k === "unicode" ? "unicode" : "chuki", yomi: g.han.rubi === "sou" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([bun], { type: k === "odt" ? "application/vnd.oasis.opendocument.text" : k === "epub" ? "application/epub+zip" : k === "word" ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "text/plain;charset=utf-8" }));
   a.download = (g.dai || "無題").replace(/[\\/:*?"<>|\s]+/g, "_") + (k === "odt" ? ".odt" : k === "epub" ? ".epub" : k === "word" ? ".docx" : k === "tex" ? ".tex" : ".txt");

@@ -3,23 +3,8 @@ import * as K from "./katachi.js";
 import { MIHON } from "./test_mihon.js";
 import { zenbu } from "./test_zenbu.js";
 import { unzip, xml } from "./yomiword.js";
-
-// 式を描く所だけ、畫面の代りの小さい木を使ふ（shikikami.js の觸る物だけ）
-class Ki {
-  constructor(na) { this.localName = na; this.at = {}; this.ko = []; this.style = { setProperty() {} }; this.dataset = {}; this.className = ""; this.classList = { add: (c) => { this.className += " " + c; } }; }
-  setAttribute(k, v) { this.at[k] = String(v); }
-  getAttribute(k) { return this.at[k] ?? null; }
-  append(...xs) { this.ko.push(...xs); }
-  prepend(...xs) { this.ko.unshift(...xs); }
-  replaceChildren(...xs) { this.ko = xs; }
-  set textContent(t) { this.ko = [t]; }
-  querySelectorAll(na) { return this.ko.flatMap((x) => (x instanceof Ki ? [...(x.localName === na ? [x] : []), ...x.querySelectorAll(na)] : [])); }
-}
-const nige = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const kakidasu = (x, ne = true) => (x instanceof Ki ? `<${x.localName}${ne ? ' xmlns="http://www.w3.org/2000/svg"' : ""}${Object.entries(x.at).map(([k, v]) => ` ${k}="${nige(v)}"`).join("")}>${x.ko.map((y) => kakidasu(y, false)).join("")}</${x.localName}>` : nige(x));
-globalThis.document = { createElement: (na) => new Ki(na), createElementNS: (_, na) => new Ki(na), createTextNode: (t) => t, getElementById: () => ({ content: { querySelector: () => ({ namespaceURI: "" }) } }) };
-globalThis.XMLSerializer = class { serializeToString(x) { return kakidasu(x); } };
-const { epub } = await import("./epub.js");
+import "./test_ki.js";
+import { epub } from "./epub.js";
 
 const tashika = (x, w) => { if (!x) throw new Error(w); };
 const mihon = () => {
@@ -43,6 +28,7 @@ for (const x of ['<ruby>祇園精舎<rp>（</rp><rt>ぎをんしやうじや</rt
 tashika(!/<code/.test(zentai.replace(/<code class="tex">\\begin\{CD\}/, "")), "組めなかつた式が在る");      // 文の中の圖式は、紙と同じく TeX の儘
 tashika(!/shiro|xmlns:NS|undefined|NaN/.test(zentai), "餘計な物が殘る");
 tashika(xml(z.get("OEBPS/hon.opf")).c.length && z.get("OEBPS/hon.opf").includes('page-progression-direction="rtl"') && z.get("OEBPS/hon.css").includes("writing-mode: vertical-rl"), "縱書き・右綴ぢでない");
+tashika(/<svg [^>]*class="zu"[^>]*aria-label="\\begin\{tikzcd\}[^]*?stroke-dasharray/.test(zentai), "矢の圖が描けてゐない");
 // 註の番號は章ごと、索引は同じ語を一つに
 tashika((zentai.match(/class="chuu"[^>]*>（註一）/g) || []).length === 2, "註の番號");
 tashika(/鐘　<a[^>]*>一<\/a>・<a[^>]*>二<\/a>/.test(z.get("OEBPS/sakuin.xhtml")), "索引");
