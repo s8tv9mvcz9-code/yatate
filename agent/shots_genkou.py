@@ -976,12 +976,12 @@ def tamesu(page, base, kind, tag, out, bad):
     page.evaluate("() => { Object.assign(window.genkou.g.han, { jizume: 20, gyou: 10 }); window.genkou.shitami(false); }")
 
     # 返り點の組みの、根號と積分
-    page.evaluate("(gs) => { const G = window.genkou; document.querySelector('[data-na="shiki"][data-ne="kaeri"]').click(); G.kaeru(gs.map((x) => G.yomuDan(x)), { p: 0, o: 0 }); }", KAIHOU)
+    page.evaluate("(gs) => { const G = window.genkou; document.querySelector('[data-na=shiki][data-ne=kaeri]').click(); G.kaeru(gs.map((x) => G.yomuDan(x)), { p: 0, o: 0 }); }", KAIHOU)
     page.wait_for_timeout(150)
     bad += [f"{tag} 返り點の根號: {b}" for b in page.evaluate(HAKARU)["bad"] + page.evaluate("() => { const k = document.getElementById('kami'), m = k.querySelector('.mama'); return m ? ['組めない式 ' + m.title] : k.querySelectorAll('.sj[data-k]').length < 8 ? ['返り點が足りない'] : []; }")]
     page.evaluate("() => { document.getElementById('tsukue').scrollLeft = 0; getSelection().removeAllRanges(); }")
     toru(page, out / f"{tag}-g15-kaihou.png")
-    page.evaluate("() => document.querySelector('[data-na=\\"shiki\\"][data-ne=\\"wa\\"]').click()")
+    page.evaluate("() => document.querySelector('[data-na=shiki][data-ne=wa]').click()")
 
     # 枠の無い行列と斜めの矢
     page.evaluate(NOSERU, YAZU)
