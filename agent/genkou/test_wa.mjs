@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { kumuWa, haku, hiraku, hen, yomimodosu } from "./wa.js";
 import { kumu } from "./shiki.js";
-import { yomuZu } from "./yazu.js";
+import { michi, yomuZu } from "./yazu.js";
 import { zunoKata } from "./shikikami.js";
 import { MIHON, SHIKI42, oginau } from "./test_mihon.js";
 
@@ -91,19 +91,27 @@ function kumi(w) { const o = { h: 0, l: 0, r: 0, d: [] }; for (const y of haku(w
     k(tz('イ \\arrow[r,"ヘ"] \\arrow[d,"ト"\'] & ロ \\arrow[d,"チ"] & ル \\arrow[l,"ホ"\'] \\arrow[d,equals] \\\\ ハ \\arrow[r,"リ"\'] & ニ \\arrow[r,equals] & ヲ')).zu);
   // 端の番號で書いても同じ（quiver の書き方）
   assert.equal(JSON.stringify(kumuWa(tz('イ & ロ \\\\ & ハ \\arrow["ヘ", from=1-1, to=1-2] \\arrow["チ"\', from=1-1, to=2-2] \\arrow["ト", from=1-2, to=2-2]')).zu), JSON.stringify(kumuWa(sankaku).zu));
+  // 曲げる矢 — 竝べて二本、升目を飛び越える、引戻しの外、行つて戻る、等し
+  const MAGE = ['イ \\arrow[r,bend left,"ヘ"] \\arrow[r,bend right,"ト"\'] & ロ', 'イ \\arrow[r,"ヘ"] \\arrow[rr,bend left=40,"チ\\circ ヘ"] & ロ \\arrow[r,"チ"] & ハ', 'イ \\arrow[rr,bend right] & ロ & ハ',
+    'ヨ \\arrow[rrd,bend left,"ヘ"] \\arrow[rdd,bend right,"ト"\'] \\arrow[rd,dashed,"ナ"] \\\\ & イ \\arrow[r] \\arrow[d] & ロ \\arrow[d] \\\\ & ハ \\arrow[r] & ニ', 'イ \\arrow[r,bend left=60,equals] \\arrow[d,bend right,hook] & ロ \\\\ ハ \\arrow[u,bend right,two heads,"リ"\'] & ニ'];
+  // quiver の曲げ方は、同じ手の bend に讀む。紙の枠から線がはみ出さない
+  assert.deepEqual(kumuWa(tz('イ \\arrow["ヘ", curve={height=-12pt}, from=1-1, to=1-2] & ロ')).zu, kumuWa(tz('イ \\arrow[r,bend left=30,"ヘ"] & ロ')).zu);
+  for (const x of MAGE) { const k = zunoKata(kumuWa(tz(x)).zu); for (const s of k.oku.sen) for (let u = 0; u <= 20; u++) { const m = michi(s, u / 20); assert.ok(m.x > 0 && m.x < k.w && m.y > 0 && m.y < k.l, x + ": 線が圖の外へ出る"); } }
   for (const x of ['& イ \\arrow[ld] \\arrow[rr] \\arrow[dd] && ロ \\arrow[ld] \\arrow[dd] \\\\ ハ \\arrow[rr] \\arrow[dd] && ニ \\arrow[dd] \\\\ & ホ \\arrow[ld] \\arrow[rr] && ヘ \\arrow[ld] \\\\ ト \\arrow[rr] && チ',
     'ヨ \\arrow[rrd,"ヘ"] \\arrow[rdd,"ト"\'] \\arrow[rd,dashed,"ナ"] \\\\ & イ \\arrow[r] \\arrow[d] & ロ \\arrow[d] \\\\ & ハ \\arrow[r] & ニ', 'イ \\arrow[r,shift left,"ヘ"] \\arrow[r,shift right,"ト"\'] & ロ \\arrow[r,two heads] & ハ \\\\ ニ \\arrow[u,hook,"リ"] \\arrow[ru,tail,"ヌ"\']',
-    'イ \\arrow[rd] & ロ \\arrow[ld] \\\\ ハ & ニ', '\\frac{イ}{ロ} \\arrow[r] \\arrow[rd,"\\operatorname{im}ヘ"\'] & \\sum_{ヌ=1}^{ル}イ_ヌ \\arrow[d,"ト\\circ チ"] \\\\ & \\begin{pmatrix}イ&ロ\\\\ハ&ニ\\end{pmatrix}']) {
+    'イ \\arrow[rd] & ロ \\arrow[ld] \\\\ ハ & ニ', '\\frac{イ}{ロ} \\arrow[r] \\arrow[rd,"\\operatorname{im}ヘ"\'] & \\sum_{ヌ=1}^{ル}イ_ヌ \\arrow[d,"ト\\circ チ"] \\\\ & \\begin{pmatrix}イ&ロ\\\\ハ&ニ\\end{pmatrix}', ...MAGE]) {
     const r = kumuWa(tz(x)), o = r.zu && zunoKata(r.zu).oku;
     assert.ok(o, x + ": " + r.mama);
     // 札を線の向う側へ移せば、讀みが變はる。札の無い矢は、向きを返せば變はる
     const mae = JSON.stringify(yomuZu(o));
     o.fuda.forEach((f, i) => { const s = o.sen[f.ya], dx = s.x2 - s.x1, dy = s.y2 - s.y1, cx = (f.b[0] + f.b[2]) / 2, cy = (f.b[1] + f.b[3]) / 2, d = (2 * ((cx - s.x1) * dy - (cy - s.y1) * dx)) / (dx * dx + dy * dy);
       assert.notEqual(JSON.stringify(yomuZu({ ...o, fuda: o.fuda.with(i, { ...f, b: [f.b[0] - d * dy, f.b[1] + d * dx, f.b[2] - d * dy, f.b[3] + d * dx] }) })), mae, x + ": 札を返しても氣附かない"); });
+    // 曲りを逆の手へ張れば變はる
+    o.sen.forEach((s, i) => { if (s.cx === undefined) return; const dx = s.x2 - s.x1, dy = s.y2 - s.y1, d = (2 * ((s.cx - s.x1) * dy - (s.cy - s.y1) * dx)) / (dx * dx + dy * dy); assert.notEqual(JSON.stringify(yomuZu({ ...o, sen: o.sen.with(i, { ...s, cx: s.cx - d * dy, cy: s.cy + d * dx }) })), mae, x + ": 曲りを返しても氣附かない"); });
     o.sen.forEach((s, i) => assert.notEqual(JSON.stringify(yomuZu({ ...o, sen: o.sen.with(i, { ...s, x1: s.x2, y1: s.y2, x2: s.x1, y2: s.y1 }) })), mae, x + ": 矢を返しても氣附かない"));
   }
   assert.equal(zunoKata(kumuWa(tz("イ \\arrow[rr] & ロ & ハ")).zu).oku, null, "間の升目を貫く矢は組まない");
-  for (const x of ["イ \\arrow[r]", "イ \\arrow[r] & ", "イ \\arrow[r,bend left] & ロ", 'イ \\arrow[r,"ヘ"description] & ロ', "イ \\arrow{r}{ヘ} & ロ", "イ \\arrow[r,Rightarrow] & ロ", "イ \\arrow[] & ロ", 'イ \\arrow[r,"ヘ] & ロ', "イ \\arrow[r,\"a\"] & ロ", ""]) assert.ok(kumuWa(tz(x)).mama, x + " は TeX の儘見せる");
+  for (const x of ["イ \\arrow[r]", "イ \\arrow[r] & ", "イ \\arrow[r,bend left=85] & ロ", "イ \\arrow[r,bend left,bend right] & ロ", "イ \\arrow[r,out=30,in=150] & ロ", 'イ \\arrow[r,"ヘ"description] & ロ', "イ \\arrow{r}{ヘ} & ロ", "イ \\arrow[r,Rightarrow] & ロ", "イ \\arrow[] & ロ", 'イ \\arrow[r,"ヘ] & ロ', "イ \\arrow[r,\"a\"] & ロ", ""]) assert.ok(kumuWa(tz(x)).mama, x + " は TeX の儘見せる");
   assert.ok(kumuWa("ホ+" + sankaku).mama);
 }
 

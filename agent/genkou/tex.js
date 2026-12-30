@@ -2,6 +2,7 @@
 //
 // 式は書き手の書いた TeX の儘出す（縱組みの字の竝びからは起こさない）。番號は紙と同じく、
 // 定理の類を通して數へる環境に任せ、參照は \ref にする。
+import { mageNaosu } from "./yazu.js";
 import { FUSHI, SHIKI, betsugyou, hyouDan, sashieDan } from "./katachi.js";
 import { RUI, banme } from "./teiri.js";
 import { chuuBun } from "./aozora.js";
@@ -15,7 +16,7 @@ export const nigasu = (s) => s.replace(/[\\{}$&#%_^~"\-'`<>]/g, (c) => NIGE[c]);
  * 式。書いた TeX の儘出し、LuaLaTeX で讀みの變はる所にだけ空白を挾む — 假名も命令の名の字になるので、
  * 空白を挾まずに書いた「\toロ」は、一つの知らない命令に讀まれる。註（%）が殘つてゐれば、閉ぢる印を呑まないやうに行を改める。
  */
-export const shiki = (x) => x.replace(/\\(?:([A-Za-z]+)(?=[^\x00-\x7f])|[A-Za-z]+|[^])/g, (m, w) => (w ? m + " " : m)) + (x.includes("%") ? "\n" : "");
+export const shiki = (x) => x.replace(/curve=\{height=[^{}]*\}/g, (m) => mageNaosu(m) || "bend left=0").replace(/\\(?:([A-Za-z]+)(?=[^\x00-\x7f])|[A-Za-z]+|[^])/g, (m, w) => (w ? m + " " : m)) + (x.includes("%") ? "\n" : "");
 
 /** 索引の欄の字。makeindex の印（! @ | "）も逃がす */
 const midashigo = (s) => nigasu(s).replace(/[!@|]/g, '"$&');
