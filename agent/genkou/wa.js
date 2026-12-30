@@ -178,6 +178,7 @@ function yomitoru(moto) {
   }
 
   function narabi(xs) {
+    const tsugi = tsuzuki; tsuzuki = false;   // 揃へた式の續きの行だけ、頭に等しが來てよい
     xs = hasamu(kiyomeru(xs).filter((x) => x.type !== "rule"));
     const out = [];
     let i = 0, atama = 0;                 // atama は今の項の竝びの始まり（「自」を差す所）
@@ -225,7 +226,7 @@ function yomitoru(moto) {
       if (ya || Object.hasOwn(KANKEI, x.text)) {
         i++;
         const k = ya ? KANKEI["\\to"] : KANKEI[x.text];
-        if (out.length === atama || (soto(i) && !Object.hasOwn(KAGEN, (xs[i] || {}).text))) dame("關係の相手が無い");
+        if ((out.length === atama && !(tsugi && !out.length && !k.yori)) || (soto(i) && !Object.hasOwn(KAGEN, (xs[i] || {}).text))) dame("關係の相手が無い");
         if (ya && x.below) dame("矢の下の札");
         if (k.yori) {
           if (!(atama && out[atama - 1][0] !== "、" && out[atama - 1][1] === "至") && !(atama && out[atama - 1][0] === "添")) out.splice(atama, 0, ["漢", "自"]);
@@ -576,6 +577,32 @@ function kumiwa(xs) {
   return { retsu, tan, bun: kumi(true) };
 }
 
+let tsuzuki = false;
+/** 揃へた式（aligned・split）。一行を縱の一行に、右から左へ竝べる。& の所で高さを揃へる */
+function soroe(x) {
+  const g = x.body.map((r) => r.map((c) => kiyomeru(nakami(c)))).filter((r) => r.some((c) => c.length));
+  if (!g.length) dame("空の揃へ");
+  if (g.some((r) => r.length > 2)) dame("二つ以上の所で揃へる式");
+  const q = g.map((r) => r.map((c, j) => {
+    if (!c.length) return null;
+    tsuzuki = j === 1;
+    try { return tate(kumiwa(c).tan); } finally { tsuzuki = false; }
+  }));
+  const ue = Math.max(...q.map((r) => (r[0] && r.length > 1 ? r[0].h : 0))), AIDA = 0.7, w = q.map((r) => [Math.max(...r.map((b) => (b ? b.r : 0)), 0.5), Math.max(...r.map((b) => (b ? b.l : 0)), 0.5)]);
+  const han = w.reduce((n, [r, l], i) => n + r + l + (i ? AIDA : 0), 0) / 2, o = B(0, han, han);
+  let at = han;
+  q.forEach((r, i) => {
+    const [a, b] = r, mae = r.length > 1 ? a && a.h : 0;
+    at -= w[i][0];
+    if (a) oku(o, a, at, r.length > 1 ? ue - mae : 0);
+    if (b) oku(o, b, at, ue ? ue + Math.max(0.07, b.aki || 0) : 0);
+    at -= w[i][1] + AIDA;
+  });
+  return { retsu: 1, dan: 1, ten: [{ g: 0, d: 0, ji: o }], ya: [] };
+}
+// align は番號を自分で振る別行の環境で、書き出しの \[ \] の中に置けないので採らない
+const soroeKa = (z, tex) => z.length === 1 && z[0].type === "array" && (z[0].envClasses || []).includes("jot") && /^\s*\\begin\{(aligned|split)\}/.test(tex);
+
 const oboe = new Map();
 /** TeX → { wa } か { zu }（字の竝びの代りに箱を持つ）、組めなければ { mama: 譯 } */
 export function kumuWa(tex) {
@@ -584,7 +611,7 @@ export function kumuWa(tex) {
   try {
     if (/(^|[^\\])(\\\\)*%/.test(tex)) dame("% の註");
     const z = kiyomeru(temml.__parse(tex, { throwOnError: true, displayMode: true, trust: false, maxExpand: 1000 }));
-    r = !z.length ? { mama: "式が空" } : z.length === 1 && z[0].type === "array" && (z[0].envClasses || []).includes("cd") ? { zu: zushiki(z[0], (xs) => tate(kumiwa(xs).tan)) } : { wa: kumiwa(z) };
+    r = !z.length ? { mama: "式が空" } : z.length === 1 && z[0].type === "array" && (z[0].envClasses || []).includes("cd") ? { zu: zushiki(z[0], (xs) => tate(kumiwa(xs).tan)) } : soroeKa(z, tex) ? { zu: soroe(z[0]) } : { wa: kumiwa(z) };
   } catch (e) {
     r = { mama: e instanceof Kumenai ? "未だ組めない: " + e.message : "TeX として讀めない: " + String(e.message).replace(/\s*at (position|end).*$/s, "").trim() };
   }
