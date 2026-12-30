@@ -140,6 +140,8 @@ SURI = r"""
     if (n > gyou) bad.push(`${i + 1}頁に${n}行（${gyou}行の筈）`);
     const owari = [...h.querySelectorAll(":scope > p")].pop();
     if (owari && owari.classList.contains("midashi") && i + 1 < han.length && !(G.g.dan[bun.length] || {}).k) bad.push(`${i + 1}頁の終りに見出しだけが殘る`);
+    // 行末の字の返り點と空きが、次の行の頭へ離れてゐないか
+    for (const e of h.querySelectorAll(".kt[data-o], .kt[data-k], .sj")) { const xs = [...e.getClientRects()].map((r) => r.right); if (Math.max(...xs) - Math.min(...xs) > okuri * s / 2) bad.push(`${i + 1}頁の「${e.textContent}」の印が次の行へ離れる`); }
     for (const e of h.querySelectorAll("p")) {
       const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), r = document.createRange();
       const js = [];
