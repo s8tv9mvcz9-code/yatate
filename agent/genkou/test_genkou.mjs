@@ -6,6 +6,7 @@ import * as A from "./aozora.js";
 import { wariate, sunpou, YOSHI } from "./kumi.js";
 import { kakikaheru } from "./fudegami.js";
 import { kiru, chigai, miru, kagi } from "./suikou.js";
+import { yure } from "./yure.js";
 
 const P = (p, o) => ({ p, o });
 
@@ -193,6 +194,17 @@ assert.equal(K.kiyomeru(null).dan.length, 1);
   assert.deepEqual(K.hyouji([[]]).s, []); assert.deepEqual(K.hyouji([["a"], ["b", "c"]]).s, []); assert.deepEqual(K.hyouji([["", " "]]).s, []);
   const b = T.banme([t, K.dan("間"), { ...t, i: "b2", y: undefined }], K.HANMEN);
   assert.deepEqual([b.dan.map((d) => d.mei), [...b.na]], [["表一　例", "", "表二"], [["a1", "表一"], ["b2", "表二"]]]);
+}
+
+// 表記の搖れ — 多い方へ揃へる案。重なりは一つに
+{
+  const mi = (...ms) => yure(ms).map((h) => [h.p, h.s, h.kara, h.ins]);
+  assert.deepEqual(mi("泳ぐ事が出來る。讀む事が出來る。", "走ることができる。"), [[1, 2, "こと", "事"], [1, 5, "でき", "出來"]]);
+  assert.deepEqual(mi("取り扱ひと取扱ひと取扱ひ"), [[0, 0, "取り扱", "取扱"]]);
+  assert.deepEqual(mi("コンピューターとコンピュータ、ヴァイオリンとバイオリン"), [[0, 8, "コンピュータ", "コンピューター"], [0, 22, "バイオリン", "ヴァイオリン"]]);
+  assert.deepEqual(mi("行なふ。行ふ。行ふ。次の行は長い。店へ行つた。"), [[0, 0, "行な", "行"]]);
+  assert.deepEqual(mi("此の茸はきのこの類。山の上と山上。人に人。出來る。"), []);
+  assert.deepEqual([yure(["其の一。その二。その三。"])[0].wake, yure([])], ["その 2・其の 1", []]);
 }
 
 // 文獻 — 定理とは別に數へ、一段に一つ
