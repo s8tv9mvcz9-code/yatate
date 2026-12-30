@@ -390,9 +390,23 @@ impl Chii {
     }
 }
 
+/// 冬・鍾の韻の慣用音。規則は漢音・呉音（そう・よう の類）しか起こさないが、通りの熟語（宗教・縱橫・重要・從來）は同じ通攝の
+/// 東韻三等（終 しゆう・充 じゆう）と竝ぶ「ゆう」で讀む。流攝の「しう」（周・秋）とは書き分ける。
+const TSUU_KANYOU: [(char, &str); 6] = [
+    ('宗', "しゆう"),
+    ('縱', "じゆう"),
+    ('從', "じゆう"),
+    ('重', "ぢゆう"),
+    ('龍', "りゆう"),
+    ('勇', "ゆう"),
+];
+
 /// 字 `c` の、規則で起こした字音仮名遣ひ。
 pub fn jion(c: char) -> Vec<String> {
     let mut out: Vec<String> = chii(c).iter().flat_map(okosu).collect();
+    let k = crate::kyuji::to_kyuji(&c.to_string());
+    let kanyou = TSUU_KANYOU.iter().filter(|(x, _)| k.chars().eq([*x]));
+    out.extend(kanyou.map(|(_, r)| r.to_string()));
     out.sort();
     out.dedup();
     out

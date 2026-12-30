@@ -2251,6 +2251,16 @@ pub fn katsuyo(yomi: &str) -> Vec<Word> {
 
 // ── 歴史的仮名遣ひ → 現代仮名遣ひ ─────────────────────────
 
+/// 片假名の後に字音の語が續く表記（キリスト教）か。片假名の所は綴りが一字も違はず、殘りが字音にちやうど適ふ物だけ
+fn kata_jion(surface: &str, hist: &str) -> bool {
+    let n = surface.chars().take_while(|&c| is_katakana(c)).count();
+    let onaji = surface.chars().take(n).zip(hist.chars()).all(|(k, h)| {
+        k == h || ('ァ'..='ヶ').contains(&k) && char::from_u32(k as u32 - 0x60) == Some(h)
+    });
+    let ato = |s: &str| s.chars().skip(n).collect::<String>();
+    n > 0 && onaji && jion::fit(&ato(surface), &ato(hist))
+}
+
 /// 読みを直して引いた語を、打ち手の仮名遣ひで書き直して返す（採らない語は `None`）。
 /// `hist` は打ち手の書いた読み、`modern` はそれを現代仮名遣ひへ直したもの。
 ///
@@ -2270,7 +2280,7 @@ pub fn katsuyo(yomi: &str) -> Vec<Word> {
 /// 現代語の「行こ」の「こ」に当たる（長音「かう」の前半だけが直る）。
 pub(crate) fn respell(mut w: Word, hist: &str, modern: &str, before_u: bool) -> Option<Word> {
     if w.surface.chars().any(is_katakana) {
-        return None;
+        return kata_jion(w.surface, hist).then_some(w);
     }
     // 人名・地名は、綴りが字ごとの読み（規則で起こした字音・例外の表）にちやうど適ふ二字以上の
     // 漢字の語に限る（「をかだ」岡田・「ふくをか」福岡）。「やまのうへ」が「山の上」に化けるやうな語は採らない。
@@ -2523,8 +2533,12 @@ fn tochuu_okuri_at(sc: &[char], a: usize, p: usize, hist: &str, modern: &str) ->
                 if kana && magiru(h) {
                     return hikeru().then(|| h.to_string());
                 }
-                let tashika = !magiru(h) || matches!(part, ['追' | '押', 'っ']);
-                ((kana || part.last() == Some(&'っ')) && tashika && h == naosu(m))
+                // 頭の漢字の直ぐ後が促音なら、其の後の假名（引つこ｜拔く・追つかけ｜回す）も一緒に見る
+                let soku = part.get(1) == Some(&'っ') && part[2..].iter().all(hira);
+                let nokori = |v: &[char]| v.iter().collect::<String>();
+                let tashika = !magiru(h)
+                    || matches!(part, ['追' | '押', 'っ', ato @ ..] if !magiru(&nokori(ato)));
+                ((kana || soku) && tashika && h == naosu(m))
                     .then(|| naosu(&part.iter().collect::<String>()))
             })
             // 申し｜譯ない の樣に、漢字の後が形容詞の「ない」の物
@@ -2684,6 +2698,10 @@ fn misspelt(surface: &str, hist: &str, modern: &str) -> bool {
     let readings = bungo_readings(surface);
     if readings.contains(&hist) {
         return false;
+    }
+    // 終はる は をはる。頭だけ正しい「をわる」を立てると、皿｜を｜割つて を取られる
+    if hist.starts_with("をわ") && surface.starts_with('終') {
+        return true;
     }
     // 字音の -m を「む」と書いた綴り（三 さむ・感 かむ）は、ルビが撥音で振つてゐても（さん）誤りと見ない。
     // -m は「む」だけで書く（2026-12-27）
@@ -3948,6 +3966,15 @@ mod tests {
     use super::*;
 
     /// ルビが現代の綴り（えん・ぼう）で振つてゐる一字の漢語も、規則に適ふ綴りで出て、現代の綴りでは出ない。
+    #[test]
+    fn 慣用の字音と片假名の後の字音() {
+        let aru = |y: &str, v: &str| lookup(y).iter().any(|w| w.surface == v);
+        assert!(aru("しゆうけう", "宗教"));
+        assert!(aru("きりすとけう", "キリスト教"));
+        assert!(aru("ひつこぬい", "引つこ抜い"));
+        assert!(aru("をはつて", "終はつて") && !aru("をわつて", "終わつて"));
+    }
+
     #[test]
     fn 途中に假名の在る語が大書きの拗音でも出る() {
         let deru = |y: &str, s: &str| {
