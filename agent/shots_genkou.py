@@ -224,6 +224,9 @@ UKI = r"""(dan) => {
   const ps = document.getElementById("kami").children, take = (i) => ps[i].getBoundingClientRect().height;
   if (new Set([0, 1, 4].map(take)).size !== 1) o.push("紙の上では、廻りの段と同じ丈の筈 " + [0, 1, 4].map(take));
   if ([1, 4, ds.length - 1].some((p) => ps[p].dataset.shirushi !== "段拔")) o.push("段拔きの印");
+  // 印が在つても、插繪の題は紙の内の一行を取る
+  const haba = ps[4].getBoundingClientRect().width / parseFloat(getComputedStyle(document.getElementById("kami")).lineHeight);
+  if (Math.abs(haba - 6) > 0.05) o.push("繪と題の幅 " + haba.toFixed(2) + "（六行の筈）");
   return o;
 }"""
 
@@ -237,7 +240,7 @@ KAWARU = r"""async () => {
   const ps = document.getElementById("kami").children, take = (i) => Math.round(ps[i].getBoundingClientRect().height);
   if (!(take(3) > take(2) * 1.5 && take(4) < take(2))) o.push("紙の行の長さ " + [2, 3, 4].map(take));
   if (ps[3].dataset.shirushi !== "一段" || ps[0].dataset.shirushi !== "段拔") o.push("印 " + ps[3].dataset.shirushi + ps[0].dataset.shirushi);
-  for (const p of ps) if (p.dataset.shirushi) { const w = parseFloat(getComputedStyle(p, "::after").width); if (w > 12) o.push("印の字が橫に竝ぶ " + p.dataset.shirushi + w); }
+  for (const p of ps) if (p.dataset.shirushi) { const w = parseFloat(getComputedStyle(p, p.matches(".sashiedan, .owari:not([data-mei])") ? "::before" : "::after").width); if (w > 12) o.push("印の字が橫に竝ぶ " + p.dataset.shirushi + w); }
   return o;
 }"""
 
@@ -973,12 +976,12 @@ def tamesu(page, base, kind, tag, out, bad):
     page.evaluate("() => { Object.assign(window.genkou.g.han, { jizume: 20, gyou: 10 }); window.genkou.shitami(false); }")
 
     # 返り點の組みの、根號と積分
-    page.evaluate("(gs) => { const G = window.genkou; Object.assign(G.g.han, { shiki: 'kaeri' }); G.kaeru(gs.map((x) => G.yomuDan(x)), { p: 0, o: 0 }); }", KAIHOU)
+    page.evaluate("(gs) => { const G = window.genkou; document.querySelector('[data-na="shiki"][data-ne="kaeri"]').click(); G.kaeru(gs.map((x) => G.yomuDan(x)), { p: 0, o: 0 }); }", KAIHOU)
     page.wait_for_timeout(150)
     bad += [f"{tag} 返り點の根號: {b}" for b in page.evaluate(HAKARU)["bad"] + page.evaluate("() => { const k = document.getElementById('kami'), m = k.querySelector('.mama'); return m ? ['組めない式 ' + m.title] : k.querySelectorAll('.sj[data-k]').length < 8 ? ['返り點が足りない'] : []; }")]
     page.evaluate("() => { document.getElementById('tsukue').scrollLeft = 0; getSelection().removeAllRanges(); }")
     toru(page, out / f"{tag}-g15-kaihou.png")
-    page.evaluate("() => { Object.assign(window.genkou.g.han, { shiki: 'wa' }); }")
+    page.evaluate("() => document.querySelector('[data-na=\\"shiki\\"][data-ne=\\"wa\\"]').click()")
 
     # 枠の無い行列と斜めの矢
     page.evaluate(NOSERU, YAZU)
