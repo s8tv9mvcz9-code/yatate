@@ -23,4 +23,5 @@ g.dan.push(K.tsunagu(K.dan("註と索引の見出し"), K.chuuji("見出しの�
 g.dan[g.dan.length - 2].h = 1;
 g.dan.push(K.dan(K.SHIKI, [{ t: "hyou", s: 0, a: true, x: [["名", "式 & 50%"], ["核", "［＃数式「\\ker f」］"], ["長い升", "寫しの核は部分群であり、環の寫しなら兩側の理想子に成る。長い升は折り返しても隣の升を押し出さない。"]] }], { i: "hyou1", y: "核と像" }), K.sanshouji("hyou1"));
 g.dan.push(K.dan(K.SHIKI, [{ t: "sashie", s: 0, w: 96, h: 64, g: 6, e: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAIAAABqVuVZAAAAhUlEQVR42u3YMREAIAwEwchBE3KwiwkMEAQ8y1Cm2urmazdvzHX9v90XIECAAAECBCgWCMT7HhAgQIAAAQKUCwRCSQMCBAgQIED2IKGopAEBAgQIECB7kFBU0oAAAQIECJA9CBwgQIAAAQIEyB6kpAEBAgQIECBA9iAlDQgQIECAAAGKuD9U/T6k8tR/QwAAAABJRU5ErkJggg==" }], { i: "zu1", y: "市松" }), K.sanshouji("zu1"));
+g.dan.push(K.dan("證明は次に在る。"), K.sanshouji("bun2"), K.dan("岩澤健吉、代數函數論", [], { r: "bunken", i: "bun1" }), K.dan("高木貞治、代數的整數論", [], { r: "bunken", i: "bun2" }), K.dan("續きの文。"));
 process.stdout.write(texni(g));

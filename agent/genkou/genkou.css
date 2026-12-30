@@ -156,6 +156,8 @@ p.zushiki .shiki, .zu { display: block; }
 #suri p.moku .ban { flex: none; white-space: nowrap; text-align: end; align-self: flex-end; }
 /* 定理の類 — 見出しの番號は段の竝びから書く（shimen.js の _banme）。頁を跨いだ續きには出さない */
 :is(#kami, #suri) p.d[data-mei]:not(.tsuzuki, .sashiedan)::before { content: attr(data-mei); font-weight: 600; margin-inline-end: 1em; }
+/* 文獻 — 二行目からは番號の分だけ下げる */
+:is(#kami, #suri) p.d.bunken { padding-inline-start: 2em; } :is(#kami, #suri) p.d.bunken:not(.tsuzuki)::before { margin-inline: -2em .5em; font-weight: 400; }
 :is(#kami, #suri) p.d.owari:not(.nakaba, .kaichou, .sashiedan)::after { content: "證畢"; font-size: .7em; margin-inline-start: 1.2em; color: var(--usu); }
 #suri p.d.owari.kaichou:not(.nakaba, .sashiedan)::after { content: "證畢"; font-size: .7em; margin-inline-start: 1.2em; }
 .tcy { text-combine-upright: all; -webkit-text-combine: horizontal; }

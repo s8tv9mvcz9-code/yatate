@@ -195,6 +195,14 @@ assert.equal(K.kiyomeru(null).dan.length, 1);
   assert.deepEqual([b.dan.map((d) => d.mei), [...b.na]], [["表一　例", "", "表二"], [["a1", "表一"], ["b2", "表二"]]]);
 }
 
+// 文獻 — 定理とは別に數へ、一段に一つ
+{
+  const ds = T.tsukeruRui([K.dan("定理の文"), K.dan("岩澤 代數函數論"), K.dan("高木 代數的整數論")], 1, 2, "bunken"), b = T.banme(ds, K.HANMEN);
+  assert.deepEqual([ds.map((d) => d.r), new Set(ds.map((d) => d.i)).size], [[undefined, "bunken", "bunken"], 3]);
+  assert.deepEqual([b.dan.map((d) => d.mei), [...b.na.values()], b.retsu[0].mei], [["", "［一］", "［二］"], ["［一］", "［二］"], "［一］岩澤 代數函數論"]);
+  assert.deepEqual(A.yomuDan(A.kakuDan(ds[1])), ds[1]);
+}
+
 // 插繪
 {
   const x = { t: "sashie", s: 0, e: "data:image/png;base64,iVBORw0KGgo=", w: 30, h: 20, g: 5 }, d = K.dan(K.SHIKI, [x], { i: "z1", y: "寫し" });

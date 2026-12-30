@@ -6,10 +6,10 @@
 import { suuji } from "./shiki.js";
 import { betsugyou, daiDan, hyouDan } from "./katachi.js";
 
-/** 種類。kazu が在れば番號を振る（定理・補題・定義…は通し番號） */
+/** 種類。kazu が在れば番號を振る（定理・補題・定義…は通し番號）。文獻は別に數へ、本文からは ［三］ の樣に引く */
 export const RUI = {
   teiri: { na: "定理", kazu: true }, hodai: { na: "補題", kazu: true }, meidai: { na: "命題", kazu: true }, kei: { na: "系", kazu: true },
-  teigi: { na: "定義", kazu: true }, rei: { na: "例", kazu: true }, shoumei: { na: "證明" },
+  teigi: { na: "定義", kazu: true }, rei: { na: "例", kazu: true }, shoumei: { na: "證明" }, bunken: { na: "文獻" },
 };
 export const ID = /^[a-z0-9]{1,12}$/;
 export const atarashiiId = (aru = new Set()) => { let i; do i = "t" + Math.random().toString(36).slice(2, 7); while (aru.has(i) || !ID.test(i)); return i; };
@@ -26,12 +26,17 @@ export const SHOU = ["", "章", "節", "項"];
 export function banme(dans, han) {
   const na0 = new Map(), retsu = [], out = [], chuu = [], sakuin = [];
   const furu = !!han && han.midashi === "ban", shou = [0, 0, 0, 0];
-  let n = 0, sn = 0, cn = 0, hn = 0, en = 0, hajime = 0, ima = "";
+  let n = 0, sn = 0, cn = 0, hn = 0, en = 0, bn = 0, hajime = 0, ima = "";
   const shimeru = (p) => { for (; hajime < chuu.length; hajime++) chuu[hajime].ato = p; };
   dans.forEach((d, p) => {
     const x = { mei: "", naka: false, owari: false, ban: "" };
     const sasu = (na, mei) => { if (d.i && na0.has(d.i)) return; if (d.i) na0.set(d.i, na); retsu.push({ i: d.i || "", p, na, mei }); };
-    if (d.r) {
+    if (d.r === "bunken") {
+      ima = d.r;
+      x.mei = `［${suuji(String(++bn))}］`;
+      const t = d.m.replace(/\ufffc/g, "");
+      sasu(x.mei, x.mei + (t.length > 14 ? t.slice(0, 14) + "…" : t));
+    } else if (d.r) {
       ima = d.r;
       const ban = RUI[d.r].na + (RUI[d.r].kazu ? suuji(String(++n)) : "");
       x.mei = ban + (d.y ? `（${d.y}）` : "");
@@ -91,8 +96,10 @@ export function tsukeruRui(dans, a, b, r, y = "") {
     if (p < a || p > b) return d;
     const { r: moto, i, y: _y, z: _z, ...o } = d, nokoru = i && !moto ? { i } : {};   // 見出しと式の id は、種類を替へても殘す
     if (!r) return { ...o, ...nokoru };
-    if (p > a || r === "tsuzuki") return { ...o, ...nokoru, z: true };
-    return { ...o, r, i: i || atarashiiId(aru), ...(y ? { y } : {}) };
+    if ((p > a && r !== "bunken") || r === "tsuzuki") return { ...o, ...nokoru, z: true };   // 文獻は一段に一つ
+    const j = i || atarashiiId(aru);
+    aru.add(j);
+    return { ...o, r, i: j, ...(y ? { y } : {}) };
   });
 }
 
