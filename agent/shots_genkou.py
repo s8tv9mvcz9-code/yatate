@@ -134,6 +134,7 @@ SURI = r"""
       const g = p.getBoundingClientRect().width / s / okuri;
       if (Math.abs(g - Math.round(g)) > 0.05) bad.push(`${i + 1}頁の行の送り ${g.toFixed(2)}`);
       n += Math.round(g);
+      if (p.matches(".soe")) continue;      // 註・索引は原稿の竝びの外
       if (p.classList.contains("tsuzuki")) { bun[bun.length - 1] += p.textContent; tsugi.push(p); } else bun.push(p.textContent);
     }
     if (n > gyou) bad.push(`${i + 1}頁に${n}行（${gyou}行の筈）`);
@@ -173,7 +174,7 @@ SURI = r"""
   // 印（ふりがな・送り假名・返り點）も落ちず、重ならない
   const kazu = (e, q) => e.querySelectorAll(q).length;
   const kami = document.getElementById("kami");
-  for (const q of [".rb[data-f]", ".rb[data-l]", ".kt[data-o]", ".kt[data-k]", ".sj[data-m]", ".sj[data-k]", ".wh", ".okuru", ".zu", ".sanshou", ".tcy"]) if (kazu(su, q) !== kazu(kami, q)) bad.push(`刷る頁の ${q} ${kazu(su, q)}（紙は ${kazu(kami, q)}）`);
+  for (const q of [".rb[data-f]", ".rb[data-l]", ".kt[data-o]", ".kt[data-k]", ".sj[data-m]", ".sj[data-k]", ".wh", ".okuru", ".zu", ".sanshou", ".tcy", ".chuu", ".sakuin[data-go]"]) if (kazu(su, `p:not(.soe) ${q}`) !== kazu(kami, q)) bad.push(`刷る頁の ${q} ${kazu(su, `p:not(.soe) ${q}`)}（紙は ${kazu(kami, q)}）`);
   return { bad: [...new Set(bad)], mai: men.length, kireta: tsugi.length };
 }
 """
@@ -461,6 +462,43 @@ KIRIHARI = r"""() => {
 }"""
 
 
+# 註・索引 — 引出しから入れ、章の終りと卷末に組む。頁を跨ぐ段の印も落ちない
+CHUU = r"""async () => {
+  const G = window.genkou, o = [], neru = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (i) => document.getElementById(i), k = $('kami'), su = $('suri');
+  const eq = (na, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) o.push(na + ' ' + JSON.stringify(a) + ' ≠ ' + JSON.stringify(b)); };
+  const osu = (s) => document.querySelector(s).click(), ji = (e, q) => [...e.querySelectorAll(q)].map((x) => x.textContent);
+  const nose = (gs) => G.kaeru(gs.map((x) => G.yomuDan(x)), { p: 0, o: 0 });
+  nose(['像《ざう》は核', '［＃数式「イ=ロ」］']);
+  osu('[data-hiku="chuu"]');
+  G.kami.erabu({ p: 0, o: 3 }); await neru(60);
+  $('h-chuu').textContent = '逆像 $ハ$ も'; $('chuu-ireru').click();
+  eq('註', G.g.dan[0].s.filter((x) => x.t === 'chuu'), [{ t: 'chuu', s: 3, y: '逆像 ［＃数式「ハ」］ も' }]);
+  G.kami.erabu({ p: 0, o: 0 }, { p: 0, o: 1 }); await neru(60);
+  eq('索引の案', [$('h-go').textContent, $('h-goyomi').textContent], ['像', 'ざう']);
+  $('saku-ireru').click();
+  eq('索引', G.g.dan[0].s.filter((x) => x.t === 'sakuin'), [{ t: 'sakuin', s: 1, g: '像', y: 'ざう' }]);
+  $('chuu-retsu').querySelector('button').click(); await neru(60);
+  eq('選べば欄に出る', $('h-chuu').textContent, '逆像 $ハ$ も');
+  $('h-chuu').textContent = '直し'; $('chuu-ireru').click();
+  eq('直す', G.g.dan[0].s.filter((x) => x.t === 'chuu').map((x) => x.y), ['直し']);
+  G.kami.erabu({ p: 1, o: 0 }, { p: 1, o: 1 }); await neru(60);
+  $('h-chuu').textContent = '式へ'; $('chuu-ireru').click();
+  eq('別行の式には付けない', [G.g.dan[1].m, !!$('chuu-note').textContent], ['\ufffc', true]);
+  osu('#hikidashi section:not([hidden]) .tojiru');
+  // 印を足しても行の折り返しは變はらない（行末の句點の前に在つても）
+  for (let n = 1; n < 45; n += 1) {
+    const m = 'の'.repeat(n) + '核', haba = (x) => { nose([x]); return k.firstElementChild.getBoundingClientRect().width; };
+    if (haba(m + '。後に續く') !== haba(m + '［＃索引「核」「かく」］。後に續く')) { o.push(n + '字目の索引の印が折り返しを變へる'); break; }
+  }
+  // 章二つ・頁を跨ぐ段
+  const bun = '%s'.repeat(14), naga = '核［＃索引「核」「かく」］' + bun + '餘核［＃索引「餘核」「よかく」］［＃註「中程の註［＃数式「\\frac{イ}{ロ}」＼］」］。' + bun + '像［＃索引「像」「ざう」］［＃註「終りの註」］。';
+  G.noseru({ dai: '註', dan: ['核と像［＃索引「核」「かく」］［＃「核と像」は大見出し］', naga, '次［＃「次」は大見出し］', '核［＃索引「核」「かく」］の話［＃註「番號は一から」］。'].map((x) => G.yomuDan(x)) }, null, 0);
+  await neru(200);
+  eq('註の番號', ji(k, '.chuu'), ['（註一）', '（註二）', '（註一）']);
+  return o;
+}""" % "此の節では寫しの核と像を調べ、部分群に成る事を確かめてから、五項補題を使つて同型を示す。"
+
+
 def toru(page, michi):
     page.screenshot(path=str(michi))
     # 成果物を取りに行けない所からも見られるやう、名の合ふ繪は小さくして記錄（log）にも出す
@@ -690,7 +728,19 @@ def tamesu(page, base, kind, tag, out, bad):
 
     # 數學書 — 式・可換圖式・定理。刷る頁では圖式を切らず、一頁より大きければ縮める
     bad += [f"{tag} 數學: {b}" for b in page.evaluate(SUUGAKU)]
-    mihon = page.evaluate(GENKOU)["dan"]
+    moto = page.evaluate(GENKOU)
+    mihon = moto["dan"]
+    bad += [f"{tag} 註: {b}" for b in page.evaluate(CHUU)]
+    toru(page, out / f"{tag}-g4-chuu.png")
+    for taisai in ("hira", "wasou"):
+        page.evaluate("(t) => { const G = window.genkou; G.g.han.taisai = t; G.shitami(true); }", taisai)
+        page.wait_for_timeout(150)
+        m = page.evaluate(SURI)
+        bad += [f"{tag} 註の刷り（{taisai}）: {b}" for b in m["bad"]]
+        r = page.evaluate("() => [[...document.querySelectorAll('#suri .chuudan')].map((e) => e.textContent.slice(0, 7)), [...document.querySelectorAll('#suri .sakuingyou')].map((e) => e.textContent), [...document.querySelectorAll('#suri .sakuingo')].map((e) => e.textContent.split('　')[1].split('・').length), document.querySelectorAll('#suri .chuudan .wh').length]")
+        must(m["kireta"] > 0 and r[0] == ["（註一）　中程", "（註二）　終り", "（註一）　番號"] and r[1] == ["か", "さ", "や"] and len(r[2]) == 3 and r[2][0] >= 2 and r[3] > 0, f"註と索引の頁（{taisai}） {m['kireta']} {r}")
+    page.evaluate("(g) => { window.genkou.shitami(false); window.genkou.noseru(g, null, 0); }", moto)
+    page.wait_for_timeout(150)
     page.evaluate(NOSERU, ["甲［＃数式「イ=ロ」］乙", "丙丁戊"])
     page.locator("#kami .shiki").click()
     r = page.evaluate(KIRIHARI)

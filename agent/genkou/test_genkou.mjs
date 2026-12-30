@@ -165,6 +165,12 @@ assert.equal(K.kiyomeru(null).dan.length, 1);
   assert.deepEqual(d.s, [{ t: "chuu", s: 1, y: "「圈」は環でない" }, { t: "sakuin", s: 4, g: "核", y: "かく" }]);
   assert.equal(A.kakuDan(d), mo);
   for (const y of ["終りに「鉤」］が在る", "「鉤」", "＼」］"]) assert.deepEqual(A.yomuDan(A.kakuDan(K.chuuji(y))).s, K.chuuji(y).s, y);
+  // 註の中の式・參照と、見出しの中の印
+  const ran = "射 $f\\colon A\\to [」］]$ と、値は $5 だけ", y = A.ranChuu(ran);
+  assert.equal(A.chuuRan(y), ran);
+  assert.deepEqual(A.yomuDan(A.kakuDan(K.chuuji(y))).s, K.chuuji(y).s);
+  assert.deepEqual(A.chuuBun(y + "［＃参照「a1」］［＃註「中の註」］").s.map((x) => [x.t, x.x || x.k]), [["shiki", "f\\colon A\\to [」］]"], ["sanshou", "a1"]]);
+  { const m = K.tsunagu(K.dan("核", [], { h: 1 }), K.sakuinji("核", "かく")); assert.equal(A.kakuDan(m), "核［＃索引「核」「かく」］［＃「核」は大見出し］"); assert.deepEqual(A.yomuDan(A.kakuDan(m)), m); }
   assert.deepEqual(K.chuuji(" ").s, []); assert.deepEqual(K.sakuinji("核", "").s, []);
   assert.deepEqual(K.kaeru(d, 0, 0, "此の").s.map((x) => x.s), [3, 6]);
   const c = (y) => K.tsunagu(K.dan("文"), K.chuuji(y)), h = K.dan("章", [], { h: 1 });

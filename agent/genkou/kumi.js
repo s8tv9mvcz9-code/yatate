@@ -179,14 +179,16 @@ function mokuji(su, mais, g, s, kansuu) {
   return wari.map((xs) => { const h = el("han"); h.append(...xs.map((x) => ps[x.p])); if (xs.length || wasou) h.append(kei(g.han, s)); return h; });
 }
 
-const danEl = (cls, bun = "") => { const p = document.createElement("p"); p.className = "d " + cls; p.textContent = bun; return p; };
+const danEl = (cls, bun = "") => { const p = document.createElement("p"); p.className = "d soe " + cls; p.textContent = bun; return p; };
 
 /** 註の文の段。章（大見出し）の終りに集める。[{ ato: 此の段の後に, ps: [要素] }] */
-function chuuDan(chuu) {
+function chuuDan(chuu, kaku) {
   const out = [];
   for (const x of chuu) {
     if (!out.length || out[out.length - 1].ato !== x.ato) out.push({ ato: x.ato, ps: [danEl("chuumei", "註")] });
-    out[out.length - 1].ps.push(danEl("chuudan", x.ban + "　" + x.y));
+    const p = kaku(x.y);
+    p.className = "d soe chuudan"; p.prepend(x.ban + "　");
+    out[out.length - 1].ps.push(p);
   }
   return out;
 }
@@ -210,9 +212,9 @@ function sakuin(su, mais, g, s, kansuu, mae) {
 
 /**
  * moto（紙の段の要素の並び）を頁に組んで、su（置き場）の中に並べる。頁の數を返す。
- * kansuu は丁付の數の書き方。
+ * kansuu は丁付の數の書き方。chuuKaku は註の文を段の要素に描く手。
  */
-export function kumu(su, moto, g, kansuu) {
+export function kumu(su, moto, g, kansuu, chuuKaku) {
   const s = sunpou(g.han), { gyou, jizume } = g.han;
   su.style.setProperty("--ji", s.ji + "px");
   su.style.setProperty("--okuri", s.okuri + "px");
@@ -230,7 +232,7 @@ export function kumu(su, moto, g, kansuu) {
   for (const e of nagare.querySelectorAll(".ProseMirror-separator, .ProseMirror-trailingBreak")) if (e.parentElement.textContent) e.remove();   // 編輯の爲の詰め物は刷らない
   // 文から別の行へ送つた式は割れないので、段を其の前後で分けて、圖式の段と同じに扱ふ
   const moto2 = [...nagare.children].map((p, i) => ({ p, d: g.dan[i] || {} }));
-  for (const x of chuuDan(banme(g.dan, g.han).chuu).toReversed()) {
+  for (const x of chuuDan(banme(g.dan, g.han).chuu, chuuKaku).toReversed()) {
     moto2[x.ato].p.after(...x.ps);
     moto2.splice(x.ato + 1, 0, ...x.ps.map((p, i) => ({ p, d: { h: !i } })));
   }
@@ -261,7 +263,7 @@ export function kumu(su, moto, g, kansuu) {
       const q = ps[p].cloneNode(false);       // 後ろから切るので、二度目からは前の片（nakaba 付き）を寫す
       q.append(r.extractContents());
       // 切り口が span の端に當たると、字の無い殻が殘つて、ふりがなだけが二度描かれる
-      for (const e of [...ps[p].querySelectorAll("span"), ...q.querySelectorAll("span")]) if (!e.textContent) e.remove();
+      for (const e of [...ps[p].querySelectorAll("span"), ...q.querySelectorAll("span")]) if (!e.textContent && !e.classList.contains("sakuin")) e.remove();
       // 行末になつた字の後の空き（送り假名の分）は要らない。殘すと行を越えて、空の一行が出來る
       for (let e = ps[p].lastChild; e && e.nodeType === 1; e = e.lastChild) { e.style.setProperty("--aki", "0"); e.style.setProperty("--ato", "0"); }
       q.classList.add("tsuzuki");

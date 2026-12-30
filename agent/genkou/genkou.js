@@ -3,7 +3,7 @@
 import * as K from "./katachi.js";
 import * as A from "./aozora.js";
 import * as O from "./oku.js";
-import { Shimen } from "./shimen.js";
+import { danKaku, Shimen } from "./shimen.js";
 import { YOSHI, kumu } from "./kumi.js";
 import { FudeKami } from "./fudegami.js";
 import { miru, kagi } from "./suikou.js";
@@ -98,6 +98,7 @@ function kawatta() {
   machi = setTimeout(nokosu, 900);
   sagasuTori();
   if (dete === "shiki") sanshouRetsu();
+  if (dete === "chuu") chuuRetsu();
   if (dete === "suikou") { clearTimeout(suiMachi); suiMachi = setTimeout(suikou, 250); }
   miseruShirase();
 }
@@ -328,7 +329,7 @@ function chuuErabi() {
   const { a, b } = kami.sel, d = g.dan[a.p];
   const x = d && a.p === b.p && b.o === a.o + 1 && d.s.find((y) => (y.t === "chuu" || y.t === "sakuin") && y.s === a.o);
   const kaku = (i, t) => { if (document.activeElement !== $(i)) $(i).textContent = t; };
-  if (x && x.t === "chuu") kaku("h-chuu", x.y);
+  if (x && x.t === "chuu") kaku("h-chuu", A.chuuRan(x.y));
   else if (x) { kaku("h-go", x.g); kaku("h-goyomi", x.y); }
   else if (d && a.p === b.p && b.o > a.o) {
     const go = d.m.slice(a.o, b.o).replace(/\ufffc/g, "");
@@ -343,19 +344,22 @@ function chuuErabi() {
 function chuuRetsu() {
   const b = T.banme(g.dan, g.han);
   const kan = (bun, x) => { const t = el("button", "", bun); t.type = "button"; t.addEventListener("mousedown", (e) => e.preventDefault()); t.onclick = () => { kami.erabu({ p: x.p, o: x.s }, { p: x.p, o: x.s + 1 }); chuuErabi(); }; return t; };
-  $("chuu-retsu").replaceChildren(...b.chuu.map((x) => kan(x.ban + (x.y.length > 18 ? x.y.slice(0, 18) + "…" : x.y), x)));
+  $("chuu-retsu").replaceChildren(...b.chuu.map((x) => { const y = A.chuuRan(x.y); return kan(x.ban + (y.length > 18 ? y.slice(0, 18) + "…" : y), x); }));
   $("saku-retsu").replaceChildren(...T.sakuinRetsu(b.sakuin.map((x) => ({ ...x, basho: x }))).flatMap((r) => [el("span", "mei", r.gyou), ...r.go.flatMap((v) => v.basho.map((x) => kan(v.g, x)))]));
 }
 function chuuHiku() { chuuErabi(); chuuRetsu(); }
 /** 選んだ印なら替へ、でなければ選びの直ぐ後に差す（選んだ文は消さない） */
 function chuuIreru(ji) {
-  if (!ji.s.length) return;
-  const { a, b } = kami.sel, era = chuuEra && chuuEra.t === ji.s[0].t, r = K.okikaheru(g.dan, era ? a : b, b, [ji]);
+  const { a, b } = kami.sel, iu = (t) => { $("chuu-note").textContent = t; };
+  if (!ji.s.length) return iu(ran("h-go") && !ran("h-goyomi") ? "索引の讀みを入れて下さい（竝べる順に使ふ）" : "文が空か、長過ぎる");
+  if (K.betsugyou(g.dan[b.p])) return iu("別行の式には付けられない。前か後の文に付けて下さい");
+  iu("");
+  const era = chuuEra && chuuEra.t === ji.s[0].t, r = K.okikaheru(g.dan, era ? a : b, b, [ji]);
   kaeru(r.dan, r.caret);
   for (const i of ["h-chuu", "h-go", "h-goyomi"]) $(i).textContent = "";
   chuuHiku();
 }
-$("chuu-ireru").onclick = () => chuuIreru(K.chuuji(ran("h-chuu")));
+$("chuu-ireru").onclick = () => chuuIreru(K.chuuji(A.ranChuu(ran("h-chuu"))));
 $("saku-ireru").onclick = () => chuuIreru(K.sakuinji(ran("h-go"), ran("h-goyomi")));
 
 function shikiIreru(betsu) {
@@ -478,7 +482,7 @@ $("kunten").onclick = () => {
 const shitamiChu = () => !$("suri").hidden;
 function kumiageru() {
   kami.shikiMuki(g.han.shiki, g.han.jizume, g.han.midashi);
-  const n = kumu($("suri"), $("kami").children, g, kansuu);
+  const n = kumu($("suri"), $("kami").children, g, kansuu, (y) => danKaku(A.chuuBun(y), { rubi: g.han.rubi, hou: g.han.shiki, nagasa: g.han.jizume - 1, na: kami.banme.na }));
   $("suru-note").textContent = g.han.taisai === "wasou"
     ? kansuu(n) + "丁。" + YOSHI[g.han.yoshi].ori + "の紙に片面で刷り、字を外にして版心で二つに折り、折り目でない方を綴ぢる"
     : kansuu(n) + "頁（紙の表と裏に刷れば" + kansuu(Math.ceil(n / 2)) + "枚）";
@@ -784,7 +788,7 @@ $("file").onchange = async () => {
 /** 段の s〜e の文。式は TeX、參照は今の名に開く */
 const hirakuBun = (d, na = T.banme(g.dan, g.han).na, s = 0, e = d.m.length) => d.m.slice(s, e).replace(/\ufffc/g, (_, o) => {
   const x = d.s.find((y) => y.s === s + o && K.FUSHI.has(y.t));
-  return !x || x.t === "sakuin" ? "" : x.t === "chuu" ? `（註: ${x.y}）` : x.t === "shiki" ? "$" + x.x + "$" : na.get(x.k) || "（參照先無し）";
+  return !x || x.t === "sakuin" ? "" : x.t === "chuu" ? `（註: ${hirakuBun(A.chuuBun(x.y), na)}）` : x.t === "shiki" ? "$" + x.x + "$" : na.get(x.k) || "（參照先無し）";
 });
 /** 印を除いた文。定理の頭には今の番號を書く */
 function honbun() {

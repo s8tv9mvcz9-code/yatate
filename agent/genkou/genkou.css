@@ -110,11 +110,10 @@ body[data-kei="masu"] :is(#kami, #suri .han) { --masu: color-mix(in srgb, var(--
 .shiki.okuru { display: block; padding-inline-start: 2em; }
 .shiki.mama { font-family: ui-monospace, Menlo, monospace; font-size: .72em; color: var(--shu); }
 .sanshou.kire { color: var(--shu); }
-/* 註の番號は字の右に小さく。索引の印は場所を取らず、紙の上でだけ朱で見せる（刷らない） */
+/* 註の番號は字の右に小さく。索引の印は場所を取らず（行の折り返しも變へない）、紙の上でだけ朱で見せる */
 .chuu { font-size: .55em; line-height: 0; vertical-align: super; white-space: nowrap; }
-.sakuin { display: inline-block; position: relative; inline-size: 0; block-size: 1em; }
-#kami .sakuin { inline-size: .3em; }
-#kami .sakuin::before { content: "索"; position: absolute; inset-block-start: -.75em; inset-inline-start: -.2em; font-size: .5em; line-height: 1; color: var(--shu); cursor: pointer; }
+#kami .sakuin::before { content: "索"; position: absolute; margin-block-start: -.9em; margin-inline-start: -1em; font-size: .45em; line-height: 1; color: var(--shu); cursor: pointer; }
+#suri .sakuin { display: none; }
 #suri p.chuumei, #suri p.sakuingyou { font-weight: 600; } #suri p.chuudan, #suri p.sakuingo { padding-inline-start: 1em; }
 .ProseMirror-selectednode { background: light-dark(rgba(22, 94, 131, .22), rgba(127, 178, 214, .3)); }
 img.ProseMirror-separator { display: inline !important; border: none !important; margin: 0 !important; width: 0 !important; height: 0 !important; }

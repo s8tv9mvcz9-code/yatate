@@ -5,6 +5,7 @@
 import { FUSHI, SHIKI, betsugyou } from "./katachi.js";
 import { RUI, banme } from "./teiri.js";
 import { kumu } from "./shiki.js";
+import { chuuBun } from "./aozora.js";
 
 const NIGE = { "\\": "\\textbackslash{}", "{": "\\{", "}": "\\}", "$": "\\$", "&": "\\&", "#": "\\#", "%": "\\%", "_": "\\_",
   "^": "\\textasciicircum{}", "~": "\\textasciitilde{}", '"': "\\textquotedbl{}", "-": "-{}", "'": "'{}", "`": "`{}", "<": "<{}", ">": ">{}" };
@@ -29,7 +30,7 @@ function bun(d, na, yomi, tsukau, hashira = false) {
     if (c === SHIKI) {
       const x = d.s.find((y) => y.s === i && FUSHI.has(y.t));
       if (!x || (hashira && (x.t === "chuu" || x.t === "sakuin"))) return "";
-      if (x.t === "chuu") return `\\footnote{${nigasu(x.y)}}`;
+      if (x.t === "chuu") return `\\footnote{${bun(chuuBun(x.y), na, yomi, tsukau)}}`;
       if (x.t === "sakuin") { tsukau.add("sakuin"); return `\\index{${midashigo(x.y)}@${midashigo(x.g)}}`; }
       if (x.t === "sanshou") return na.get(x.k) || "\\textbf{??}";
       return `$${shiki(x.x)}$`;
@@ -96,7 +97,7 @@ export function texni(g) {
   });
   tojiru();
   const rui = Object.keys(RUI).filter((r) => RUI[r].kazu && g.dan.some((d) => d.r === r)), hajime = rui[0];
-  const cd = g.dan.some((d) => d.s.some((x) => x.t === "shiki" && kumu(x.x).zu));
+  const cd = g.dan.some((d) => d.s.some((x) => (x.t === "shiki" ? [x] : x.t === "chuu" ? chuuBun(x.y).s.filter((y) => y.t === "shiki") : []).some((y) => kumu(y.x).zu)));
   return ["% 矢立の書き出し。lualatex で組む（番號と參照が落ち着くまで二度）",
     "\\documentclass{ltjsarticle}", `\\usepackage{amsmath,amssymb,amsthm${cd ? ",amscd" : ""}}`,
     ...Object.entries(MACRO).filter(([k]) => tsukau.has(k)).map(([, v]) => v),

@@ -31,6 +31,11 @@ function shurui(c) {
 const kakusu = (s) => s.replace(/」(＼*)(?=[］「])/g, "」$1＼"), modosu = (s) => s.replace(/」(＼*)＼(?=[］「])/g, "」$1");
 export const shikiChuuki = (x) => ({ shiki: () => `［＃数式「${x.x.replace(/」(＼*)］/g, "」$1＼］")}」］`, sanshou: () => `［＃参照「${x.k}」］`,
   chuu: () => `［＃註「${kakusu(x.y)}」］`, sakuin: () => `［＃索引「${kakusu(x.g)}」「${kakusu(x.y)}」］` })[x.t]();
+/** 註の文の段。註の中の註と索引の印は組まない */
+export const chuuBun = (y) => { const d = yomuDan(y.replace(/［＃(?:註「.*?」|索引「.*?」「.*?」)］/g, "")); return dan(d.m, d.s); };
+/** 註の欄では、式を $ で挾んで書く */
+export const chuuRan = (y) => y.replace(/［＃数式「(.*?)」］/g, (_, x) => "$" + x.replace(/」(＼*)＼］/g, "」$1］") + "$");
+export const ranChuu = (t) => t.replace(/\$([^$]*[^$\s][^$]*)\$/g, (_, x) => shikiChuuki({ t: "shiki", x }));
 const RUI_GYAKU = Object.fromEntries(Object.entries(RUI).map(([k, v]) => [v.na, k]));
 const RUI_RE = new RegExp(`^(${Object.keys(RUI_GYAKU).join("|")})(?:「(.+)」)?（([a-z0-9]{1,12})）$`);
 
@@ -76,7 +81,7 @@ export function kakuDan(d, opt = {}) {
     mae = c;
     i = j;
   }
-  if (d.h && d.m) out += `［＃「${d.m}」は${MIDASHI[d.h]}］`;
+  if (d.h && d.m) out += `［＃「${d.m.replace(/\ufffc/g, "") || "式"}」は${MIDASHI[d.h]}］`;
   if (d.r) out = `［＃${RUI[d.r].na}${d.y ? `「${d.y}」` : ""}（${d.i}）］` + out;
   else {
     if (d.i) out = `［＃番号（${d.i}）］` + out;     // 見出し・番號附きの式の id。番號其の物は書かない

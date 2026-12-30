@@ -110,7 +110,9 @@ jobs:
         run: |
           mkdir tex && node agent/genkou/test_tex.mjs > tex/mihon.tex
           cd tex
-          for _ in 1 2; do lualatex -halt-on-error -interaction=nonstopmode mihon.tex; done
+          tex() { lualatex -halt-on-error -interaction=nonstopmode mihon.tex; }
+          tex; upmendex mihon.idx; tex; tex
+          grep -F '核@!|' mihon.ind
           ! grep -E "Missing character|undefined" mihon.log
 
       - name: 組んだ物を上げる

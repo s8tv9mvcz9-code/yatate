@@ -182,6 +182,26 @@ export function nodeDan(node) {
   return { d: dan(m, s, a), naosu };
 }
 
+/** 編輯しない所（刷る頁の註）に段を描く。式と參照の中身まで書く */
+export function danKaku(d, { rubi, hou, nagasa, na }) {
+  const kara = ([na, at]) => { const e = document.createElement(na); for (const [k, v] of Object.entries(at)) e.setAttribute(k, v); return e; };
+  const n = danNode(d, rubi), p = kara(katagi.nodes.dan.spec.toDOM(n));
+  let soto = null, i = 0;      // 同じ塊のふりがなは一つの span に入れる
+  n.forEach((t) => {
+    const shirushi = (na) => t.marks.find((m) => m.type.name === na), rb = shirushi("rb"), kt = shirushi("kt");
+    let e = t.isText ? document.createTextNode(t.text) : kara(t.type.spec.toDOM(t));
+    if (kt) { const k = kara(kt.type.spec.toDOM(kt)); k.append(e); e = k; }
+    if (!rb) { soto = null; p.append(e); return; }
+    if (!soto || i !== rb.attrs.i) { soto = kara(rb.type.spec.toDOM(rb)); i = rb.attrs.i; p.append(soto); }
+    soto.append(e);
+  });
+  const es = p.querySelectorAll(".shiki, .sanshou");
+  d.s.filter((x) => x.t === "shiki" || x.t === "sanshou").sort((a, b) => a.s - b.s).forEach((x, i) => {
+    if (x.t === "shiki") kakuShiki(es[i], x.x, false, { hou, nagasa }); else es[i].textContent = na.get(x.k) || "（參照先無し）";
+  });
+  return p;
+}
+
 const oku = (e, na, v) => { if (v) { if (e.getAttribute(na) !== v) e.setAttribute(na, v); } else if (e.hasAttribute(na)) e.removeAttribute(na); };
 /** 段の要素。番號と別行の印を後から書くので、其の屬性の變はりを直しと取り違へさせない */
 class DanView {
