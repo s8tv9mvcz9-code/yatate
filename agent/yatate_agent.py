@@ -1063,7 +1063,7 @@ def make_handler(
         server_version = "yatate-agent/" + VERSION
 
         def log_message(self, fmt: str, *a: Any) -> None:  # 問ひの中身は記録しない
-            sys.stderr.write(f"yatate-agent: {self.address_string()} {self.command} {self.path.split('?')[0]}\n")
+            sys.stderr.write(f"yatate-agent: {self.address_string()} {self.command or '-'} {getattr(self, 'path', '-').split('?')[0]}\n")
 
         def _send(self, code: int, body: bytes, ctype: str = "application/json; charset=utf-8",
                   cache: str = "no-store", csp: str = CSP, more: Optional[Dict[str, str]] = None) -> None:

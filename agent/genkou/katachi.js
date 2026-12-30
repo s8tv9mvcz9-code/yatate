@@ -13,6 +13,10 @@
 //   { t: "tcy",    s, e }      縱中橫
 //   { t: "shiki",  s, x }      式。文の中では一字（SHIKI）で、中身は TeX を一字も變へずに持つ
 //   { t: "sanshou", s, k }     參照。同じく一字で、k は指す段の id（番號は持たない）
+//   { t: "chuu",   s, y }      註。同じく一字で、y は註の文（青空の注記付きの一行。式・ふりがな・參照も入る）。番號は竝びから振り、文は章の終りに集めて組む
+//   { t: "sakuin", s, g, y }   索引の印。同じく一字で、g は載せる語・y は其の讀み。紙には場所を取らない
+//   { t: "hyou",   s, x, a }   表。同じく一字で、一つの段に獨りで置く。x は行の竝び [[升, …], …]（升は注記付きの一行）、a は一行目が見出しか
+//   { t: "sashie", s, e, w, h, g }  插繪。表と同じく段に獨りで置く。e は PNG か JPEG の data: 番地、w・h は元の畫素、g は取る行の數
 //
 // 定理の類は段に付く: r 種類・i id・y 呼び名・z 上の定理の續き（teiri.js）。
 // 見出しと別行の式も、參照で指せるやうに i を持てる。i の在る別行の式には番號が付く。
@@ -20,8 +24,10 @@
 // 段は書き換へずに作り直す（同じ段は同じ物のまま殘る）ので、紙は變はつた段だけを描き直せば濟む。
 
 export const HANI = new Set(["rubi", "yomi", "hidari", "boten", "tcy"]);   // 範圍に付く印
-export const JI = new Set(["okuri", "kaeri", "tate", "shiki", "sanshou"]);  // 一字に付く印
-/** 式と參照の立つ一字。必ず shiki か sanshou の印を一つ伴ふ */
+export const JI = new Set(["okuri", "kaeri", "tate", "shiki", "sanshou", "chuu", "sakuin", "hyou", "sashie"]);  // 一字に付く印
+/** 文の中で一字に立つ物 */
+export const FUSHI = new Set(["shiki", "sanshou", "chuu", "sakuin", "hyou", "sashie"]);
+/** 式・參照・註・索引の印の立つ一字。必ず FUSHI の印を一つ伴ふ */
 export const SHIKI = "\ufffc";
 export const NAGASA = 4000;                                                  // 一つの式の TeX の長さの限り
 const RUI = ["teiri", "hodai", "meidai", "kei", "teigi", "rei", "shoumei"];
@@ -56,21 +62,42 @@ export const dan = (m = "", s = [], o = {}) => {
     if (typeof o.y === "string" && o.y) d.y = o.y.slice(0, 60);
   } else {
     if (o.z) d.z = true;
-    if (id && (d.h || betsugyou(d))) d.i = o.i;
+    if (id && (d.h || betsugyou(d) || daiDan(d))) d.i = o.i;
+    if (daiDan(d) && typeof o.y === "string" && o.y) d.y = o.y.slice(0, 60);   // 表と插繪の題
   }
   return d;
 };
 const onaji = ({ m, s, ...o }) => o;
 /** 式一つの段（別行の式） */
 export const betsugyou = (d) => d.m === SHIKI && d.s.some((x) => x.t === "shiki");
+/** 表一つの段 */
+export const hyouDan = (d) => d.m === SHIKI && d.s.some((x) => x.t === "hyou");
+export const sashieDan = (d) => d.m === SHIKI && d.s.some((x) => x.t === "sashie");
+/** 題と番號の付く段 */
+export const daiDan = (d) => hyouDan(d) || sashieDan(d);
+export const SASHIE = { nagasa: 1_400_000, gyou: 40 };
+export const sashieji = (x) => dan(SHIKI, [{ ...x, t: "sashie", s: 0 }]);
+export const HYOU = { gyou: 200, retsu: 20 };
+export const hyouji = (x, a = true) => dan(SHIKI, [{ t: "hyou", s: 0, x, a }]);
 /** 式・參照の一字 */
 export const shikiji = (x) => dan(SHIKI, [{ t: "shiki", s: 0, x }]);
 export const sanshouji = (k) => dan(SHIKI, [{ t: "sanshou", s: 0, k }]);
+export const chuuji = (y) => dan(SHIKI, [{ t: "chuu", s: 0, y }]);
+export const sakuinji = (g, y) => dan(SHIKI, [{ t: "sakuin", s: 0, g, y }]);
+const mojiKa = (x, n) => typeof x === "string" && !!x.trim() && x.length <= n && !/[\n\r\ufffc]/.test(x);
+const FUSHI_OK = {
+  shiki: (x) => typeof x.x === "string" && x.x.trim() && x.x.length <= NAGASA && !/[\n\r]/.test(x.x), sanshou: (x) => typeof x.k === "string" && x.k,
+  chuu: (x) => mojiKa(x.y, NAGASA), sakuin: (x) => mojiKa(x.g, 100) && mojiKa(x.y, 100),
+  sashie: (x) => [x.w, x.h].every((n) => Number.isInteger(n) && n > 0 && n <= 10000) && Number.isInteger(x.g) && x.g > 0 && x.g <= SASHIE.gyou
+    && typeof x.e === "string" && x.e.length <= SASHIE.nagasa && /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(x.e),
+  hyou: (x) => Array.isArray(x.x) && x.x.length > 0 && x.x.length <= HYOU.gyou && Array.isArray(x.x[0]) && x.x[0].length > 0 && x.x[0].length <= HYOU.retsu && typeof x.a === "boolean"
+    && x.x.every((r) => Array.isArray(r) && r.length === x.x[0].length && r.every((c) => typeof c === "string" && c.length <= 1000 && !/[\n\r\ufffc]/.test(c))) && x.x.some((r) => r.some((c) => c.trim())),
+};
 
 /** 印を整へる — 文の外の物・空の物・重なる物を落とし、位置の順に並べる */
 export function totonoheru(m, s) {
   const out = [];
-  const JUN = ["rubi", "yomi", "hidari", "boten", "tcy", "okuri", "kaeri", "tate", "shiki", "sanshou"];
+  const JUN = ["rubi", "yomi", "hidari", "boten", "tcy", "okuri", "kaeri", "tate", ...FUSHI];
   for (const x of [...s].sort((a, b) => a.s - b.s || JUN.indexOf(a.t) - JUN.indexOf(b.t))) {
     if (!x || !Number.isInteger(x.s) || x.s < 0 || x.s >= m.length) continue;
     if (HANI.has(x.t)) {
@@ -81,9 +108,9 @@ export function totonoheru(m, s) {
     } else if (JI.has(x.t)) {
       if (x.t === "okuri" && !x.y) continue;
       if (x.t === "kaeri" && !KAERI.includes(x.k)) continue;
-      if (x.t === "shiki" || x.t === "sanshou") {
-        if (m[x.s] !== SHIKI || out.some((o) => (o.t === "shiki" || o.t === "sanshou") && o.s === x.s)) continue;
-        if (x.t === "shiki" ? !(typeof x.x === "string" && x.x.trim() && x.x.length <= NAGASA && !/[\n\r]/.test(x.x)) : !(typeof x.k === "string" && x.k)) continue;
+      if (FUSHI.has(x.t)) {
+        if (m[x.s] !== SHIKI || out.some((o) => FUSHI.has(o.t) && o.s === x.s)) continue;
+        if (!FUSHI_OK[x.t](x)) continue;
       }
       if (out.some((o) => o.t === x.t && o.s === x.s)) continue;
     } else continue;
@@ -171,7 +198,7 @@ export function tsukeru(d, s, e, x) {
   return dan(d.m, [...d.s.filter((o) => o.t !== x.t || o.s !== at), { ...y, s: at }], onaji(d));
 }
 /** s〜e の印を全て外す */
-export const hazusu = (d, s, e) => dan(d.m, d.s.filter((o) => o.t === "shiki" || o.t === "sanshou" || (HANI.has(o.t) ? o.e <= s || o.s >= e : o.s < s || o.s >= e)), onaji(d));
+export const hazusu = (d, s, e) => dan(d.m, d.s.filter((o) => FUSHI.has(o.t) || (HANI.has(o.t) ? o.e <= s || o.s >= e : o.s < s || o.s >= e)), onaji(d));
 export const dangoto = (d, o) => dan(d.m, d.s, { ...onaji(d), ...o });
 
 /**
@@ -224,7 +251,7 @@ export function atarashii(dai = "") { return { v: 1, dai, saku: "", han: { ...HA
 
 /** 中身の無い式の字を除く（外から來た文・壞れた印） */
 export function shikinashi(d) {
-  for (let i = d.m.length - 1; i >= 0; i--) if (d.m[i] === SHIKI && !d.s.some((x) => (x.t === "shiki" || x.t === "sanshou") && x.s === i)) d = kaeru(d, i, i + 1);
+  for (let i = d.m.length - 1; i >= 0; i--) if (d.m[i] === SHIKI && !d.s.some((x) => FUSHI.has(x.t) && x.s === i)) d = kaeru(d, i, i + 1);
   return d;
 }
 /** 讀み込んだ物を檢めて原稿にする（知らない印・壞れた値は落とす） */

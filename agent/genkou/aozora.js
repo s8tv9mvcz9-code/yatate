@@ -1,12 +1,14 @@
 // 青空文庫の注記の書き方で出し入れする。書き方は青空文庫『注記一覧』（https://www.aozora.gr.jp/annotation/）
 // の「訓点」「ルビ」「字下げ」「縦中横」「傍点」「見出し」に拠る。
 //
-// 式・參照・定理の類は『注記一覧』に無いので、同じ形の注記を自前で足す（［＃数式「…」］・［＃参照「id」］・
+// 式・參照・註・索引・定理の類は『注記一覧』に無いので、同じ形の注記を自前で足す（［＃数式「…」］・［＃参照「id」］・［＃註「…」］・［＃索引「語」「讀み」］・
+// ［＃表「升」「升」／「升」「升」］（一行目が見出しなら［＃見出し付きの表…］、題は段の頭の［＃表題「…」］）・
+// ［＃挿絵「幅」「高さ」「取る行」「data:…」］（題は［＃図題「…」］。繪は青空では別のファイルだが、一つの文で持ち運べるやう中に書く）・
 // 段の頭の［＃補題「呼び名」（id）］と［＃続き］）。式は TeX の儘。
 //
 // 讀む時に知らない注記は、文としてそのまま殘す（消さない）。
 
-import { dan, KAERI, KANJI, SHIKI } from "./katachi.js";
+import { dan, hyouji, sashieji, FUSHI, KAERI, KANJI, SHIKI } from "./katachi.js";
 import { RUI } from "./teiri.js";
 
 const ZEN = "０１２３４５６７８９";
@@ -27,8 +29,34 @@ function shurui(c) {
   return "ta";
 }
 
-/** 式と參照の注記。TeX の中に終りの印と同じ竝びが在れば、間に ＼ を挾む */
-export const shikiChuuki = (x) => (x.t === "shiki" ? `［＃数式「${x.x.replace(/」(＼*)］/g, "」$1＼］")}」］` : `［＃参照「${x.k}」］`);
+/** 一字に立つ物の注記。中に終りの印と同じ竝びが在れば、間に ＼ を挾む */
+const kakusu = (s) => s.replace(/」(＼*)(?=[］「])/g, "」$1＼"), modosu = (s) => s.replace(/」(＼*)＼(?=[］「])/g, "」$1");
+// 升は「」で圍む。中の「」」の後に終りか區切りが續けば、間に ＼ を挾む
+const masu = (s) => `「${s.replace(/」(＼*)(?=[］「／])/g, "」$1＼")}」`, masuHodoku = (s) => s.replace(/」(＼*)＼(?=[］「／])/g, "」$1");
+const MASU = "「.*?」(?=[「／］])", HYOU_RE = new RegExp(`^［＃(見出し付きの)?表((?:${MASU})+(?:／(?:${MASU})+)*)］`);
+function hyouYomu(bun) {
+  const out = [[]], re = /「(.*?)」(?=[「／］])|／/gy;
+  for (let r; (r = re.exec(bun + "］"));) if (r[0] === "／") out.push([]); else out[out.length - 1].push(masuHodoku(r[1]));
+  const n = Math.max(...out.map((g) => g.length));
+  return out.map((g) => [...g, ...Array(n - g.length).fill("")]);
+}
+export const shikiChuuki = (x) => ({ shiki: () => `［＃数式「${x.x.replace(/」(＼*)］/g, "」$1＼］")}」］`, sanshou: () => `［＃参照「${x.k}」］`,
+  chuu: () => `［＃註「${kakusu(x.y)}」］`, sakuin: () => `［＃索引「${kakusu(x.g)}」「${kakusu(x.y)}」］`,
+  hyou: () => `［＃${x.a ? "見出し付きの" : ""}表${x.x.map((r) => r.map(masu).join("")).join("／")}］`,
+  sashie: () => `［＃挿絵「${x.w}」「${x.h}」「${x.g}」「${x.e}」］` })[x.t]();
+const K_OK = (x) => hyouji(x).s.length > 0;
+/** 註の文の段。註の中の註と索引の印は組まない */
+export const chuuBun = (y) => { const d = yomuDan(y.replace(/［＃(?:註「.*?」|索引「.*?」「.*?」)］/g, "")); return dan(d.m, d.s); };
+/** 表の欄 — 一行が表の一行、升は ｜ で分ける。升の中の ｜ は ＼｜ */
+export const hyouRan = (x) => x.map((r) => r.map((c) => chuuRan(c).replace(/｜/g, "＼｜")).join("｜")).join("\n");
+export function ranHyou(t) {
+  const x = t.replace(/\ufffc/g, "").split(/\r?\n/).filter((l) => l.trim()).map((l) => l.replace(/＼｜/g, "\u0001").split(/[｜\t]/).map((c) => ranChuu(c.trim().replace(/\u0001/g, "｜"))));
+  const n = Math.max(0, ...x.map((r) => r.length));
+  return x.map((r) => [...r, ...Array(n - r.length).fill("")]);
+}
+/** 註の欄では、式を $ で挾んで書く */
+export const chuuRan = (y) => y.replace(/［＃数式「(.*?)」］/g, (_, x) => "$" + x.replace(/」(＼*)＼］/g, "」$1］") + "$");
+export const ranChuu = (t) => t.replace(/\$([^$]*[^$\s][^$]*)\$/g, (_, x) => shikiChuuki({ t: "shiki", x }));
 const RUI_GYAKU = Object.fromEntries(Object.entries(RUI).map(([k, v]) => [v.na, k]));
 const RUI_RE = new RegExp(`^(${Object.keys(RUI_GYAKU).join("|")})(?:「(.+)」)?（([a-z0-9]{1,12})）$`);
 
@@ -41,7 +69,7 @@ export function kakuDan(d, opt = {}) {
   if (opt.yomi) for (const x of d.s) if (x.t === "yomi" && !d.s.some((r) => r.t === "rubi" && r.s < x.e && x.s < r.e)) rubi.set(x.s, x);
   const okuri = hajimaru("okuri"), kaeri = hajimaru("kaeri"), tate = hajimaru("tate");
   const owari = (t) => d.s.filter((x) => x.t === t);
-  const shiki = new Map(d.s.filter((x) => x.t === "shiki" || x.t === "sanshou").map((x) => [x.s, x]));
+  const shiki = new Map(d.s.filter((x) => FUSHI.has(x.t)).map((x) => [x.s, x]));
   const atoni = [...owari("hidari"), ...owari("boten"), ...owari("tcy")];
   let out = "", mae = "", rubiE = -1, y = "";
   for (let i = 0; i < d.m.length;) {
@@ -74,10 +102,11 @@ export function kakuDan(d, opt = {}) {
     mae = c;
     i = j;
   }
-  if (d.h && d.m) out += `［＃「${d.m}」は${MIDASHI[d.h]}］`;
+  if (d.h && d.m) out += `［＃「${d.m.replace(/\ufffc/g, "") || "式"}」は${MIDASHI[d.h]}］`;
   if (d.r) out = `［＃${RUI[d.r].na}${d.y ? `「${d.y}」` : ""}（${d.i}）］` + out;
   else {
     if (d.i) out = `［＃番号（${d.i}）］` + out;     // 見出し・番號附きの式の id。番號其の物は書かない
+    if (d.y) out = `［＃${d.s.some((x) => x.t === "hyou") ? "表題" : "図題"}「${d.y}」］` + out;
     if (d.z) out = "［＃続き］" + out;
   }
   if (d.c) out = "［＃地付き］" + out;
@@ -128,6 +157,11 @@ export function yomuDan(gyou, k = false) {
     if ((rest[0] === "㆐" || rest[0] === "‐") && m && KANJI.test(m.slice(tsugi())) && /^.(［＃|[㆑-㆟]|[\u3400-\u9fff々])/.test(rest)) { s.push({ t: "tate", s: tsugi() }); i++; continue; }
     if ((r = /^［＃数式「(.*?)」］/.exec(rest)) && r[1].trim()) { s.push({ t: "shiki", s: m.length, x: r[1].replace(/」(＼*)＼］/g, "」$1］") }); m += SHIKI; i += r[0].length; kugiri = m.length; continue; }
     if ((r = /^［＃参照「([a-z0-9]{1,12})」］/.exec(rest))) { s.push({ t: "sanshou", s: m.length, k: r[1] }); m += SHIKI; i += r[0].length; kugiri = m.length; continue; }
+    const fushi = (x) => { s.push({ ...x, s: m.length }); m += SHIKI; i += r[0].length; kugiri = m.length; };
+    if ((r = /^［＃註「(.*?)」］/.exec(rest)) && r[1].trim()) { fushi({ t: "chuu", y: modosu(r[1]) }); continue; }
+    if ((r = /^［＃索引「(.*?)」「(.*?)」］/.exec(rest)) && r[1].trim() && r[2].trim()) { fushi({ t: "sakuin", g: modosu(r[1]), y: modosu(r[2]) }); continue; }
+    if ((r = /^［＃挿絵「(\d+)」「(\d+)」「(\d+)」「(data:[^」]*)」］/.exec(rest))) { const x = { e: r[4], w: +r[1], h: +r[2], g: +r[3] }; if (sashieji(x).s.length) { fushi({ t: "sashie", ...x }); continue; } }
+    if ((r = HYOU_RE.exec(rest)) && K_OK(hyouYomu(r[2]))) { fushi({ t: "hyou", x: hyouYomu(r[2]), a: !!r[1] }); continue; }
     if (rest[0] === SHIKI) { i++; continue; }        // 中身の無い式の字は讀まない
     if ((r = /^［＃(（[^（）］]*）|[^］]*)］/.exec(rest))) {
       const n = r[1];
@@ -142,6 +176,7 @@ export function yomuDan(gyou, k = false) {
       if (!m && (q = /^番号（([a-z0-9]{1,12})）$/.exec(n))) { o.i = q[1]; toru(); continue; }
       if (!m && (q = /^([０-９0-9]+)字下げ$/.exec(n))) { o.j = han(q[1]); toru(); continue; }
       if (!m && (q = RUI_RE.exec(n))) { o.r = RUI_GYAKU[q[1]]; o.y = q[2]; o.i = q[3]; toru(); continue; }
+      if (!m && (q = /^[表図]題「(.+)」$/.exec(n))) { o.y = q[1]; toru(); continue; }
       if (!m && n === "続き") { o.z = true; toru(); continue; }
       if (!m && n === "地付き") { o.c = true; toru(); continue; }
     }

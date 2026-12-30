@@ -2,9 +2,10 @@
 //
 // 式は書き手の書いた TeX の儘出す（縱組みの字の竝びからは起こさない）。番號は紙と同じく、
 // 定理の類を通して數へる環境に任せ、參照は \ref にする。
-import { SHIKI, betsugyou } from "./katachi.js";
+import { FUSHI, SHIKI, betsugyou, hyouDan, sashieDan } from "./katachi.js";
 import { RUI, banme } from "./teiri.js";
 import { kumu } from "./shiki.js";
+import { chuuBun } from "./aozora.js";
 
 const NIGE = { "\\": "\\textbackslash{}", "{": "\\{", "}": "\\}", "$": "\\$", "&": "\\&", "#": "\\#", "%": "\\%", "_": "\\_",
   "^": "\\textasciicircum{}", "~": "\\textasciitilde{}", '"': "\\textquotedbl{}", "-": "-{}", "'": "'{}", "`": "`{}", "<": "<{}", ">": ">{}" };
@@ -17,15 +18,20 @@ export const nigasu = (s) => s.replace(/[\\{}$&#%_^~"\-'`<>]/g, (c) => NIGE[c]);
  */
 export const shiki = (x) => x.replace(/\\(?:([A-Za-z]+)(?=[^\x00-\x7f])|[A-Za-z]+|[^])/g, (m, w) => (w ? m + " " : m)) + (x.includes("%") ? "\n" : "");
 
-/** 一段の文 */
-function bun(d, na, yomi, tsukau) {
+/** 索引の欄の字。makeindex の印（! @ | "）も逃がす */
+const midashigo = (s) => nigasu(s).replace(/[!@|]/g, '"$&');
+
+/** 一段の文。hashira なら、目次と柱に載せる見出し（註と索引の印を除く） */
+function bun(d, na, yomi, tsukau, hashira = false) {
   const han = (t) => d.s.filter((x) => x.t === t);
   const rubi = [...han("rubi"), ...(yomi ? han("yomi").filter((y) => !han("rubi").some((r) => r.s < y.e && y.s < r.e)) : [])];
   const at = (t, i) => d.s.find((x) => x.t === t && x.s === i);
   const hitotsu = (i, c) => {
     if (c === SHIKI) {
-      const x = d.s.find((y) => y.s === i && (y.t === "shiki" || y.t === "sanshou"));
-      if (!x) return "";
+      const x = d.s.find((y) => y.s === i && FUSHI.has(y.t));
+      if (!x || (hashira && (x.t === "chuu" || x.t === "sakuin"))) return "";
+      if (x.t === "chuu") return `\\footnote{${bun(chuuBun(x.y), na, yomi, tsukau)}}`;
+      if (x.t === "sakuin") { tsukau.add("sakuin"); return `\\index{${midashigo(x.y)}@${midashigo(x.g)}}`; }
       if (x.t === "sanshou") return na.get(x.k) || "\\textbf{??}";
       return `$${shiki(x.x)}$`;
     }
@@ -54,17 +60,19 @@ function bun(d, na, yomi, tsukau) {
 }
 
 const MACRO = {
+  sashie: "\\usepackage{graphicx}\\renewcommand{\\figurename}{圖}\n\\newcommand{\\yatatezu}[2]{\\directlua{local f=assert(io.open(\"\\luaescapestring{#1}\",\"wb\")) f:write((require(\"mime\").unb64(\"\\luaescapestring{#2}\"))) f:close()}}",
   ruby: "\\usepackage{luatexja-ruby}", okurigana: "\\newcommand{\\okurigana}[1]{\\textsuperscript{#1}}", kaeriten: "\\newcommand{\\kaeriten}[1]{\\textsubscript{#1}}",
   hidarigana: "\\newcommand{\\hidarigana}[2]{#1\\textsubscript{（#2）}}", bouten: "\\newcommand{\\bouten}[1]{\\emph{#1}}",
+  sakuin: "\\usepackage{makeidx}\\makeindex % 索引は upmendex（無ければ makeindex）を挾んで、もう一度組む",
 };
 export function texni(g) {
   const b = banme(g.dan, g.han), na = new Map(), tsukau = new Set(), out = [], furu = g.han.midashi === "ban";
   // 參照の書き方。番號の無い見出しは、文で指す
   for (const x of b.retsu) if (x.i) {
     const d = g.dan[x.p];
-    na.set(x.i, d.r ? `${RUI[d.r].na}\\ref{${x.i}}` : d.h ? (furu ? `\\ref{${x.i}}` : nigasu(x.na)) : `式\\eqref{${x.i}}`);
+    na.set(x.i, d.r ? `${RUI[d.r].na}\\ref{${x.i}}` : hyouDan(d) || sashieDan(d) ? `${hyouDan(d) ? "表" : "圖"}\\ref{${x.i}}` : d.h ? (furu ? `\\ref{${x.i}}` : nigasu(x.na)) : `式\\eqref{${x.i}}`);
   }
-  let ima = "";
+  let ima = "", en = 0;
   const tojiru = () => { if (ima) out.push(`\\end{${ima}}`, ""); ima = ""; };
   g.dan.forEach((d, p) => {
     if (d.r || !b.dan[p].naka) tojiru();
@@ -81,15 +89,33 @@ export function texni(g) {
       out.push(d.i && !d.r ? `\\begin{equation}\\label{${d.i}} ${shiki(x)} \\end{equation}` : `\\[ ${shiki(x)} \\]`, "");
       return;
     }
+    if (sashieDan(d)) {
+      // 繪は此の文書の中に持ち、組む時に LuaTeX が傍へ書き出す
+      const x = d.s.find((y) => y.t === "sashie"), [, kata, e] = /^data:image\/(\w+);base64,(.*)$/.exec(x.e), na1 = `yatate-zu${++en}.${kata === "png" ? "png" : "jpg"}`;
+      tsukau.add("sashie");
+      out.push("\\yatatezu{" + na1 + "}{%", ...e.match(/.{1,76}/g).map((l) => l + "%"), "}", "\\begin{figure}[ht]", "\\centering", `\\includegraphics[width=${Math.min(0.95, Math.max(0.2, (x.g * x.w) / x.h / 20)).toFixed(2)}\\linewidth,height=.8\\textheight,keepaspectratio]{${na1}}`,
+        `\\caption{${nigasu(d.y || "")}}${d.i ? `\\label{${d.i}}` : ""}`, "\\end{figure}", "");
+      return;
+    }
+    if (hyouDan(d)) {
+      const { x, a } = d.s.find((y) => y.t === "hyou"), n = x[0].length;
+      // 長い升は折り返す。全角四十字ほどの行を、列の一番長い升で分ける
+      const nagai = x[0].map((_, i) => Math.max(...x.map((r) => chuuBun(r[i]).m.length), 1)), kei = nagai.reduce((p, q) => p + q, 0);
+      const retsu = kei + 2 * n > 38 ? nagai.map((k) => `p{${Math.max(0.05, (k / kei) * (0.94 - 0.025 * n)).toFixed(3)}\\linewidth}`).join("") : "l".repeat(n);
+      out.push("\\begin{table}[ht]", "\\centering", `\\caption{${nigasu(d.y || "")}}${d.i ? `\\label{${d.i}}` : ""}`, `\\begin{tabular}{${retsu}}`, "\\hline",
+        ...x.map((r, k) => r.map((c) => bun(chuuBun(c), na, g.han.rubi === "sou", tsukau)).join(" & ") + " \\\\" + (a && !k && x.length > 1 ? " \\hline" : "")), "\\hline", "\\end{tabular}", "\\end{table}", "");
+      return;
+    }
     const t = bun(d, na, g.han.rubi === "sou", tsukau);
-    if (d.h) out.push(`\\${["", "section", "subsection", "subsubsection"][d.h]}{${t}}${d.i && furu ? `\\label{${d.i}}` : ""}`, "");
+    const soe = d.h && d.s.some((x) => x.t === "chuu" || x.t === "sakuin") ? `[{${bun(d, na, g.han.rubi === "sou", tsukau, true)}}]` : "";
+    if (d.h) out.push(`\\${["", "section", "subsection", "subsubsection"][d.h]}${soe}{${t}}${d.i && furu ? `\\label{${d.i}}` : ""}`, "");
     else if (d.c) out.push(`\\begin{flushright}${t}\\end{flushright}`, "");
     else if (d.j) out.push(`{\\leftskip=${d.j}\\zw ${t}\\par}`, "");
     else out.push(t, "");
   });
   tojiru();
   const rui = Object.keys(RUI).filter((r) => RUI[r].kazu && g.dan.some((d) => d.r === r)), hajime = rui[0];
-  const cd = g.dan.some((d) => d.s.some((x) => x.t === "shiki" && kumu(x.x).zu));
+  const cd = g.dan.some((d) => d.s.some((x) => (x.t === "shiki" ? [x] : x.t === "chuu" ? chuuBun(x.y).s.filter((y) => y.t === "shiki") : x.t === "hyou" ? x.x.flat().flatMap((c) => chuuBun(c).s.filter((y) => y.t === "shiki")) : []).some((y) => kumu(y.x).zu)));
   return ["% 矢立の書き出し。lualatex で組む（番號と參照が落ち着くまで二度）",
     "\\documentclass{ltjsarticle}", `\\usepackage{amsmath,amssymb,amsthm${cd ? ",amscd" : ""}}`,
     ...Object.entries(MACRO).filter(([k]) => tsukau.has(k)).map(([, v]) => v),
@@ -101,5 +127,5 @@ export function texni(g) {
       "\\makeatletter\\renewcommand{\\p@subsection}{\\ifnum\\value{section}>0 \\thesection\\fi}\\renewcommand{\\p@subsubsection}{\\p@subsection\\ifnum\\value{subsection}>0 \\thesubsection\\fi}\\makeatother"]
       : ["\\setcounter{secnumdepth}{0}"]),
     ...(g.dai ? [`\\title{${nigasu(g.dai)}}`, `\\author{${nigasu(g.saku)}}`, "\\date{}"] : []),
-    "\\begin{document}", ...(g.dai ? ["\\maketitle"] : []), ...(g.han.mokuji === "aru" && g.dan.some((d) => d.h && d.m) ? ["\\tableofcontents", "\\clearpage"] : []), "", ...out, "\\end{document}", ""].join("\n");
+    "\\begin{document}", ...(g.dai ? ["\\maketitle"] : []), ...(g.han.mokuji === "aru" && g.dan.some((d) => d.h && d.m) ? ["\\tableofcontents", "\\clearpage"] : []), "", ...out, ...(tsukau.has("sakuin") ? ["\\printindex"] : []), "\\end{document}", ""].join("\n");
 }

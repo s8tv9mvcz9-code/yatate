@@ -771,6 +771,19 @@ class TestServe(Base):
             [x.join() for x in t]
         self.assertEqual(hen, [True] * (n * 3))
 
+    def test_kowareta_youkyuu(self):
+        """HTTP でない要求（https で叩くなど）でも、記録の所で例外を出さない。"""
+        srv = ya.Haikyuu(("127.0.0.1", 0), ya.make_handler(lambda: self.k, self.agent_token, []))
+        ayamari = []
+        srv.handle_error = lambda *a: ayamari.append(sys.exc_info()[1])
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.servers.append(srv)
+        with socket.create_connection(("127.0.0.1", srv.server_address[1]), timeout=10) as s:
+            s.sendall(b"\x16\x03\x01\x02\x00\r\n\r\n")
+            while s.recv(65536):
+                pass
+        self.assertEqual(ayamari, [])
+
     def test_hosts(self):
         for ok in ("192.168.1.10:8788", "127.0.0.1", "[::1]:8788", "mac-mini.local", "localhost:8788", None):
             self.assertTrue(ya.host_ok(ok, []), ok)

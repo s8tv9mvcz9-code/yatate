@@ -4,7 +4,7 @@
 // 參照は番號でなく段の id を指す。指す段が消えれば、默つて古い番號を殘さずに、切れてゐると見せる。
 //   段の r … 種類 ／ i … id ／ y … 呼び名（五項補題） ／ z … 上の定理の續きの段
 import { suuji } from "./shiki.js";
-import { betsugyou } from "./katachi.js";
+import { betsugyou, daiDan, hyouDan } from "./katachi.js";
 
 /** 種類。kazu が在れば番號を振る（定理・補題・定義…は通し番號） */
 export const RUI = {
@@ -18,14 +18,16 @@ export const atarashiiId = (aru = new Set()) => { let i; do i = "t" + Math.rando
 export const SHOU = ["", "章", "節", "項"];
 
 /**
- * 段の竝びから { dan: [{ mei: 見出し, naka: 定理の中か, owari: 證明の終りか, ban: 式の番號 }], na: Map(id → 補題三), retsu: 參照出來る物 }。
+ * 段の竝びから { dan: [{ mei: 見出し, naka: 定理の中か, owari: 證明の終りか, ban: 式の番號 }], na: Map(id → 補題三), retsu: 參照出來る物,
+ * chuu: 註 [{ p, s, ban, y, ato: 文を置く所（此の段の後） }], sakuin: 索引の印 [{ p, s, g, y }] }。註の番號は大見出しごとに一から振り直す。
  * 見出しの番號は、版面（han.midashi）で振ると決めた時だけ。參照には上の見出しから續けて書く（第一章第二節）。振らなければ見出しの文で指す。
  * retsu の見出しは、まだ id が無ければ i が空（參照を入れる時に付ける）。
  */
 export function banme(dans, han) {
-  const na0 = new Map(), retsu = [], out = [];
+  const na0 = new Map(), retsu = [], out = [], chuu = [], sakuin = [];
   const furu = !!han && han.midashi === "ban", shou = [0, 0, 0, 0];
-  let n = 0, sn = 0, ima = "";
+  let n = 0, sn = 0, cn = 0, hn = 0, en = 0, hajime = 0, ima = "";
+  const shimeru = (p) => { for (; hajime < chuu.length; hajime++) chuu[hajime].ato = p; };
   dans.forEach((d, p) => {
     const x = { mei: "", naka: false, owari: false, ban: "" };
     const sasu = (na, mei) => { if (d.i && na0.has(d.i)) return; if (d.i) na0.set(d.i, na); retsu.push({ i: d.i || "", p, na, mei }); };
@@ -45,13 +47,41 @@ export function banme(dans, han) {
     } else if (!d.r && d.i && betsugyou(d)) {
       x.ban = `（${suuji(String(++sn))}）`;
       sasu("式" + x.ban, "式" + x.ban);
+    } else if (!d.r && daiDan(d)) {
+      const na = hyouDan(d) ? "表" + suuji(String(++hn)) : "圖" + suuji(String(++en));
+      x.mei = na + (d.y ? "　" + d.y : "");
+      sasu(na, x.mei);
+    }
+    if (d.h === 1 && !d.r) { shimeru(p - 1); cn = 0; }
+    for (const y of d.s) {
+      if (y.t === "chuu") chuu.push({ p, s: y.s, ban: `（註${suuji(String(++cn))}）`, y: y.y, ato: 0 });
+      else if (y.t === "sakuin") sakuin.push({ p, s: y.s, g: y.g, y: y.y });
     }
     x.naka = !!ima;
     const t = dans[p + 1];
     x.owari = ima === "shoumei" && !(t && t.z && !t.r);
     out.push(x);
   });
-  return { dan: out, na: na0, retsu };
+  shimeru(dans.length - 1);
+  return { dan: out, na: na0, retsu, chuu, sakuin };
+}
+
+const GYOU = ["あいうえお", "かきくけこ", "さしすせそ", "たちつてと", "なにぬねの", "はひふへほ", "まみむめも", "やゆよ", "らりるれろ", "わゐゑをん"];
+const CHIISAI = "ぁぃぅぇぉっゃゅょゎ", OOKII = "あいうえおつやゆよわ";
+/** 五十音の順に竝べる爲の鍵。片假名・濁り・小書き・長音の違ひは、同じ時にだけ見る */
+export const junKagi = (y) => [...y.replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)).normalize("NFD").replace(/[\u3099\u309aー・\s]/g, "")]
+  .map((c) => (CHIISAI.includes(c) ? OOKII[CHIISAI.indexOf(c)] : c)).join("");
+/** 索引の印を、語ごとに纏めて五十音順に。xs は [{ g, y, 場所 basho }]。[{ gyou: 行の頭, go: [{ g, y, basho: [..] }] }] を返す */
+export function sakuinRetsu(xs) {
+  const go = new Map();
+  for (const x of xs) { const k = x.y + "\n" + x.g; if (!go.has(k)) go.set(k, { g: x.g, y: x.y, basho: [] }); const b = go.get(k).basho; if (!b.includes(x.basho)) b.push(x.basho); }
+  const hikaku = (a, b) => (a < b ? -1 : a > b ? 1 : 0), out = [];
+  for (const x of [...go.values()].map((v) => ({ v, k: junKagi(v.y) })).sort((a, b) => hikaku(a.k, b.k) || hikaku(a.v.y, b.v.y) || hikaku(a.v.g, b.v.g))) {
+    const t = GYOU.find((r) => r.includes(x.k[0])), gyou = t ? t[0] : "他";
+    if (!out.length || out[out.length - 1].gyou !== gyou) out.push({ gyou, go: [] });
+    out[out.length - 1].go.push(x.v);
+  }
+  return out;
 }
 
 /** 選んだ段に種類を付ける。初めの段が頭で、殘りは續き。空なら外す */
