@@ -122,7 +122,8 @@
   </section>
   <section data-na="dasu" hidden>
     <h2>開く・出す</h2>
-    <div class="gyou"><button type="button" class="omo" id="hiraku">文のファイルを開く</button><input type="file" id="file" accept=".txt,text/plain" hidden><button type="button" class="tojiru">閉ぢる</button></div>
+    <div class="gyou"><button type="button" class="omo" id="hiraku">文か Word のファイルを開く</button><input type="file" id="file" accept=".txt,text/plain,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden><button type="button" class="tojiru">閉ぢる</button></div>
+    <p class="note" id="yonda-note"></p>
     <div class="gyou"><button type="button" data-dasu="aozora">青空文庫の注記で出す</button><button type="button" data-dasu="unicode">返り點を漢文の字で出す</button><button type="button" data-dasu="sunao">本文だけ出す</button><button type="button" data-dasu="word">Word で出す</button><button type="button" data-dasu="tex">TeX で出す</button></div>
     <div class="gyou"><span class="mei">作者</span><div class="hako" id="h-saku" contenteditable="plaintext-only" role="textbox" aria-label="作者" data-hint="名"></div></div>
     <p class="note">開けるのは文（txt）と青空文庫のテキスト。ふりがな・返り點・送り假名の注記も讀む。出した物は此の端末に置かれ、何處へも送らない。</p>
