@@ -150,12 +150,46 @@ jobs:
           cd .. && python3 scripts/check_odf.py odf/mihon.html
           node agent/genkou/test_odt.mjs odf/ato/mihon.odt
 
+      # 見本の式を一通り。開いた時に誤りの印（¿）が出ず、保存し直した後も元の TeX に戻る
+      - name: 式を開いて保存し直す
+        run: |
+          node agent/genkou/test_odt.mjs --shiki > odf/shiki.odt
+          cd odf
+          soffice --headless --convert-to pdf shiki.odt
+          soffice --headless --convert-to odt --outdir ato shiki.odt
+          ! pdftotext shiki.pdf - | grep -F '¿'
+          cd .. && node agent/genkou/test_odt.mjs --shiki odf/ato/shiki.odt
+
       - name: 刷つた物を上げる
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: yatate-odf
           path: odf/
+          if-no-files-found: warn
+
+  # 原稿の「EPUB で出す」を epubcheck に掛ける。
+  epub:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: epubcheck
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends epubcheck default-jre-headless
+
+      - name: 出して檢める
+        run: |
+          mkdir -p epub && node agent/genkou/test_epub.mjs && node agent/genkou/test_epub.mjs --dasu > epub/mihon.epub
+          java -jar /usr/bin/epubcheck --failonwarnings epub/mihon.epub
+
+      - name: 出した物を上げる
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: yatate-epub
+          path: epub/
           if-no-files-found: warn
 
   # 書記の頁と文机を本物のブラウザ（WebKit・Chromium）で iPhone の縱置き・橫置き、iPad、机の上の畫面に開いて撮り、

@@ -4,9 +4,9 @@
 // 定理・式・圖表・文獻の番號は數へる欄、參照は其の栞を指す欄なので、受け取つた側で段を動かしても付いて替はる。
 // 書記が振つた字（「定理一」など）は YMei の印で包み、讀み戻す時に本文と分ける（yomiodt.js）。
 import { FUSHI, SHIKI, betsugyou, daiDan, hyouDan, jichou, sashieDan } from "./katachi.js";
-import { RUI, banme } from "./teiri.js";
+import { RUI, banme, sakuinRetsu } from "./teiri.js";
 import { chuuBun } from "./aozora.js";
-import { temml } from "./shiki.js";
+import { shikiOdf } from "./mathtex.js";
 import { YOSHI, zip } from "./word.js";
 
 const nige = (s) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -18,9 +18,6 @@ const NS = ["office", "style", "text", "table", "drawing:draw", "meta", "manifes
   + ' xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:ooow="http://openoffice.org/2004/writer"';
 const ATAMA = '<?xml version="1.0" encoding="UTF-8"?>\n';
 const NAMAE = (i) => "yatate-" + i;
-
-/** TeX → MathML（原文を添へる） */
-export const mathml = (x, betsu) => temml.renderToString(x, { displayMode: betsu, xml: true, annotate: true, throwOnError: false, trust: false, maxExpand: 1000 }).replace(/<math(?![^>]*xmlns=)/, '<math xmlns="http://www.w3.org/1998/Math/MathML"');
 
 /** 原稿 → .odt の中身（Uint8Array） */
 export function odt(g) {
@@ -37,8 +34,8 @@ export function odt(g) {
     return kata.get(kg).na;
   };
   const obj = (x, betsu) => {
-    const n = shikiObj.push(ATAMA + mathml(x, betsu));
-    return `<draw:frame draw:name="式${n}" draw:style-name="YShiki" text:anchor-type="as-char"><draw:object xlink:href="./Object ${n}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/><svg:desc>${nige(x)}</svg:desc></draw:frame>`;   // 説明の欄にも原文を。式の中の原文は、LibreOffice が保存し直すと消える
+    const n = shikiObj.push(ATAMA + shikiOdf(x, betsu));
+    return `<draw:frame draw:name="式${n}" draw:style-name="YShiki" text:anchor-type="as-char"><draw:object xlink:href="./Object ${n}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/><svg:desc>${nige(x)}</svg:desc></draw:frame>`;   // LibreOffice は保存する時に TeX の注を落とすので、繪の説き明かしにも書く
   };
   const dan = new Map(g.dan.flatMap((d) => (d.i ? [[d.i, d]] : [])));
   const sanshou = (k) => {
@@ -48,40 +45,49 @@ export function odt(g) {
     const t = betsugyou(d) ? na.replace(/^式/, "") : na;
     return (betsugyou(d) ? "式" : "") + `<text:bookmark-ref text:reference-format="text" text:ref-name="${NAMAE(k)}">${ji(t)}</text:bookmark-ref>`;
   };
-  const midashiSan = new Set();
+  const midashiSan = new Set(), hidariN = [];
   function bun(d, uchi = false) {
     const han = (t) => d.s.filter((x) => x.t === t), at = (t, i) => d.s.find((x) => x.t === t && x.s === i);
     const rubi = [...han("rubi"), ...(sougou ? han("yomi").filter((y) => !han("rubi").some((r) => r.s < y.e && y.s < r.e)) : [])].sort((x, y) => x.s - y.s);
-    const jun = (s, e2) => {
+    // 左の讀みは、右の讀みと重ならなければ左のふりがなに、重なれば後に小さく添へる（規格のふりがなは重ねられない）
+    const hidari = han("hidari"), hitori = hidari.filter((x) => !rubi.some((y) => y.s < x.e && x.s < y.e));
+    let okure = "";                         // ふりがなの掛かる終りの字の送り假名と返り點。ふりがなの後に出す
+    const jun = (s, e2, uchi2 = false) => {
       let r = "", t = "", bo = false;
       const dasu = () => { r += bo ? span("YBoten", ji(t)) : ji(t); t = ""; };
+      const soeru = (i, j) => {              // i〜j の字の後に添へる物
+        const o = at("okuri", i), k = at("kaeri", i), a = hidari.filter((x) => x.e === j && !hitori.includes(x)).map((x) => { hidariN.push(x.e - x.s); return span("YHidari-" + (x.e - x.s), ji(x.y)); }).join("") + span("YOkuri", o && ji(o.y)) + (at("tate", i) ? span("YTate", "‐") : "") + span("YKaeri", k && ji(k.k));
+        if (!a) return;
+        dasu();
+        if (uchi2 && j === e2) okure = a; else r += a;
+      };
       for (let i = s; i < e2;) {
         const n = jichou(d.m, i), c = d.m.slice(i, i + n), z = han("boten").some((x) => x.s <= i && i < x.e), tcy = han("tcy").find((x) => x.s === i && x.e <= e2);
-        if (tcy) { dasu(); r += span("YTcy", ji(d.m.slice(tcy.s, tcy.e))); i = tcy.e; continue; }
+        if (tcy) { dasu(); const y = span("YTcy", ji(d.m.slice(tcy.s, tcy.e))); r += z ? span("YBoten", y) : y; i = tcy.e; soeru(i - 1, i); continue; }
         if (c === SHIKI) {
           dasu();
           const x = d.s.find((y) => y.s === i && FUSHI.has(y.t));
           if (x && x.t === "shiki") r += obj(x.x, false);
           else if (x && x.t === "sanshou") { const q = dan.get(x.k); if (q && q.h && !q.r) midashiSan.add(x.k); r += sanshou(x.k); }
           else if (x && x.t === "sakuin") r += `<text:alphabetical-index-mark text:string-value="${nige(x.g)}"${x.y ? ` text:string-value-phonetic="${nige(x.y)}"` : ""}/>`;
-          else if (x && x.t === "chuu" && !uchi) { const k = ++chuuN; r += `<text:note text:id="ftn${k}" text:note-class="footnote"><text:note-citation>${k}</text:note-citation><text:note-body><text:p text:style-name="Footnote">${bun(chuuBun(x.y), true)}</text:p></text:note-body></text:note>`; }
+          else if (x && x.t === "chuu" && !uchi) { const k = ++chuuN; r += `<text:note text:id="ftn${k}" text:note-class="footnote"><text:note-citation>${/註(.+)）/.exec(b.chuu[k - 1].ban)[1]}</text:note-citation><text:note-body><text:p text:style-name="Footnote">${bun(chuuBun(x.y), true)}</text:p></text:note-body></text:note>`; }
           i += n; continue;
         }
         if (z !== bo) { dasu(); bo = z; }
         t += c;
-        const o = at("okuri", i), k = at("kaeri", i);
-        if (o || k) { dasu(); r += span("YOkuri", o && ji(o.y)) + span("YKaeri", k && ji(k.k)); }
         i += n;
+        soeru(i - n, i);
       }
       dasu();
       return r;
     };
     let r = "", i = 0;
-    for (const x of rubi) {
+    for (const x of [...rubi, ...hitori].sort((a, b) => a.s - b.s)) {
       if (x.s < i) continue;
       r += jun(i, x.s);
       // 註・式・索引の印を抱へた語には、規格のふりがなを掛けられない
-      r += d.m.slice(x.s, x.e).includes(SHIKI) ? jun(x.s, x.e) + ji(`（${x.y}）`) : `<text:ruby text:style-name="${x.t === "yomi" ? "YYomi" : "YRubi"}"><text:ruby-base>${jun(x.s, x.e)}</text:ruby-base><text:ruby-text>${ji(x.y)}</text:ruby-text></text:ruby>`;
+      r += d.m.slice(x.s, x.e).includes(SHIKI) ? jun(x.s, x.e) + ji(`（${x.y}）`) : `<text:ruby text:style-name="${x.t === "hidari" ? "YHidari" : "YRubi"}"><text:ruby-base>${jun(x.s, x.e, true)}</text:ruby-base><text:ruby-text${x.t === "yomi" ? ' text:style-name="YYomi"' : ""}>${ji(x.y)}</text:ruby-text></text:ruby>` + okure;
+      okure = "";
       i = x.e;
     }
     return r + jun(i, d.m.length);
@@ -130,7 +136,7 @@ export function odt(g) {
     out.push(p(dankata(oya, o), mei + naka + ban + (x.owari ? span("YMei", "　證畢") : "")));
   });
   if (b.sakuin.length) {
-    const go = [...new Set(b.sakuin.map((x) => x.g))];
+    const go = sakuinRetsu(b.sakuin.map((x) => ({ ...x, basho: "" }))).flatMap((x) => x.go.map((y) => y.g));
     out.push(`<text:alphabetical-index text:name="索引" text:protected="false"><text:alphabetical-index-source text:main-entry-style-name="Standard" fo:language="ja" fo:country="JP" text:sort-algorithm="phonetic (alphanumeric first)"><text:index-title-template text:style-name="Contents_20_Heading">索引</text:index-title-template><text:alphabetical-index-entry-template text:outline-level="1" text:style-name="Standard"><text:index-entry-text/><text:index-entry-tab-stop style:type="right" style:leader-char="…"/><text:index-entry-page-number/></text:alphabetical-index-entry-template></text:alphabetical-index-source><text:index-body><text:index-title text:name="索引_頭"><text:p text:style-name="Contents_20_Heading">索引</text:p></text:index-title>${go.map((x) => p("Standard", ji(x))).join("")}</text:index-body></text:alphabetical-index>`);
   }
   // ── 書式 ──
@@ -138,20 +144,22 @@ export function odt(g) {
   const T = (na, tp) => `<style:style style:name="${na}" style:family="text"><style:text-properties ${tp}/></style:style>`;
   const fz = (k) => { const v = (okisa * k).toFixed(1) + "pt"; return `fo:font-size="${v}" style:font-size-asian="${v}"`; }, FUTO = 'fo:font-weight="bold" style:font-weight-asian="bold"';
   const styles = `<office:styles><style:default-style style:family="paragraph"><style:paragraph-properties style:writing-mode="page" style:text-autospace="none" style:punctuation-wrap="hanging" style:line-break="strict"/><style:text-properties style:font-name="Honmon" style:font-name-asian="Honmon" ${fz(1)} fo:language="en" fo:country="US" style:language-asian="ja" style:country-asian="JP"/></style:default-style>`
-    + F("Standard", "", `style:line-height-at-least="${gyouO.toFixed(2)}pt" style:snap-to-layout-grid="false"`, `fo:letter-spacing="${Math.max(0, jiO - okisa).toFixed(2)}pt"`, ' style:class="text"')
+    + F("Standard", "", `style:line-height-at-least="${gyouO.toFixed(2)}pt" style:snap-to-layout-grid="false" style:vertical-align="baseline"`, `fo:letter-spacing="${Math.max(0, jiO - okisa).toFixed(2)}pt"`, ' style:class="text"')
     + F("Title", "Standard", "", FUTO + " " + fz(1.4)) + F("YSaku", "Standard", 'fo:text-align="end"', "") + F("Caption", "Standard", 'fo:keep-with-next="always"', fz(0.9)) + F("Footnote", "Standard", 'style:line-height-at-least="0pt"', fz(0.8)) + F("Footer", "Standard", 'fo:text-align="center"', fz(0.8))
     + F("Table_20_Contents", "Standard", "", "", ' style:display-name="Table Contents"') + F("Contents_20_Heading", "Standard", "", FUTO + " " + fz(1.2), ' style:display-name="Contents Heading"') + F("YBetsu", "Standard", `style:line-height-at-least="${gyouO.toFixed(2)}pt" fo:margin-left="${(2 * jiO).toFixed(1)}pt"`, "")
     + [1, 2, 3].map((n) => F("Heading_20_" + n, "Standard", 'fo:keep-with-next="always"', FUTO + " " + fz([1.2, 1.1, 1][n - 1]), ` style:display-name="Heading ${n}" style:default-outline-level="${n}"`) + F("Contents_20_" + n, "Standard", `fo:margin-left="${((n - 1) * jiO).toFixed(1)}pt"`, "", ` style:display-name="Contents ${n}"`)).join("")
     + Object.entries(RUI).map(([k, v]) => F("Y_" + k, "Standard", "", "", ` style:display-name="${v.na}"`)).join("") + F("Y_tsuzuki", "Standard", "", "", ' style:display-name="定理の續き"')
-    + T("YMei", FUTO) + T("YBoten", 'style:text-emphasize="accent above"') + T("YTcy", 'style:text-rotation-angle="90" style:text-rotation-scale="line-height"') + T("YOkuri", 'style:text-position="super 50%"') + T("YKaeri", 'style:text-position="sub 50%"')
+    + T("YMei", FUTO) + T("YBoten", 'style:text-emphasize="accent above"') + T("YTcy", 'style:text-rotation-angle="90" style:text-rotation-scale="line-height"') + T("YOkuri", 'style:text-position="super 50%"') + T("YKaeri", 'style:text-position="sub 50%"') + T("YYomi", 'fo:background-color="transparent"') + T("YTate", 'fo:font-size="50%" style:font-size-asian="50%"')
+    + [...new Set(hidariN)].map((n) => T("YHidari-" + n, 'style:text-position="sub 50%"')).join("")
     + [...midashiSan].map((k) => T("YSan-" + k, 'fo:background-color="transparent"')).join("")
-    + ["YRubi", "YYomi"].map((k) => `<style:style style:name="${k}" style:family="ruby"><style:ruby-properties style:ruby-align="distribute-space" style:ruby-position="above"/></style:style>`).join("")
-    + ["YShiki", "YE"].map((k) => `<style:style style:name="${k}" style:family="graphic"><style:graphic-properties text:anchor-type="as-char" style:vertical-pos="middle" style:vertical-rel="text" fo:border="none" fo:padding="0pt"/></style:style>`).join("")
-    + '<text:notes-configuration text:note-class="footnote" style:num-format="1" text:start-value="0" text:footnotes-position="page" text:start-numbering-at="document"/></office:styles>';
-  // Noto を先頭に。Linux の LibreOffice は、一つ目の書體が無いと、次の名を見ずに似た物（ゴシック）を當てる
-  const shotai = '<office:font-face-decls><style:font-face style:name="Honmon" svg:font-family="\'Noto Serif CJK JP\', \'Hiragino Mincho ProN\', \'Yu Mincho\', \'Noto Serif JP\', serif" style:font-family-generic="roman"/></office:font-face-decls>';
+    + ["YShiki", "YE"].map((k) => `<style:style style:name="${k}" style:family="graphic"><style:graphic-properties text:anchor-type="as-char" fo:margin-left="${k === "YShiki" ? 3 : 0}pt" fo:margin-right="${k === "YShiki" ? 3 : 0}pt" style:vertical-pos="middle" style:vertical-rel="text" fo:border="none" fo:padding="0pt"/></style:style>`).join("")
+    + `<text:notes-configuration text:note-class="footnote" ${KAZU} text:start-value="0" text:footnotes-position="page" text:start-numbering-at="chapter"/></office:styles>`;
+  // Linux は、初めの名が無いと其處で別の書體に替へて殘りを見ない。mac と Windows は順に探す
+  const shotai = '<office:font-face-decls><style:font-face style:name="Honmon" svg:font-family="\'Noto Serif CJK JP\', \'Noto Serif JP\', \'Hiragino Mincho ProN\', \'Yu Mincho\', serif" style:font-family-generic="roman"/></office:font-face-decls>';
   const men = `<office:automatic-styles><style:page-layout style:name="men"><style:page-layout-properties fo:page-width="${W}pt" fo:page-height="${H}pt" style:print-orientation="${W > H ? "landscape" : "portrait"}" fo:margin="${yohaku}pt" style:writing-mode="tb-rl"/><style:footer-style><style:header-footer-properties fo:min-height="12pt" fo:margin-top="4pt"/></style:footer-style></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="men">${g.han.chou === "aru" ? `<style:footer><text:p text:style-name="Footer"><text:page-number text:select-page="current" ${KAZU}>一</text:page-number></text:p></style:footer>` : ""}</style:master-page></office:master-styles>`;
+  // ふりがなの書式は、LibreOffice が此方（自動の書式）に在る物しか讀まない
   const auto = [...kata.values()].map((k) => `<style:style style:name="${k.na}" style:family="paragraph" style:parent-style-name="${k.oya}"><style:paragraph-properties${k.p}/></style:style>`).join("")
+    + ["YRubi", "YHidari"].map((k) => `<style:style style:name="${k}" style:family="ruby"><style:ruby-properties style:ruby-align="distribute-space" style:ruby-position="${k === "YHidari" ? "below" : "above"}"/></style:style>`).join("")
     + '<style:style style:name="YHyou" style:family="table"><style:table-properties table:align="margins" style:writing-mode="page"/></style:style><style:style style:name="YMasu" style:family="table-cell"><style:table-cell-properties fo:border="0.5pt solid #000000" fo:padding="2pt"/></style:style>';
   const kazu = ["Hyou", "Zu", "Teiri", "Shiki", "Bunken"].map((n) => `<text:sequence-decl text:display-outline-level="0" text:name="${n}"/>`).join("");
   const M = "application/vnd.oasis.opendocument.", mono = [

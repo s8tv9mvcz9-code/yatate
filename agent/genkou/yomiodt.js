@@ -6,17 +6,13 @@ import * as K from "./katachi.js";
 import { kakuDan } from "./aozora.js";
 import { RUI, atarashiiId } from "./teiri.js";
 import { unzip, xml } from "./yomiword.js";
-import { mathml } from "./odt.js";
+import { jiNarabi, mathTex } from "./mathtex.js";
+import { temml } from "./shiki.js";
 
 const ko = (x, n) => x && x.c.find((y) => y.n === n);
 function* subete(x, ...n) { for (const y of x.c) if (y.n) { if (n.includes(y.n)) yield y; yield* subete(y, ...n); } }
 const ji = (x) => x.c.map((y) => (y.n ? ji(y) : y)).join("");
 const pt = (v) => { const m = /^(-?[\d.]+)(pt|mm|cm|in|pc|px)$/.exec(v || ""); return m ? +m[1] * { pt: 1, mm: 72 / 25.4, cm: 72 / 2.54, in: 72, pc: 12, px: 0.75 }[m[2]] : 0; };
-
-/** MathML の形。字と、分數・添字などの作りだけを竝べる（くくりと飾りの屬性は見ない） */
-const katachi = (x) => x.c.map((y) => { if (!y.n) return y.replace(/[\s\u2061-\u2064]/g, ""); const n = y.n.replace(/^math:/, ""); return n.startsWith("annotation") ? "" : /^m(frac|sqrt|root|sub|sup|subsup|under|over|underover|table|tr|td|multiscripts)$/.test(n) ? `<${n}${katachi(y)}>` : katachi(y); }).join("");
-/** 説明の欄の TeX が、今の式と同じ物か。受け取つた側で式を直してゐたら、古い原文へ戻さない */
-const onaji = (x, t) => [true, false].some((b) => { try { return katachi(xml(mathml(x, b))) === katachi(t); } catch { return false; } });
 
 /** 繪の幅と高さ（畫素） */
 function sunpou(b) {
@@ -33,23 +29,25 @@ export async function yomiOdt(b) {
   const moto = hiraku("content.xml"), karada = [...subete(moto, "office:text")][0], nakatta = { e: 0, shiki: 0, kajou: 0 };
   if (!karada) throw new Error("ODF の文書でない");
   const kata = new Map();
-  for (const t of [hiraku("styles.xml"), moto]) for (const s of subete(t, "style:style")) {
+  for (const t of [hiraku("styles.xml"), moto]) for (const s of subete(t, "style:style", "style:default-style")) {
     const a = {};
     for (const p of s.c) if (p.n && p.n.endsWith("-properties")) Object.assign(a, p.a);
     kata.set(s.a["style:family"] + "/" + s.a["style:name"], { oya: s.a["style:parent-style-name"], a });
   }
-  // LibreOffice は、保存し直す時に段の書式を表示名（「定理」など）で書く
-  const hyouji = new Map([...Object.entries(RUI).map(([k, v]) => [v.na, "Y_" + k]), ["定理の續き", "Y_tsuzuki"]]);
+  // LibreOffice は、保存する時に書式の名を畫面の名（「定理」など）に替へる
+  const jibun = kata.has("text/YMei"), gyaku = new Map(jibun ? [...Object.entries(RUI).map(([k, v]) => [v.na, "Y_" + k]), ["定理の續き", "Y_tsuzuki"]] : []);
   /** 書式を親へ辿る。f が何か返した所で止まる */
-  const tadoru = (kei, na, f) => { for (let i = 0; na && i < 12; i++) { const k = kata.get(kei + "/" + na), r = f(na, k ? k.a : {}); if (r !== undefined) return r; na = k && k.oya; } return undefined; };
+  const tadoru = (kei, na, f) => { for (let i = 0; na && i < 12; i++) { const k = kata.get(kei + "/" + na), r = f((kei === "paragraph" && gyaku.get(na)) || na, k ? k.a : {}); if (r !== undefined) return r; na = k && k.oya; } return undefined; };
   const kakaru = (na, k) => tadoru("text", na, (_, a) => a[k]);
+  // 一字の送りと行の送り。字下げと插繪の大きさを字の數・行の數に戻す
+  const kitei = (kata.get("paragraph/undefined") || { a: {} }).a, hon = (k) => tadoru("paragraph", "Standard", (_, a) => a[k]) ?? kitei[k] ?? "", jiO = (pt(hon("style:font-size-asian")) || pt(hon("fo:font-size")) || 10.5) + pt(hon("fo:letter-spacing")), gyouO = pt(hon("style:line-height-at-least")) || jiO * 2;
   // 栞 → 段の id。書記の付けた名は元の id に、他は新しい id に
   const id = new Map(), tsukatta = new Set(), sasu = new Set([...subete(karada, "text:bookmark-ref")].map((x) => x.a["text:ref-name"]));
   const idOf = (na) => { if (!id.has(na)) { const m = /^yatate-([a-z0-9]{1,12})$/.exec(na), i = m && !tsukatta.has(m[1]) ? m[1] : atarashiiId(tsukatta); tsukatta.add(i); id.set(na, i); } return id.get(na); };
 
   /** 段の中身 → { m, s, i: 段の id, y: 呼び名, betsu } */
   function bun(p, uchi = false) {
-    const o = { m: "", s: [], i: "", y: "", waru: [] };
+    const o = { m: "", s: [], i: "", y: "", waru: [] }, hasamu = new Map();
     const fushi = (x) => { o.s.push({ ...x, s: o.m.length }); o.m += K.SHIKI; };
     const shiori = (x) => { const na = x.a["text:name"]; if (sasu.has(na) || /^yatate-(?!h\d+$)/.test(na)) o.i ||= idOf(na); };
     const aruku = (x) => { for (const y of x.c) {
@@ -61,26 +59,35 @@ export async function yomiOdt(b) {
         case "text:line-break": if (uchi) o.m += "　"; else o.waru.push(a); break;
         case "text:bookmark": case "text:bookmark-start": shiori(y); break;
         case "text:bookmark-end": case "text:soft-page-break": case "office:annotation": case "office:annotation-end": case "text:change": case "text:change-start": case "text:change-end": break;
-        case "text:alphabetical-index-mark": case "text:alphabetical-index-mark-start": if (!uchi && y.a["text:string-value"]) fushi({ t: "sakuin", g: y.a["text:string-value"], y: y.a["text:string-value-phonetic"] || y.a["text:string-value"] }); break;
+        // 印は、語を其の儘持つか、本文の語を挾む
+        case "text:alphabetical-index-mark": case "text:alphabetical-index-mark-start": case "text:alphabetical-index-mark-end": {
+          if (y.n.endsWith("start")) hasamu.set(y.a["text:id"], [a, y.a]);
+          const [h, w] = y.n.endsWith("end") ? hasamu.get(y.a["text:id"]) || [a, {}] : [a, y.a], t = (v) => (v || "").trim();
+          const g = t(w["text:string-value"]) || (h < a ? o.m.slice(h).replace(/\ufffc/g, "").trim() : t(w["text:key1"]));
+          if (!uchi && !y.n.endsWith("start") && g && g.length <= 100) fushi({ t: "sakuin", g, y: t(w["text:string-value-phonetic"]) || g });
+          break;
+        }
         case "text:bookmark-ref": if (y.a["text:ref-name"]) { if (o.m.endsWith("式") && /^（.*）$/.test(ji(y))) o.m = o.m.slice(0, -1); fushi({ t: "sanshou", k: idOf(y.a["text:ref-name"]) }); } break;
         case "text:ruby": {
           aruku(ko(y, "text:ruby-base") || { c: [] });
           const r = ji(ko(y, "text:ruby-text") || { c: [] });
-          if (r && o.m.length > a) o.s.push({ t: tadoru("ruby", k, (n) => (n === "YYomi" ? true : undefined)) ? "yomi" : "rubi", s: a, e: o.m.length, y: r });
+          if (r && o.m.length > a) o.s.push({ t: tadoru("ruby", k, (_, a) => a["style:ruby-position"]) === "below" ? "hidari" : ko(y, "text:ruby-text").a["text:style-name"] === "YYomi" ? "yomi" : "rubi", s: a, e: o.m.length, y: r });
           break;
         }
-        case "text:note": if (!uchi) { const t = [...subete(ko(y, "text:note-body") || { c: [] }, "text:p", "text:h")].map((v) => { const q = bun(v, true); return kakuDan(K.dan(q.m, q.s)); }).filter(Boolean).join("　"); if (t) fushi({ t: "chuu", y: t }); } break;
+        case "text:note": if (!uchi) { const t = [...subete(ko(y, "text:note-body") || { c: [] }, "text:p", "text:h")].map((v) => { const q = bun(v, true); return kakuDan(K.dan(q.m, q.s)); }).filter(Boolean).join("　").trim(); if (t) fushi({ t: "chuu", y: t }); } break;
         case "draw:frame": waku(y, fushi); break;
         case "text:span": {
-          const na = tadoru("text", k, (n) => (/^Y(Mei|Tcy|Okuri|Kaeri|San-[a-z0-9]+)$/.test(n) ? n : undefined));
+          const na = tadoru("text", k, (n) => (/^Y(Mei|Tcy|Okuri|Kaeri|Tate|Hidari-\d+|San-[a-z0-9]+)$/.test(n) ? n : undefined));
           if (na === "YMei") { for (const v of subete(y, "text:bookmark", "text:bookmark-start")) shiori(v); const m = /（([^]*)）　$/.exec(ji(y)); if (m && !o.m) o.y = m[1]; break; }
           if (na && na.startsWith("YSan-")) { fushi({ t: "sanshou", k: idOf("yatate-" + na.slice(5)) }); break; }
           if ((na === "YOkuri" || na === "YKaeri") && a) { const c = a - (/[\udc00-\udfff]/.test(o.m[a - 1]) ? 2 : 1); o.s.push(na === "YOkuri" ? { t: "okuri", s: c, y: ji(y) } : { t: "kaeri", s: c, k: ji(y) }); break; }
+          if (na === "YTate" && a) { o.s.push({ t: "tate", s: a - (/[\udc00-\udfff]/.test(o.m[a - 1]) ? 2 : 1) }); break; }
+          if (na && na.startsWith("YHidari-")) { const n = +na.slice(8); if (n <= a) o.s.push({ t: "hidari", s: a - n, e: a, y: ji(y) }); break; }
           aruku(y);
           if (o.m.length === a) break;
           if (na === "YTcy") o.s.push({ t: "tcy", s: a, e: o.m.length });
           const em = kakaru(k, "style:text-emphasize");
-          if (em && em !== "none") o.s.push({ t: "boten", s: a, e: o.m.length });
+          if (em && em !== "none") { const mae = o.s.findLast((v) => v.t === "boten" && v.e === a); if (mae) mae.e = o.m.length; else o.s.push({ t: "boten", s: a, e: o.m.length }); }
           break;
         }
         default: aruku(y);
@@ -90,7 +97,9 @@ export async function yomiOdt(b) {
       const ob = ko(y, "draw:object"), im = ko(y, "draw:image");
       if (ob) {
         const t = ob.a["xlink:href"] ? hiraku(ob.a["xlink:href"].replace(/\/$/, "") + "/content.xml") : ob, an = [...subete(t, "annotation", "math:annotation")].find((v) => v.a.encoding === "application/x-tex" || v.a["math:encoding"] === "application/x-tex");
-        const de = ko(y, "svg:desc"), s = de && ji(de).trim(), x = an ? ji(an).trim() : s && s.length <= K.NAGASA && onaji(s, t) ? s : "";
+        // TeX の原文が無ければ、説き明かしの TeX を見る。式の字が書き換へられてゐれば使はず、MathML から起こす
+        const setsu = ko(y, "svg:desc"), moto = setsu ? ji(setsu).trim() : "", onaji = () => { try { return jiNarabi(xml(temml.renderToString(moto, { displayMode: true, xml: true, throwOnError: true, trust: false, maxExpand: 1000 }))) === jiNarabi(t); } catch { return false; } };
+        const x = (an && ji(an).trim()) || (moto && onaji() ? moto : mathTex(t));
         if (x && x.length <= K.NAGASA) f({ t: "shiki", x }); else { nakatta.shiki++; o.m += "［式］"; }
         return;
       }
@@ -100,7 +109,7 @@ export async function yomiOdt(b) {
       let t = "";
       for (let i = 0; i < d.length; i += 8190) t += btoa(String.fromCharCode(...d.subarray(i, i + 8190)));
       const e = `data:image/${q[0]};base64,${t}`;
-      if (e.length > K.SASHIE.nagasa) nakatta.e++; else f({ t: "sashie", e, w: q[1], h: q[2], g: Math.min(K.SASHIE.gyou, Math.max(1, Math.round(pt(y.a["svg:width"]) / 26) || 8)) });
+      if (e.length > K.SASHIE.nagasa) nakatta.e++; else f({ t: "sashie", e, w: q[1], h: q[2], g: Math.min(K.SASHIE.gyou, Math.max(1, Math.round(pt(y.a["svg:width"]) / gyouO) || 8)) });
     };
     aruku(p);
     return o;
@@ -108,15 +117,16 @@ export async function yomiOdt(b) {
 
   const out = [];
   let dai = "", saku = "", daiMatsu = null;         // daiMatsu は、後に來る表・插繪の題
-  const oku = (d) => { if (d.i) while (out.some((v) => v.i === d.i)) d.i = atarashiiId(tsukatta); out.push(d); };
+  const oku = (d) => { if (d.i) while (out.some((v) => v.i === d.i)) d.i = atarashiiId(tsukatta); out.push(K.shikinashi(d)); };
   const daiDasu = () => { if (daiMatsu) { oku(K.dan(daiMatsu.moto)); daiMatsu = null; } };
   function dan(p) {
-    const k = p.a["text:style-name"], f = (kk) => tadoru("paragraph", k, (_, a) => a[kk]), na = tadoru("paragraph", k, (n) => (/^(Title|YSaku|Caption|YBetsu|Y_[a-z]+)$/.test(n) ? n : hyouji.get(n))), q = bun(p);
+    const k = p.a["text:style-name"], f = (kk) => tadoru("paragraph", k, (_, a) => a[kk]), na = tadoru("paragraph", k, (n) => (/^(Title|YSaku|Caption|YBetsu|Y_[a-z]+)$/.test(n) ? n : undefined)), q = bun(p);
     if (na === "Title" && !dai && q.m) { dai = q.m.replace(/\ufffc/g, ""); return; }
     if (na === "YSaku" && !saku) { saku = q.m; return; }
     if (na === "Caption") { daiDasu(); daiMatsu = { i: q.i, y: q.m.replace(/\ufffc/g, ""), moto: ji(p), k: f("fo:break-before") === "page" }; return; }
     const h = p.n === "text:h" ? Math.min(3, +(p.a["text:outline-level"] || 1)) : 0, r = na && na.startsWith("Y_") ? na.slice(2) : "";
-    const e = { h, i: q.i, k: f("fo:break-before") === "page", c: ["end", "right"].includes(f("fo:text-align")), j: na === "YBetsu" ? 0 : Math.max(0, Math.round(pt(f("fo:margin-left")) / 13)) };
+    const e = { h, i: q.i, k: f("fo:break-before") === "page", c: ["end", "right"].includes(f("fo:text-align")), 
+      j: Math.max(0, Math.round(pt(tadoru("paragraph", k, (n, a) => (n === "YBetsu" ? "" : a["fo:margin-left"]))) / jiO)) };
     if (Object.hasOwn(RUI, r)) { e.r = r; e.i ||= atarashiiId(tsukatta); tsukatta.add(e.i); e.y = q.y; } else if (r === "tsuzuki") e.z = true;
     // 插繪は一つの段に獨りで置く
     const es = q.s.filter((x) => x.t === "sashie");
@@ -127,6 +137,8 @@ export async function yomiOdt(b) {
       return;
     }
     daiDasu();
+    // 他の道具の檔では、TeX らしい印の在る $…$ も式と讀む（yomiword.js と同じ）
+    if (!jibun && !q.waru.length) { let d = K.dan(q.m, q.s); for (const m of [...q.m.matchAll(/\$([^$\ufffc]{1,4000})\$/g)].reverse()) if (/[\\^_=<>]/.test(m[1])) d = K.kaeru(d, m.index, m.index + m[0].length, K.SHIKI, [{ t: "shiki", s: 0, x: m[1] }]); q.m = d.m; q.s = d.s; }
     const d = K.dan(q.m, q.s, e), at = q.waru.filter((i) => i > 0 && i < q.m.length);
     if (!at.length) { oku(d); return; }
     let nokori = d;
@@ -154,6 +166,8 @@ export async function yomiOdt(b) {
   } };
   aruku(karada);
   daiDasu();
+  // 定理の途中の表と插繪も、定理の續き
+  out.forEach((d, i) => { if (K.daiDan(d) && i && (out[i - 1].r || out[i - 1].z)) { let n = i + 1; while (n < out.length && K.daiDan(out[n])) n++; if (n < out.length && out[n].z && !out[n].r) out[i] = K.dan(d.m, d.s, { ...d, z: true }); } });
   while (out.length > 1 && !out[out.length - 1].m) out.pop();
   const meta = hiraku("meta.xml");
   return { dai: dai || ji([...subete(meta, "dc:title")][0] || { c: [] }), saku: saku || "", dan: out.length ? out : [K.dan("")], nakatta };
