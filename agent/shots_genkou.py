@@ -1005,6 +1005,8 @@ def tamesu(page, base, kind, tag, out, bad):
     dangumi("nuki", ((2, "b5", 20, 14, "hira", "gyou"),))
     page.evaluate(NOSERU, ["序の章［＃「序の章」は大見出し］", *NAGAI[:7], "夏［＃「夏」は大見出し］", *NAGAI[8:9], *WABUN[1:3], "［＃改丁］" + KANBUN[0], *KANBUN[1:], WABUN[2] * 8])
     bad += [f"{tag} 段の數の釦: {b}" for b in page.evaluate(KAWARU)]
+    page.wait_for_timeout(150)
+    toru(page, out / f"{tag}-g14-shirushi.png")
     dangumi("kawaru", ((2, "a5", 20, 14, "hira", "gyou"), (1, "a5", 40, 14, "hira", "masu"), (3, "a4", 20, 22, "hira", "nashi"), (2, "b5", 17, 12, "wasou", "gyou")))
     page.evaluate(NOSERU, NAGAI)
     page.evaluate("() => window.genkou.shitami(true)")
