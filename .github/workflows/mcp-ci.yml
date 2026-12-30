@@ -96,6 +96,9 @@ jobs:
           node agent/genkou/test_wa.mjs
           node agent/genkou/test_word.mjs > /tmp/mihon.docx
           python3 scripts/check_word.py /tmp/mihon.docx 祇園精舎 ぎをんしやうじや 定理一（小さい定理） '$\frac{a}{b}<1$' '一 & 二' '表一　數の表'
+          # 縮めた zip（Word の出す形）からも讀み戻せる
+          python3 -c "import zipfile as z; a=z.ZipFile('/tmp/mihon.docx'); b=z.ZipFile('/tmp/c.docx','w',z.ZIP_DEFLATED); [b.writestr(n,a.read(n)) for n in a.namelist()]; b.close()"
+          node agent/genkou/test_word.mjs /tmp/c.docx
 
   # 原稿の「TeX で出す」を、本物の LuaLaTeX で組んでみる（番號と參照が落ち着くまで二度）。
   tex:

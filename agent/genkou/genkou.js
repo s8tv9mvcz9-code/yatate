@@ -13,6 +13,7 @@ import * as T from "./teiri.js";
 import { kakuShiki } from "./shikikami.js";
 import { texni } from "./tex.js";
 import { docx } from "./word.js";
+import { yomiWord } from "./yomiword.js";
 
 const $ = (s) => document.getElementById(s);
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.map(String)); return e; };
@@ -854,9 +855,15 @@ $("file").onchange = async () => {
   $("file").value = "";
   if (!f) return;
   await nokosu();
-  const y = A.yomu(A.hodoku(await f.arrayBuffer()));
-  noseru({ ...K.atarashii(y.dai || f.name.replace(/\.[^.]*$/, "")), saku: y.saku, dan: y.dan, han: g.han }, null, 0, true);
-  hiku("dasu");
+  let y, x = [];
+  if (/\.docx$/i.test(f.name)) {
+    try { y = await yomiWord(new Uint8Array(await f.arrayBuffer())); } catch (e) { shiraseru("讀めなかつた — " + e.message); return; }
+    const n = y.nakatta;
+    x = [n.e && "插繪 " + kansuu(n.e), n.shiki && "Word の數式 " + kansuu(n.shiki), n.kajou && "箇條書きの印 " + kansuu(n.kajou)].filter(Boolean);
+  } else y = A.yomu(A.hodoku(await f.arrayBuffer()));
+  noseru({ ...K.atarashii(y.dai || f.name.replace(/\.[^.]*$/, "")), saku: y.saku || "", dan: y.dan, han: g.han }, null, 0, true);
+  $("yonda-note").textContent = x.length ? "此の檔から入らなかつた物 — " + x.join("・") : "";
+  if (!x.length) hiku("dasu");
 };
 /** 段の s〜e の文。式は TeX、參照は今の名に開く */
 const hirakuBun = (d, na = T.banme(g.dan, g.han).na, s = 0, e = d.m.length) => d.m.slice(s, e).replace(/\ufffc/g, (_, o) => {
