@@ -100,7 +100,7 @@ export function zunoKata(zu) {
   const habas = zu.ten.filter((t) => t.ji.d).map((t) => t.ji.l + t.ji.r);
   const OKU = Math.max(3.4, ...habas.map((x) => x + 1.7)), YOHAKU = Math.max(1.45, ...zu.ten.filter((t) => t.ji.d).map((t) => Math.max(t.ji.l, t.ji.r) + 0.3)), naka = [0.3 + ue[0]];          // 行の眞中
   for (let d = 1; d < zu.dan; d++) naka.push(naka[d - 1] + shita[d - 1] + V[d - 1] + ue[d]);
-  const l = naka[zu.dan - 1] + shita[zu.dan - 1] + 0.3, gyou = Math.ceil(((zu.retsu - 1) * OKU + (zu.retsu > 1 || zu.ya.length ? 2 * YOHAKU : OKURI)) / OKURI - 0.001);
+  const l = naka[zu.dan - 1] + shita[zu.dan - 1] + 0.3, gyou = Math.ceil(((zu.retsu - 1) * OKU + (zu.retsu > 1 || zu.ya.length ? 2 * YOHAKU : Math.max(OKURI, ...habas.map((x) => x + 0.6)))) / OKURI - 0.001);
   const w = gyou * OKURI, x0 = (g) => (w + (zu.retsu - 1) * OKU) / 2 - g * OKU;
   return { TATE, ten, naka, l, w, gyou, x0 };
 }

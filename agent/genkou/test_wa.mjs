@@ -50,5 +50,17 @@ for (const x of [...SHIKI42.map(oginau), "|イ|^2+\\sqrt[3]{ロ}", "\\begin{pmat
 }
 function kumi(w) { const o = { h: 0, l: 0, r: 0, d: [] }; for (const y of haku(w.retsu)) { const s = o.h ? Math.max(0.07, y.b.aki || 0) : 0; o.d.push({ b: y.b, x: 0, y: o.h + s, s: 1 }); o.h += s + y.b.h; } return o; }
 
+// 揃へた式 — 一行を縱の一行に、右から左へ。& の後は同じ高さから始まる
+{
+  const z = kumuWa("\\begin{aligned}(イ+ロ)^2&=ハ\\\\&=ニ+ホ\\\\ヘ&\\ge ト\\end{aligned}").zu, d = z.ten[0].ji.d;
+  assert.deepEqual([z.ten.length, z.ya.length, d.length], [1, 0, 5]);
+  const [m1, u1, u2, m3, u3] = d;
+  assert.ok(u1.x > u2.x && u2.x > u3.x && m1.x === u1.x && m3.x === u3.x, "行は右から左");
+  assert.ok(u1.y === u2.y && u2.y === u3.y, "等しの高さが揃ふ");
+  assert.ok(Math.abs(m1.y + m1.b.h - (m3.y + m3.b.h)) < 1e-9, "前の尻が揃ふ");
+  assert.ok(kumuWa("\\begin{split}イ&=ロ\\\\&=ハ\\end{split}").zu);
+  for (const x of ["=イ", "\\begin{aligned}=イ\\end{aligned}", "\\begin{aligned}イ&=ロ=\\end{aligned}", "\\begin{aligned}イ&=ロ&ハ&=ニ\\end{aligned}", "\\begin{aligned}イ&(=ロ)\\end{aligned}", "ホ+\\begin{aligned}イ&=ロ\\end{aligned}"]) assert.ok(kumuWa(x).mama, x);
+}
+
 for (const m of MIHON.bun.matchAll(/数式「(.*?)」］/g)) { const r = kumuWa(m[1]); assert.ok(r.wa || r.zu, m[1] + ": " + r.mama); }
 console.log(`和の記法: 見本四十二式の內 ${tootta} 式が讀み戻せた（{} を補つたのは ${ogi} 式、文の中に其の儘收まるのは ${hairu} 式）、崩した繪 ${kuzushi}`);
