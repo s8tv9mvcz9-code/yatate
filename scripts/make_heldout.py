@@ -14,10 +14,15 @@
 - 一作品から採る文の数を絞り、特定の作品の癖に寄らないやうにする。並びは決定的。
 
     python3 scripts/make_heldout.py --cache ~/aozora-cache
+
+前の表を見てしまつた時は、前の表の作品を除いて、伏せた表を新しく作る（通信なし。目録も控へから讀む。**文は出さない**）。
+
+    python3 scripts/make_heldout.py --cache ~/aozora-cache --fuse core/tests/data/heldout_bungo_2.tsv
 """
 from __future__ import annotations
 
 import argparse
+import csv
 import os
 import re
 import sys
@@ -59,6 +64,33 @@ def pair_of(s: str) -> tuple[str, str] | None:
     return yomi, surf
 
 
+def fuse(args) -> None:
+    style = "旧字旧仮名"
+    with open(OUT["bungo"], encoding="utf-8") as f:
+        mae = [l.rstrip("\n").split("\t") for l in f if l[0] != "#"]
+    mita, seen, ids, rows = {r[2] for r in mae}, {r[1] for r in mae}, [], []
+    with open(os.path.join(args.cache, "list_person_all_extended_utf8.csv"), encoding="utf-8-sig") as f:
+        for r in csv.DictReader(f):
+            if r["文字遣い種別"] == style and r["作品著作権フラグ"] == r["人物著作権フラグ"] == "なし" and r["テキストファイルURL"] and r["作品ID"] not in ids:
+                ids.append(r["作品ID"])
+    for b in ids[USED[style]:]:
+        path = os.path.join(args.cache, f"{b}.txt")
+        if b in mita or not os.path.exists(path):
+            continue
+        with open(path, encoding="utf-8") as f:
+            ps = [p for p in map(pair_of, sentences(f.read())) if p and args.min_len <= len(p[0]) <= args.max_len]
+        took = 0
+        for y, s in ps:
+            if s not in seen and took < args.per_book:
+                seen.add(s)
+                rows.append((y, s, b))
+                took += 1
+    with open(args.fuse, "w", encoding="utf-8") as f:
+        f.write(f"# 伏せた採点表（{style}）— 読み<TAB>表記<TAB>作品ID\n# scripts/make_heldout.py --fuse が作る。前の表にも辞書にも語の二つ組にも使つてゐない作品。数だけを見て、文は見ない。\n")
+        f.write("".join("\t".join(r) + "\n" for r in rows))
+    print(f"[fuse] {len(rows)} 行・{len({r[2] for r in rows})} 作品 → {args.fuse}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--cache", required=True, help="本文の控への置き場")
@@ -67,7 +99,10 @@ def main() -> None:
     ap.add_argument("--max-len", type=int, default=40)
     ap.add_argument("--fetch", action="store_true", help="控へに無い作品を取つてきて控へる（通信あり）")
     ap.add_argument("--limit", type=int, default=600, help="表ごとの行数の上限")
+    ap.add_argument("--fuse", help="旧字旧仮名の、前の表に無い作品だけで作る伏せた表の置き場")
     args = ap.parse_args()
+    if args.fuse:
+        return fuse(args)
 
     import harvest_jisho  # requests を要するのでここで読む
 
