@@ -66,6 +66,8 @@ const MACRO = {
 };
 export function texni(g) {
   const b = banme(g.dan, g.han), na = new Map(), tsukau = new Set(), out = [], furu = g.han.midashi === "ban";
+  // 二段は文書の twocolumn、三段は multicols（中では浮かぶ表と圖を置けないので、其の場に据ゑる）
+  const D = g.han.dangumi || 1, multi = D > 2, oku = multi ? "H" : "ht", kaichou = multi ? "\\end{multicols}\\clearpage\\begin{multicols}{3}" : "\\clearpage";
   // 參照の書き方。番號の無い見出しは、文で指す
   for (const x of b.retsu) if (x.i) {
     const d = g.dan[x.p];
@@ -76,7 +78,7 @@ export function texni(g) {
   g.dan.forEach((d, p) => {
     const tsugi = d.r === "bunken" && ima === "thebibliography";
     if (!tsugi && (d.r || !b.dan[p].naka)) tojiru();
-    if (d.k && p) out.push("\\clearpage", "");
+    if (d.k && p) out.push(multi && ima ? "\\newpage" : kaichou, "");
     if (d.r === "bunken") {
       if (!tsugi) out.push("\\begin{thebibliography}{99}");
       ima = "thebibliography";
@@ -97,7 +99,7 @@ export function texni(g) {
       // 繪は此の文書の中に持ち、組む時に LuaTeX が傍へ書き出す
       const x = d.s.find((y) => y.t === "sashie"), [, kata, e] = /^data:image\/(\w+);base64,(.*)$/.exec(x.e), na1 = `yatate-zu${++en}.${kata === "png" ? "png" : "jpg"}`;
       tsukau.add("sashie");
-      out.push("\\yatatezu{" + na1 + "}{%", ...e.match(/.{1,76}/g).map((l) => l + "%"), "}", "\\begin{figure}[ht]", "\\centering", `\\includegraphics[width=${Math.min(0.95, Math.max(0.2, (x.g * x.w) / x.h / 20)).toFixed(2)}\\linewidth,height=.8\\textheight,keepaspectratio]{${na1}}`,
+      out.push("\\yatatezu{" + na1 + "}{%", ...e.match(/.{1,76}/g).map((l) => l + "%"), "}", `\\begin{figure}[${oku}]`, "\\centering", `\\includegraphics[width=${Math.min(0.95, Math.max(0.2, (x.g * x.w) / x.h / 20)).toFixed(2)}\\linewidth,height=.8\\textheight,keepaspectratio]{${na1}}`,
         `\\caption{${nigasu(d.y || "")}}${d.i ? `\\label{${d.i}}` : ""}`, "\\end{figure}", "");
       return;
     }
@@ -105,8 +107,8 @@ export function texni(g) {
       const { x, a } = d.s.find((y) => y.t === "hyou"), n = x[0].length;
       // 長い升は折り返す。全角四十字ほどの行を、列の一番長い升で分ける
       const nagai = x[0].map((_, i) => Math.max(...x.map((r) => chuuBun(r[i]).m.length), 1)), kei = nagai.reduce((p, q) => p + q, 0);
-      const retsu = kei + 2 * n > 38 ? nagai.map((k) => `p{${Math.max(0.05, (k / kei) * (0.94 - 0.025 * n)).toFixed(3)}\\linewidth}`).join("") : "l".repeat(n);
-      out.push("\\begin{table}[ht]", "\\centering", `\\caption{${nigasu(d.y || "")}}${d.i ? `\\label{${d.i}}` : ""}`, `\\begin{tabular}{${retsu}}`, "\\hline",
+      const retsu = kei + 2 * n > 38 / D ? nagai.map((k) => `p{${Math.max(0.05, (k / kei) * (0.94 - 0.025 * n)).toFixed(3)}\\linewidth}`).join("") : "l".repeat(n);
+      out.push(`\\begin{table}[${oku}]`, "\\centering", `\\caption{${nigasu(d.y || "")}}${d.i ? `\\label{${d.i}}` : ""}`, `\\begin{tabular}{${retsu}}`, "\\hline",
         ...x.map((r, k) => r.map((c) => bun(chuuBun(c), na, g.han.rubi === "sou", tsukau)).join(" & ") + " \\\\" + (a && !k && x.length > 1 ? " \\hline" : "")), "\\hline", "\\end{tabular}", "\\end{table}", "");
       return;
     }
@@ -121,7 +123,7 @@ export function texni(g) {
   const rui = Object.keys(RUI).filter((r) => RUI[r].kazu && g.dan.some((d) => d.r === r)), hajime = rui[0];
   const kankyou = (na) => g.dan.some((d) => d.s.some((x) => (x.t === "shiki" ? [x] : x.t === "chuu" ? chuuBun(x.y).s.filter((y) => y.t === "shiki") : x.t === "hyou" ? x.x.flat().flatMap((c) => chuuBun(c).s.filter((y) => y.t === "shiki")) : []).some((y) => y.x.includes(`\\begin{${na}}`))));
   return ["% 矢立の書き出し。lualatex で組む（番號と參照が落ち着くまで二度）",
-    "\\documentclass{ltjsarticle}", `\\usepackage{amsmath,amssymb,amsthm${kankyou("CD") ? ",amscd" : ""}}`, ...(kankyou("tikzcd") ? ["\\usepackage{tikz-cd}"] : []),
+    `\\documentclass${D === 2 ? "[twocolumn]" : ""}{ltjsarticle}`, ...(multi ? ["\\usepackage{multicol,float}"] : []), `\\usepackage{amsmath,amssymb,amsthm${kankyou("CD") ? ",amscd" : ""}}`, ...(kankyou("tikzcd") ? ["\\usepackage{tikz-cd}"] : []),
     ...Object.entries(MACRO).filter(([k]) => tsukau.has(k)).map(([, v]) => v),
     "\\setlength{\\parindent}{0pt}", "\\theoremstyle{definition}",
     ...rui.map((r) => (r === hajime ? `\\newtheorem{${r}}{${RUI[r].na}}` : `\\newtheorem{${r}}[${hajime}]{${RUI[r].na}}`)),
@@ -131,5 +133,5 @@ export function texni(g) {
       "\\makeatletter\\renewcommand{\\p@subsection}{\\ifnum\\value{section}>0 \\thesection\\fi}\\renewcommand{\\p@subsubsection}{\\p@subsection\\ifnum\\value{subsection}>0 \\thesubsection\\fi}\\makeatother"]
       : ["\\setcounter{secnumdepth}{0}"]),
     ...(g.dai ? [`\\title{${nigasu(g.dai)}}`, `\\author{${nigasu(g.saku)}}`, "\\date{}"] : []),
-    "\\begin{document}", ...(g.dai ? ["\\maketitle"] : []), ...(g.han.mokuji === "aru" && g.dan.some((d) => d.h && d.m) ? ["\\tableofcontents", "\\clearpage"] : []), "", ...out, ...(tsukau.has("sakuin") ? ["\\printindex"] : []), "\\end{document}", ""].join("\n");
+    "\\begin{document}", ...(g.dai ? ["\\maketitle"] : []), ...(g.han.mokuji === "aru" && g.dan.some((d) => d.h && d.m) ? ["\\tableofcontents", "\\clearpage"] : []), ...(multi ? ["\\begin{multicols}{3}"] : []), "", ...out, ...(multi ? ["\\end{multicols}"] : []), ...(tsukau.has("sakuin") ? ["\\printindex"] : []), "\\end{document}", ""].join("\n");
 }

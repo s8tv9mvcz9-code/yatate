@@ -43,7 +43,7 @@ const NA = {
   taisai: { hira: "洋綴ぢ", wasou: "和裝（袋綴ぢ）" }, kyoukaku: { sohen: "雙邊", tanpen: "單邊", nashi: "無し" }, shiki: { wa: "和の記法", kaeri: "返り點" }, gyobi: { sou: "雙魚尾", tan: "單魚尾", nashi: "無し" },
   midashi: { nashi: "無し", ban: "章・節・項" }, mokuji: { nashi: "無し", aru: "付ける" },
 };
-const SUU = { jizume: [14, 17, 20, 23, 25, 30, 40], gyou: [7, 8, 9, 10, 11, 12, 14, 16, 18, 20], ji: [16, 18, 20, 22, 26, 32] };
+const SUU = { dangumi: [1, 2, 3], jizume: [14, 17, 20, 23, 25, 30, 40], gyou: [7, 8, 9, 10, 11, 12, 14, 16, 18, 20], ji: [16, 18, 20, 22, 26, 32] };
 
 let g = K.atarashii();                  // 今の原稿
 let id = null, rev = 0;                 // 棚の番號と版
@@ -540,7 +540,7 @@ function hanmen() {
 }
 for (const r of document.querySelectorAll("[data-han]")) {
   const na = r.dataset.han;
-  for (const [v, t] of SUU[na] ? SUU[na].map((n) => [n, kansuu(n)]) : Object.entries(NA[na])) {
+  for (const [v, t] of SUU[na] ? SUU[na].map((n) => [n, kansuu(n) + (na === "dangumi" ? "段" : "")]) : Object.entries(NA[na])) {
     const b = el("button", "", t);
     b.type = "button";
     b.dataset.na = na; b.dataset.ne = v;

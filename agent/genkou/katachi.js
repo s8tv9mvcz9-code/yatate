@@ -37,7 +37,7 @@ export const KAERI = ["レ", "一", "二", "三", "四", "上", "中", "下", "�
 
 /** 版面の既定 — 半丁十行二十字・界線は朱 */
 export const HANMEN = { jizume: 20, gyou: 10, kei: "gyou", keiro: "shu", rubi: "eranda", kyoukaku: "sohen", taisai: "hira", ji: 22,
-  yoshi: "a5", hashira: "dai", chou: "aru", tobira: "nashi", gyobi: "sou", shiki: "wa", midashi: "nashi", mokuji: "nashi" };
+  yoshi: "a5", hashira: "dai", chou: "aru", tobira: "nashi", gyobi: "sou", shiki: "wa", midashi: "nashi", mokuji: "nashi", dangumi: 1 };
 const ERABU = {
   kei: ["nashi", "gyou", "masu"], keiro: ["sumi", "shu", "ai"], rubi: ["nashi", "eranda", "sou"],
   kyoukaku: ["nashi", "tanpen", "sohen"], taisai: ["hira", "wasou"],
@@ -264,6 +264,7 @@ export function kiyomeru(o) {
   const suu = (x, a, b, z) => (Number.isFinite(+x) && x !== null && x !== "" ? Math.min(b, Math.max(a, Math.round(+x))) : z);
   g.han.jizume = suu(han.jizume, 5, 60, HANMEN.jizume);
   g.han.gyou = suu(han.gyou, 3, 30, HANMEN.gyou);
+  g.han.dangumi = suu(han.dangumi, 1, 3, HANMEN.dangumi);
   g.han.ji = suu(han.ji, 14, 48, HANMEN.ji);
   const ds = Array.isArray(o && o.dan) ? o.dan : [];
   // 推敲で「殘す」と決めた直し

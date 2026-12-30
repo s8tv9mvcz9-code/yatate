@@ -120,6 +120,17 @@ assert.equal(K.kiyomeru(null).dan.length, 1);
   assert.deepEqual(w([1, { n: 1, k: true }], 5), [[[0, 0, 1]], [], [[1, 0, 1]]]);    // 改丁は次の丁の表から
   assert.deepEqual(w([{ n: 1, k: true }], 5), [[[0, 0, 1]]]);                         // 初めの改丁で白紙を出さない
   assert.deepEqual(w([5, 5, { n: 1, k: true }], 5).length, 3);
+  // 段組 — 段を積んで一頁。改丁は次の丁の表の、上の段から。終りの頁の空いた段は白い儘殘す
+  const wd = (ns, gyou, D) => wariate(ns.map((n) => (typeof n === "number" ? { n } : n)), gyou, D).map((m) => m.map((x) => [x.p, x.a, x.b]));
+  assert.deepEqual(wd([12], 5, 2), [[[0, 0, 5]], [[0, 5, 10]], [[0, 10, 12]], []]);
+  assert.deepEqual(wd([1, { n: 1, k: true }], 5, 2), [[[0, 0, 1]], [], [], [], [[1, 0, 1]], []]);
+  assert.deepEqual(wd([10, { n: 1, k: true }], 5, 2).map((m) => m.length), [1, 1, 0, 0, 1, 0]);
+  assert.deepEqual(wd([4, { n: 1, h: true }, 3], 5, 3), [[[0, 0, 4]], [[1, 0, 1], [2, 0, 3]], []]);
+  for (const yoshi of Object.keys(YOSHI)) for (const taisai of ["hira", "wasou"]) for (const dangumi of [2, 3]) {
+    const s = sunpou({ yoshi, jizume: 20, gyou: 14, taisai, dangumi }), take = dangumi * (s.ji * 20.62 + 6) + (dangumi - 1) * 2 * s.ji;
+    assert.ok((take * 25.4) / 96 <= s.h - s.ten - s.chi + 0.01, `${yoshi} ${taisai} ${dangumi}段 が餘白へはみ出す`);
+  }
+  assert.deepEqual([K.kiyomeru({ han: { dangumi: "2" } }), K.kiyomeru({ han: { dangumi: 9 } }), K.kiyomeru({})].map((x) => x.han.dangumi), [2, 3, 1]);
   for (const yoshi of Object.keys(YOSHI)) for (const [jizume, gyou] of [[20, 10], [40, 18], [5, 3], [60, 30]]) {
     const s = sunpou({ yoshi, jizume, gyou }), mm = 96 / 25.4;
     assert.ok(s.okuri * gyou <= (s.w - 2 * s.soba) * mm + 0.01 && s.ji * (jizume + 0.62) + 6 <= (s.h - s.ten - s.chi) * mm + 0.01, `${yoshi} ${jizume}×${gyou} が餘白へはみ出す`);
