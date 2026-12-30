@@ -46,7 +46,7 @@ export function sunpou(han) {
 }
 
 /**
- * 段の數を替へた所の字詰。紙の丈は版面の段組で決まるので、其れを D 段に割り直して、收まる字の數と段の間（px）を出す。
+ * 段の數を替へた所の字詰。紙の丈は版面の段組で決まるので、其れを D 段に割り直して、收まる字の數と段の間（px）を出す。一段に割り直した時の餘りは amari。
  * 版面の儘の段の數なら、字詰も其の儘。
  */
 export function danKata(han, D) {
@@ -54,7 +54,8 @@ export function danKata(han, D) {
   if (D === D0) return { jizume: han.jizume, kan: DANKAN * ji };
   const T = D0 * (hashi + han.jizume * ji) + (D0 - 1) * DANKAN * ji;
   const jizume = Math.max(4, Math.floor(((T - (D - 1) * DANKAN * ji) / D - hashi) / ji + 1e-6));
-  return { jizume, kan: D > 1 ? (T - D * (hashi + jizume * ji)) / (D - 1) : 0 };
+  const nokori = T - D * (hashi + jizume * ji);
+  return { jizume, kan: D > 1 ? nokori / (D - 1) : 0, amari: D > 1 ? 0 : nokori };
 }
 
 /** 行の物を gyou 行の段に、D 段まで流す。nakaba は頁の途中から始まる組か。{ dan: 段の竝び, nokori: 入らなかつた物 } */
@@ -214,11 +215,12 @@ function hanshin(g, chou, kansuu) {
 const menRetsu = (wari, irete, g, s) => wari.map((men) => {
   const D0 = g.han.dangumi || 1, shiro = !men.length && g.han.taisai !== "wasou";
   const es = (men.length ? men : [{ D: D0, gyou: g.han.gyou, dan: Array(D0).fill([]) }]).map((k) => {
-    const { jizume, kan } = danKata(g.han, k.D), hans = k.dan.map((xs) => {
+    const { jizume, kan, amari } = danKata(g.han, k.D), hans = k.dan.map((xs) => {
       const h = el("han");
       h.append(...irete(xs));
       if (k.gyou !== g.han.gyou) h.style.setProperty("--gyou", String(k.gyou));
       if (jizume !== g.han.jizume) h.style.setProperty("--jizume", String(jizume));
+      if (amari) h.style.paddingInlineEnd = `calc(var(--ji) * ${BURASAGE} + ${amari.toFixed(2)}px)`;      // 隣の組と、地の線を揃へる
       if (!shiro) h.append(kei({ ...g.han, gyou: k.gyou, jizume }, s));
       return h;
     });

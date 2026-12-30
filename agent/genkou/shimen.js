@@ -311,11 +311,12 @@ export class Shimen {
   /** 定理の番號・參照の名・別行の式を、描いた要素に書く。變はつた所だけ */
   _banme() {
     const b = banme(this.dan, { midashi: this.midashiBan }), ps = this.el.children, Ds = danSuu(this.dan.map((d) => ({ dk: d.dk })), this.dangumi);     // 段を拔く見出しは、紙の上では廻りと同じ長さに置く
+    const danJi = (D) => (D === this.dangumi ? this.jizume : this.danJizume[D] || this.jizume), naga = Math.max(...Ds.map(danJi));      // 紙は一番長い行に合はせてある
     let i = 0, cn = 0;
     this.view.state.doc.forEach((n) => {
-      const D = Ds[i], jizume = D === this.dangumi ? this.jizume : this.danJizume[D] || this.jizume, p = ps[i], x = b.dan[i++];
+      const jizume = danJi(Ds[i]), p = ps[i], x = b.dan[i++];
       if (!p) return;
-      if (jizume !== this.jizume) p.style.setProperty("--jizume", String(jizume)); else p.style.removeProperty("--jizume");
+      if (jizume !== naga) p.style.setProperty("--jizume", String(jizume)); else p.style.removeProperty("--jizume");
       const betsu = n.childCount === 1 && n.firstChild.type.name === "shiki";
       oku(p, "data-mei", x.mei);
       oku(p, "data-ban", x.ban);

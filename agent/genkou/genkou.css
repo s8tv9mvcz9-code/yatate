@@ -283,9 +283,9 @@ body.garasu #obi { max-block-size: none; }   /* 紙が低くなると帶の列�
 #suri .kumi .han { outline: none !important; }
 #suri .kumi .han::after { content: none; position: absolute; inset: -2px 0 -2px calc(var(--ji) * .05); pointer-events: none; border: 0 solid var(--keiro); border-top-width: 1px; border-bottom-width: 1px; border-left-width: .5pt; }
 body:is([data-kei="gyou"], [data-kei="masu"]) #suri .kumi .han::after { content: ""; }
-#suri .kumi > :is(.migihashi.han, .migihashi > .han)::after { right: -2px; border-right-width: 1px; }
-#suri .kumi > :is(.hidarihashi.han, .hidarihashi > .han)::after { left: -2px; border-left-width: 1px; }
-#suri .kyou .kumi .han::after { border-width: 0 0 0 .5pt; } #suri .kyou .kumi > :is(.hidarihashi.han, .hidarihashi > .han)::after { border-width: 0; }
+#suri .kumi :is(.migihashi.han, .migihashi > .han)::after { right: -2px; border-right-width: 1px; }
+#suri .kumi :is(.hidarihashi.han, .hidarihashi > .han)::after { left: -2px; border-left-width: 1px; }
+#suri .kyou .kumi .han::after { border-width: 0 0 0 .5pt; } #suri .kyou .kumi :is(.hidarihashi.han, .hidarihashi > .han)::after { border-width: 0; }
 #suri .kei { position: absolute; inset: 0; pointer-events: none; }
 #suri .kei i { position: absolute; display: block; }
 #suri .kei .tate { top: 0; bottom: 0; border-left: .5pt solid var(--keiro); }

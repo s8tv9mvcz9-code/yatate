@@ -182,11 +182,12 @@ SURI = r"""
     if (kan < 2 * ji - 0.5) bad.push(`段の間が狹い ${kan.toFixed(1)}`);
     hs.forEach((b, i) => { if (i && (Math.abs(b.right - hs[0].right) > 1 || Math.abs(b.top - hs[i - 1].bottom - kan) > 1.5)) bad.push(`段の積み方 ${i + 1}段目 ${(b.top - hs[i - 1].bottom).toFixed(1)}`); });
   } else if (su.querySelector(".dangumi")) bad.push("一段なのに段組の枠が在る");
-  // 一頁の中の、段の數の違ふ組 — 右から左へ隙間無く竝び、天を揃へ、丈は一字と違はず、合はせて一頁の行數になる
+  // 一頁の中の、段の數の違ふ組 — 右から左へ隙間無く竝び、天を揃へ、丈も揃ひ、兩端に枠の線が在つて、合はせて一頁の行數になる
   for (const k of su.querySelectorAll(".kumi")) {
     const es = [...k.children], bs = es.map((e) => e.getBoundingClientRect()), s = k.getBoundingClientRect().width / k.offsetWidth, ji = parseFloat(su.style.getPropertyValue("--ji")) * s;
     if (es.length < 2) bad.push("組が一つだけの枠");
-    bs.forEach((b, i) => { if (i && (Math.abs(b.right - bs[i - 1].left) > 1 || Math.abs(b.top - bs[0].top) > 1)) bad.push(`組の竝び ${i + 1}`); if (Math.abs(b.height - bs[0].height) > ji + 1) bad.push(`組の丈 ${b.height.toFixed(1)}／${bs[0].height.toFixed(1)}`); });
+    bs.forEach((b, i) => { if (i && (Math.abs(b.right - bs[i - 1].left) > 1 || Math.abs(b.top - bs[0].top) > 1)) bad.push(`組の竝び ${i + 1}`); if (Math.abs(b.height - bs[0].height) > 1.5) bad.push(`組の丈 ${b.height.toFixed(1)}／${bs[0].height.toFixed(1)}`); });
+    if (!k.closest(".kyou") && ["gyou", "masu"].includes(G.g.han.kei)) for (const [e, w] of [[es[0], "Right"], [es.at(-1), "Left"]]) for (const h of e.matches(".han") ? [e] : e.children) if (getComputedStyle(h, "::after")[`border${w}Width`] !== "1px") bad.push("端の枠の線が無い " + w + getComputedStyle(h, "::after")[`border${w}Width`]);
     const n = es.reduce((n, e) => n + +(e.matches(".han") ? e : e.firstElementChild).style.getPropertyValue("--gyou"), 0);
     if (n !== gyou) bad.push(`組の行を合はせて ${n}（${gyou}の筈）`);
   }
