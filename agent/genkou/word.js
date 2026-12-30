@@ -88,7 +88,7 @@ function bun(d, q) {
 }
 
 // ── 版面 ──
-const YOSHI = { a4yoko: [16838, 11906], a4: [11906, 16838], b5: [10319, 14571], a5: [8391, 11906], b6: [7257, 10319] };   // 二十分の一ポイント
+export const YOSHI = { a4yoko: [16838, 11906], a4: [11906, 16838], b5: [10319, 14571], a5: [8391, 11906], b6: [7257, 10319] };   // 二十分の一ポイント
 const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
 const ATAMA = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";

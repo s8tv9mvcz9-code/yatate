@@ -11,7 +11,7 @@ from pathlib import Path
 R, D, KOKO = Path(sys.argv[1]), Path(sys.argv[2]), Path(__file__).parent
 shutil.rmtree(D, ignore_errors=True); (D / "oss").mkdir(parents=True)
 G, W = R / "agent/genkou", R / "web/dist"
-for n in "genkou.js shimen.js katachi.js aozora.js kumi.js fudegami.js suikou.js koe.js teiri.js shiki.js wa.js shikikami.js tex.js word.js yure.js yomiword.js ato.js genkou.css index.html oss/prosemirror.js oss/temml.js oss/LICENSES.txt".split(): shutil.copyfile(G / n, D / n)
+for n in "genkou.js shimen.js katachi.js aozora.js kumi.js fudegami.js suikou.js koe.js teiri.js shiki.js wa.js shikikami.js tex.js word.js yure.js yomiword.js ato.js odt.js yomiodt.js genkou.css index.html oss/prosemirror.js oss/temml.js oss/LICENSES.txt".split(): shutil.copyfile(G / n, D / n)
 for n in "core.js fude.js kami.js kenban.js ran.js fude.css kami.css yatate.wasm".split(): shutil.copyfile(W / n, D / n)
 for n in ("oku.js", "soudan.js"): shutil.copyfile(KOKO / n, D / n)
 font = Path.home() / "yatate-fonts/I.Ming-8.10.ttf"
@@ -38,6 +38,7 @@ sub("index.html", [
     <p class="note">答へるのは Claude で、本人の Claude の枠を使ふ。初めに一度、許しを訊かれる。送るのは、問ひと、此處での前のやり取りと、「選んだ所を添へる」で添へた文だけ。やり取りは頁を閉ぢると消える。</p>
   </section>
   <section data-na="hanmen" hidden>'''),
+    ('>ODF（.odt）で出す<', '>ODF（.odt.zip。末の .zip を取る）で出す<'),
     ('<button type="button" data-dasu="sunao">本文だけ出す</button>', '<button type="button" data-dasu="sunao">本文だけ出す</button><button type="button" id="utsusu">本文を寫す</button>'),
     ("出した物は此の端末に置かれ、何處へも送らない。", "出した物は此の端末に置く。「寫す」は、他所の欄へ貼る爲に本文を覺えさせる。"),
     ('id="suru">刷る・PDF</button>', 'id="suru">刷る頁を出す</button>'),
@@ -95,11 +96,11 @@ async function dasu(na, bun) {
   catch (e) { shiraseru(e.message); }
 }'''),
     ('''  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([bun], { type: k === "word" ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "text/plain;charset=utf-8" }));
-  a.download = (g.dai || "無題").replace(/[\\\\/:*?"<>|\\s]+/g, "_") + (k === "word" ? ".docx" : k === "tex" ? ".tex" : ".txt");
+  a.href = URL.createObjectURL(new Blob([bun], { type: k === "odt" ? "application/vnd.oasis.opendocument.text" : k === "word" ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "text/plain;charset=utf-8" }));
+  a.download = (g.dai || "無題").replace(/[\\\\/:*?"<>|\\s]+/g, "_") + (k === "odt" ? ".odt" : k === "word" ? ".docx" : k === "tex" ? ".tex" : ".txt");
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-};''', '''  dasu((g.dai || "無題") + (k === "word" ? ".docx" : k === "tex" ? ".tex.txt" : ".txt"), bun);   // artifact は .tex を出させない
+};''', '''  dasu((g.dai || "無題") + (k === "odt" ? ".odt.zip" : k === "word" ? ".docx" : k === "tex" ? ".tex.txt" : ".txt"), bun);   // artifact は .tex と .odt を出させない
 };
 $("utsusu").onclick = async () => {
   const bun = honbun().slice(0, -1);

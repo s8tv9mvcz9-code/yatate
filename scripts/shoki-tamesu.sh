@@ -22,7 +22,8 @@ T=$(curl -fsS -o "$HOME/yatate.wasm" -w '%{content_type}' "$U/ime/yatate.wasm")
 [[ "$T" == application/wasm ]] && python3 -c 'import sys; sys.exit(open(sys.argv[1], "rb").read(4) != b"\0asm")' "$HOME/yatate.wasm" \
   || { echo "✗ /ime/ の wasm が出ない（$T）"; exit 1; }
 tool() { curl -fsS -H 'Content-Type: application/json' -d "$1" "$U/tool"; }
-tool '{"name":"henkan","arguments":{"yomi":"けふはよきてんきなり"}}' | tee "$HOME/henkan.json" | head -c 300; echo
+tool '{"name":"henkan","arguments":{"yomi":"けふはよきてんきなり"}}' > "$HOME/henkan.json"   # tee を head へ流すと、head が先に閉ぢた時に落ちる
+head -c 300 "$HOME/henkan.json"; echo
 grep -q '天氣' "$HOME/henkan.json" || { echo "✗ 変換が答へない"; cat "$LOG"; exit 1; }
 # 頁は一度ファイルへ取る。grep -q へ直に流すと、先に見つけて閉ぢた時に curl が書けずに倒れ、pipefail で落ちる
 curl -fsS -o "$HOME/fude.html" "$U/fudezukue" && grep -q '<html' "$HOME/fude.html" || { echo "✗ 文机が開かない"; cat "$LOG"; exit 1; }
