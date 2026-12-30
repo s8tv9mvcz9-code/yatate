@@ -2324,7 +2324,7 @@ pub(crate) fn respell(mut w: Word, hist: &str, modern: &str, before_u: bool) -> 
                 || (before_u
                     && to_modern(&format!("{tail}う"), j == 0).contains(&format!("{t}う")));
             let head_ok = if mid_kana {
-                head == rk
+                head == rk || o_go(k, &head, rk)
             } else {
                 // 漢字の読みの尻の -m の「む」は撥音へ畳む（感 かむ｜じる → かん｜じる）
                 let head_n = match head.strip_suffix('む') {
@@ -2383,6 +2383,30 @@ fn fu_o_ok(surface: &str, hist: &str, modern: &str) -> bool {
     };
     au(&["倒"], &["たお", "だお"], &["たふ", "だふ"])
         && au(&["仰", "扇", "煽"], &["あお"], &["あふ"])
+}
+
+/// お・ご の附く語（お喋り・お嬢さん）の、漢字の讀みまでの綴り `head` が、現代の讀み `rk` の正しい綴りか。`k` は表記の、
+/// 尻の假名を除いた所。
+///
+/// 漢字は字音の決まりにちやうど適ふ綴り（お嬢 おぢやう）で引く。字音でない讀み（喋 しやべ）は、小書きの違ひだけを許す。
+fn o_go(k: &[char], head: &str, rk: &str) -> bool {
+    let [o @ ('お' | 'ご'), kanji @ ..] = k else {
+        return false;
+    };
+    if kanji.is_empty() || !kanji.iter().all(|&c| is_kanji_ji(c)) || !crate::naoshi::iru("おご") {
+        return false;
+    }
+    let kanji: String = kanji.iter().collect();
+    match (head.strip_prefix(*o), rk.strip_prefix(*o)) {
+        (Some(h), Some(m)) if !h.is_empty() => {
+            to_modern(h, true).iter().any(|x| x == m)
+                && (jion::fit(&kanji, h)
+                    || narabi(h) == narabi(m)
+                        && jion::judge(&kanji, &narabi(h)) != jion::Judge::Misfit
+                        && jion::tsuzuri(&kanji, m).is_empty())
+        }
+        _ => false,
+    }
 }
 
 /// 途中に送り假名を持つ語（折り返す・舞い上がる・使い方）を、歷史的假名遣ひの綴り `hist` で立てる（折り返す・舞ひ上がる・使ひ方）。
@@ -2453,9 +2477,9 @@ fn tochuu_okuri_at(sc: &[char], a: usize, p: usize, hist: &str, modern: &str) ->
             .chars()
             .collect();
         let sagasu = |h: &str| {
-            // 送りに見えない書き誤り: 入る を「ひる」、歸る・返る を「かえ」
+            // 送りに見えない書き誤り: 入る を「ひる」（はひる は正しい）、歸る・返る を「かえ」
             let ari = |v: &[char]| part_k.iter().any(|c| v.contains(c));
-            if ari(&['入']) && h.contains('ひ') && !m.contains('ひ')
+            if ari(&['入']) && h.replacen("はひ", "", 1).contains('ひ') && !m.contains('ひ')
                 || ari(&['歸', '返']) && h.contains("かえ")
             {
                 return None;
@@ -2486,7 +2510,7 @@ fn tochuu_okuri_at(sc: &[char], a: usize, p: usize, hist: &str, modern: &str) ->
             // 突つ込む・引つ越す の頭と、假名で始まる語（ひつくり返す・あつといふ間に）の頭。大書きの促音と いふ の外は
             // 現代の綴りと同じ物だけ
             .or_else(|| {
-                let naosu = |s: &str| s.replace('っ', "つ").replace("という", "といふ");
+                let naosu = |s: &str| narabi(s).replace("という", "といふ");
                 // 書き分けの在る假名は、漢字の動詞が其の綴りで引ける時（まはる → 回る・ついた → 付いた。ひ は なひ・ひる と紛れるので除く）か、追つ・押つ の頭だけ
                 let hikeru = || {
                     !h.contains('ひ')
@@ -2517,6 +2541,16 @@ fn tochuu_okuri_at(sc: &[char], a: usize, p: usize, hist: &str, modern: &str) ->
                 aru.then(|| part.iter().collect())
             })
             .or_else(|| (h == m && !magiru(h)).then(|| part.iter().collect()))
+            // 手っ｜取り早い の樣に、後の片にも途中の送り假名が在る物。片は短くなるので必ず終はる。書き分けの在る假名は、
+            // 二度割ると誤り（追ひ｜まわ｜そ・お｜こへ｜かけ）も通るので、は・ほ（まはされ・なほれる）と尻の「い」の外は許さない
+            .or_else(|| {
+                let naka = h.strip_suffix('い').unwrap_or(h);
+                (part.len() < sc.len()
+                    && part.first().is_some_and(|&c| is_kanji_ji(c))
+                    && !naka.contains(|c| "いえおうわゐゑをひふへじず".contains(c)))
+                .then(|| tochuu_okuri(part, h, m))
+                .flatten()
+            })
     };
     let fuku = |v: Vec<String>, m: &str| v.iter().any(|x| x == m);
     hist.char_indices().skip(1).find_map(|(j, _)| {
@@ -3914,6 +3948,35 @@ mod tests {
     use super::*;
 
     /// ルビが現代の綴り（えん・ぼう）で振つてゐる一字の漢語も、規則に適ふ綴りで出て、現代の綴りでは出ない。
+    #[test]
+    fn 途中に假名の在る語が大書きの拗音でも出る() {
+        let deru = |y: &str, s: &str| {
+            prefix_matches(y)
+                .iter()
+                .any(|(n, w)| *n == y.len() && w.surface == s)
+        };
+        for (y, s) in [
+            ("おしやべり", "お喋り"),
+            ("おちやづけ", "お茶漬け"),
+            ("おぢやうさん", "お嬢さん"),
+            ("どしやぶり", "どしや降り"),
+            ("ひよろながい", "ひよろ長い"),
+            ("はひりこむ", "入り込む"),
+            ("てつとりばやい", "手つ取り早い"),
+            ("ふりまはされる", "振り回される"),
+        ] {
+            assert!(deru(y, s), "{y} で {s} が出ない");
+        }
+        // 誤つた綴りは通さない
+        for (y, s) in [
+            ("おじようさん", "お嬢さん"),
+            ("おひまわそ", "追ひまわそ"),
+            ("ひりこむ", "入り込む"),
+        ] {
+            assert!(!deru(y, s), "{y} で {s} が出た");
+        }
+    }
+
     #[test]
     fn 一字の漢語は規則の綴りで出る() {
         for (yomi, gendai, ji) in [

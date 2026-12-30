@@ -11,7 +11,7 @@
 //! - **一番目**: 何もせずに当たる
 //! - **選べば届く**: いまの区切りのまゝ、文節の候補を選び直せば当たる（要る候補がいちばん奥で何番目か）
 //! - **区切りを直せば届く**: 文節を伸び縮みさせて、候補を選べば当たる
-//! - **届かない**: どう区切つても候補に無い。足りない所（読み → 形）を `--dasu` へ書く
+//! - **届かない**: どう区切つても候補に無い。足りない所（読み → 形）を `--dasu` へ書く（區切りの外れは、今の區切りを書く）
 use std::collections::HashMap;
 use yatate_core::{
     bunsetsu::{self, Bunsetsu},
@@ -185,6 +185,21 @@ fn hakaru(
 
 fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // 研究用: `--tei 名=値,…` で定數を差し替へる
+    #[cfg(feature = "kenkyu")]
+    if let Some(i) = args.iter().position(|a| a == "--tei") {
+        let tei = args[i + 1]
+            .split(',')
+            .map(|x| x.split_once('=').expect("名=値"))
+            .map(|(k, v)| (k.to_string(), v.parse().expect("數")))
+            .collect();
+        args.drain(i..i + 2);
+        yatate_core::naoshi::install(yatate_core::naoshi::Naoshi {
+            tei,
+            ..Default::default()
+        })
+        .unwrap();
+    }
     let dasu = args.iter().position(|a| a == "--dasu").map(|i| {
         let p = args[i + 1].clone();
         args.drain(i..i + 2);
@@ -241,7 +256,15 @@ fn main() {
                 Kekka::Ichiban => c[0] += 1,
                 Kekka::Erabeba(r) if *r <= 5 => c[1] += 1,
                 Kekka::Erabeba(_) => c[2] += 1,
-                Kekka::Kugiri => c[3] += 1,
+                Kekka::Kugiri => {
+                    c[3] += 1;
+                    // 今の區切り（讀み:形）も書く。直すのは切り方なので、足りない語は無い
+                    let k: Vec<String> = bunsetsu::segment(y)
+                        .iter()
+                        .map(|b| format!("{}:{}", b.yomi, b.surface()))
+                        .collect();
+                    nashi += &format!("{name}\t{}\t區切り\t{}\t{y}\t{w}\n", i + 1, k.join("｜"));
+                }
                 Kekka::Nashi(t) => {
                     c[4] += 1;
                     for (a, b) in t {
