@@ -222,7 +222,8 @@ UKI = r"""(dan) => {
   const miru = G.g.dan.map((d, i) => (d.nu ? i + (d.h ? "見出し" : "") : "")).filter(Boolean).join();
   if (miru !== [1, 4, ds.length - 1].join()) o.push("釦の效き " + miru);
   const ps = document.getElementById("kami").children, take = (i) => ps[i].getBoundingClientRect().height;
-  if (!(take(1) > take(0) * 1.5 && take(4) > take(0) * 1.5)) o.push("紙の丈 " + [0, 1, 4].map(take));
+  if (new Set([0, 1, 4].map(take)).size !== 1) o.push("紙の上では、廻りの段と同じ丈の筈 " + [0, 1, 4].map(take));
+  if ([1, 4, ds.length - 1].some((p) => ps[p].dataset.shirushi !== "段拔")) o.push("段拔きの印");
   return o;
 }"""
 
@@ -514,6 +515,13 @@ KATACHI = r"""() => {
 }"""
 
 # 枠の無い行列と、斜めの矢の圖式（tikzcd）。圖も字も自分の枠と紙から出ない
+KAIHOU = [
+    r"句と股を各自乘し、幷せて開方すれば弦を得る。",
+    r"［＃数式「ハ=\sqrt{イ^2+ロ^2}」］",
+    r"文の中の［＃数式「\sqrt{イ}+ロ」］と［＃数式「\sqrt[3]{イ+ロ}」］。",
+    r"［＃数式「\int ヘ(イ)\,dイ=ト(イ)+ハ」］",
+    r"［＃数式「\frac{1}{\sqrt{イ_ヌ}}」］",
+]
 YAZU = [
     r"別行の枠の無い行列と、文の中の［＃数式「\begin{matrix}イ&ロ\end{matrix}」］。",
     r"［＃数式「リ=\begin{matrix}イ_{11}&\cdots&イ_{1ル}\\\vdots&\ddots&\vdots\\イ_{ヲ1}&\cdots&イ_{ヲル}\end{matrix}+ヌ」］",
@@ -963,6 +971,14 @@ def tamesu(page, base, kind, tag, out, bad):
             page.wait_for_timeout(150)
             toru(page, out / f"{tag}-g11-wa-suru.png")
     page.evaluate("() => { Object.assign(window.genkou.g.han, { jizume: 20, gyou: 10 }); window.genkou.shitami(false); }")
+
+    # 返り點の組みの、根號と積分
+    page.evaluate("(gs) => { const G = window.genkou; Object.assign(G.g.han, { shiki: 'kaeri' }); G.kaeru(gs.map((x) => G.yomuDan(x)), { p: 0, o: 0 }); }", KAIHOU)
+    page.wait_for_timeout(150)
+    bad += [f"{tag} 返り點の根號: {b}" for b in page.evaluate(HAKARU)["bad"] + page.evaluate("() => { const k = document.getElementById('kami'), m = k.querySelector('.mama'); return m ? ['組めない式 ' + m.title] : k.querySelectorAll('.sj[data-k]').length < 8 ? ['返り點が足りない'] : []; }")]
+    page.evaluate("() => { document.getElementById('tsukue').scrollLeft = 0; getSelection().removeAllRanges(); }")
+    toru(page, out / f"{tag}-g15-kaihou.png")
+    page.evaluate("() => { Object.assign(window.genkou.g.han, { shiki: 'wa' }); }")
 
     # 枠の無い行列と斜めの矢
     page.evaluate(NOSERU, YAZU)

@@ -12,6 +12,8 @@ export { temml };
 /** 組めない譯を持つ誤り */
 export class Kumenai extends Error {}
 const dame = (x) => { throw new Kumenai(x); };
+/** 漢文での書き方を示す本が見附からない物。手前で決めずに斷る */
+const mitenkyo = (x) => dame(x + "（返り點での書き方の典據が無い）");
 
 // ── 記法の表 ── 當てる字は未だ試みの案なので、替へる時は此處だけを直す
 /** 關係。v は動詞（後ろの目的語を讀んでから返る）。二字なら前の字が後ろの字に返る（不等）。ato は目的語の後に添へる字 */
@@ -28,6 +30,10 @@ export const KAGEN = { "+": "加", "-": "減" };
 export const JOUJO = { "\\cdot": "乘", "\\times": "乘", "*": "乘", "\\div": "除以", "/": "除以", "\\circ": "後" };
 /** 後ろに付く名（ヘ之核） */
 export const ATONA = { "\\ker": "核", ker: "核", im: "像", Im: "像", coker: "餘核", Coker: "餘核" };
+/** 平方根と立方根。前の數を受けて「開方して之を除す」（『九章算術』句股「幷而開方除之、即弦」、少廣「所得、開立方除之、即立圓徑」）。四乘根より上は典據が未だ無い */
+const KAIHOU = { 2: "開方", 3: "開立方" };
+/** 微分と積分（『代微積拾級』凡例「言天之微分也」「言天微分之積分也」）。範圍の在る積分は典據が未だ無い */
+const BIBUN = "微分", SEKIBUN = "積分";
 const YORI = "自", SOU = "總", FU = "負";
 /** 其の儘置く記號 */
 const JI = { "\\partial": "∂", "\\infty": "∞", "\\cdots": "…", "\\ldots": "…", "\\dots": "…", "\\emptyset": "∅", "\\varnothing": "∅", "\\ell": "ℓ" };
@@ -71,7 +77,7 @@ function soeji(x) {
     else if (KAGEN[y.text]) out += i ? KAGEN[y.text] : y.text === "-" ? FU : dame("添字の " + y.text);
     else if (y.text === "*" || y.text === "\\ast") out += "＊";
     else if (y.type === "text") out += moji(y);
-    else out += hitoji(y) || dame("添字の中の " + na(y));
+    else out += y.type === "supsub" ? mitenkyo("添字の添字") : hitoji(y) || dame("添字の中の " + na(y));
   });
   dasu();
   return out;
@@ -90,7 +96,7 @@ export const moji = (x) => x.body.map((y) => (y.type === "textord" || y.type ===
 
 // ── 演算の木 ──
 // { k: "na", c, ue, shita } 名と數 ／ { k: "kakko", a, z, x } ／ { k: "nara", xs } 竝べた積 ／ { k: "en", v, ato, a, b } 二つを結ぶ
-// { k: "mae", c, x } 負 ／ { k: "bun", a, b } 分數 ／ { k: "no", x, c } ヘ之核 ／ { k: "sou", soba, x } 總和 ／ { k: "yori", x } 自イ ／ { k: "retsu", xs } 讀點で竝べる
+// { k: "kai", c, x } 開方 ／ { k: "mae", c, x } 負 ／ { k: "bun", a, b } 分數 ／ { k: "no", x, c } ヘ之核 ／ { k: "sou", soba, x } 總和 ／ { k: "yori", x } 自イ ／ { k: "retsu", xs } 讀點で竝べる
 export function kaku(xs) {
   xs = kiyomeru(xs);
   let i = 0;
@@ -139,11 +145,26 @@ export function kaku(xs) {
     if (!out.length) dame(owari() ? "式が途中で終つてゐる" : na(ima()));
     return out.length > 1 ? { k: "nara", xs: out } : out[0];
   }
+  /** 積分の中身と、其の終りの d の後の一つ。i は ∫ の次に在る */
+  function sekibun() {
+    const d = (x) => !!x && ((x.type === "mathord" && x.text === "d") || (x.type === "font" && x.font === "mathrm" && kiyomeru(nakami(x.body)).map((y) => y.text).join("") === "d"));
+    let j = i;
+    for (let n = 1; j < xs.length; j++) { if (integ(xs[j])) n++; else if (d(xs[j]) && j + 1 < xs.length && !--n) break; }
+    if (j >= xs.length) dame("積分の終りの d が無い");
+    const f = xs.slice(i, j);
+    i = j + 1;
+    const v = tan(ima()) || dame("積分の d の後");
+    i++;
+    const b = { k: "no", c: BIBUN, x: v };
+    return { k: "no", c: SEKIBUN, x: f.length ? { k: "nara", xs: [kaku(f), b].flatMap((y) => (y.k === "nara" ? y.xs : [y])) } : b };
+  }
   /** 積の一つ分。積の外の物（＋・＝・讀點）なら何も取らずに null */
   function hitotsu() {
     const x = ima();
     if (x.type === "supsub") {
       const b = kiyomeru(nakami(x.base));
+      if (b.length === 1 && b[0].type === "op" && b[0].name === "\\prod") mitenkyo("總乘");
+      if (b.length === 1 && integ(b[0])) mitenkyo("範圍の在る積分");
       if (b.length === 1 && b[0].type === "op" && b[0].name === "\\sum") { i++; return { k: "sou", soba: x.sub ? han_i(x.sub, x.sup) : dame("總和の範圍"), x: joujo() }; }
       if (b.length === 1 && (Object.hasOwn(KANKEI, b[0].text) || koron(b[0]))) dame("記號の添字");
       i++;
@@ -163,6 +184,9 @@ export function kaku(xs) {
       return { k: "na", c: suuji(s) };
     }
     if (x.type === "op" && x.name === "\\sum") { i++; return { k: "sou", soba: "", x: joujo() }; }
+    if (integ(x)) { i++; return sekibun(); }
+    if (x.type === "op" && x.name === "\\prod") mitenkyo("總乘");
+    if (x.text === "!") mitenkyo("階乘");
     const at = atona(x);
     if (at) {
       i++;
@@ -181,6 +205,10 @@ export function kaku(xs) {
       const a = KAKKO[x.left], z = KAKKO[x.right];
       return a && z && !(x.body.some((y) => y.type === "middle")) ? { k: "kakko", a, z, x: kaku(x.body) } : dame("括弧 " + x.left + x.right);
     }
+    if (x.type === "sqrt") {
+      const n = x.index ? kiyomeru(nakami(x.index)).map((y) => y.text || "？").join("") : "2";
+      return n === "2" && x.index ? dame("二と書いた平方根") : { k: "kai", c: KAIHOU[n] || mitenkyo("三より上の何乘根"), x: kaku(nakami(x.body)) };
+    }
     if (x.type === "genfrac") return x.hasBarLine && !x.leftDelim && !x.rightDelim ? { k: "bun", a: kaku(nakami(x.numer)), b: kaku(nakami(x.denom)) } : dame("分數の變はり種");
     if (x.type === "font") {
       const b = kiyomeru(nakami(x.body));
@@ -198,6 +226,7 @@ export function kaku(xs) {
   }
   return retsu();
 }
+const integ = (x) => x.type === "op" && x.name === "\\int";
 export const koron = (x) => x.text === ":" || (x.type === "mclass" && x.body.length === 1 && x.body[0].text === ":");
 const soto = (x) => koron(x) || x.text === "," || x.text === ";" || x.type === "xArrow" || [KANKEI, KAGEN, JOUJO].some((o) => Object.hasOwn(o, x.text));
 export const atona = (x) => {
@@ -223,19 +252,21 @@ export function naraberu(ki) {
     for (const w of vs.toReversed()) { ko.push([w, saki]); saki = w; }
     return [...r, ...vs.toReversed()];
   };
-  function dasu(x) {
+  /** 開方は前の數を皆受けて讀まれるので、式の途中（naka）では括弧で圍む */
+  function dasu(x, naka = false) {
     switch (x.k) {
       case "na": return tsuzuri(x.c, { ue: x.ue, shita: x.shita });
       case "kakko": { oku(x.a, { damari: true }); const r = dasu(x.x); oku(x.z, { damari: true, ue: x.ue, shita: x.shita }); return r; }
       case "nara": return x.xs.flatMap((y, i) => (y.k === "sou" && i === x.xs.length - 1 ? dasu(y) : kakomu(y)));
-      case "mae": return [...tsuzuri(x.c), ...dasu(x.x)];
+      case "kai": if (naka) return tojiru(x); return [...kakomu(x.x), ...tsuzuri(x.c), ...kaeru("除", "", () => tsuzuri("之"))];
+      case "mae": return [...tsuzuri(x.c), ...dasu(x.x, true)];
       case "bun": { const b = kakomu(x.b); return [...b, ...tsuzuri("分之"), ...kakomu(x.a)]; }
-      case "no": return [...kakomu(x.x), ...tsuzuri("之" + x.c)];
-      case "sou": return kaeru(SOU, x.soba, () => dasu(x.x));
-      case "yori": return kaeru(YORI, "", () => dasu(x.x));
-      case "nitsuki": return [...dasu(x.a), ...dasu(x.b)];
-      case "en": { const a = dasu(x.a), b = kaeru(x.v, x.soba, () => dasu(x.b)); return [...a, ...b, ...tsuzuri(x.ato)]; }
-      case "retsu": return x.xs.flatMap((y, i) => { if (i) oku("、", { damari: true }); return dasu(y); });
+      case "no": return [...(x.c === SEKIBUN && x.x.k === "no" ? dasu(x.x) : kakomu(x.x)), ...tsuzuri("之" + x.c)];
+      case "sou": return kaeru(SOU, x.soba, () => dasu(x.x, true));
+      case "yori": return kaeru(YORI, "", () => dasu(x.x, true));
+      case "nitsuki": return [...dasu(x.a, naka), ...dasu(x.b, true)];
+      case "en": { const a = dasu(x.a, naka), b = kaeru(x.v, x.soba, () => dasu(x.b, true)); return [...a, ...b, ...tsuzuri(x.ato)]; }
+      case "retsu": return x.xs.flatMap((y, i) => { if (i) oku("、", { damari: true }); return dasu(y, naka || i > 0); });
     }
     return dame(x.k);
   }
