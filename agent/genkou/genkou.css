@@ -84,6 +84,8 @@ body[data-kei="masu"] :is(#kami, #suri .han) { --masu: color-mix(in srgb, var(--
 .rb[data-l]::after { content: attr(data-l); margin-block-start: var(--hida); margin-inline-start: calc((var(--naka, 1) + var(--ato, 0) * 2 + var(--furil, 1)) * -1em); }
 /* 送り假名（右下）・返り點（左下）・竪點 */
 .kt { margin-inline-end: calc(var(--aki, 0) * 1em); }
+/* 字と、其の後の印と空きの間で折り返させない（行末の字の返り點と空きだけが、次の行の頭へ行く） */
+.kt[data-o], .kt[data-k], .sj { white-space: nowrap; }
 .kt[data-o]::before { content: attr(data-o); margin-block-start: var(--migi); margin-inline-start: 1em; }
 .kt.furi[data-o]::before { margin-inline-start: 2em; }
 .kt[data-k]::after { content: attr(data-k); margin-block-start: calc(var(--hida) - .3em); margin-inline-start: -.7em; }
