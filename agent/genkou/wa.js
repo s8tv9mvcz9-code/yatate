@@ -227,11 +227,12 @@ function yomitoru(moto) {
         i++;
         const k = ya ? KANKEI["\\to"] : KANKEI[x.text];
         if ((out.length === atama && !(tsugi && !out.length && !k.yori)) || (soto(i) && !Object.hasOwn(KAGEN, (xs[i] || {}).text))) dame("關係の相手が無い");
-        if (ya && x.below) dame("矢の下の札");
         if (k.yori) {
           if (!(atama && out[atama - 1][0] !== "、" && out[atama - 1][1] === "至") && !(atama && out[atama - 1][0] === "添")) out.splice(atama, 0, ["漢", "自"]);
-          const s = ya ? kiyo(nakami(x.body)) : [];
-          out.push(s.length ? ["漢", "至", kimeru(narabi(s))] : ["漢", "至"]);
+          // 矢の上の札は右、下の札は左（圖式と同じ）
+          // 札の \sim は同型の寫しの印
+          const [ue, shita] = [x.body, x.below].map((y) => { const s = ya && y ? kiyo(nakami(y)).map((v, _, w) => (w.length === 1 && v.text === "\\sim" ? { ...v, text: "\\cong" } : v)) : []; if (s.length === 1 && Object.hasOwn(KANKEI, s[0].text) && !KANKEI[s[0].text].yori) { const v = KANKEI[s[0].text]; return [v.v === "等" ? ["‖"] : ["漢", v.ato || v.v]]; } return s.length ? kimeru(narabi(s)) : null; });
+          out.push(shita ? ["漢", "至", ue, shita] : ue ? ["漢", "至", ue] : ["漢", "至"]);
         } else out.push(k.v === "等" ? ["‖"] : ["漢", k.ato || k.v]);
         atama = out.length;
         continue;
@@ -404,7 +405,7 @@ export function haku(retsu, tsume = false) {
   function katachi(x) {
     switch (x[0]) {
       case "字": return tate([...x[1]].map(ji), 0);
-      case "漢": { const b = tate([...x[1]].map(ji), 0); b.aki = x[1].startsWith("之") ? 0 : 0.16; if (!x[2]) return b; const s = z(), c = naka(() => R(x[2])), o = oku(utsushi(b), c, b.r + c.l * s + 0.01, 0, s); o.aki = 0.16; return o; }
+      case "漢": { const b = tate([...x[1]].map(ji), 0); b.aki = x[1].startsWith("之") ? 0 : 0.16; if (!x[2] && !x[3]) return b; const s = z(), o = utsushi(b); [x[2], x[3]].forEach((q, i) => { if (!q) return; const c = naka(() => R(q)); oku(o, c, i ? -(b.l + c.r * s + 0.01) : b.r + c.l * s + 0.01, 0, s); }); o.aki = 0.16; return o; }
       case "、": return B(0.62, 0.5, 0.5, [{ t: "、" }]);
       case "括": { const b = ji(x[1]); return b; }
       case "角": return kaku(x[1]);
@@ -550,7 +551,7 @@ export function yomimodosu(ps) {
       if (hashi.k === "丸") { const uchi = migi.filter((p) => p !== hashi && p.a[0] > hashi.a[0] - E); const e = retsu(uchi); hoka = (x) => ["冪", x, e]; migi = migi.filter((p) => p !== hashi && !uchi.includes(p)); }
     }
     if (hidari.length || migi.length) {
-      if (b[0] === "漢") return hidari.length || hoka ? chigau() : [...b, retsu(migi)];
+      if (b[0] === "漢") return hoka || b[1] !== "至" ? chigau() : hidari.length ? [...b, migi.length ? retsu(migi) : null, retsu(hidari)] : [...b, retsu(migi)];
       const han = (qs) => [Math.min(...qs.map((p) => p.a[1])), Math.max(...qs.map((p) => p.a[3]))];
       if (["鎹", "谷"].includes(b[0])) chigau();
       if (!hidari.length || !migi.length) b = ["添", b, hidari.length ? retsu(hidari) : null, migi.length ? retsu(migi) : null];

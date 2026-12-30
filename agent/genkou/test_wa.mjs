@@ -26,13 +26,14 @@ for (const x of ["イ+(ロ+ハ)", "イ+ロ+ハ", "(イ+ロ)+ハ", "イ(ロハ)",
   "\\bar{イ}_ヌ", "\\bar{イ_ヌ}", "\\bar{イロ}", "\\bar{イ}ロ", "(\\sum_{ヌ=1}^{ル}イ_ヌ)ロ", "\\sum_{ヌ=1}^{ル}イ_ヌロ", "\\sum_{ヌ=1}^{ル}(イ_ヌ+ロ)", "\\sum_{ヌ=1}^{ル}イ_ヌ+ロ", "\\sum_ヌイ_ヌ",
   "\\frac{d}{dx}(y)z", "\\frac{d}{dx}(yz)", "\\frac{\\partial}{\\partial x}(y)", "\\int_0^1イd x+ロ", "\\int_0^1(イ+ロ)dx", "ヘ(イ)ロ", "ヘ(イロ)", "ヘイロ", "ヘ(イ)^2", "ヘ(イ^2)", "ヘ^2(イ)", "\\ker ヘト", "(\\ker ヘ)ト",
   "12", "1(2)", "1\\cdot2", "1.2", "2^{12}", "(イ!)^2", "イ!", "(イロ)!", "イロ!", "ロ[イ]", "ロ\\{イ\\}", "A", "\\mathrm{a}", "イ/ロ", "イ\\circ ロ", "-イ^2", "(-イ)^2", "イ'", "ヘ(イ,ロ)", "\\frac{dy}{dx}+1",
-  "ヘ\\colon イ\\to ロ", "ヘイ\\to ロ", "イ\\xrightarrow{ヘ}ロ\\to ハ", "イ\\in ロ", "イ\\le ロ", "イ\\cong ロ",
+  "ヘ\\colon イ\\to ロ", "ヘイ\\to ロ", "イ\\xrightarrow{ヘ}ロ\\to ハ", "イ\\xrightarrow[ト]{ヘ}ロ", "イ\\xrightarrow[ト]{}ロ", "イ\\xrightarrow{ト}ロ", "イ\\xrightarrow[\\cong]{ヘ}ロ", "イ\\xrightarrow{\\cong}ロ", "イ\\xrightarrow[ト]{ヘ+チ}ロ", "イ\\xrightarrow[ト]{ヘ}ロ\\to ハ", "イ\\in ロ", "イ\\le ロ", "イ\\cong ロ",
   "|イ|", "|イ+ロ|", "|イ|+|ロ|", "|イ||ロ|", "|イロ|", "\\|イ\\|", "\\left\\|イ\\right\\|_ヌ", "|イ|^2", "|イ^2|", "|イ|_ヌ^2", "\\left|\\frac{イ}{ロ}\\right|", "\\frac{|イ|}{|ロ|}", "ヘ(|イ|)", "|ヘ(イ)|", "2|イ|", "\\sqrt{|イ|}", "|\\sqrt{イ}|",
   "\\sqrt[3]{イ}", "\\sqrt[ヌ]{イ+ロ}", "\\sqrt[ヌ+1]{イ}", "3\\sqrt{イ}", "\\sqrt[3]{イ}^2", "\\sqrt{\\sqrt[3]{イ}}", "\\sqrt[3]{\\sqrt{イ}}",
   ...["pmatrix", "vmatrix"].flatMap((k) => ["イ&ロ\\\\ハ&ニ", "イ&ハ\\\\ロ&ニ", "イロ&ハ", "イ&ロハ", "イ\\\\ロ", "イ+ロ&-ハ\\\\0&\\frac{イ}{ロ}", "イ_{11}&\\cdots&イ_{1ル}\\\\\\vdots&\\ddots&\\vdots\\\\イ_{ヲ1}&\\cdots&イ_{ヲル}", "\\sum_{ヌ=1}^{ル}イ_ヌ&|ロ|^2"].map((g) => `\\begin{${k}}${g}\\end{${k}}`)),
   "\\begin{pmatrix}イ&ロ\\\\ハ&ニ\\end{pmatrix}^2", "\\begin{pmatrix}イ&ロ\\\\ハ&ニ\\end{pmatrix}\\begin{pmatrix}イ\\\\ロ\\end{pmatrix}=0", "\\begin{pmatrix}\\begin{pmatrix}イ&ロ\\end{pmatrix}&ハ\\\\ニ&ホ\\end{pmatrix}", "\\begin{pmatrix}イ\\end{pmatrix}",
   "|イ|=\\begin{cases}イ&イ\\ge 0\\\\-イ&イ<0\\end{cases}", "ヘ(イ)=\\begin{cases}1&イ\\in ロ\\\\0&\\text{他}\\end{cases}", "\\begin{cases}イ+ロ=1\\\\イ-ロ=0\\end{cases}"]) chigau(x);
 assert.deepEqual(kumuWa("ト_4(イ)=チ_3(ハ)").wa.retsu[0], ["添", ["菱", "ト", false], [["數", "4"]], null]);
+assert.deepEqual(kumuWa("イ\\xrightarrow{\\sim}ロ").wa, kumuWa("イ\\xrightarrow{\\cong}ロ").wa, "矢の札の \\sim は同型");
 assert.deepEqual(kumuWa("((イ))+(\\sqrt{ロ})").wa, kumuWa("イ+\\sqrt{ロ}").wa, "意味の變はらない括弧は落とす");
 for (const x of ["a+イ", "甲乙+一", "イ+", "=イ", "\\foo", "", "\\int_0^1イ", "|イ", "イ|ロ", "\\begin{pmatrix}イ&\\\\ロ&ハ\\end{pmatrix}", "\\begin{pmatrix}イ&ロ\\\\ハ\\end{pmatrix}", "\\begin{matrix}イ\\end{matrix}", "\\begin{pmatrix}イ\\end{pmatrix}\\begin{bmatrix}イ\\end{bmatrix}", "(イ+ロ)_ヌ", "イ%ロ"]) assert.ok(kumuWa(x).mama, x + " は TeX の儘見せる");
 assert.deepEqual(kumuWa("イ=ロ+ハ-ニ").wa.tan.length, 4, "折れるのは等し・加へる・引くの前");
