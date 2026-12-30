@@ -34,8 +34,10 @@ export async function yomiOdt(b) {
     for (const p of s.c) if (p.n && p.n.endsWith("-properties")) Object.assign(a, p.a);
     kata.set(s.a["style:family"] + "/" + s.a["style:name"], { oya: s.a["style:parent-style-name"], a });
   }
+  // 段の數。節の書式と、紙の書式
+  const danKazu = new Map([...subete(moto, "style:style")].filter((s) => s.a["style:family"] === "section").map((s) => { const c = [...subete(s, "style:columns")][0]; return [s.a["style:name"], Math.min(3, Math.max(1, +(c && c.a["fo:column-count"]) || 1))]; }));
   // LibreOffice は、保存する時に書式の名を畫面の名（「定理」など）に替へる
-  const jibun = kata.has("text/YMei"), gyaku = new Map(jibun ? [...Object.entries(RUI).map(([k, v]) => [v.na, "Y_" + k]), ["定理の續き", "Y_tsuzuki"]] : []);
+  const jibun = kata.has("text/YMei"), gyaku = new Map(jibun ? [...Object.entries(RUI).map(([k, v]) => [v.na, "Y_" + k]), ["定理の續き", "Y_tsuzuki"], ...["一", "二", "三"].map((x, i) => ["段拔きの見出し" + x, "Y_nuki" + (i + 1)])] : []);
   /** 書式を親へ辿る。f が何か返した所で止まる */
   const tadoru = (kei, na, f) => { for (let i = 0; na && i < 12; i++) { const k = kata.get(kei + "/" + na), r = f((kei === "paragraph" && gyaku.get(na)) || na, k ? k.a : {}); if (r !== undefined) return r; na = k && k.oya; } return undefined; };
   const kakaru = (na, k) => tadoru("text", na, (_, a) => a[k]);
@@ -120,17 +122,19 @@ export async function yomiOdt(b) {
 
   const out = [];
   let dai = "", saku = "", daiMatsu = null;         // daiMatsu は、後に來る表・插繪の題
-  const oku = (d) => { if (d.i) while (out.some((v) => v.i === d.i)) d.i = atarashiiId(tsukatta); out.push(K.shikinashi(d)); };
+  const Ds = [];
+  let D = 1;                                       // 今ゐる節の段の數
+  const oku = (d) => { Ds.push(D); if (d.i) while (out.some((v) => v.i === d.i)) d.i = atarashiiId(tsukatta); out.push(K.shikinashi(d)); };
   const daiDasu = () => { if (daiMatsu) { oku(K.dan(daiMatsu.moto)); daiMatsu = null; } };
   function dan(p) {
-    const k = p.a["text:style-name"], f = (kk) => tadoru("paragraph", k, (_, a) => a[kk]), na = tadoru("paragraph", k, (n) => (/^(Title|YSaku|Caption|YBetsu|Y_[a-z]+)$/.test(n) ? n : undefined)), q = bun(p);
+    const k = p.a["text:style-name"], f = (kk) => tadoru("paragraph", k, (_, a) => a[kk]), na = tadoru("paragraph", k, (n) => (/^(Title|YSaku|Caption|YBetsu|Y_[a-z]+\d?)$/.test(n) ? n : undefined)), q = bun(p);
     if (na === "Title" && !dai && q.m) { dai = q.m.replace(/\ufffc/g, ""); return; }
     if (na === "YSaku" && !saku) { saku = q.m; return; }
     if (na === "Caption") { daiDasu(); daiMatsu = { i: q.i, y: q.m.replace(/\ufffc/g, ""), moto: ji(p), k: f("fo:break-before") === "page" }; return; }
     const h = p.n === "text:h" ? Math.min(3, +(p.a["text:outline-level"] || 1)) : 0, r = na && na.startsWith("Y_") ? na.slice(2) : "";
     const e = { h, i: q.i, k: f("fo:break-before") === "page", c: ["end", "right"].includes(f("fo:text-align")), 
       j: Math.max(0, Math.round(pt(tadoru("paragraph", k, (n, a) => (n === "YBetsu" ? "" : a["fo:margin-left"]))) / jiO)) };
-    if (Object.hasOwn(RUI, r)) { e.r = r; e.i ||= atarashiiId(tsukatta); tsukatta.add(e.i); e.y = q.y; } else if (r === "tsuzuki") e.z = true;
+    if (Object.hasOwn(RUI, r)) { e.r = r; e.i ||= atarashiiId(tsukatta); tsukatta.add(e.i); e.y = q.y; } else if (r === "tsuzuki") e.z = true; else if (/^nuki/.test(r)) e.nu = true;
     // 插繪は一つの段に獨りで置く
     const es = q.s.filter((x) => x.t === "sashie");
     if (es.length) {
@@ -164,11 +168,17 @@ export async function yomiOdt(b) {
   const aruku = (x) => { for (const y of x.c) {
     if (y.n === "text:p" || y.n === "text:h") dan(y);
     else if (y.n === "table:table") hyou(y);
+    else if (y.n === "text:section") { daiDasu(); const mae = D; D = danKazu.get(y.a["text:style-name"]) || 1; aruku(y); daiDasu(); D = mae; }
     else if (y.n === "text:list-item") { nakatta.kajou++; aruku(y); }
     else if (y.n && !["text:table-of-content", "text:alphabetical-index", "text:tracked-changes", "text:sequence-decls", "office:forms", "text:variable-decls", "text:user-field-decls"].includes(y.n)) aruku(y);
   } };
   aruku(karada);
   daiDasu();
+  // 節の段の數を「此處から幾段」に。段を拔く見出しは數へない
+  if (Ds.some((n) => n > 1)) {
+    let ima = Math.min(3, Math.max(1, +ji([...subete(hiraku("meta.xml"), "meta:user-defined")].find((x) => x.a["meta:name"] === "yatate-dangumi") || { c: ["1"] }) || 1));
+    out.forEach((d, i) => { if (d.nu || Ds[i] === ima) return; ima = Ds[i]; out[i] = K.dangoto(d, { dk: ima }); });
+  }
   // 定理の途中の表と插繪も、定理の續き
   out.forEach((d, i) => { if (K.daiDan(d) && i && (out[i - 1].r || out[i - 1].z)) { let n = i + 1; while (n < out.length && K.daiDan(out[n])) n++; if (n < out.length && out[n].z && !out[n].r) out[i] = K.dan(d.m, d.s, { ...d, z: true }); } });
   while (out.length > 1 && !out[out.length - 1].m) out.pop();

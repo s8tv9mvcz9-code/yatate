@@ -137,9 +137,10 @@ SURI = r"""
       if (p.matches(".soe")) continue;      // 註・索引は原稿の竝びの外
       if (p.classList.contains("tsuzuki")) { bun[bun.length - 1] += p.textContent; tsugi.push(p); } else bun.push(p.textContent);
     }
-    if (n > gyou) bad.push(`${i + 1}頁に${n}行（${gyou}行の筈）`);
+    const gyou2 = +h.style.getPropertyValue("--gyou") || gyou, kumiE = h.closest(".dangumi") || h;
+    if (n > gyou2) bad.push(`${i + 1}頁に${n}行（${gyou2}行の筈）`);
     const owari = [...h.querySelectorAll(":scope > p")].pop();
-    if (owari && owari.classList.contains("midashi") && i + 1 < han.length && !(G.g.dan[bun.length] || {}).k) bad.push(`${i + 1}頁の終りに見出しだけが殘る`);
+    if (owari && owari.classList.contains("midashi") && !(kumiE.parentElement.matches(".kumi") && kumiE.nextElementSibling) && i + 1 < han.length && !(G.g.dan[bun.length] || {}).k) bad.push(`${i + 1}頁の終りに見出しだけが殘る`);
     // 行末の字の返り點と空きが、次の行の頭へ離れてゐないか
     for (const e of h.querySelectorAll(".kt[data-o], .kt[data-k], .sj")) { const xs = [...e.getClientRects()].map((r) => r.right); if (Math.max(...xs) - Math.min(...xs) > okuri * s / 2) bad.push(`${i + 1}頁の「${e.textContent}」の印が次の行へ離れる`); }
     for (const e of h.querySelectorAll("p")) {
@@ -162,7 +163,7 @@ SURI = r"""
   if (G.g.han.taisai === "wasou") {
     const chou = men.filter((m) => m.querySelector(".hanshin"));
     const D = G.g.han.dangumi || 1;
-    if (chou.length !== Math.ceil(han.length / D / 2)) bad.push(`和裝の丁の數 ${chou.length}（版は ${han.length}）`);
+    if (!su.querySelector(".kumi") && !G.g.dan.some((d) => d.dk || d.nu) && chou.length !== Math.ceil(han.length / D / 2)) bad.push(`和裝の丁の數 ${chou.length}（版は ${han.length}）`);
     chou.forEach((m, i) => {
       const w = m.getBoundingClientRect(), s = w.width / m.offsetWidth, v = m.querySelector(".hanshin").getBoundingClientRect();
       const [o, u] = [...m.querySelectorAll(".uchi > :not(.hanshin)")].map((h) => h.getBoundingClientRect());
@@ -173,11 +174,24 @@ SURI = r"""
     });
   }
   // 段組 — 段は上から下へ、右の端を揃へて積み、間は字の二倍
-  if ((G.g.han.dangumi || 1) > 1) for (const x of su.querySelectorAll(".dangumi")) {
+  const majiru = G.g.dan.some((d) => d.dk || d.nu);
+  if ((G.g.han.dangumi || 1) > 1 || majiru) for (const x of su.querySelectorAll(".dangumi")) {
     const hs = [...x.children].map((h) => h.getBoundingClientRect()), ji = parseFloat(su.style.getPropertyValue("--ji")) * (x.getBoundingClientRect().width / x.offsetWidth);
-    if (hs.length !== G.g.han.dangumi) bad.push(`段の數 ${hs.length}`);
-    hs.forEach((b, i) => { if (i && (Math.abs(b.right - hs[0].right) > 1 || Math.abs(b.top - hs[i - 1].bottom - 2 * ji) > 1.5)) bad.push(`段の積み方 ${i + 1}段目 ${(b.top - hs[i - 1].bottom).toFixed(1)}`); });
+    if (!majiru && hs.length !== G.g.han.dangumi) bad.push(`段の數 ${hs.length}`);
+    const kan = (parseFloat(x.style.getPropertyValue("--dankan")) || 2 * parseFloat(su.style.getPropertyValue("--ji"))) * (x.getBoundingClientRect().width / x.offsetWidth);
+    if (kan < 2 * ji - 0.5) bad.push(`段の間が狹い ${kan.toFixed(1)}`);
+    hs.forEach((b, i) => { if (i && (Math.abs(b.right - hs[0].right) > 1 || Math.abs(b.top - hs[i - 1].bottom - kan) > 1.5)) bad.push(`段の積み方 ${i + 1}段目 ${(b.top - hs[i - 1].bottom).toFixed(1)}`); });
   } else if (su.querySelector(".dangumi")) bad.push("一段なのに段組の枠が在る");
+  // 一頁の中の、段の數の違ふ組 — 右から左へ隙間無く竝び、天を揃へ、丈は一字と違はず、合はせて一頁の行數になる
+  for (const k of su.querySelectorAll(".kumi")) {
+    const es = [...k.children], bs = es.map((e) => e.getBoundingClientRect()), s = k.getBoundingClientRect().width / k.offsetWidth, ji = parseFloat(su.style.getPropertyValue("--ji")) * s;
+    if (es.length < 2) bad.push("組が一つだけの枠");
+    bs.forEach((b, i) => { if (i && (Math.abs(b.right - bs[i - 1].left) > 1 || Math.abs(b.top - bs[0].top) > 1)) bad.push(`組の竝び ${i + 1}`); if (Math.abs(b.height - bs[0].height) > ji + 1) bad.push(`組の丈 ${b.height.toFixed(1)}／${bs[0].height.toFixed(1)}`); });
+    const n = es.reduce((n, e) => n + +(e.matches(".han") ? e : e.firstElementChild).style.getPropertyValue("--gyou"), 0);
+    if (n !== gyou) bad.push(`組の行を合はせて ${n}（${gyou}の筈）`);
+  }
+  // 段を拔く見出しは、一段の組に獨りで（續く段拔きの見出しと共に）在る
+  for (const p of su.querySelectorAll("p.midashi.nuki")) if (p.closest(".dangumi") || [...p.parentElement.querySelectorAll(":scope > p")].some((q) => !q.matches(".nuki") && (G.g.han.dangumi || 1) > 1 && !G.g.dan.some((d) => d.dk === 1))) bad.push("段を拔く見出しが段の中に在る " + p.textContent);
   const moto = [...document.getElementById("kami").children].map((p) => p.textContent);   // 式は紙の字で比べる（文は OUFUKU が形と照らす）
   if (JSON.stringify(bun) !== JSON.stringify(moto)) bad.push("刷る頁の字が原稿と違ふ " + bun.findIndex((x, i) => x !== moto[i]) + "段目 " + bun.length + "/" + moto.length);
   // 印（ふりがな・送り假名・返り點）も落ちず、重ならない
@@ -187,6 +201,19 @@ SURI = r"""
   return { bad: [...new Set(bad)], mai: men.length, kireta: tsugi.length };
 }
 """
+
+# 段の數と段拔きを釦で付ける。印は段に、行の長さは紙に出る
+KAWARU = r"""async () => {
+  const G = window.genkou, o = [], osu = (p, na, n = 1) => { for (let i = 0; i < n; i++) { G.kami.erabu({ p, o: 0 }, { p, o: 0 }); document.querySelector(`[data-dan="${na}"]`).click(); } };
+  Object.assign(G.g.han, { dangumi: 2 }); G.kaeru(G.g.dan, { p: 0, o: 0 });
+  osu(0, "nuki"); osu(8, "nuki"); osu(3, "dansuu", 1); osu(4, "dansuu", 3); osu(7, "dansuu", 2);
+  const d = G.g.dan, miru = JSON.stringify(d.map((x) => [x.nu ? 1 : 0, x.dk || 0]));
+  if (miru !== JSON.stringify(d.map((_, i) => [i === 0 || i === 8 ? 1 : 0, { 3: 1, 4: 3, 7: 2 }[i] || 0]))) o.push("釦の效き " + miru);
+  const ps = document.getElementById("kami").children, take = (i) => Math.round(ps[i].getBoundingClientRect().height);
+  if (!(take(3) > take(2) * 1.5 && take(4) < take(2))) o.push("紙の行の長さ " + [2, 3, 4].map(take));
+  if (ps[3].dataset.shirushi !== "一段" || ps[0].dataset.shirushi !== "段拔") o.push("印 " + ps[3].dataset.shirushi + ps[0].dataset.shirushi);
+  return o;
+}"""
 
 NOSERU = "(gs) => { const G = window.genkou; G.kaeru(gs.map((x) => (x.startsWith('［＃改丁］') ? { ...G.yomuDan(x.slice(5)), k: true } : G.yomuDan(x))), { p: 0, o: 0 }); }"
 GENKOU = "() => JSON.parse(JSON.stringify(window.genkou.g))"
@@ -962,6 +989,12 @@ def tamesu(page, base, kind, tag, out, bad):
     dangumi("bun", ((2, "a5", 20, 14, "hira", "gyou"), (3, "a4", 20, 22, "hira", "nashi"), (2, "b5", 17, 12, "wasou", "gyou")))
     page.evaluate("(dan) => window.genkou.kaeru(dan, { p: 0, o: 0 })", mihon)
     dangumi("suu", ((2, "b5", 20, 14, "hira", "gyou"),))
+    # 途中で段の數を替へる・段を拔く見出し。釦で付け、版面の段組が何段でも崩れない
+    page.evaluate("(dan) => window.genkou.kaeru(dan.map((d) => (d.h ? { ...d, nu: true } : d)), { p: 0, o: 0 })", mihon)
+    dangumi("nuki", ((2, "b5", 20, 14, "hira", "gyou"),))
+    page.evaluate(NOSERU, ["序の章［＃「序の章」は大見出し］", *NAGAI[:7], "夏［＃「夏」は大見出し］", *NAGAI[8:9], *WABUN[1:3], "［＃改丁］" + KANBUN[0], *KANBUN[1:], WABUN[2] * 8])
+    bad += [f"{tag} 段の數の釦: {b}" for b in page.evaluate(KAWARU)]
+    dangumi("kawaru", ((2, "a5", 20, 14, "hira", "gyou"), (1, "a5", 40, 14, "hira", "masu"), (3, "a4", 20, 22, "hira", "nashi"), (2, "b5", 17, 12, "wasou", "gyou")))
     page.evaluate(NOSERU, NAGAI)
     page.evaluate("() => window.genkou.shitami(true)")
     page.wait_for_timeout(150)

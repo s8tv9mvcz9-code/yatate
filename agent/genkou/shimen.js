@@ -13,7 +13,7 @@
 // 入れず、描いた後に要素へ書く（_banme）。
 
 import { Schema, Slice, Fragment, EditorState, TextSelection, Plugin, EditorView, history, undo, redo, undoDepth, redoDepth, closeHistory, keymap, baseKeymap } from "./oss/prosemirror.js";
-import { FUSHI, dan, jichou, yomiwari, HANI, SHIKI } from "./katachi.js";
+import { FUSHI, dan, danSuu, jichou, yomiwari, HANI, SHIKI } from "./katachi.js";
 import { kakuShiki } from "./shikikami.js";
 import { banme } from "./teiri.js";
 import { chuuBun, shikiChuuki } from "./aozora.js";
@@ -31,10 +31,11 @@ const katagi = new Schema({
     doc: { content: "dan+" },
     dan: {
       content: "(text | shiki | sanshou | chuu | sakuin | hyou | sashie)*",
-      attrs: { j: { default: 0 }, c: { default: false }, h: { default: 0 }, k: { default: false }, r: { default: "" }, i: { default: "" }, y: { default: "" }, z: { default: false } },
+      attrs: { j: { default: 0 }, c: { default: false }, h: { default: 0 }, k: { default: false }, r: { default: "" }, i: { default: "" }, y: { default: "" }, z: { default: false }, dk: { default: 0 }, nu: { default: false } },
       parseDOM: [{ tag: "p" }],
       toDOM: ({ attrs: a }) => ["p", {
-        class: "d" + (a.c ? " chitsuki" : "") + (a.h ? " midashi m" + a.h : "") + (a.k ? " kaichou" : ""),
+        class: "d" + (a.c ? " chitsuki" : "") + (a.h ? " midashi m" + a.h : "") + (a.nu ? " nuki" : "") + (a.k ? " kaichou" : ""),
+        ...(a.k || a.dk || a.nu ? { "data-shirushi": [a.k && "改丁", a.dk && ["一", "二", "三"][a.dk - 1] + "段", a.nu && "段拔"].filter(Boolean).join("・") } : {}),
         ...(a.j ? { style: `--jisage: ${a.j}` } : {}),
       }, 0],
     },
@@ -136,7 +137,7 @@ export function danNode(d, rubi) {
     i = k.e;
   }
   nagasu(i, d.m.length, null, false, false);
-  return katagi.nodes.dan.create({ j: d.j || 0, c: !!d.c, h: d.h || 0, k: !!d.k, r: d.r || "", i: d.i || "", y: d.y || "", z: !!d.z },
+  return katagi.nodes.dan.create({ j: d.j || 0, c: !!d.c, h: d.h || 0, k: !!d.k, r: d.r || "", i: d.i || "", y: d.y || "", z: !!d.z, dk: d.dk || 0, nu: !!d.nu },
     out.map(([t, a, b]) => { const ms = [a, b].filter(Boolean); return typeof t === "string" ? katagi.text(t, ms) : t.mark(ms); }));
 }
 
@@ -244,7 +245,7 @@ export class Shimen {
   constructor(el, { onUtsu = () => {}, onTe = () => {}, onErabu = () => {}, onKimeru = () => {} } = {}) {
     this.el = el;
     this.rubi = "eranda";
-    this.shikiKumi = "wa"; this.jizume = 20;      // 式の組み方と、一行の字の數
+    this.shikiKumi = "wa"; this.jizume = 20; this.dangumi = 1; this.danJizume = {};      // 式の組み方と、一行の字の數
     this.onUtsu = onUtsu;
     this.onTe = onTe;
     this.onErabu = onErabu;
@@ -309,11 +310,12 @@ export class Shimen {
 
   /** 定理の番號・參照の名・別行の式を、描いた要素に書く。變はつた所だけ */
   _banme() {
-    const b = banme(this.dan, { midashi: this.midashiBan }), ps = this.el.children;
+    const b = banme(this.dan, { midashi: this.midashiBan }), ps = this.el.children, Ds = danSuu(this.dan.map((d) => ({ dk: d.dk })), this.dangumi);     // 段を拔く見出しは、紙の上では廻りと同じ長さに置く
     let i = 0, cn = 0;
     this.view.state.doc.forEach((n) => {
-      const p = ps[i], x = b.dan[i++];
+      const D = Ds[i], jizume = D === this.dangumi ? this.jizume : this.danJizume[D] || this.jizume, p = ps[i], x = b.dan[i++];
       if (!p) return;
+      if (jizume !== this.jizume) p.style.setProperty("--jizume", String(jizume)); else p.style.removeProperty("--jizume");
       const betsu = n.childCount === 1 && n.firstChild.type.name === "shiki";
       oku(p, "data-mei", x.mei);
       oku(p, "data-ban", x.ban);
@@ -337,14 +339,14 @@ export class Shimen {
           return;
         }
         if (t.type.name === "hyou") {
-          const kagi = JSON.stringify([n.childCount, this.rubi, this.shikiKumi, this.jizume, t.attrs, t.attrs.x.flat().flatMap((c) => chuuBun(c).s.filter((y) => y.t === "sanshou").map((y) => b.na.get(y.k) || ""))]);
+          const kagi = JSON.stringify([n.childCount, this.rubi, this.shikiKumi, jizume, t.attrs, t.attrs.x.flat().flatMap((c) => chuuBun(c).s.filter((y) => y.t === "sanshou").map((y) => b.na.get(y.k) || ""))]);
           p.classList.toggle("zushiki", n.childCount === 1); p.classList.toggle("hyoudan", n.childCount === 1);
-          if (e.kagi !== kagi) { e.kagi = kagi; hyouKaku(e, t.attrs, n.childCount === 1, { rubi: this.rubi, hou: this.shikiKumi, nagasa: Math.max(4, Math.floor(this.jizume / t.attrs.x[0].length) - 1), na: b.na }); }
+          if (e.kagi !== kagi) { e.kagi = kagi; hyouKaku(e, t.attrs, n.childCount === 1, { rubi: this.rubi, hou: this.shikiKumi, nagasa: Math.max(4, Math.floor(jizume / t.attrs.x[0].length) - 1), na: b.na }); }
           return;
         }
         if (t.type.name === "sakuin") { oku(e, "data-go", t.attrs.g); oku(e, "data-yomi", t.attrs.y); oku(e, "title", `索引: ${t.attrs.g}（${t.attrs.y}）`); return; }
         if (t.type.name === "shiki") {
-          const wa = this.shikiKumi === "wa", nagasa = this.jizume - (n.attrs.j || (betsu ? 2 : 0)) - (x.ban ? 4 : 0);   // 番號の場所を空ける
+          const wa = this.shikiKumi === "wa", nagasa = jizume - (n.attrs.j || (betsu ? 2 : 0)) - (x.ban ? 4 : 0);   // 番號の場所を空ける
           const kagi = (betsu ? "別" : "文") + (wa ? nagasa : "返") + t.attrs.x;
           if (e.kagi === kagi) return;
           e.kagi = kagi;
@@ -367,10 +369,10 @@ export class Shimen {
     this.banme = b;
   }
 
-  /** 式の組み方・字詰・見出しの番號。替はれば描き直す */
-  shikiMuki(hou, jizume, midashi = "nashi") {
-    if (hou === this.shikiKumi && jizume === this.jizume && midashi === this.midashiBan) return;
-    this.shikiKumi = hou; this.jizume = jizume; this.midashiBan = midashi; this._banme();
+  /** 式の組み方・字詰・見出しの番號・段組（danJizume は { 段の數: 字詰 }）。替はれば描き直す */
+  shikiMuki(hou, jizume, midashi = "nashi", dangumi = 1, danJizume = {}) {
+    if (hou === this.shikiKumi && jizume === this.jizume && midashi === this.midashiBan && dangumi === this.dangumi && JSON.stringify(danJizume) === JSON.stringify(this.danJizume)) return;
+    this.shikiKumi = hou; this.jizume = jizume; this.midashiBan = midashi; this.dangumi = dangumi; this.danJizume = danJizume; this._banme();
   }
 
   _hajime(dans) {
@@ -507,7 +509,7 @@ export class Shimen {
     if (!this.maru) return false;
     const { p, o } = this.sel.a, dans = this.dan, d = dans[p];
     if (o || !(d.j || d.c || d.h || d.r || d.z)) return false;
-    this.egaku(dans.with(p, dan(d.m, d.s, { k: d.k })), { p, o });
+    this.egaku(dans.with(p, dan(d.m, d.s, { k: d.k, dk: d.dk })), { p, o });
     return true;
   }
 

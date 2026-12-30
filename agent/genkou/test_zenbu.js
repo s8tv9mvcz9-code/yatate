@@ -4,7 +4,7 @@ import * as A from "./aozora.js";
 import { MIHON } from "./test_mihon.js";
 
 /** 原稿の部品を一通り持つ見本（ODF と EPUB の試驗） */
-export const zenbu = () => {
+export const zenbu = (kae = true) => {      // kae が偽なら、途中で段の數を替へない
   const g = K.atarashii("平家物語 <一> & 二");
   g.saku = "無名氏";
   g.han = { ...g.han, mokuji: "aru", midashi: "ban", gyou: 14, jizume: 30 };
@@ -22,5 +22,7 @@ export const zenbu = () => {
     K.dan(K.SHIKI + "と" + K.SHIKI, [{ t: "sanshou", s: 0, k: "kaku" }, { t: "chuu", s: 2, y: String.raw`式［＃数式「\frac{1}{2}」］と［＃参照「t1」］` }]), K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: MIHON.zu }], { i: "zu1", j: 4 }),
     // 矢の圖と、枠の無い行列
     K.shikiji(String.raw`\begin{tikzcd} イ \arrow[r,"ヘ"] \arrow[rd,"\frac{ト}{チ}"'] & ロ \arrow[d,dashed,"リ"] \\ & ハ \end{tikzcd}`), K.shikiji(String.raw`\begin{tikzcd} イ \arrow[r,bend left,"ヘ"] \arrow["ト"', curve={height=12pt}, from=1-1, to=1-2] & ロ \end{tikzcd}`), K.shikiji(String.raw`\begin{matrix} a & b \\ c & d \end{matrix}`), K.shikiji(String.raw`リ=\left(\begin{array}{c|c:c} イ & ロ & 0 \\ \hline ハ & 0 & 1 \end{array}\right)`));
+  // 途中で二段に、段を拔く見出し、三段に、改丁と共に一段に戻る
+  if (kae) g.dan.push(K.dan("此處から二段。" + "春は曙、やうやう白くなりゆく山際。".repeat(4), [], { dk: 2 }), K.dan("段を拔く見出し", [], { h: 1, nu: true }), K.dan("二段の續き。", []), K.dan("三段に替へる。", [], { dk: 3 }), K.dan("改めて二段。", [], { dk: 2, k: true }), K.dan("一段に戻る。", [], { dk: 1 }), K.dan("段拔きの節", [], { h: 2, nu: true }), K.dan("終りの段。"));
   return g;
 };

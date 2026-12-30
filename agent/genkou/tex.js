@@ -3,7 +3,7 @@
 // 式は書き手の書いた TeX の儘出す（縱組みの字の竝びからは起こさない）。番號は紙と同じく、
 // 定理の類を通して數へる環境に任せ、參照は \ref にする。
 import { mageNaosu } from "./yazu.js";
-import { FUSHI, SHIKI, betsugyou, hyouDan, sashieDan } from "./katachi.js";
+import { FUSHI, SHIKI, betsugyou, danSuu, hyouDan, sashieDan } from "./katachi.js";
 import { RUI, banme } from "./teiri.js";
 import { chuuBun } from "./aozora.js";
 
@@ -67,8 +67,9 @@ const MACRO = {
 };
 export function texni(g) {
   const b = banme(g.dan, g.han), na = new Map(), tsukau = new Set(), out = [], furu = g.han.midashi === "ban";
-  // 二段は文書の twocolumn、三段は multicols（中では浮かぶ表と圖を置けないので、其の場に据ゑる）
-  const D = g.han.dangumi || 1, multi = D > 2, oku = multi ? "H" : "ht", kaichou = multi ? "\\end{multicols}\\clearpage\\begin{multicols}{3}" : "\\clearpage";
+  // 二段は文書の twocolumn。三段と、途中で段の數の替はる物は multicols（中では浮かぶ表と圖を置けないので、其の場に据ゑる）
+  const D = g.han.dangumi || 1, Ds = danSuu(g.dan, D), multi = D > 2 || Ds.some((n) => n !== D), oku = multi ? "H" : "ht";
+  let dansuu = 1;                         // 今開いてゐる multicols の段の數
   // 參照の書き方。番號の無い見出しは、文で指す
   for (const x of b.retsu) if (x.i) {
     const d = g.dan[x.p];
@@ -79,7 +80,13 @@ export function texni(g) {
   g.dan.forEach((d, p) => {
     const tsugi = d.r === "bunken" && ima === "thebibliography";
     if (!tsugi && (d.r || !b.dan[p].naka)) tojiru();
-    if (d.k && p) out.push(multi && ima ? "\\newpage" : kaichou, "");
+    if (multi && Ds[p] !== dansuu) {
+      tojiru();
+      if (dansuu > 1) out.push("\\end{multicols}");
+      if (d.k && p) out.push("\\clearpage");
+      if (Ds[p] > 1) out.push(`\\begin{multicols}{${Ds[p]}}`);
+      out.push(""); dansuu = Ds[p];
+    } else if (d.k && p) out.push(dansuu > 1 ? (ima ? "\\newpage" : `\\end{multicols}\\clearpage\\begin{multicols}{${dansuu}}`) : "\\clearpage", "");
     if (d.r === "bunken") {
       if (!tsugi) out.push("\\begin{thebibliography}{99}");
       ima = "thebibliography";
@@ -121,10 +128,11 @@ export function texni(g) {
     else out.push(t, "");
   });
   tojiru();
+  if (dansuu > 1) out.push("\\end{multicols}");
   const rui = Object.keys(RUI).filter((r) => RUI[r].kazu && g.dan.some((d) => d.r === r)), hajime = rui[0];
   const aru = (f) => g.dan.some((d) => d.s.some((x) => (x.t === "shiki" ? [x] : x.t === "chuu" ? chuuBun(x.y).s.filter((y) => y.t === "shiki") : x.t === "hyou" ? x.x.flat().flatMap((c) => chuuBun(c).s.filter((y) => y.t === "shiki")) : []).some((y) => f(y.x)))), kankyou = (na) => aru((x) => x.includes(`\\begin{${na}}`));
   return ["% 矢立の書き出し。lualatex で組む（番號と參照が落ち着くまで二度）",
-    `\\documentclass${D === 2 ? "[twocolumn]" : ""}{ltjsarticle}`, ...(multi ? ["\\usepackage{multicol,float}"] : []), `\\usepackage{amsmath,amssymb,amsthm${kankyou("CD") ? ",amscd" : ""}}`, ...(kankyou("tikzcd") ? ["\\usepackage{tikz-cd}"] : []), ...(aru((x) => /\\hdashline|\\begin\{array\}\s*\{[^{}]*:/.test(x)) ? ["\\usepackage{arydshln}"] : []),
+    `\\documentclass${D === 2 && !multi ? "[twocolumn]" : ""}{ltjsarticle}`, ...(multi ? ["\\usepackage{multicol,float}"] : []), `\\usepackage{amsmath,amssymb,amsthm${kankyou("CD") ? ",amscd" : ""}}`, ...(kankyou("tikzcd") ? ["\\usepackage{tikz-cd}"] : []), ...(aru((x) => /\\hdashline|\\begin\{array\}\s*\{[^{}]*:/.test(x)) ? ["\\usepackage{arydshln}"] : []),
     ...Object.entries(MACRO).filter(([k]) => tsukau.has(k)).map(([, v]) => v),
     "\\setlength{\\parindent}{0pt}", "\\theoremstyle{definition}",
     ...rui.map((r) => (r === hajime ? `\\newtheorem{${r}}{${RUI[r].na}}` : `\\newtheorem{${r}}[${hajime}]{${RUI[r].na}}`)),
@@ -134,5 +142,5 @@ export function texni(g) {
       "\\makeatletter\\renewcommand{\\p@subsection}{\\ifnum\\value{section}>0 \\thesection\\fi}\\renewcommand{\\p@subsubsection}{\\p@subsection\\ifnum\\value{subsection}>0 \\thesubsection\\fi}\\makeatother"]
       : ["\\setcounter{secnumdepth}{0}"]),
     ...(g.dai ? [`\\title{${nigasu(g.dai)}}`, `\\author{${nigasu(g.saku)}}`, "\\date{}"] : []),
-    "\\begin{document}", ...(g.dai ? ["\\maketitle"] : []), ...(g.han.mokuji === "aru" && g.dan.some((d) => d.h && d.m) ? ["\\tableofcontents", "\\clearpage"] : []), ...(multi ? ["\\begin{multicols}{3}"] : []), "", ...out, ...(multi ? ["\\end{multicols}"] : []), ...(tsukau.has("sakuin") ? ["\\printindex"] : []), "\\end{document}", ""].join("\n");
+    "\\begin{document}", ...(g.dai ? ["\\maketitle"] : []), ...(g.han.mokuji === "aru" && g.dan.some((d) => d.h && d.m) ? ["\\tableofcontents", "\\clearpage"] : []), "", ...out, ...(tsukau.has("sakuin") ? ["\\printindex"] : []), "\\end{document}", ""].join("\n");
 }

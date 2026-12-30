@@ -4,7 +4,7 @@
 // 定理・式・圖表・文獻の番號は數へる欄、參照は其の栞を指す欄なので、受け取つた側で段を動かしても付いて替はる。
 // 矢の圖（tikzcd）と行列の仕切りの線は、MathML に無いか、LibreOffice が落とすので、紙と同じ形の SVG の繪にして、TeX を繪の説き明かしに書く。
 // 書記が振つた字（「定理一」など）は YMei の印で包み、讀み戻す時に本文と分ける（yomiodt.js）。
-import { FUSHI, SHIKI, betsugyou, daiDan, hyouDan, jichou, sashieDan } from "./katachi.js";
+import { FUSHI, SHIKI, betsugyou, daiDan, danWari, hyouDan, jichou, sashieDan } from "./katachi.js";
 import { RUI, banme, sakuinRetsu } from "./teiri.js";
 import { chuuBun } from "./aozora.js";
 import { shikiOdf } from "./mathtex.js";
@@ -17,6 +17,7 @@ const span = (k, t) => (t ? `<text:span text:style-name="${k}">${t}</text:span>`
 const KAZU = 'style:num-format="一, 二, 三, ..."';
 const NS = ["office", "style", "text", "table", "drawing:draw", "meta", "manifest"].map((x) => { const [a, b] = x.split(":"); return `xmlns:${b || a}="urn:oasis:names:tc:opendocument:xmlns:${a}:1.0"`; }).join(" ")
   + ' xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:ooow="http://openoffice.org/2004/writer"';
+const KETA = ["一", "二", "三"];
 const ATAMA = '<?xml version="1.0" encoding="UTF-8"?>\n';
 /** 仕切りの線の在る行列 */
 export const SHIKIRI = /\\h(?:dash)?line|\\begin\{array\}\s*(?:\[\w\]\s*)?\{[^{}]*[|:]/;
@@ -25,9 +26,9 @@ const NAMAE = (i) => "yatate-" + i;
 /** 原稿 → .odt の中身（Uint8Array）。o.egaku は圖を SVG にする手（epub.js の egaku）。無ければ圖は TeX の字の儘 */
 export function odt(g, o = {}) {
   const b = banme(g.dan, g.han), [W, H] = (YOSHI[g.han.yoshi] || YOSHI.a5).map((x) => x / 20), yohaku = Math.round(Math.min(W, H) * 0.11);
-  const gyouO = (W - 2 * yohaku) / g.han.gyou, D = g.han.dangumi || 1, jiO = (H - 2 * yohaku) / (D * g.han.jizume + (D - 1) * 2), dantake = D > 1 ? jiO * g.han.jizume : H - 2 * yohaku, okisa = Math.max(6, Math.min(20, Math.floor(Math.min(jiO, gyouO * 0.62) * 2) / 2));
+  const gyouO = (W - 2 * yohaku) / g.han.gyou, D = g.han.dangumi || 1, jiO = (H - 2 * yohaku) / (D * g.han.jizume + (D - 1) * 2), kumiD = danWari(g.dan, D), mazaru = kumiD.some((x) => x.D !== D), men1 = mazaru ? 1 : D, okisa = Math.max(6, Math.min(20, Math.floor(Math.min(jiO, gyouO * 0.62) * 2) / 2));
   const kata = new Map(), shikiObj = [], e = [], out = [], sougou = g.han.rubi === "sou";
-  let en = 0, chuuN = 0;
+  let en = 0, chuuN = 0, kd = 0, dantake = D > 1 ? jiO * g.han.jizume : H - 2 * yohaku;
   /** 段の書式。同じ物は一つに */
   const dankata = (oya, { j, c, k }) => {
     const p = (k ? ' fo:break-before="page"' : "") + (j ? ` fo:margin-top="0pt" fo:margin-left="${(j * jiO).toFixed(1)}pt"` : "") + (c ? ' fo:text-align="end"' : "");
@@ -112,7 +113,15 @@ export function odt(g, o = {}) {
     out.push(`<text:table-of-content text:name="目次" text:protected="false"><text:table-of-content-source text:outline-level="3"><text:index-title-template text:style-name="Contents_20_Heading">目次</text:index-title-template>${m}</text:table-of-content-source><text:index-body><text:index-title text:name="目次_頭"><text:p text:style-name="Contents_20_Heading">目次</text:p></text:index-title>`
       + g.dan.map((d, i) => (d.h && d.m && !d.r ? p("Contents_20_" + d.h, ji((b.dan[i].mei ? b.dan[i].mei + "　" : "") + d.m.replace(/\ufffc/g, ""))) : "")).join("") + "</text:index-body></text:table-of-content>");
   }
+  // 途中で段の數が替はる時は、紙は一段にして、二段三段の所を「節」で包む。後に續く節は行數を揃へて閉ぢる
+  const setsu = (k, i) => (k.D > 1 ? `<text:section text:name="段組${i + 1}" text:style-name="YDan${k.D}${kumiD[i + 1] && !kumiD[i + 1].k ? "" : "n"}">` : "");
   g.dan.forEach((d, i) => {
+    if (mazaru && (!i || (kumiD[kd + 1] && kumiD[kd + 1].p === i))) {
+      if (i && kumiD[kd++].D > 1) out.push("</text:section>");
+      const k = kumiD[kd];
+      dantake = k.D > 1 ? (H - 2 * yohaku - (k.D - 1) * 2 * jiO) / k.D : H - 2 * yohaku;
+      out.push(setsu(k, kd));
+    }
     const x = b.dan[i], o = { j: d.j, c: d.c, k: d.k && i };
     if (daiDan(d)) {
       const hyouKa = hyouDan(d), n = x.mei.slice(1, x.mei.length - (d.y ? d.y.length + 1 : 0));
@@ -131,7 +140,7 @@ export function odt(g, o = {}) {
     }
     if (d.h && !d.r && d.m) {
       const t = `<text:bookmark-start text:name="${NAMAE(d.i || "h" + i)}"/>${span("YMei", x.mei ? ji(x.mei + "　") : "")}${bun(d)}<text:bookmark-end text:name="${NAMAE(d.i || "h" + i)}"/>`;
-      out.push(`<text:h text:outline-level="${d.h}" text:style-name="${dankata("Heading_20_" + d.h, o)}">${t}</text:h>`);
+      out.push(`<text:h text:outline-level="${d.h}" text:style-name="${dankata(d.nu ? "Y_nuki" + d.h : "Heading_20_" + d.h, o)}">${t}</text:h>`);
       return;
     }
     const oya = d.r ? "Y_" + d.r : d.z ? "Y_tsuzuki" : betsugyou(d) ? "YBetsu" : "Standard";
@@ -145,6 +154,7 @@ export function odt(g, o = {}) {
     const ban = x.ban ? span("YMei", "　" + shiori(d.i, `（${kazoe("Shiki", x.ban.slice(1, -1))}）`)) : "";
     out.push(p(dankata(oya, o), mei + naka + ban + (x.owari ? span("YMei", "　證畢") : "")));
   });
+  if (mazaru && kumiD[kd].D > 1) out.push("</text:section>");
   if (b.sakuin.length) {
     const go = sakuinRetsu(b.sakuin.map((x) => ({ ...x, basho: "" }))).flatMap((x) => x.go.map((y) => y.g));
     out.push(`<text:alphabetical-index text:name="索引" text:protected="false"><text:alphabetical-index-source text:main-entry-style-name="Standard" fo:language="ja" fo:country="JP" text:sort-algorithm="phonetic (alphanumeric first)"><text:index-title-template text:style-name="Contents_20_Heading">索引</text:index-title-template><text:alphabetical-index-entry-template text:outline-level="1" text:style-name="Standard"><text:index-entry-text/><text:index-entry-tab-stop style:type="right" style:leader-char="…"/><text:index-entry-page-number/></text:alphabetical-index-entry-template></text:alphabetical-index-source><text:index-body><text:index-title text:name="索引_頭"><text:p text:style-name="Contents_20_Heading">索引</text:p></text:index-title>${go.map((x) => p("Standard", ji(x))).join("")}</text:index-body></text:alphabetical-index>`);
@@ -157,7 +167,7 @@ export function odt(g, o = {}) {
     + F("Standard", "", `style:line-height-at-least="${gyouO.toFixed(2)}pt" style:snap-to-layout-grid="false" style:vertical-align="baseline"`, `fo:letter-spacing="${Math.max(0, jiO - okisa).toFixed(2)}pt"`, ' style:class="text"')
     + F("Title", "Standard", "", FUTO + " " + fz(1.4)) + F("YSaku", "Standard", 'fo:text-align="end"', "") + F("Caption", "Standard", 'fo:keep-with-next="always"', fz(0.9)) + F("Footnote", "Standard", 'style:line-height-at-least="0pt"', fz(0.8)) + F("Footer", "Standard", 'fo:text-align="center"', fz(0.8))
     + F("Table_20_Contents", "Standard", "", "", ' style:display-name="Table Contents"') + F("Contents_20_Heading", "Standard", "", FUTO + " " + fz(1.2), ' style:display-name="Contents Heading"') + F("YBetsu", "Standard", `style:line-height-at-least="${gyouO.toFixed(2)}pt" fo:margin-left="${(2 * jiO).toFixed(1)}pt"`, "")
-    + [1, 2, 3].map((n) => F("Heading_20_" + n, "Standard", 'fo:keep-with-next="always"', FUTO + " " + fz([1.2, 1.1, 1][n - 1]), ` style:display-name="Heading ${n}" style:default-outline-level="${n}"`) + F("Contents_20_" + n, "Standard", `fo:margin-left="${((n - 1) * jiO).toFixed(1)}pt"`, "", ` style:display-name="Contents ${n}"`)).join("")
+    + [1, 2, 3].map((n) => F("Heading_20_" + n, "Standard", 'fo:keep-with-next="always"', FUTO + " " + fz([1.2, 1.1, 1][n - 1]), ` style:display-name="Heading ${n}" style:default-outline-level="${n}"`) + F("Y_nuki" + n, "Heading_20_" + n, "", "", ` style:display-name="段拔きの見出し${KETA[n - 1]}" style:default-outline-level="${n}"`) + F("Contents_20_" + n, "Standard", `fo:margin-left="${((n - 1) * jiO).toFixed(1)}pt"`, "", ` style:display-name="Contents ${n}"`)).join("")
     + Object.entries(RUI).map(([k, v]) => F("Y_" + k, "Standard", "", "", ` style:display-name="${v.na}"`)).join("") + F("Y_tsuzuki", "Standard", "", "", ' style:display-name="定理の續き"')
     + T("YMei", FUTO) + T("YBoten", 'style:text-emphasize="accent above"') + T("YTcy", 'style:text-rotation-angle="90" style:text-rotation-scale="line-height"') + T("YOkuri", 'style:text-position="super 50%"') + T("YKaeri", 'style:text-position="sub 50%"') + T("YTex", 'fo:background-color="transparent"') + T("YYomi", 'fo:background-color="transparent"') + T("YTate", 'fo:font-size="50%" style:font-size-asian="50%"')
     + [...new Set(hidariN)].map((n) => T("YHidari-" + n, 'style:text-position="sub 50%"')).join("")
@@ -166,16 +176,17 @@ export function odt(g, o = {}) {
     + `<text:notes-configuration text:note-class="footnote" ${KAZU} text:start-value="0" text:footnotes-position="page" text:start-numbering-at="chapter"/></office:styles>`;
   // Linux は、初めの名が無いと其處で別の書體に替へて殘りを見ない。mac と Windows は順に探す
   const shotai = '<office:font-face-decls><style:font-face style:name="Honmon" svg:font-family="\'Noto Serif CJK JP\', \'Noto Serif JP\', \'Hiragino Mincho ProN\', \'Yu Mincho\', serif" style:font-family-generic="roman"/></office:font-face-decls>';
-  const men = `<office:automatic-styles><style:page-layout style:name="men"><style:page-layout-properties fo:page-width="${W}pt" fo:page-height="${H}pt" style:print-orientation="${W > H ? "landscape" : "portrait"}" fo:margin="${yohaku}pt" style:writing-mode="tb-rl"${D > 1 ? `><style:columns fo:column-count="${D}" fo:column-gap="${(2 * jiO).toFixed(1)}pt"/></style:page-layout-properties>` : "/>"}<style:footer-style><style:header-footer-properties fo:min-height="12pt" fo:margin-top="4pt"/></style:footer-style></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="men">${g.han.chou === "aru" ? `<style:footer><text:p text:style-name="Footer"><text:page-number text:select-page="current" ${KAZU}>一</text:page-number></text:p></style:footer>` : ""}</style:master-page></office:master-styles>`;
+  const men = `<office:automatic-styles><style:page-layout style:name="men"><style:page-layout-properties fo:page-width="${W}pt" fo:page-height="${H}pt" style:print-orientation="${W > H ? "landscape" : "portrait"}" fo:margin="${yohaku}pt" style:writing-mode="tb-rl"${men1 > 1 ? `><style:columns fo:column-count="${D}" fo:column-gap="${(2 * jiO).toFixed(1)}pt"/></style:page-layout-properties>` : "/>"}<style:footer-style><style:header-footer-properties fo:min-height="12pt" fo:margin-top="4pt"/></style:footer-style></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="men">${g.han.chou === "aru" ? `<style:footer><text:p text:style-name="Footer"><text:page-number text:select-page="current" ${KAZU}>一</text:page-number></text:p></style:footer>` : ""}</style:master-page></office:master-styles>`;
+  const danKata = !mazaru ? "" : [2, 3].flatMap((n) => ["", "n"].map((x) => `<style:style style:name="YDan${n}${x}" style:family="section"><style:section-properties text:dont-balance-text-columns="${x ? "true" : "false"}" style:writing-mode="page"><style:columns fo:column-count="${n}" fo:column-gap="${(2 * jiO).toFixed(1)}pt"/></style:section-properties></style:style>`)).join("");
   // ふりがなの書式は、LibreOffice が此方（自動の書式）に在る物しか讀まない
   const auto = [...kata.values()].map((k) => `<style:style style:name="${k.na}" style:family="paragraph" style:parent-style-name="${k.oya}"><style:paragraph-properties${k.p}/></style:style>`).join("")
     + ["YRubi", "YHidari"].map((k) => `<style:style style:name="${k}" style:family="ruby"><style:ruby-properties style:ruby-align="distribute-space" style:ruby-position="${k === "YHidari" ? "below" : "above"}"/></style:style>`).join("")
-    + '<style:style style:name="YHyou" style:family="table"><style:table-properties table:align="margins" style:writing-mode="page"/></style:style><style:style style:name="YMasu" style:family="table-cell"><style:table-cell-properties fo:border="0.5pt solid #000000" fo:padding="2pt"/></style:style>';
+    + '<style:style style:name="YHyou" style:family="table"><style:table-properties table:align="margins" style:writing-mode="page"/></style:style><style:style style:name="YMasu" style:family="table-cell"><style:table-cell-properties fo:border="0.5pt solid #000000" fo:padding="2pt"/></style:style>' + danKata;
   const kazu = ["Hyou", "Zu", "Teiri", "Shiki", "Bunken"].map((n) => `<text:sequence-decl text:display-outline-level="0" text:name="${n}"/>`).join("");
   const M = "application/vnd.oasis.opendocument.", mono = [
     ["content.xml", ATAMA + `<office:document-content ${NS} office:version="1.3">${shotai}<office:automatic-styles>${auto}</office:automatic-styles><office:body><office:text><text:sequence-decls>${kazu}</text:sequence-decls>${out.join("")}</office:text></office:body></office:document-content>`, "text/xml"],
     ["styles.xml", ATAMA + `<office:document-styles ${NS} office:version="1.3">${shotai}${styles}${men}</office:document-styles>`, "text/xml"],
-    ["meta.xml", ATAMA + `<office:document-meta ${NS} office:version="1.3"><office:meta><meta:generator>Yatate</meta:generator><dc:title>${nige(g.dai)}</dc:title><dc:creator>${nige(g.saku)}</dc:creator><dc:language>ja</dc:language></office:meta></office:document-meta>`, "text/xml"],
+    ["meta.xml", ATAMA + `<office:document-meta ${NS} office:version="1.3"><office:meta><meta:generator>Yatate</meta:generator><dc:title>${nige(g.dai)}</dc:title><dc:creator>${nige(g.saku)}</dc:creator><dc:language>ja</dc:language>${mazaru ? `<meta:user-defined meta:name="yatate-dangumi">${D}</meta:user-defined>` : ""}</office:meta></office:document-meta>`, "text/xml"],
     ...shikiObj.map((x, i) => [`Object ${i + 1}/content.xml`, x, "text/xml"]), ...e];
   const mokuroku = ATAMA + `<manifest:manifest ${NS} manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="${M}text"/>${shikiObj.map((_, i) => `<manifest:file-entry manifest:full-path="Object ${i + 1}/" manifest:version="1.3" manifest:media-type="${M}formula"/>`).join("")}${mono.map(([na, , k]) => `<manifest:file-entry manifest:full-path="${na}" manifest:media-type="${k}"/>`).join("")}</manifest:manifest>`;
   // mimetype は初めに、縮めずに置く決め
