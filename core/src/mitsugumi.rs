@@ -38,6 +38,10 @@ const IIKIRI_CAP: i32 = 1600;
 /// 選ばれなかつた切り方の形を、一つの文節に幾つまで足すか。置く場所は、選んだ語から數へて幾つ後か。
 const KIRI_KOUHO: usize = 2;
 const KIRI_BASHO: usize = 2;
+/// 文節の中の竝べ方（[`naka_ten`]）で、三つ組の費用と道の費用の差に掛ける重みと、差の頭打ち。
+const NAKA_OMOSA: i32 = 73;
+const NAKA_HIYOU: i32 = 1000;
+const NAKA_CAP: i32 = 24 * 256;
 /// 表に無い字の費用（刻み）。漢字とそれ以外。
 const SHIRANU_KANJI: i32 = 208;
 const SHIRANU: i32 = 176;
@@ -310,7 +314,7 @@ type Yomiowari = Rc<[(Mae, i32)]>;
 
 /// 一度引いたものの控へ。切り方を幾つも比べる時は、同じ文節が何度も出る。
 #[derive(Default)]
-struct Oboe {
+pub(crate) struct Oboe {
     /// 表記 → 字面の番號
     jimen: HashMap<String, usize>,
     ji: Vec<Vec<char>>,
@@ -473,21 +477,72 @@ fn ten(segs: &mut [Bunsetsu], yougen: Option<usize>, oboe: &mut Oboe) -> Option<
     Some(saigo)
 }
 
+/// 文節 `i` の候補の一つ一つを、前後の文節は今の形のまゝ置き替へた時の點（小さいほど良い）。
+/// `hiyou` は候補ごとの道の費用。表が無ければ費用だけ。
+pub(crate) fn naka_ten(
+    segs: &[Bunsetsu],
+    i: usize,
+    kouho: &[crate::bunsetsu::Cand],
+    hiyou: &[i32],
+    oboe: &mut Oboe,
+) -> Vec<i32> {
+    let yasui = hiyou.iter().copied().min().unwrap_or(0);
+    let sa = |h: i32| h.saturating_sub(yasui).min(tei!(NAKA_CAP)) * tei!(NAKA_HIYOU) / 256;
+    let Some(hyou) = Hyou::new(DATA) else {
+        return hiyou.iter().map(|&h| sa(h)).collect();
+    };
+    let buntou = Mae {
+        go: BUNTOU,
+        futatsu: NASHI,
+    };
+    let mut nobasu = |michi: &[(Mae, i32)], s: &str, jisho: bool| {
+        let ji = oboe.jimen(s);
+        let mut nx: Vec<(Mae, i32)> = Vec::new();
+        for &(h, c) in michi {
+            for (h2, v) in oboe.nobasu(&hyou, h, ji, jisho) {
+                oku(&mut nx, h2, c + v);
+            }
+        }
+        nx.sort_by_key(|&(h, c)| (c, h));
+        nx.truncate(NAKA);
+        nx
+    };
+    // 三つ組なので、二つ前の文節から見れば足りる
+    let mut mae = vec![(buntou, 0)];
+    for s in &segs[i.saturating_sub(3)..i] {
+        mae = nobasu(&mae, s.surface(), true);
+    }
+    kouho
+        .iter()
+        .zip(hiyou)
+        .map(|(c, &h)| {
+            let mut m = nobasu(&mae, &c.surface, c.in_jisho);
+            let t = match segs.get(i + 1) {
+                Some(s) => {
+                    m = nobasu(&m, s.surface(), true);
+                    m.iter().map(|e| e.1).min()
+                }
+                None => m.iter().map(|&(h, c)| c + hyou.owari(h)).min(),
+            };
+            t.unwrap_or(0) * tei!(NAKA_OMOSA) + sa(h)
+        })
+        .collect()
+}
+
 /// 組み方: 道の費用・文節・用言で言ひ切る道なら其の用言の文節の番號。
 pub type Kumi = (i32, Vec<Bunsetsu>, Option<usize>);
 
 /// 切り方の違ふ組み方を、道の費用と三つ組の點で比べて一つ選び、同音の語も選び直す。
 /// 先頭（規則だけで一番安い組み方）から動かすには [`KIRI_KAHERU`] を拂ふ。
-pub fn kiri(kumi: Vec<Kumi>) -> Vec<Bunsetsu> {
+pub(crate) fn kiri(kumi: Vec<Kumi>, oboe: &mut Oboe) -> Vec<Bunsetsu> {
     let yasui = kumi.first().map_or(0, |k| k.0);
     let mut ichi: Option<(i32, usize)> = None;
     // 組み方と、文節ごとの、選び直す前の候補の番號
     let mut zenbu: Vec<(Vec<Bunsetsu>, Vec<usize>)> = Vec::with_capacity(kumi.len());
     let mut tens: Vec<i32> = Vec::with_capacity(kumi.len());
-    let mut oboe = Oboe::default();
     for (i, (c, mut segs, yougen)) in kumi.into_iter().enumerate() {
         let moto = segs.iter().map(|s| s.chosen).collect();
-        let Some(t) = ten(&mut segs, yougen, &mut oboe) else {
+        let Some(t) = ten(&mut segs, yougen, oboe) else {
             return segs;
         };
         // 用言で言ひ切る道は、名詞で終はる道と切り方が同じなので、切り方を動かす費用は拂はない
