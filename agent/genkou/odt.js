@@ -125,7 +125,7 @@ export function odt(g, o = {}) {
     const x = b.dan[i], o = { j: d.j, c: d.c, k: d.k && i };
     if (daiDan(d)) {
       const hyouKa = hyouDan(d), n = x.mei.slice(1, x.mei.length - (d.y ? d.y.length + 1 : 0));
-      out.push(p(dankata("Caption", { k: o.k }), span("YMei", shiori(d.i, (hyouKa ? "表" : "圖") + kazoe(hyouKa ? "Hyou" : "Zu", n)) + (d.y ? "　" : "")) + ji(d.y || "")));
+      out.push(p(dankata(d.nu ? "Y_nukidai" : "Caption", { k: o.k }), span("YMei", shiori(d.i, (hyouKa ? "表" : "圖") + kazoe(hyouKa ? "Hyou" : "Zu", n)) + (d.y ? "　" : "")) + ji(d.y || "")));
     }
     if (hyouDan(d)) {
       const { x: g2, a } = d.s.find((y) => y.t === "hyou"), n = g2[0].length, r = (v) => `<table:table-row>${v.map((c) => `<table:table-cell table:style-name="YMasu" office:value-type="string">${p("Table_20_Contents", bun(chuuBun(c), true))}</table:table-cell>`).join("")}</table:table-row>`;
@@ -165,7 +165,7 @@ export function odt(g, o = {}) {
   const fz = (k) => { const v = (okisa * k).toFixed(1) + "pt"; return `fo:font-size="${v}" style:font-size-asian="${v}"`; }, FUTO = 'fo:font-weight="bold" style:font-weight-asian="bold"';
   const styles = `<office:styles><style:default-style style:family="paragraph"><style:paragraph-properties style:writing-mode="page" style:text-autospace="none" style:punctuation-wrap="hanging" style:line-break="strict"/><style:text-properties style:font-name="Honmon" style:font-name-asian="Honmon" ${fz(1)} fo:language="en" fo:country="US" style:language-asian="ja" style:country-asian="JP"/></style:default-style>`
     + F("Standard", "", `style:line-height-at-least="${gyouO.toFixed(2)}pt" style:snap-to-layout-grid="false" style:vertical-align="baseline"`, `fo:letter-spacing="${Math.max(0, jiO - okisa).toFixed(2)}pt"`, ' style:class="text"')
-    + F("Title", "Standard", "", FUTO + " " + fz(1.4)) + F("YSaku", "Standard", 'fo:text-align="end"', "") + F("Caption", "Standard", 'fo:keep-with-next="always"', fz(0.9)) + F("Footnote", "Standard", 'style:line-height-at-least="0pt"', fz(0.8)) + F("Footer", "Standard", 'fo:text-align="center"', fz(0.8))
+    + F("Title", "Standard", "", FUTO + " " + fz(1.4)) + F("YSaku", "Standard", 'fo:text-align="end"', "") + F("Caption", "Standard", 'fo:keep-with-next="always"', fz(0.9)) + F("Y_nukidai", "Caption", "", "", ' style:display-name="段拔きの題"') + F("Footnote", "Standard", 'style:line-height-at-least="0pt"', fz(0.8)) + F("Footer", "Standard", 'fo:text-align="center"', fz(0.8))
     + F("Table_20_Contents", "Standard", "", "", ' style:display-name="Table Contents"') + F("Contents_20_Heading", "Standard", "", FUTO + " " + fz(1.2), ' style:display-name="Contents Heading"') + F("YBetsu", "Standard", `style:line-height-at-least="${gyouO.toFixed(2)}pt" fo:margin-left="${(2 * jiO).toFixed(1)}pt"`, "")
     + [1, 2, 3].map((n) => F("Heading_20_" + n, "Standard", 'fo:keep-with-next="always"', FUTO + " " + fz([1.2, 1.1, 1][n - 1]), ` style:display-name="Heading ${n}" style:default-outline-level="${n}"`) + F("Y_nuki" + n, "Heading_20_" + n, "", "", ` style:display-name="段拔きの見出し${KETA[n - 1]}" style:default-outline-level="${n}"`) + F("Contents_20_" + n, "Standard", `fo:margin-left="${((n - 1) * jiO).toFixed(1)}pt"`, "", ` style:display-name="Contents ${n}"`)).join("")
     + Object.entries(RUI).map(([k, v]) => F("Y_" + k, "Standard", "", "", ` style:display-name="${v.na}"`)).join("") + F("Y_tsuzuki", "Standard", "", "", ' style:display-name="定理の續き"')

@@ -283,7 +283,7 @@ for (const b of document.querySelectorAll("[data-in]")) b.onclick = () => {
 $("hazusu").onclick = () => eranda(K.hazusu);
 for (const b of document.querySelectorAll("[data-dan]")) b.onclick = () => {
   const o = { sageru: (d) => ({ j: (d.j || 0) + 1 }), ageru: (d) => ({ j: Math.max(0, (d.j || 0) - 1) }), chi: (d) => ({ c: !d.c, j: 0 }),
-    midashi: (d) => ({ h: d.h ? (d.h + 1) % 4 : 1 }), kai: (d) => ({ k: !d.k }), dansuu: (d) => ({ dk: ((d.dk || 0) + 1) % 4 }), nuki: (d) => ({ nu: !d.nu, h: d.h || 1 }) }[b.dataset.dan];
+    midashi: (d) => ({ h: d.h ? (d.h + 1) % 4 : 1 }), kai: (d) => ({ k: !d.k }), dansuu: (d) => ({ dk: ((d.dk || 0) + 1) % 4 }), nuki: (d) => ({ nu: !d.nu, ...(K.daiDan(d) ? {} : { h: d.h || 1 }) }) }[b.dataset.dan];
   eranda((d) => K.dangoto(d, o(d)), true);
 };
 

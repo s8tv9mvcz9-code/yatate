@@ -1,6 +1,6 @@
 // 原稿の形 — 文と、文字に付く印（ふりがな・送り仮名・返り点…）の持ち方。畫面も通信も知らない。
 //
-// 原稿は段落（段）の並びで、一段は { m: 文, s: [印], j: 字下げ, c: 地付き, h: 見出しの段, k: 改丁, dk: 此處から幾段に組むか, nu: 段を拔く見出し, r・i・y・z: 定理の類 }。
+// 原稿は段落（段）の並びで、一段は { m: 文, s: [印], j: 字下げ, c: 地付き, h: 見出しの段, k: 改丁, dk: 此處から幾段に組むか, nu: 段を拔く見出し・表・插繪, r・i・y・z: 定理の類 }。
 // 印は飾りでなく、段の中の字の位置に付く（位置は UTF-16 の單位。s は頭、e は終りの次）:
 //
 //   { t: "rubi",   s, e, y }   ふりがな（右）。書き手が付けると決めた物
@@ -57,7 +57,7 @@ export const dan = (m = "", s = [], o = {}) => {
   if (o.h) d.h = Math.min(3, Math.max(1, o.h | 0));
   if (o.k) d.k = true;
   if ([1, 2, 3].includes(o.dk)) d.dk = o.dk;
-  if (o.nu && d.h) d.nu = true;
+  if (o.nu && (d.h || daiDan(d))) d.nu = true;
   const id = /^[a-z0-9]{1,12}$/.test(o.i || "");
   if (RUI.includes(o.r) && id) {
     d.r = o.r; d.i = o.i;
@@ -69,7 +69,7 @@ export const dan = (m = "", s = [], o = {}) => {
   }
   return d;
 };
-/** 段ごとの、組む段の數。moto は版面の段組。段を拔く見出しは、其の段だけ一段 */
+/** 段ごとの、組む段の數。moto は版面の段組。段を拔く物は、其の段だけ一段 */
 export function danSuu(dans, moto = 1) { let D = moto; return dans.map((d) => { if (d.dk) D = d.dk; return d.nu ? 1 : D; }); }
 /** 段の數の同じ續き [{ D, p: 始めの段, n: 段の數, k: 改丁で始まるか }]。書き出す時の組の割り */
 export function danWari(dans, moto = 1) {

@@ -67,8 +67,8 @@ const MACRO = {
 };
 export function texni(g) {
   const b = banme(g.dan, g.han), na = new Map(), tsukau = new Set(), out = [], furu = g.han.midashi === "ban";
-  // 二段は文書の twocolumn。三段と、途中で段の數の替はる物は multicols（中では浮かぶ表と圖を置けないので、其の場に据ゑる）
-  const D = g.han.dangumi || 1, Ds = danSuu(g.dan, D), multi = D > 2 || Ds.some((n) => n !== D), oku = multi ? "H" : "ht";
+  // 二段は文書の twocolumn。段を拔く表と圖は、段を閉ぢずに figure*・table* で浮かべる。三段と、途中で段の數の替はる物は multicols（中では浮かぶ表と圖を置けないので、其の場に据ゑる）
+  const D = g.han.dangumi || 1, Ds = danSuu(g.dan.map((d) => (d.h ? d : { ...d, nu: false })), D), multi = D > 2 || Ds.some((n) => n !== D), oku = multi ? "H" : "ht";
   let dansuu = 1;                         // 今開いてゐる multicols の段の數
   // 參照の書き方。番號の無い見出しは、文で指す
   for (const x of b.retsu) if (x.i) {
@@ -76,6 +76,7 @@ export function texni(g) {
     na.set(x.i, d.r === "bunken" ? `\\cite{${x.i}}` : d.r ? `${RUI[d.r].na}\\ref{${x.i}}` : hyouDan(d) || sashieDan(d) ? `${hyouDan(d) ? "表" : "圖"}\\ref{${x.i}}` : d.h ? (furu ? `\\ref{${x.i}}` : nigasu(x.na)) : `式\\eqref{${x.i}}`);
   }
   let ima = "", en = 0;
+  const uku = (d, p, na) => (d.nu && Ds[p] > 1 ? [na + "*", "t"] : [na, oku]);
   const tojiru = () => { if (ima) out.push(`\\end{${ima}}`, ""); ima = ""; };
   g.dan.forEach((d, p) => {
     const tsugi = d.r === "bunken" && ima === "thebibliography";
@@ -107,17 +108,17 @@ export function texni(g) {
       // 繪は此の文書の中に持ち、組む時に LuaTeX が傍へ書き出す
       const x = d.s.find((y) => y.t === "sashie"), [, kata, e] = /^data:image\/(\w+);base64,(.*)$/.exec(x.e), na1 = `yatate-zu${++en}.${kata === "png" ? "png" : "jpg"}`;
       tsukau.add("sashie");
-      out.push("\\yatatezu{" + na1 + "}{%", ...e.match(/.{1,76}/g).map((l) => l + "%"), "}", `\\begin{figure}[${oku}]`, "\\centering", `\\includegraphics[width=${Math.min(0.95, Math.max(0.2, (x.g * x.w) / x.h / 20)).toFixed(2)}\\linewidth,height=.8\\textheight,keepaspectratio]{${na1}}`,
-        `\\caption{${nigasu(d.y || "")}}${d.i ? `\\label{${d.i}}` : ""}`, "\\end{figure}", "");
+      out.push("\\yatatezu{" + na1 + "}{%", ...e.match(/.{1,76}/g).map((l) => l + "%"), "}", `\\begin{${uku(d, p, "figure")[0]}}[${uku(d, p, "figure")[1]}]`, "\\centering", `\\includegraphics[width=${Math.min(0.95, Math.max(0.2, (x.g * x.w) / x.h / 20)).toFixed(2)}\\linewidth,height=.8\\textheight,keepaspectratio]{${na1}}`,
+        `\\caption{${nigasu(d.y || "")}}${d.i ? `\\label{${d.i}}` : ""}`, `\\end{${uku(d, p, "figure")[0]}}`, "");
       return;
     }
     if (hyouDan(d)) {
-      const { x, a } = d.s.find((y) => y.t === "hyou"), n = x[0].length;
+      const { x, a } = d.s.find((y) => y.t === "hyou"), n = x[0].length, [waku, basho] = uku(d, p, "table");
       // 長い升は折り返す。全角四十字ほどの行を、列の一番長い升で分ける
       const nagai = x[0].map((_, i) => Math.max(...x.map((r) => chuuBun(r[i]).m.length), 1)), kei = nagai.reduce((p, q) => p + q, 0);
-      const retsu = kei + 2 * n > 38 / D ? nagai.map((k) => `p{${Math.max(0.05, (k / kei) * (0.94 - 0.025 * n)).toFixed(3)}\\linewidth}`).join("") : "l".repeat(n);
-      out.push(`\\begin{table}[${oku}]`, "\\centering", `\\caption{${nigasu(d.y || "")}}${d.i ? `\\label{${d.i}}` : ""}`, `\\begin{tabular}{${retsu}}`, "\\hline",
-        ...x.map((r, k) => r.map((c) => bun(chuuBun(c), na, g.han.rubi === "sou", tsukau)).join(" & ") + " \\\\" + (a && !k && x.length > 1 ? " \\hline" : "")), "\\hline", "\\end{tabular}", "\\end{table}", "");
+      const retsu = kei + 2 * n > 38 / (d.nu ? 1 : Ds[p]) ? nagai.map((k) => `p{${Math.max(0.05, (k / kei) * (0.94 - 0.025 * n)).toFixed(3)}\\linewidth}`).join("") : "l".repeat(n);
+      out.push(`\\begin{${waku}}[${basho}]`, "\\centering", `\\caption{${nigasu(d.y || "")}}${d.i ? `\\label{${d.i}}` : ""}`, `\\begin{tabular}{${retsu}}`, "\\hline",
+        ...x.map((r, k) => r.map((c) => bun(chuuBun(c), na, g.han.rubi === "sou", tsukau)).join(" & ") + " \\\\" + (a && !k && x.length > 1 ? " \\hline" : "")), "\\hline", "\\end{tabular}", `\\end{${waku}}`, "");
       return;
     }
     const t = bun(d, na, g.han.rubi === "sou", tsukau);

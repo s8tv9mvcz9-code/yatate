@@ -26,6 +26,6 @@ g.dan.push(K.dan(K.SHIKI, [{ t: "hyou", s: 0, a: true, x: [["名", "式 & 50%"],
 g.dan.push(K.dan(K.SHIKI, [{ t: "sashie", s: 0, w: 96, h: 64, g: 6, e: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAIAAABqVuVZAAAAhUlEQVR42u3YMREAIAwEwchBE3KwiwkMEAQ8y1Cm2urmazdvzHX9v90XIECAAAECBCgWCMT7HhAgQIAAAQKUCwRCSQMCBAgQIED2IKGopAEBAgQIECB7kFBU0oAAAQIECJA9CBwgQIAAAQIEyB6kpAEBAgQIECBA9iAlDQgQIECAAAGKuD9U/T6k8tR/QwAAAABJRU5ErkJggg==" }], { i: "zu1", y: "市松" }), K.sanshouji("zu1"));
 g.dan.push(K.dan("證明は次に在る。"), K.sanshouji("bun2"), K.dan("岩澤健吉、代數函數論", [], { r: "bunken", i: "bun1" }), K.dan("高木貞治、代數的整數論", [], { r: "bunken", i: "bun2" }), K.dan("續きの文。"));
 g.dan.push(K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: "\\begin{aligned}(a+b)^2&=(a+b)(a+b)\\\\&=a^2+2ab+b^2\\end{aligned}" }], { i: "sorou" }));
-g.dan.push(K.dan("二段に替へる。".repeat(9), [], { dk: 2 }), K.dan("段を拔く見出し", [], { h: 1, nu: true }), K.dan("二段の續き。"), K.dan("一段に戻る。", [], { dk: 1, k: true }));
+g.dan.push(K.dan("二段に替へる。".repeat(9), [], { dk: 2 }), K.dan("段を拔く見出し", [], { h: 1, nu: true }), K.dan("二段の續き。"), ...[K.hyouDan, K.sashieDan].map((f, i) => { const d = g.dan.find(f); return K.dan(d.m, d.s, { i: "nuki" + i, y: "段を拔く物", nu: true }); }), K.dan("浮いた物の後の文。"), K.dan("一段に戻る。", [], { dk: 1, k: true }));
 g.han.dangumi = 3;       // 段組の道（multicols）も通す
 process.stdout.write(texni(g));

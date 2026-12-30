@@ -37,7 +37,7 @@ export async function yomiOdt(b) {
   // 段の數。節の書式と、紙の書式
   const danKazu = new Map([...subete(moto, "style:style")].filter((s) => s.a["style:family"] === "section").map((s) => { const c = [...subete(s, "style:columns")][0]; return [s.a["style:name"], Math.min(3, Math.max(1, +(c && c.a["fo:column-count"]) || 1))]; }));
   // LibreOffice は、保存する時に書式の名を畫面の名（「定理」など）に替へる
-  const jibun = kata.has("text/YMei"), gyaku = new Map(jibun ? [...Object.entries(RUI).map(([k, v]) => [v.na, "Y_" + k]), ["定理の續き", "Y_tsuzuki"], ...["一", "二", "三"].map((x, i) => ["段拔きの見出し" + x, "Y_nuki" + (i + 1)])] : []);
+  const jibun = kata.has("text/YMei"), gyaku = new Map(jibun ? [...Object.entries(RUI).map(([k, v]) => [v.na, "Y_" + k]), ["定理の續き", "Y_tsuzuki"], ["段拔きの題", "Y_nukidai"], ...["一", "二", "三"].map((x, i) => ["段拔きの見出し" + x, "Y_nuki" + (i + 1)])] : []);
   /** 書式を親へ辿る。f が何か返した所で止まる */
   const tadoru = (kei, na, f) => { for (let i = 0; na && i < 12; i++) { const k = kata.get(kei + "/" + na), r = f((kei === "paragraph" && gyaku.get(na)) || na, k ? k.a : {}); if (r !== undefined) return r; na = k && k.oya; } return undefined; };
   const kakaru = (na, k) => tadoru("text", na, (_, a) => a[k]);
@@ -130,7 +130,7 @@ export async function yomiOdt(b) {
     const k = p.a["text:style-name"], f = (kk) => tadoru("paragraph", k, (_, a) => a[kk]), na = tadoru("paragraph", k, (n) => (/^(Title|YSaku|Caption|YBetsu|Y_[a-z]+\d?)$/.test(n) ? n : undefined)), q = bun(p);
     if (na === "Title" && !dai && q.m) { dai = q.m.replace(/\ufffc/g, ""); return; }
     if (na === "YSaku" && !saku) { saku = q.m; return; }
-    if (na === "Caption") { daiDasu(); daiMatsu = { i: q.i, y: q.m.replace(/\ufffc/g, ""), moto: ji(p), k: f("fo:break-before") === "page" }; return; }
+    if (na === "Caption" || na === "Y_nukidai") { daiDasu(); daiMatsu = { nu: na !== "Caption", i: q.i, y: q.m.replace(/\ufffc/g, ""), moto: ji(p), k: f("fo:break-before") === "page" }; return; }
     const h = p.n === "text:h" ? Math.min(3, +(p.a["text:outline-level"] || 1)) : 0, r = na && na.startsWith("Y_") ? na.slice(2) : "";
     const e = { h, i: q.i, k: f("fo:break-before") === "page", c: ["end", "right"].includes(f("fo:text-align")), 
       j: Math.max(0, Math.round(pt(tadoru("paragraph", k, (n, a) => (n === "YBetsu" ? "" : a["fo:margin-left"]))) / jiO)) };
@@ -140,7 +140,7 @@ export async function yomiOdt(b) {
     if (es.length) {
       const d0 = K.dan(q.m, q.s.filter((x) => x.t !== "sashie"));
       if (q.m.replace(/[\ufffc\s　]/g, "") || q.m.length > es.length) { const m = [...q.m].filter((_, i) => !es.some((x) => x.s === i)); if (m.join("").trim()) { const s = d0.s.map((x) => { const g = (n) => n - es.filter((v) => v.s < n).length; return { ...x, s: g(x.s), ...(x.e ? { e: g(x.e) } : {}) }; }); oku(K.dan(m.join(""), s, e)); } }
-      for (const x of es) { const t = daiMatsu; daiMatsu = null; oku(K.dan(K.SHIKI, [{ ...x, s: 0 }], { i: t && t.i, y: t && t.y, k: (t && t.k) || e.k })); }
+      for (const x of es) { const t = daiMatsu; daiMatsu = null; oku(K.dan(K.SHIKI, [{ ...x, s: 0 }], { i: t && t.i, y: t && t.y, k: (t && t.k) || e.k, nu: t && t.nu })); }
       return;
     }
     daiDasu();
@@ -163,7 +163,7 @@ export async function yomiOdt(b) {
     daiMatsu = null;
     if (!gyou.length) return;
     const n = Math.min(K.HYOU.retsu, Math.max(...gyou.map((r) => r.length))), g = gyou.map((r) => Array.from({ length: n }, (_, i) => r[i] || ""));
-    for (let i = 0; i < g.length; i += K.HYOU.gyou) oku(K.dan(K.SHIKI, [{ t: "hyou", s: 0, x: g.slice(i, i + K.HYOU.gyou), a: !i && atama }], !i && m ? { i: m.i, y: m.y, k: m.k } : {}));
+    for (let i = 0; i < g.length; i += K.HYOU.gyou) oku(K.dan(K.SHIKI, [{ t: "hyou", s: 0, x: g.slice(i, i + K.HYOU.gyou), a: !i && atama }], m ? { nu: m.nu, ...(i ? {} : { i: m.i, y: m.y, k: m.k }) } : {}));
   }
   const aruku = (x) => { for (const y of x.c) {
     if (y.n === "text:p" || y.n === "text:h") dan(y);

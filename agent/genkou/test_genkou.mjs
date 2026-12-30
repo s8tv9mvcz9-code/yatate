@@ -138,11 +138,21 @@ assert.equal(K.kiyomeru(null).dan.length, 1);
   assert.deepEqual(wk([[4, 1], [30, 2]], 10).map((m) => m.map((k) => k.slice(0, 2))), [[[1, 4], [2, 6]], [[2, 10]]], "後の頁は元の儘");
   assert.deepEqual(wk([[3, 2, { w: true }], [2, 2], [1, 1]], 10)[0][0], [2, 3, [[0, 0, 3]], [[1, 0, 2]]], "割らない物より狹くはしない");
   assert.deepEqual(wk([[3, 2], [2, 1, { k: true }]], 10).map((m) => m.map((k) => k[1])), [[10], [], [10]], "改丁の前は揃へない");
+  // 段を拔く表と插繪 — 一段の組にして頁の端に寄せ、文は飛び越して續く
+  const F = { f: true, w: true };
+  assert.deepEqual(wk([[4, 2], [3, 2, F], [20, 2]], 10), [[[2, 7, [[0, 0, 4], [2, 0, 3]], [[2, 3, 10]]], [1, 3, [[1, 0, 3]]]], [[2, 10, [[2, 10, 20]], []]]], "前の文が載る頁の左の端");
+  assert.deepEqual(wk([[16, 2], [4, 2, F], [9, 2]], 10), [[[2, 10, [[0, 0, 10]], [[0, 10, 16], [2, 0, 4]]]], [[1, 4, [[1, 0, 4]]], [2, 6, [[2, 4, 9]], []]]], "入らなければ次の頁の右の端");
+  assert.deepEqual(wk([[5, 2], [3, 2, F], [2, 1, { h: true }], [2, 2]], 10), [[[2, 3, [[0, 0, 3]], [[0, 3, 5]]], [1, 3, [[1, 0, 3]]], [1, 2, [[2, 0, 2]]], [2, 2, [[3, 0, 2]], []]]], "次の組が續けば、其の前");
+  assert.deepEqual(wk([[5, 2], [8, 2, F], [1, 2, { k: true }]], 10).map((m) => m.map((k) => k[1])), [[10], [10], [10]], "改丁の前に出し切る");
+  assert.deepEqual(wk([[8, 2, F], [5, 2]], 10).map((m) => m.map((k) => k[0])), [[1], [2]], "狹い所へは文を流さない");
   for (const yoshi of Object.keys(YOSHI)) for (const dangumi of [1, 2, 3]) for (const jizume of [14, 20, 40]) for (const D of [1, 2, 3]) {
     const han = { yoshi, jizume, gyou: 14, dangumi }, s = sunpou(han), k = danKata(han, D), take = (n, m, kan) => n * (m * s.ji + 0.62 * s.ji + 6) + (n - 1) * kan;
     if (k.jizume > 4) assert.ok(k.kan >= (D > 1 ? 2 * s.ji - 0.01 : 0) && Math.abs(take(D, k.jizume, k.kan) - take(dangumi, jizume, 2 * s.ji)) < (D > 1 ? 0.01 : s.ji), `${yoshi} ${dangumi}段の紙の ${D}段の丈`);
   }
   {
+    const nh = "［＃ここから２段組み］\n文。\n［＃段抜き］［＃表題「語」］［＃番号（h1）］［＃表「い」「ろ」］\n後。", nd = A.yomu(nh).dan;
+    assert.deepEqual([nd.map((d) => !!d.nu), nd[1].y, A.kaku({ dai: "", saku: "", dan: nd }).trim()], [[false, true, false], "語", nh]);
+    assert.ok(!K.dan("文", [], { nu: true }).nu && !K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: "イ" }], { nu: true }).nu, "段を拔けるのは、見出しと表と插繪");
     const ds = ["序。", "［＃ここから２段組み］\n本文。", "［＃段抜き］核［＃「核」は大見出し］", "續き。", "［＃改丁］\n［＃ここから１段組み］\n終り。"].join("\n"), y = A.yomu(ds).dan;
     assert.deepEqual([y.map((d) => d.dk || 0), y.map((d) => !!d.nu), K.danSuu(y, 3), y[4].k], [[0, 2, 0, 0, 1], [false, false, true, false, false], [3, 2, 1, 2, 1], true]);
     assert.equal(A.kaku({ dai: "", saku: "", dan: y }).trim(), ds);
