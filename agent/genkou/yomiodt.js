@@ -6,11 +6,17 @@ import * as K from "./katachi.js";
 import { kakuDan } from "./aozora.js";
 import { RUI, atarashiiId } from "./teiri.js";
 import { unzip, xml } from "./yomiword.js";
+import { mathml } from "./odt.js";
 
 const ko = (x, n) => x && x.c.find((y) => y.n === n);
 function* subete(x, ...n) { for (const y of x.c) if (y.n) { if (n.includes(y.n)) yield y; yield* subete(y, ...n); } }
 const ji = (x) => x.c.map((y) => (y.n ? ji(y) : y)).join("");
 const pt = (v) => { const m = /^(-?[\d.]+)(pt|mm|cm|in|pc|px)$/.exec(v || ""); return m ? +m[1] * { pt: 1, mm: 72 / 25.4, cm: 72 / 2.54, in: 72, pc: 12, px: 0.75 }[m[2]] : 0; };
+
+/** MathML の形。字と、分數・添字などの作りだけを竝べる（くくりと飾りの屬性は見ない） */
+const katachi = (x) => x.c.map((y) => { if (!y.n) return y.replace(/[\s\u2061-\u2064]/g, ""); const n = y.n.replace(/^math:/, ""); return n.startsWith("annotation") ? "" : /^m(frac|sqrt|root|sub|sup|subsup|under|over|underover|table|tr|td|multiscripts)$/.test(n) ? `<${n}${katachi(y)}>` : katachi(y); }).join("");
+/** 説明の欄の TeX が、今の式と同じ物か。受け取つた側で式を直してゐたら、古い原文へ戻さない */
+const onaji = (x, t) => [true, false].some((b) => { try { return katachi(xml(mathml(x, b))) === katachi(t); } catch { return false; } });
 
 /** 繪の幅と高さ（畫素） */
 function sunpou(b) {
@@ -32,6 +38,8 @@ export async function yomiOdt(b) {
     for (const p of s.c) if (p.n && p.n.endsWith("-properties")) Object.assign(a, p.a);
     kata.set(s.a["style:family"] + "/" + s.a["style:name"], { oya: s.a["style:parent-style-name"], a });
   }
+  // LibreOffice は、保存し直す時に段の書式を表示名（「定理」など）で書く
+  const hyouji = new Map([...Object.entries(RUI).map(([k, v]) => [v.na, "Y_" + k]), ["定理の續き", "Y_tsuzuki"]]);
   /** 書式を親へ辿る。f が何か返した所で止まる */
   const tadoru = (kei, na, f) => { for (let i = 0; na && i < 12; i++) { const k = kata.get(kei + "/" + na), r = f(na, k ? k.a : {}); if (r !== undefined) return r; na = k && k.oya; } return undefined; };
   const kakaru = (na, k) => tadoru("text", na, (_, a) => a[k]);
@@ -82,7 +90,7 @@ export async function yomiOdt(b) {
       const ob = ko(y, "draw:object"), im = ko(y, "draw:image");
       if (ob) {
         const t = ob.a["xlink:href"] ? hiraku(ob.a["xlink:href"].replace(/\/$/, "") + "/content.xml") : ob, an = [...subete(t, "annotation", "math:annotation")].find((v) => v.a.encoding === "application/x-tex" || v.a["math:encoding"] === "application/x-tex");
-        const x = an && ji(an).trim();
+        const de = ko(y, "svg:desc"), s = de && ji(de).trim(), x = an ? ji(an).trim() : s && s.length <= K.NAGASA && onaji(s, t) ? s : "";
         if (x && x.length <= K.NAGASA) f({ t: "shiki", x }); else { nakatta.shiki++; o.m += "［式］"; }
         return;
       }
@@ -103,7 +111,7 @@ export async function yomiOdt(b) {
   const oku = (d) => { if (d.i) while (out.some((v) => v.i === d.i)) d.i = atarashiiId(tsukatta); out.push(d); };
   const daiDasu = () => { if (daiMatsu) { oku(K.dan(daiMatsu.moto)); daiMatsu = null; } };
   function dan(p) {
-    const k = p.a["text:style-name"], f = (kk) => tadoru("paragraph", k, (_, a) => a[kk]), na = tadoru("paragraph", k, (n) => (/^(Title|YSaku|Caption|YBetsu|Y_[a-z]+)$/.test(n) ? n : undefined)), q = bun(p);
+    const k = p.a["text:style-name"], f = (kk) => tadoru("paragraph", k, (_, a) => a[kk]), na = tadoru("paragraph", k, (n) => (/^(Title|YSaku|Caption|YBetsu|Y_[a-z]+)$/.test(n) ? n : hyouji.get(n))), q = bun(p);
     if (na === "Title" && !dai && q.m) { dai = q.m.replace(/\ufffc/g, ""); return; }
     if (na === "YSaku" && !saku) { saku = q.m; return; }
     if (na === "Caption") { daiDasu(); daiMatsu = { i: q.i, y: q.m.replace(/\ufffc/g, ""), moto: ji(p), k: f("fo:break-before") === "page" }; return; }

@@ -19,6 +19,9 @@ const NS = ["office", "style", "text", "table", "drawing:draw", "meta", "manifes
 const ATAMA = '<?xml version="1.0" encoding="UTF-8"?>\n';
 const NAMAE = (i) => "yatate-" + i;
 
+/** TeX → MathML（原文を添へる） */
+export const mathml = (x, betsu) => temml.renderToString(x, { displayMode: betsu, xml: true, annotate: true, throwOnError: false, trust: false, maxExpand: 1000 }).replace(/<math(?![^>]*xmlns=)/, '<math xmlns="http://www.w3.org/1998/Math/MathML"');
+
 /** 原稿 → .odt の中身（Uint8Array） */
 export function odt(g) {
   const b = banme(g.dan, g.han), [W, H] = (YOSHI[g.han.yoshi] || YOSHI.a5).map((x) => x / 20), yohaku = Math.round(Math.min(W, H) * 0.11);
@@ -34,8 +37,8 @@ export function odt(g) {
     return kata.get(kg).na;
   };
   const obj = (x, betsu) => {
-    const n = shikiObj.push(ATAMA + temml.renderToString(x, { displayMode: betsu, xml: true, annotate: true, throwOnError: false, trust: false, maxExpand: 1000 }).replace(/<math(?![^>]*xmlns=)/, '<math xmlns="http://www.w3.org/1998/Math/MathML"'));
-    return `<draw:frame draw:name="式${n}" draw:style-name="YShiki" text:anchor-type="as-char"><draw:object xlink:href="./Object ${n}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>`;
+    const n = shikiObj.push(ATAMA + mathml(x, betsu));
+    return `<draw:frame draw:name="式${n}" draw:style-name="YShiki" text:anchor-type="as-char"><draw:object xlink:href="./Object ${n}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/><svg:desc>${nige(x)}</svg:desc></draw:frame>`;   // 説明の欄にも原文を。式の中の原文は、LibreOffice が保存し直すと消える
   };
   const dan = new Map(g.dan.flatMap((d) => (d.i ? [[d.i, d]] : [])));
   const sanshou = (k) => {
@@ -145,7 +148,8 @@ export function odt(g) {
     + ["YRubi", "YYomi"].map((k) => `<style:style style:name="${k}" style:family="ruby"><style:ruby-properties style:ruby-align="distribute-space" style:ruby-position="above"/></style:style>`).join("")
     + ["YShiki", "YE"].map((k) => `<style:style style:name="${k}" style:family="graphic"><style:graphic-properties text:anchor-type="as-char" style:vertical-pos="middle" style:vertical-rel="text" fo:border="none" fo:padding="0pt"/></style:style>`).join("")
     + '<text:notes-configuration text:note-class="footnote" style:num-format="1" text:start-value="0" text:footnotes-position="page" text:start-numbering-at="document"/></office:styles>';
-  const shotai = '<office:font-face-decls><style:font-face style:name="Honmon" svg:font-family="\'Yu Mincho\', \'Hiragino Mincho ProN\', \'Noto Serif CJK JP\', \'Noto Serif JP\', serif" style:font-family-generic="roman"/></office:font-face-decls>';
+  // Noto を先頭に。Linux の LibreOffice は、一つ目の書體が無いと、次の名を見ずに似た物（ゴシック）を當てる
+  const shotai = '<office:font-face-decls><style:font-face style:name="Honmon" svg:font-family="\'Noto Serif CJK JP\', \'Hiragino Mincho ProN\', \'Yu Mincho\', \'Noto Serif JP\', serif" style:font-family-generic="roman"/></office:font-face-decls>';
   const men = `<office:automatic-styles><style:page-layout style:name="men"><style:page-layout-properties fo:page-width="${W}pt" fo:page-height="${H}pt" style:print-orientation="${W > H ? "landscape" : "portrait"}" fo:margin="${yohaku}pt" style:writing-mode="tb-rl"/><style:footer-style><style:header-footer-properties fo:min-height="12pt" fo:margin-top="4pt"/></style:footer-style></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="men">${g.han.chou === "aru" ? `<style:footer><text:p text:style-name="Footer"><text:page-number text:select-page="current" ${KAZU}>一</text:page-number></text:p></style:footer>` : ""}</style:master-page></office:master-styles>`;
   const auto = [...kata.values()].map((k) => `<style:style style:name="${k.na}" style:family="paragraph" style:parent-style-name="${k.oya}"><style:paragraph-properties${k.p}/></style:style>`).join("")
     + '<style:style style:name="YHyou" style:family="table"><style:table-properties table:align="margins" style:writing-mode="page"/></style:style><style:style style:name="YMasu" style:family="table-cell"><style:table-cell-properties fo:border="0.5pt solid #000000" fo:padding="2pt"/></style:style>';

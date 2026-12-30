@@ -2,6 +2,8 @@
 import * as K from "./katachi.js";
 import * as A from "./aozora.js";
 import { odt } from "./odt.js";
+import { zip } from "./word.js";
+import { unzip } from "./yomiword.js";
 import { yomiOdt } from "./yomiodt.js";
 
 export const mihon = () => {
@@ -24,15 +26,23 @@ export async function yomimodosu(z) {
   for (let i = 0; i < Math.max(a.length, b.length); i++) if (a[i] !== b[i]) throw new Error(`段 ${i}: ${a[i]} でなく ${b[i]} の筈`);
   if (y.dai !== g.dai || y.saku !== g.saku || Object.values(y.nakatta).some(Boolean)) throw new Error(JSON.stringify([y.dai, y.saku, y.nakatta]));
 }
+/** 式の中の原文を捨てた檔（LibreOffice の保存）からも戻る。式が直されてゐれば、古い原文へ戻さない */
+export async function gembunNashi() {
+  const z = await unzip(odt(mihon()), () => true), kaeru = (f) => zip([...z].map(([n, b]) => [n, /^Object/.test(n) ? f(new TextDecoder().decode(b).replace(/<annotation[^]*<\/annotation>/, "")) : b]));
+  await yomimodosu(kaeru((t) => t));
+  const y = await yomiOdt(kaeru((t) => t.replace("<mn>1</mn>", "<mn>5</mn>")));
+  if (y.nakatta.shiki !== 2) throw new Error("直された式を、古い原文に戻した");
+}
 if (typeof process !== "undefined") {
   await yomimodosu();
+  await gembunNashi();
   if (process.argv[2] === "--dasu") process.stdout.write(odt(mihon()));
-  else if (process.argv[2]) {   // 他の道具が保存し直した檔。印の細部は變はり得るので、文と作りを見る
+  else if (process.argv[2]) {   // 他の道具が保存し直した檔。書式の細部は變はり得るので、文と作りを見る
     const y = await yomiOdt(new Uint8Array((await import("node:fs")).readFileSync(process.argv[2]))), g = mihon();
     const t = (ds) => ds.map((d) => [d.m, d.h || 0, d.r || "", d.s.map((x) => x.t).sort().join()].join("|"));
     const a = t(y.dan), b = t(g.dan);
     for (let i = 0; i < b.length; i++) if (a[i] !== b[i]) console.log(`違ふ ${i}: ${a[i]} ／ 元 ${b[i]}`);
     console.log("入らなかつた物", JSON.stringify(y.nakatta));
-    if (a.map((x) => x.split("|")[0]).filter((x, i) => x !== b[i].split("|")[0]).length > 1) process.exit(1);
+    if (a.join("\n") !== b.join("\n") || Object.values(y.nakatta).some(Boolean)) process.exit(1);
   } else console.log("ODF の讀み戻し ok");
 }
