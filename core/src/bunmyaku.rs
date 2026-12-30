@@ -171,7 +171,9 @@ pub fn erabu(context: &str, segs: &mut [Bunsetsu]) {
 /// 頭の漢字の並び）に在る語を選ぶ（「あんぜんをほしやうす」→ 安全を保障す）。相手は青空文庫で実際に
 /// 組んで使はれ、同じ読みの他の語とは組まなかつた語だけ（ssot/go_no_kumi_rei.tsv が裏付け）。
 /// 今の候補も規則に当たるなら選び直さない。頻度ではなく規則で選ぶので、費用の差は問はない。
-pub fn kumi(segs: &mut [Bunsetsu]) {
+///
+/// 規則で決まつた文節の番號を返す。
+pub fn kumi(segs: &mut [Bunsetsu]) -> std::collections::HashSet<usize> {
     use crate::generated::kokugo_table::GO_NO_KUMI;
     // 相手の頭の漢字の並び。美化の接頭の「お」「ご」（お茶・ご飯）は除いて見る
     let heads: Vec<String> = segs
@@ -210,10 +212,14 @@ pub fn kumi(segs: &mut [Bunsetsu]) {
             other.is_some_and(|o| !o.is_empty() && partners.split('・').any(|p| p == o.as_str()))
         })
     };
-    let kanyou = kanyou_erabi(segs);
+    let mut kimari = kanyou_erabi(segs);
     for (i, seg) in segs.iter_mut().enumerate() {
         let cur = kashira(&seg.candidates[seg.chosen].surface);
-        if cur.is_empty() || kanyou.contains(&i) || fits(&cur, i) {
+        if cur.is_empty() || kimari.contains(&i) {
+            continue;
+        }
+        if fits(&cur, i) {
+            kimari.insert(i);
             continue;
         }
         let pick = seg
@@ -229,8 +235,10 @@ pub fn kumi(segs: &mut [Bunsetsu]) {
             .map(|(k, _)| k);
         if let Some(k) = pick {
             seg.chosen = k;
+            kimari.insert(i);
         }
     }
+    kimari
 }
 
 /// 候補の頭の漢語が、普段の言葉の辭書に其の讀みで在るか。「鄕里—歸る」の組は きやうり の語の物で、

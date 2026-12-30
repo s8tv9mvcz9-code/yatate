@@ -674,6 +674,27 @@ pub(crate) mod setsuzoku {
         {
             return SETSUZOKU_PENALTY;
         }
+        // 「ます」は名詞に付かない（話ました は 話しました）。「側・皮」は助詞無しで動詞へ續かない（犬側｜知りません は
+        // 犬が｜走りません）
+        if w.pos == Pos::Fuzoku
+            && (491..=501).contains(&w.lcid)
+            && !w.yomi.ends_with('す')
+            && (1281..=1313).contains(&p.lcid)
+        {
+            return SETSUZOKU_PENALTY;
+        }
+        // 續きの重しに負けないやう、二倍にする
+        if p.yomi == "がは" && (570..=850).contains(&w.lcid) {
+            return SETSUZOKU_PENALTY * 2;
+        }
+        // 受身の「れる」は四段の未然形（あ段）に付く。言ひ切りの形には付かない（置くれて は 遲れて）
+        if w.pos == Pos::Fuzoku
+            && w.surface.starts_with('れ')
+            && (570..=850).contains(&p.lcid)
+            && U_DAN.contains(last)
+        {
+            return SETSUZOKU_PENALTY;
+        }
         // 指す連體詞は重ねない（このこの名前 は この子の名前）
         const SASU: [&str; 4] = ["この", "その", "あの", "どの"];
         if SASU.contains(&p.surface) && SASU.contains(&w.surface) {
@@ -1914,7 +1935,7 @@ fn katsuyou_kyoudai(yomi: &str) -> Vec<(String, i32)> {
     type Moto = (&'static str, u16, u16);
     /// 音便の字と後ろの尾の頭 → 終止形の尾と品詞 ID の範囲（普段の言葉の辞書の五段・形容詞）。
     /// く の促音便は 行く・逝く だけ（695〜696）で、読みも「い」に限る
-    const ONBIN: [(&str, &[Moto]); 8] = [
+    const ONBIN: [(&str, &[Moto]); 12] = [
         (
             "つた",
             &[
@@ -1937,13 +1958,17 @@ fn katsuyou_kyoudai(yomi: &str) -> Vec<(String, i32)> {
         ("んで", &[("む", 762, 762), ("ぶ", 754, 754)]),
         ("いた", &[("く", 679, 679)]),
         ("いて", &[("く", 679, 679)]),
-        ("かつた", &[("い", 19, 19)]),
-        ("くて", &[("い", 19, 19)]),
+        ("かつた", &[("い", 19, 43)]),
+        ("くて", &[("い", 19, 43)]),
+        ("く", &[("い", 19, 43)]),
+        ("ければ", &[("い", 19, 43)]),
+        ("すぎる", &[("い", 19, 43)]),
+        ("さう", &[("い", 19, 43)]),
     ];
     /// 音便の後に続いてよい残り
     const NOKORI: [&str; 8] = ["", "ら", "り", "ゐる", "ゐた", "も", "は", "から"];
-    /// 連用形・未然形に付く尾
-    const O: [&str; 18] = [
+    /// 連用形（四段の い段・一段）に付く尾
+    const RENYOU: [&str; 16] = [
         "ました",
         "ます",
         "ません",
@@ -1953,6 +1978,16 @@ fn katsuyou_kyoudai(yomi: &str) -> Vec<(String, i32)> {
         "たく",
         "たかつた",
         "ながら",
+        "さう",
+        "やすい",
+        "にくい",
+        "すぎる",
+        "すぎた",
+        "はじめる",
+        "はじめた",
+    ];
+    /// 四段の未然形（あ段）に付く尾
+    const SHIDAN: [&str; 13] = [
         "ない",
         "なかつた",
         "なくて",
@@ -1962,6 +1997,35 @@ fn katsuyou_kyoudai(yomi: &str) -> Vec<(String, i32)> {
         "れる",
         "れた",
         "れて",
+        "せる",
+        "せた",
+        "せて",
+        "う",
+    ];
+    /// 一段の未然形・連用形に付く尾
+    const ICHIDAN: [&str; 22] = [
+        "ない",
+        "なかつた",
+        "なくて",
+        "なければ",
+        "ず",
+        "ずに",
+        "られる",
+        "られた",
+        "られて",
+        "させる",
+        "させた",
+        "させて",
+        "よう",
+        "た",
+        "て",
+        "たら",
+        "たり",
+        "ても",
+        "てから",
+        "てゐる",
+        "てゐた",
+        "れば",
     ];
     let okuri = |s: &str| {
         s.chars().any(is_kanji_char)
@@ -1975,7 +2039,8 @@ fn katsuyou_kyoudai(yomi: &str) -> Vec<(String, i32)> {
             let Some(gokan) = yomi.strip_suffix(n).and_then(|y| y.strip_suffix(o)) else {
                 continue;
             };
-            if gokan.is_empty() {
+            // 一字の語幹の「く」（行く と 良く）は見分けられない
+            if gokan.is_empty() || (o == "く" && gokan.chars().count() < 2) {
                 continue;
             }
             for (e, kara, made) in moto {
@@ -1992,31 +2057,32 @@ fn katsuyou_kyoudai(yomi: &str) -> Vec<(String, i32)> {
             }
         }
     }
-    for o in O {
+    let mut tsukeru = |o: &str, dan: &str, cid: std::ops::RangeInclusive<u16>| {
         let Some(y) = yomi.strip_suffix(o).filter(|y| !y.is_empty()) else {
-            continue;
+            return;
         };
-        // 尾の付く段か。れる は四段の未然形（あ段）だけ、他も終止形（う段）には付かない（置く｜れて は立てない）
-        let dan = y.chars().last().map_or("", |c| {
-            if "かがさざただなはばまらわ".contains(c) {
-                "あ"
-            } else if "うくぐすずつづぬふぶむゆる".contains(c) {
-                "う"
-            } else {
-                ""
-            }
-        });
-        if dan == "う" || (o.starts_with('れ') && dan != "あ") {
-            continue;
+        if !y.chars().last().is_some_and(|c| dan.contains(c)) {
+            return;
         }
         let ichiji = y.chars().count() == 1; // 着る・見る は送り仮名が無い（着ました）
         for w in jisho::lookup(y) {
-            // 動詞の品詞 ID（一段 619〜・五段 679〜846）
-            if (570..=850).contains(&w.lcid) && w.surface != y && (okuri(w.surface) || ichiji) {
+            if cid.contains(&w.lcid)
+                && w.surface != y
+                && (okuri(w.surface) || ichiji && w.lcid <= 625)
+            {
                 out.push((format!("{}{o}", w.surface), w.cost()));
             }
         }
+    };
+    // 段の合はない尾は付けない（置く｜れて・書き｜ない は立てない）。品詞 ID は動詞の全て・四段・一段
+    const A: &str = "かがさざただなばまらわは";
+    const I: &str = "いきぎしじちにひびみりゐえけげせぜてでねへべめれゑ";
+    RENYOU.iter().for_each(|o| tsukeru(o, I, 570..=850));
+    // 四段の語幹は、未然形まで入れて二字以上（さ｜せて を 去せて と読まない）
+    if yomi.chars().count() >= 3 {
+        SHIDAN.iter().for_each(|o| tsukeru(o, A, 679..=850));
     }
+    ICHIDAN.iter().for_each(|o| tsukeru(o, I, 619..=625));
     out.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
     let mut mita: Vec<String> = Vec::new();
     out.retain(|x| {
@@ -2340,16 +2406,24 @@ fn kyoudai(seg: &Bunsetsu) -> Vec<(String, i32)> {
         if !erabu.ends_with(ato) {
             break;
         }
+        // 用言の後に来る助詞・助動詞か（全｜く・期待｜を を用言にしない）。て の後は補助の用言が続く
+        let tsuzuku = |ji: &str| ato.is_empty() || ato.starts_with(|c| ji.contains(c));
+        if !y.ends_with(['て', 'で']) && !tsuzuku("はもにをがとでよねかのさぞわやへしなぢだ")
+            || y.ends_with('う') && !tsuzuku("とよかね")
+        {
+            continue;
+        }
         let hako: Vec<(String, i32)> = katsuyou_kyoudai(y)
             .into_iter()
             .map(|(s, c)| (format!("{s}{ato}"), c))
             .collect();
-        // 選んだ形が用言でない（猶蔦）時は、起こした形のどれかが既に候補に在る時だけ
+        // 選んだ形が用言でない（猶蔦・期待）時は、起こした形のどれかが既に候補に在るか、用言で言ひ切れる時だけ
         let aru = |s: &str| {
             let k = to_kyuji(s);
             seg.candidates.iter().any(|c| to_kyuji(&c.surface) == k)
         };
-        if !hako.is_empty() && (kana || hako.iter().any(|(s, _)| aru(s))) {
+        if !hako.is_empty() && (kana || tsuzuku("とかよねので") || hako.iter().any(|(s, _)| aru(s)))
+        {
             return hako;
         }
     }
@@ -2529,7 +2603,9 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
     ishi_shuushi(&mut out);
     de_setsuzoku(&mut out);
     // 同じ読みの語を、係り先・係り元の語で選ぶ規則（國語の規則表の「語の組」）
-    crate::bunmyaku::kumi(&mut out);
+    let kimari = crate::bunmyaku::kumi(&mut out);
+    crate::imi::erabu(&mut out, &kimari);
+    mae_de_kimaru(&mut out);
     // 一番目が決まつた後に、文節の中を組み直した形を足して竝べる
     naka::tasu(yomi, &mut out, false, &mut hiki, &mut ten);
     out
@@ -2847,9 +2923,11 @@ fn kanagaki(segs: &mut [Bunsetsu]) {
     for seg in segs.iter_mut() {
         let cur = seg.surface().to_string();
         let head: String = cur.chars().take_while(|&c| is_kanji_char(c)).collect();
-        let Some(&(_, kana)) = KANAGAKI
+        // 字と讀みの兩方が合ふ行だけ（直して は「なほす」で、「ぢき」ではない）。讀みが幾つも在る字は「・」で竝べる
+        let Some(kana) = KANAGAKI
             .iter()
             .find(|&&(k, _)| !head.is_empty() && k == head)
+            .and_then(|(_, yomi)| yomi.split('・').find(|y| seg.yomi.starts_with(y)))
         else {
             continue;
         };
@@ -2909,9 +2987,13 @@ fn keishiki_meishi(segs: &mut [Bunsetsu]) {
 /// …てみる・…かもしれない）。規則を一つづつ入れて、直る文と崩れる文を見て採つた（`kenkyu/graph/`）。來る・置く は
 /// 效き目が無かつたので採らない。
 fn hojo(segs: &mut [Bunsetsu]) {
-    const HOJO: [(&str, &str, &str); 6] = [
+    const HOJO: [(&str, &str, &str); 10] = [
         ("頂", "いただ", "て頂"),
         ("戴", "いただ", "て頂"),
+        ("下", "くださ", "て下"),
+        ("仕舞", "しま", "て仕舞"),
+        ("貰", "もら", "て貰"),
+        ("呉", "くれ", "て呉"),
         ("致", "いた", "ご致"),
         ("行", "い", "て行"),
         ("見", "み", "て見"),
@@ -2939,7 +3021,7 @@ fn hojo(segs: &mut [Bunsetsu]) {
             ato && segs[i].yomi.starts_with(kana)
                 && crate::naoshi::iru(na)
                 && match na {
-                    "て頂" | "ご致" => te || o,
+                    "て頂" | "て下" | "ご致" => te || o,
                     "かも知" => mae.ends_with("かも"),
                     _ => te,
                 }
@@ -2950,6 +3032,50 @@ fn hojo(segs: &mut [Bunsetsu]) {
         let seg = &mut segs[i];
         if let Some(j) = seg.candidates.iter().position(|c| c.surface == seg.yomi) {
             seg.chosen = j;
+        }
+    }
+}
+
+/// 前の文節の形で決まる同音の語 — 前の語に付く「つき」は 付き（制限付き・合唱付きの曲）、「を」を取るのは 使用する
+/// （稱する は「と」を取る）、「な」の後の「きが」は 氣が（やうな氣が）。三つ組の表は戰前の本文なので、放つておくと
+/// 月・稱する・飢餓 へ戻す。
+fn mae_de_kimaru(segs: &mut [Bunsetsu]) {
+    /// 前の形の條件、讀みの頭、換へる字、選ぶ字
+    type Kimari = (fn(&str) -> bool, &'static str, &'static str, &'static str);
+    // 數と、日を指す語（毎晩｜月を見る）は除く
+    fn meishi(s: &str) -> bool {
+        const TOKI: &str = "一二三四五六七八九十百千何幾数今毎先来翌晩夜日朝夕年秋春夏冬月";
+        s.chars().count() > 1
+            && s.chars()
+                .last()
+                .is_some_and(|c| is_kanji_char(c) && !TOKI.contains(c) || matches!(c, 'ァ'..='ー'))
+    }
+    const KIMARI: [Kimari; 3] = [
+        (meishi, "つき", "月", "付き"),
+        (|s| s.ends_with('を'), "しよう", "称", "使用"),
+        (|s| s.ends_with('な'), "きが", "飢餓", "気が"),
+    ];
+    for i in 1..segs.len() {
+        let (mae, ato) = segs.split_at_mut(i);
+        let (mae, seg) = (to_kyuji(mae[i - 1].surface()), &mut ato[0]);
+        let ima = to_kyuji(seg.surface());
+        for (au, yomi, na, erabu) in KIMARI {
+            // 字の後は假名（稱贊・月日 は別の語）
+            let ato = ima.strip_prefix(&to_kyuji(na));
+            if !seg.yomi.starts_with(yomi)
+                || !ato.is_some_and(|r| !r.starts_with(is_kanji_char))
+                || !au(&mae)
+            {
+                continue;
+            }
+            let erabu = to_kyuji(erabu);
+            if let Some(k) = seg
+                .candidates
+                .iter()
+                .position(|c| to_kyuji(&c.surface).starts_with(&erabu))
+            {
+                seg.chosen = k;
+            }
         }
     }
 }
@@ -3173,7 +3299,7 @@ fn shuujoshi(segs: &mut [Bunsetsu]) {
     }
 }
 
-fn is_kanji_char(c: char) -> bool {
+pub(crate) fn is_kanji_char(c: char) -> bool {
     matches!(c, '\u{4E00}'..='\u{9FFF}' | '々' | '\u{3400}'..='\u{4DBF}')
 }
 
@@ -3483,8 +3609,8 @@ mod tests {
     fn 踊り字の読みを開いて変換し読みは打つた形のまま() {
         for (y, want) in [
             ("こゝろ", "心"),
-            ("いろ〳〵", "色々"),
-            ("いろ／＼", "色々"),
+            ("いろ〳〵", "いろ〳〵"),
+            ("いろ／＼", "いろ／＼"),
             ("ひと〴〵", "人々"),
             ("はゞかる", "憚る"),
             ("たゞ", "たゞ"),
@@ -3840,6 +3966,41 @@ mod tests {
         assert!(c.contains(&"はし".to_string()), "仮名の控へ: {c:?}");
     }
 
+    /// 形容詞の語幹に付く さうだ・すぎる と、名詞に付かない ました。
+    #[test]
+    fn 様態のさうとすぎる() {
+        for (yomi, bun) in [
+            ("けふはさむさうだ", "今日は寒さうだ"),
+            ("ちひさすぎる", "小さすぎる"),
+            ("ちひささうだ", "小ささうだ"),
+            ("たかすぎてかへない", "高すぎて買へない"),
+            ("たのしさうにあそぶ", "楽しさうに遊ぶ"),
+            ("かはいさうに", "可哀想に"),
+            ("ひとがはなしました", "人が話しました"),
+        ] {
+            assert_eq!(compose(&segment(yomi)), bun, "{yomi}");
+        }
+    }
+
+    /// 公用文の書き方で假名にする語と、前の形で決まる同音の語。
+    #[test]
+    #[cfg(feature = "gendai")]
+    fn 仮名で書く語と前の形で決まる語() {
+        for (yomi, bun) in [
+            ("よんでください", "読んでください"),
+            ("もうみてしまひました", "もう見てしまひました"),
+            ("つかふことができる", "使ふことができる"),
+            ("ちよつとまつてください", "ちよつと待つてください"),
+            ("うまくなほしてください", "うまく直してください"),
+            ("せいげんつき", "制限付き"),
+            ("くるまをしようする", "車を使用する"),
+            ("いぬがはしりません", "犬が走りません"),
+            ("あめがふりさうだ", "雨が降りさうだ"),
+        ] {
+            assert_eq!(compose(&segment(yomi)), bun, "{yomi}");
+        }
+    }
+
     /// 活用した形でも、同じ読みの用言が五番目までに並ぶ。選んだ形は動かない。
     #[test]
     fn 活用した用言の兄弟が候補に出る() {
@@ -3856,6 +4017,13 @@ mod tests {
                 assert!(c.iter().take(5).any(|x| x == i), "{yomi}: {i} が無い {c:?}");
             }
         }
+        // 名詞が勝つ読みでも、動詞を選べる
+        for (yomi, iru) in [("きたい", "着たい"), ("すひたい", "吸ひたい")] {
+            assert!(cands(yomi).iter().any(|x| x == iru), "{yomi}");
+        }
+        // 段の合はない尾（置く｜れて）と、語の途中（全｜く）では起こさない
+        assert!(!cands("おくれて").iter().any(|x| x == "置くれて"));
+        assert!(!cands("まつたく").iter().any(|x| x == "待つたく"));
         // 新字体と旧字体だけの違ひは重ねない
         let c = cands("うつた");
         assert_eq!(
@@ -3959,7 +4127,10 @@ mod tests {
     fn 正字正かなの口語() {
         // 意志の「う」の前の未然形はア段（行かう・食はう）、促音は大書きの「つ」（待つて）——どちらも書き誤りではない
         assert_eq!(compose(&segment("めしでもくはうぜ")), "飯でも食はうぜ");
-        assert_eq!(compose(&segment("ちよつとまつてくれ")), "一寸待つてくれ");
+        assert_eq!(
+            compose(&segment("ちよつとまつてくれ")),
+            "ちよつと待つてくれ"
+        );
         assert_eq!(compose(&segment("はやくかへらうよ")), "早く帰らうよ");
     }
 

@@ -25,6 +25,9 @@
 - **azooKey 既定辞書**（azooKey Project、Apache License 2.0） —
   https://github.com/azooKey/azooKey_dictionary_storage
   普段の言葉の辞書と品詞の連接の費用。改変して同梱してゐる（改変の中身はリポジトリの `NOTICE.md`）。
+- **chiVe**（Works Applications Enterprise Co., Ltd.、Apache License 2.0） —
+  https://github.com/WorksApplications/chiVe
+  語のベクトル。小さく畳んで同梱し、同じ読みの語を近くの語から選ぶのに使ふ（改変の中身はリポジトリの `NOTICE.md`）。
 
 ## 規則
 

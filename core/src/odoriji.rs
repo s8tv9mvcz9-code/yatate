@@ -426,7 +426,8 @@ pub fn kaku(text: &str) -> String {
 /// [`kaku`] を變換の候補に掛ける形。`kunoji` を降ろすと くの字點 を使はない（橫書きの欄へも渡る候補）。
 pub fn kaku_kouho(text: &str, kunoji: bool) -> String {
     let t: Vec<char> = text.chars().collect();
-    if t.len() < 2 || !kasanari(&t) {
+    // 語幹と樣態の「さう」の間（小さ｜さう）は語を跨ぐ
+    if t.len() < 2 || !kasanari(&t) || text.contains("ささう") {
         return text.to_string();
     }
     kaku_soto(&t, &vec![false; t.len()], kunoji).0
