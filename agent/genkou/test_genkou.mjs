@@ -7,6 +7,7 @@ import { wariate, sunpou, YOSHI } from "./kumi.js";
 import { kakikaheru } from "./fudegami.js";
 import { kiru, chigai, miru, kagi } from "./suikou.js";
 import { yure } from "./yure.js";
+import { ato } from "./ato.js";
 
 const P = (p, o) => ({ p, o });
 
@@ -205,6 +206,15 @@ assert.equal(K.kiyomeru(null).dan.length, 1);
   assert.deepEqual(mi("行なふ。行ふ。行ふ。次の行は長い。店へ行つた。"), [[0, 0, "行な", "行"]]);
   assert.deepEqual(mi("此の茸はきのこの類。山の上と山上。人に人。出來る。"), []);
   assert.deepEqual([yure(["其の一。その二。その三。"])[0].wake, yure([])], ["その　二・其の　一", []]);
+}
+
+// 直した跡 — 當て直せば元の姿に戻る
+{
+  const modosu = (ima, hs) => { const m = ima.slice(); for (const h of hs.toReversed()) { if (h.dan === "fueta") m.splice(h.p, 1); else if (h.dan === "kieta") m.splice(h.p, 0, h.ins); else m[h.p] = m[h.p].slice(0, h.s) + h.ins + m[h.p].slice(h.e); } return m; };
+  for (const [a, b] of [[["春は曙。", "夏は夜。"], ["春は曙。", "夏は夜。"]], [["春は曙。", "夏は夜。"], ["春はあけぼの。", "夏は夜。"]], [["一", "二", "三"], ["一", "三"]], [["一", "三"], ["一", "新しい段", "又一段", "三"]],
+    [["春は曙やうやう白く", "夏は夜月の頃は", "秋は夕暮"], ["前置き", "春は曙やうやう白くなりゆく", "秋は夕暮夕日のさして"]], [[""], ["書いた"]], [["甲乙丙", "丁"], ["丁", "甲乙丙"]]]) assert.deepEqual(modosu(b, ato(a, b)), a, b.join("／"));
+  assert.deepEqual(ato(["春は曙。"], ["春はあけぼの。"]).map((h) => [h.p, h.kara, h.ins, h.mae]), [[0, "あけぼの", "曙", "春は"]]);
+  assert.deepEqual(ato(["一", "三"], ["一", "新しい段", "三"]).map((h) => [h.p, h.dan]), [[1, "fueta"]]);
 }
 
 // 文獻 — 定理とは別に數へ、一段に一つ
