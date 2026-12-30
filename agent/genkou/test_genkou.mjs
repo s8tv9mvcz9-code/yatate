@@ -204,7 +204,7 @@ assert.equal(K.kiyomeru(null).dan.length, 1);
   assert.deepEqual(mi("コンピューターとコンピュータ、ヴァイオリンとバイオリン"), [[0, 8, "コンピュータ", "コンピューター"], [0, 22, "バイオリン", "ヴァイオリン"]]);
   assert.deepEqual(mi("行なふ。行ふ。行ふ。次の行は長い。店へ行つた。"), [[0, 0, "行な", "行"]]);
   assert.deepEqual(mi("此の茸はきのこの類。山の上と山上。人に人。出來る。"), []);
-  assert.deepEqual([yure(["其の一。その二。その三。"])[0].wake, yure([])], ["その 2・其の 1", []]);
+  assert.deepEqual([yure(["其の一。その二。その三。"])[0].wake, yure([])], ["その　二・其の　一", []]);
 }
 
 // 文獻 — 定理とは別に數へ、一段に一つ

@@ -2,6 +2,8 @@
 //
 // どちらが正しいかは言はない。數の多い方（同じ數なら先に出た方）へ揃へる案を出し、採るかは書き手が決める。
 //   一 語の表（出來る・できる の類）　二 送り假名を省いた熟語（取り扱ひ・取扱ひ）　三 片假名の語（コンピューター・コンピュータ、ヴ・バ）
+import { suuji } from "./shiki.js";
+
 const ATO = "(?=[がをはもにでとの、。])", MAE = "(?<=[るたいふなぬうくすつむの])";
 /** 假名だけの書き方は、他の假名の續きの中（きのこの）では拾はない */
 const KANA = "(?<![ぁ-んァ-ヶー])";
@@ -39,7 +41,7 @@ export function yure(ms) {
     const kazu = new Map();
     for (const x of xs.sort((a, b) => a.p - b.p || a.s - b.s)) kazu.set(x.kata, (kazu.get(x.kata) || 0) + 1);
     if (kazu.size < 2) continue;
-    const jun = [...kazu].sort((a, b) => b[1] - a[1]), ins = jun[0][0], wake = jun.map(([k, n]) => `${k} ${n}`).join("・");
+    const jun = [...kazu].sort((a, b) => b[1] - a[1]), ins = jun[0][0], wake = jun.map(([k, n]) => `${k}　${suuji(String(n))}`).join("・");
     for (const { kata, p, s, m } of xs) if (kata !== ins) out.push({ p, s, e: s + kata.length, kara: kata, ins, mae: m.slice(Math.max(0, s - 2), s), ato: m.slice(s + kata.length, s + kata.length + 2), wake });
   }
   out.sort((a, b) => a.p - b.p || a.s - b.s);
