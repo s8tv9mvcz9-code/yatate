@@ -2,7 +2,7 @@
 //
 // 式は書き手の書いた TeX の儘出す（縱組みの字の竝びからは起こさない）。番號は紙と同じく、
 // 定理の類を通して數へる環境に任せ、參照は \ref にする。
-import { FUSHI, SHIKI, betsugyou, hyouDan } from "./katachi.js";
+import { FUSHI, SHIKI, betsugyou, hyouDan, sashieDan } from "./katachi.js";
 import { RUI, banme } from "./teiri.js";
 import { kumu } from "./shiki.js";
 import { chuuBun } from "./aozora.js";
@@ -60,6 +60,7 @@ function bun(d, na, yomi, tsukau, hashira = false) {
 }
 
 const MACRO = {
+  sashie: "\\usepackage{graphicx}\\renewcommand{\\figurename}{圖}\n\\newcommand{\\yatatezu}[2]{\\directlua{local f=assert(io.open(\"\\luaescapestring{#1}\",\"wb\")) f:write((require(\"mime\").unb64(\"\\luaescapestring{#2}\"))) f:close()}}",
   ruby: "\\usepackage{luatexja-ruby}", okurigana: "\\newcommand{\\okurigana}[1]{\\textsuperscript{#1}}", kaeriten: "\\newcommand{\\kaeriten}[1]{\\textsubscript{#1}}",
   hidarigana: "\\newcommand{\\hidarigana}[2]{#1\\textsubscript{（#2）}}", bouten: "\\newcommand{\\bouten}[1]{\\emph{#1}}",
   sakuin: "\\usepackage{makeidx}\\makeindex % 索引は upmendex（無ければ makeindex）を挾んで、もう一度組む",
@@ -69,9 +70,9 @@ export function texni(g) {
   // 參照の書き方。番號の無い見出しは、文で指す
   for (const x of b.retsu) if (x.i) {
     const d = g.dan[x.p];
-    na.set(x.i, d.r ? `${RUI[d.r].na}\\ref{${x.i}}` : hyouDan(d) ? `表\\ref{${x.i}}` : d.h ? (furu ? `\\ref{${x.i}}` : nigasu(x.na)) : `式\\eqref{${x.i}}`);
+    na.set(x.i, d.r ? `${RUI[d.r].na}\\ref{${x.i}}` : hyouDan(d) || sashieDan(d) ? `${hyouDan(d) ? "表" : "圖"}\\ref{${x.i}}` : d.h ? (furu ? `\\ref{${x.i}}` : nigasu(x.na)) : `式\\eqref{${x.i}}`);
   }
-  let ima = "";
+  let ima = "", en = 0;
   const tojiru = () => { if (ima) out.push(`\\end{${ima}}`, ""); ima = ""; };
   g.dan.forEach((d, p) => {
     if (d.r || !b.dan[p].naka) tojiru();
@@ -86,6 +87,14 @@ export function texni(g) {
       // 別行の式の前を空けると、段が改まつて間が開き過ぎる
       while (out.length && !out[out.length - 1]) out.pop();
       out.push(d.i && !d.r ? `\\begin{equation}\\label{${d.i}} ${shiki(x)} \\end{equation}` : `\\[ ${shiki(x)} \\]`, "");
+      return;
+    }
+    if (sashieDan(d)) {
+      // 繪は此の文書の中に持ち、組む時に LuaTeX が傍へ書き出す
+      const x = d.s.find((y) => y.t === "sashie"), [, kata, e] = /^data:image\/(\w+);base64,(.*)$/.exec(x.e), na1 = `yatate-zu${++en}.${kata === "png" ? "png" : "jpg"}`;
+      tsukau.add("sashie");
+      out.push("\\yatatezu{" + na1 + "}{%", ...e.match(/.{1,76}/g).map((l) => l + "%"), "}", "\\begin{figure}[ht]", "\\centering", `\\includegraphics[width=${Math.min(0.95, Math.max(0.2, (x.g * x.w) / x.h / 20)).toFixed(2)}\\linewidth,height=.8\\textheight,keepaspectratio]{${na1}}`,
+        `\\caption{${nigasu(d.y || "")}}${d.i ? `\\label{${d.i}}` : ""}`, "\\end{figure}", "");
       return;
     }
     if (hyouDan(d)) {

@@ -3,11 +3,12 @@
 //
 // 式・參照・註・索引・定理の類は『注記一覧』に無いので、同じ形の注記を自前で足す（［＃数式「…」］・［＃参照「id」］・［＃註「…」］・［＃索引「語」「讀み」］・
 // ［＃表「升」「升」／「升」「升」］（一行目が見出しなら［＃見出し付きの表…］、題は段の頭の［＃表題「…」］）・
+// ［＃挿絵「幅」「高さ」「取る行」「data:…」］（題は［＃図題「…」］。繪は青空では別のファイルだが、一つの文で持ち運べるやう中に書く）・
 // 段の頭の［＃補題「呼び名」（id）］と［＃続き］）。式は TeX の儘。
 //
 // 讀む時に知らない注記は、文としてそのまま殘す（消さない）。
 
-import { dan, hyouji, FUSHI, KAERI, KANJI, SHIKI } from "./katachi.js";
+import { dan, hyouji, sashieji, FUSHI, KAERI, KANJI, SHIKI } from "./katachi.js";
 import { RUI } from "./teiri.js";
 
 const ZEN = "０１２３４５６７８９";
@@ -41,7 +42,8 @@ function hyouYomu(bun) {
 }
 export const shikiChuuki = (x) => ({ shiki: () => `［＃数式「${x.x.replace(/」(＼*)］/g, "」$1＼］")}」］`, sanshou: () => `［＃参照「${x.k}」］`,
   chuu: () => `［＃註「${kakusu(x.y)}」］`, sakuin: () => `［＃索引「${kakusu(x.g)}」「${kakusu(x.y)}」］`,
-  hyou: () => `［＃${x.a ? "見出し付きの" : ""}表${x.x.map((r) => r.map(masu).join("")).join("／")}］` })[x.t]();
+  hyou: () => `［＃${x.a ? "見出し付きの" : ""}表${x.x.map((r) => r.map(masu).join("")).join("／")}］`,
+  sashie: () => `［＃挿絵「${x.w}」「${x.h}」「${x.g}」「${x.e}」］` })[x.t]();
 const K_OK = (x) => hyouji(x).s.length > 0;
 /** 註の文の段。註の中の註と索引の印は組まない */
 export const chuuBun = (y) => { const d = yomuDan(y.replace(/［＃(?:註「.*?」|索引「.*?」「.*?」)］/g, "")); return dan(d.m, d.s); };
@@ -104,7 +106,7 @@ export function kakuDan(d, opt = {}) {
   if (d.r) out = `［＃${RUI[d.r].na}${d.y ? `「${d.y}」` : ""}（${d.i}）］` + out;
   else {
     if (d.i) out = `［＃番号（${d.i}）］` + out;     // 見出し・番號附きの式の id。番號其の物は書かない
-    if (d.y) out = `［＃表題「${d.y}」］` + out;
+    if (d.y) out = `［＃${d.s.some((x) => x.t === "hyou") ? "表題" : "図題"}「${d.y}」］` + out;
     if (d.z) out = "［＃続き］" + out;
   }
   if (d.c) out = "［＃地付き］" + out;
@@ -158,6 +160,7 @@ export function yomuDan(gyou, k = false) {
     const fushi = (x) => { s.push({ ...x, s: m.length }); m += SHIKI; i += r[0].length; kugiri = m.length; };
     if ((r = /^［＃註「(.*?)」］/.exec(rest)) && r[1].trim()) { fushi({ t: "chuu", y: modosu(r[1]) }); continue; }
     if ((r = /^［＃索引「(.*?)」「(.*?)」］/.exec(rest)) && r[1].trim() && r[2].trim()) { fushi({ t: "sakuin", g: modosu(r[1]), y: modosu(r[2]) }); continue; }
+    if ((r = /^［＃挿絵「(\d+)」「(\d+)」「(\d+)」「(data:[^」]*)」］/.exec(rest))) { const x = { e: r[4], w: +r[1], h: +r[2], g: +r[3] }; if (sashieji(x).s.length) { fushi({ t: "sashie", ...x }); continue; } }
     if ((r = HYOU_RE.exec(rest)) && K_OK(hyouYomu(r[2]))) { fushi({ t: "hyou", x: hyouYomu(r[2]), a: !!r[1] }); continue; }
     if (rest[0] === SHIKI) { i++; continue; }        // 中身の無い式の字は讀まない
     if ((r = /^［＃(（[^（）］]*）|[^］]*)］/.exec(rest))) {
@@ -173,7 +176,7 @@ export function yomuDan(gyou, k = false) {
       if (!m && (q = /^番号（([a-z0-9]{1,12})）$/.exec(n))) { o.i = q[1]; toru(); continue; }
       if (!m && (q = /^([０-９0-9]+)字下げ$/.exec(n))) { o.j = han(q[1]); toru(); continue; }
       if (!m && (q = RUI_RE.exec(n))) { o.r = RUI_GYAKU[q[1]]; o.y = q[2]; o.i = q[3]; toru(); continue; }
-      if (!m && (q = /^表題「(.+)」$/.exec(n))) { o.y = q[1]; toru(); continue; }
+      if (!m && (q = /^[表図]題「(.+)」$/.exec(n))) { o.y = q[1]; toru(); continue; }
       if (!m && n === "続き") { o.z = true; toru(); continue; }
       if (!m && n === "地付き") { o.c = true; toru(); continue; }
     }

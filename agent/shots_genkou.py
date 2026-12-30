@@ -535,6 +535,35 @@ HYOU = r"""async () => {
 }"""
 
 
+# 挿繪 — 選んだ繪を縮めて原稿の中に持ち、行の送りの整數倍の幅で載せる
+SASHIE = r"""async () => {
+  const G = window.genkou, o = [], neru = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (i) => document.getElementById(i), k = $('kami'), su = $('suri');
+  const eq = (na, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) o.push(na + ' ' + JSON.stringify(a) + ' ≠ ' + JSON.stringify(b)); };
+  G.shitami(false);
+  G.noseru({ dai: '挿繪', dan: [G.yomuDan('前後')] }, null, 0);
+  document.querySelector('[data-hiku="hyou"]').click();
+  G.kami.erabu({ p: 0, o: 1 }); await neru(60);
+  const c = document.createElement('canvas'); c.width = 2400; c.height = 1200;
+  const t = c.getContext('2d'); t.fillStyle = '#358'; t.fillRect(200, 200, 2000, 800); t.fillStyle = '#fff'; t.fillRect(400, 400, 500, 300);
+  const f = new File([await new Promise((r) => c.toBlob(r))], 'a.png', { type: 'image/png' }), d = new DataTransfer(); d.items.add(f);
+  $('e-file').files = d.files; $('e-file').dispatchEvent(new Event('change'));
+  for (let i = 0; i < 40 && G.g.dan.length < 3; i++) await neru(50);
+  const x = (G.g.dan[1] || { s: [{}] }).s[0];
+  eq('入れた繪', [G.g.dan.map((d) => d.m), x.t, x.w, x.h, k.children[1].dataset.mei], [['前', '\ufffc', '後'], 'sashie', 1600, 800, '圖一']);
+  const okuri = parseFloat(getComputedStyle(k).lineHeight), haba = () => k.children[1].getBoundingClientRect().width / okuri, mae = haba();
+  if (Math.abs(mae - x.g - 1) > 0.05) o.push('繪の幅 ' + mae.toFixed(2) + '（' + x.g + '行と題の筈）');
+  document.querySelector('[data-e="-1"]').click(); await neru(60);
+  if (Math.abs(haba() - mae + 1) > 0.05) o.push('小さくしても幅が變はらない');
+  $('h-edai').focus(); $('h-edai').textContent = '長方形'; $('h-edai').blur(); await neru(60);
+  eq('題', [G.g.dan[1].y, k.children[1].dataset.mei, k.querySelector('.sashie img').alt], ['長方形', '圖一　長方形', '長方形']);
+  document.querySelector('#hikidashi section:not([hidden]) .tojiru').click();
+  G.shitami(true); await neru(150);
+  const i = su.querySelector('.sashie img'), b = i.getBoundingClientRect(), h = i.closest('.han').getBoundingClientRect();
+  if (!i.complete || !i.naturalWidth) o.push('刷る頁の繪が出ない');
+  if (b.width < 5 || b.left < h.left - 1 || b.right > h.right + 1 || b.bottom > h.bottom + 1) o.push('繪が頁から出る');
+  return o;
+}"""
+
 def toru(page, michi):
     page.screenshot(path=str(michi))
     # 成果物を取りに行けない所からも見られるやう、名の合ふ繪は小さくして記錄（log）にも出す
@@ -779,6 +808,9 @@ def tamesu(page, base, kind, tag, out, bad):
     bad += [f"{tag} 表: {b}" for b in page.evaluate(HYOU)]
     page.evaluate("() => window.genkou.shitami(true)")
     toru(page, out / f"{tag}-g4-hyou.png")
+    bad += [f"{tag} 挿繪: {b}" for b in page.evaluate(SASHIE)]
+    toru(page, out / f"{tag}-g4-sashie.png")
+    page.evaluate("() => window.genkou.shitami(false)")
     page.evaluate("(g) => { window.genkou.shitami(false); window.genkou.noseru(g, null, 0); }", moto)
     page.wait_for_timeout(150)
     page.evaluate(NOSERU, ["甲［＃数式「イ=ロ」］乙", "丙丁戊"])

@@ -30,7 +30,7 @@ const katagi = new Schema({
   nodes: {
     doc: { content: "dan+" },
     dan: {
-      content: "(text | shiki | sanshou | chuu | sakuin | hyou)*",
+      content: "(text | shiki | sanshou | chuu | sakuin | hyou | sashie)*",
       attrs: { j: { default: 0 }, c: { default: false }, h: { default: 0 }, k: { default: false }, r: { default: "" }, i: { default: "" }, y: { default: "" }, z: { default: false } },
       parseDOM: [{ tag: "p" }],
       toDOM: ({ attrs: a }) => ["p", {
@@ -44,6 +44,7 @@ const katagi = new Schema({
     chuu: { inline: true, atom: true, attrs: { y: {} }, leafText: () => SHIKI, toDOM: () => ["span", { class: "chuu" }] },
     sakuin: { inline: true, atom: true, attrs: { g: {}, y: {} }, leafText: () => SHIKI, toDOM: () => ["span", { class: "sakuin" }] },
     hyou: { inline: true, atom: true, attrs: { x: {}, a: { default: true } }, leafText: () => SHIKI, toDOM: () => ["span", { class: "hyou" }] },
+    sashie: { inline: true, atom: true, attrs: { e: {}, w: {}, h: {}, g: {} }, leafText: () => SHIKI, toDOM: () => ["span", { class: "sashie" }] },
   },
   marks: {
     rb: {
@@ -255,7 +256,7 @@ export class Shimen {
     this.view = new EditorView({ mount: el }, {
       state: this._hajime([dan("")]),
       dispatchTransaction: (tr) => this._okuru(tr),
-      nodeViews: { dan: (n) => new DanView(n), shiki: (n) => new FushiView(n), sanshou: (n) => new FushiView(n), chuu: (n) => new FushiView(n), sakuin: (n) => new FushiView(n), hyou: (n) => new FushiView(n) },
+      nodeViews: { dan: (n) => new DanView(n), shiki: (n) => new FushiView(n), sanshou: (n) => new FushiView(n), chuu: (n) => new FushiView(n), sakuin: (n) => new FushiView(n), hyou: (n) => new FushiView(n), sashie: (n) => new FushiView(n) },
       handleKeyDown: (_, ev) => {
         if (ev.key === "Enter" && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { this.onTe("ireru", "\n"); return true; }
         return this._toku(ev);
@@ -319,13 +320,21 @@ export class Shimen {
       p.classList.toggle("naka", x.naka);
       p.classList.toggle("owari", x.owari);
       p.classList.toggle("betsu", betsu);
-      const es = n.childCount && p.querySelectorAll(":scope .shiki, :scope .sanshou, :scope .chuu, :scope .sakuin, :scope .hyou");
+      const es = n.childCount && p.querySelectorAll(":scope .shiki, :scope .sanshou, :scope .chuu, :scope .sakuin, :scope .hyou, :scope .sashie");
       let k = 0;
       n.forEach((t) => {
         if (t.isText) return;
         const e = es[k++], ban = t.type.name === "chuu" ? b.chuu[cn++].ban : "";
         if (!e) return;
         if (ban) { if (e.textContent !== ban) e.textContent = ban; oku(e, "title", t.attrs.y); return; }
+        if (t.type.name === "sashie") {
+          const { e: moto, w, h, g } = t.attrs, hitori = n.childCount === 1;
+          p.classList.toggle("zushiki", hitori); p.classList.toggle("sashiedan", hitori);
+          if (!e.firstChild) { const i = document.createElement("img"); i.src = moto; i.draggable = false; e.append(i); }
+          e.firstChild.alt = n.attrs.y; e.classList.toggle("mama", !hitori); e.title = hitori ? "" : "挿繪は一つの段に獨りで置く";
+          e.style.setProperty("--gyou-kazu", String(g)); e.style.setProperty("--hiritsu", (h / w).toFixed(4));
+          return;
+        }
         if (t.type.name === "hyou") {
           const kagi = JSON.stringify([n.childCount, this.rubi, this.shikiKumi, this.jizume, t.attrs, t.attrs.x.flat().flatMap((c) => [...c.matchAll(/［＃参照「([a-z0-9]+)」］/g)].map((m) => b.na.get(m[1]) || ""))]);
           p.classList.toggle("zushiki", n.childCount === 1); p.classList.toggle("hyoudan", n.childCount === 1);
@@ -349,8 +358,9 @@ export class Shimen {
           e.textContent = na || "（參照先無し）";
         }
       });
-      const hyou = n.childCount === 1 && n.firstChild.type.name === "hyou";
-      if (!betsu && !hyou) p.classList.remove("zushiki", "washiki");
+      const hyou = n.childCount === 1 && n.firstChild.type.name === "hyou", sashie = n.childCount === 1 && n.firstChild.type.name === "sashie";
+      if (!sashie) p.classList.remove("sashiedan");
+      if (!betsu && !hyou && !sashie) p.classList.remove("zushiki", "washiki");
       if (!hyou) p.classList.remove("hyoudan");
     });
     this.banme = b;

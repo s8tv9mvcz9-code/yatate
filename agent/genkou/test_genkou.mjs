@@ -195,4 +195,13 @@ assert.equal(K.kiyomeru(null).dan.length, 1);
   assert.deepEqual([b.dan.map((d) => d.mei), [...b.na]], [["表一　例", "", "表二"], [["a1", "表一"], ["b2", "表二"]]]);
 }
 
+// 挿繪
+{
+  const x = { t: "sashie", s: 0, e: "data:image/png;base64,iVBORw0KGgo=", w: 30, h: 20, g: 5 }, d = K.dan(K.SHIKI, [x], { i: "z1", y: "寫し" });
+  assert.deepEqual([K.sashieDan(d), d.y, d.i], [true, "寫し", "z1"]);
+  assert.deepEqual(A.yomuDan(A.kakuDan(d)), d);
+  for (const y of [{ e: "data:image/svg+xml;base64,AAAA" }, { e: "https://example.com/a.png" }, { w: 0 }, { g: 99 }, { e: x.e + '"' }]) assert.deepEqual(K.sashieji({ ...x, ...y }).s, []);
+  assert.deepEqual(T.banme([d, K.hyouji([["い"]]), { ...d, i: "z2", y: undefined }], K.HANMEN).dan.map((v) => v.mei), ["圖一　寫し", "表一", "圖二"]);
+}
+
 console.log("原稿の形の試験: 全て通つた");

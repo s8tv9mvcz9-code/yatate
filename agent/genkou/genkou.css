@@ -116,6 +116,7 @@ body[data-kei="masu"] :is(#kami, #suri .han) { --masu: color-mix(in srgb, var(--
 #suri .sakuin { display: none; }
 /* 表 — 縱書きの格子。行は右から左へ、升は上から下へ。罫は場所を取らず、行の幅は送りの整數倍の儘にする */
 p.hyoudan .hyou { display: block; position: relative; z-index: 1; text-indent: 0; }
+#hyou-bu:not([hidden]) { display: contents; }
 .hyou.mama { color: var(--shu); }
 .koushi { display: grid; grid-template-columns: repeat(var(--retsu), auto); justify-content: center; column-gap: 1em; }
 .hgyou { display: contents; }
@@ -125,6 +126,12 @@ p.hyoudan .hyou { display: block; position: relative; z-index: 1; text-indent: 0
 .hajime > .masu::before, .futatabi > .masu::before { content: ""; inset-block-start: 0; }
 .atama > .masu::after, .shimai > .masu::after { content: ""; inset-block-end: 0; }
 .hajime > .masu::before, .shimai > .masu::after { border-block-start-width: 1.6px; }
+/* 挿繪 — 取る行の數で大きさを決め、題は左に添へる。字詰に餘れば縮む */
+p.sashiedan .sashie { display: block; position: relative; z-index: 1; block-size: calc(min(var(--gyou-kazu), var(--zu-saidai, 999) - 1) * var(--okuri)); }
+.sashie img { display: block; box-sizing: border-box; width: 100%; height: 100%; padding: .3em; object-fit: contain; }
+.sashie.mama img { display: inline; width: 1em; height: 1em; padding: 0; outline: 1px solid var(--shu); }
+:is(#kami, #suri) p.sashiedan[data-mei]::after { content: attr(data-mei); display: block; font-size: 1em; font-weight: 600; text-align: center; margin: 0; color: inherit; }
+:is(#kami, #suri) p.sashiedan.owari[data-mei]::after { content: attr(data-mei) "　證畢"; }
 :is(#kami, #suri) p.hyoudan[data-mei]:not(.tsuzuki)::before { display: block; text-align: center; margin-inline-end: 0; }
 #suri p.chuumei, #suri p.sakuingyou { font-weight: 600; } #suri p.chuudan, #suri p.sakuingo { padding-inline-start: 1em; }
 .ProseMirror-selectednode { background: light-dark(rgba(22, 94, 131, .22), rgba(127, 178, 214, .3)); }
@@ -148,9 +155,9 @@ p.zushiki .shiki, .zu { display: block; }
 #suri p.moku .sen { flex: 1 0 2em; align-self: flex-end; block-size: calc(var(--okuri) / 2); border-block-start: 1px dotted currentColor; margin-inline: .6em; }
 #suri p.moku .ban { flex: none; white-space: nowrap; text-align: end; align-self: flex-end; }
 /* 定理の類 — 見出しの番號は段の竝びから書く（shimen.js の _banme）。頁を跨いだ續きには出さない */
-:is(#kami, #suri) p.d[data-mei]:not(.tsuzuki)::before { content: attr(data-mei); font-weight: 600; margin-inline-end: 1em; }
-:is(#kami, #suri) p.d.owari:not(.nakaba):not(.kaichou)::after { content: "證畢"; font-size: .7em; margin-inline-start: 1.2em; color: var(--usu); }
-#suri p.d.owari.kaichou:not(.nakaba)::after { content: "證畢"; font-size: .7em; margin-inline-start: 1.2em; }
+:is(#kami, #suri) p.d[data-mei]:not(.tsuzuki, .sashiedan)::before { content: attr(data-mei); font-weight: 600; margin-inline-end: 1em; }
+:is(#kami, #suri) p.d.owari:not(.nakaba, .kaichou, .sashiedan)::after { content: "證畢"; font-size: .7em; margin-inline-start: 1.2em; color: var(--usu); }
+#suri p.d.owari.kaichou:not(.nakaba, .sashiedan)::after { content: "證畢"; font-size: .7em; margin-inline-start: 1.2em; }
 .tcy { text-combine-upright: all; -webkit-text-combine: horizontal; }
 body[data-kunten="0"] .kt[data-o]::before, body[data-kunten="0"] .kt[data-k]::after { display: none; }
 body[data-kunten="0"] .kt { --aki: 0 !important; }
