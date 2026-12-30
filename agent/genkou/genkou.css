@@ -69,7 +69,7 @@ body[data-kei="masu"] :is(#kami, #suri .han) { --masu: color-mix(in srgb, var(--
 :is(#kami, #suri) p.d[style*="--jizume"] { inline-size: calc(var(--jizume) * var(--ji)); }
 :is(#kami, #suri) p.chitsuki { text-align: end; }
 :is(#kami, #suri) p.midashi { font-weight: 600; }
-#kami p[data-shirushi]::after { content: attr(data-shirushi); position: absolute; inset-block-start: 0; inset-inline-start: calc(100% + 2px); font: 10px/1 var(--gothic); color: var(--shu); }
+#kami p[data-shirushi]::after { content: attr(data-shirushi); position: absolute; inset-block-start: 0; inset-inline-start: calc(100% + 2px); font: 10px/1 var(--gothic); color: var(--shu); white-space: nowrap; }
 #kami.kara p:first-child::after { content: attr(data-hint); color: var(--usu); position: absolute; inset-inline-start: 0; inset-block-start: 0; pointer-events: none; }
 
 /* ふりがな（右）・左のふりがな。字の脇に描くだけで、紙の上の字にはならない。

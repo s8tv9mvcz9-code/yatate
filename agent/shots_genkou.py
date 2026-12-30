@@ -213,6 +213,7 @@ KAWARU = r"""async () => {
   const ps = document.getElementById("kami").children, take = (i) => Math.round(ps[i].getBoundingClientRect().height);
   if (!(take(3) > take(2) * 1.5 && take(4) < take(2))) o.push("紙の行の長さ " + [2, 3, 4].map(take));
   if (ps[3].dataset.shirushi !== "一段" || ps[0].dataset.shirushi !== "段拔") o.push("印 " + ps[3].dataset.shirushi + ps[0].dataset.shirushi);
+  for (const p of ps) if (p.dataset.shirushi) { const w = parseFloat(getComputedStyle(p, "::after").width); if (w > 12) o.push("印の字が橫に竝ぶ " + p.dataset.shirushi + w); }
   return o;
 }"""
 
