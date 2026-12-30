@@ -308,14 +308,13 @@ fn 綴りの誤りから語を立てない() {
     assert_eq!(compose(&segment("いま")), "今");
     assert_eq!(compose(&segment("いまから")), "今から");
     // ゐ が正しい語は、読みを直して引く道を残す
-    for (yomi, want) in [
-        ("ゐる", "居る"),
-        ("ゐなか", "田舎"),
-        ("ゐど", "井戸"),
-        ("まゐる", "参る"),
-    ] {
+    for (yomi, want) in [("ゐなか", "田舎"), ("ゐど", "井戸"), ("まゐる", "参る")] {
         assert_eq!(compose(&segment(yomi)), want, "{yomi}");
     }
+    // 「居る」は假名で書く（公用文の書き方）ので、二番目に立つ
+    let iru = &segment("ゐる")[0];
+    assert_eq!(iru.surface(), "ゐる");
+    assert!(iru.candidates.iter().any(|c| c.surface == "居る"));
     // 文語の辞書が別の読みで知つてゐる表記でも、読みが違へば誤りではない
     // （「居室」は「ゐま」で知られてゐるが、「きよしつ」もその読みである）
     assert_eq!(compose(&segment("きよしつ")), "居室");

@@ -194,6 +194,7 @@ pub fn lookup(yomi: &str) -> Vec<Word> {
             .filter(|w| rekishi_ok(w, yomi)),
     );
     extra.extend(narabiji_words(yomi));
+    extra.extend(gokan_words(yomi));
     // 字音の -m を「む」と書いた綴り（さむかしよ）で、文語の辞書（ルビ）が撥音で知る漢語（三箇所 さんかしよ）を引く。
     // 字音の表にちやうど適ふ語だけ（-m は「む」だけで書く・2026-12-27）
     {
@@ -1546,6 +1547,20 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
             }
         }
     }
+    // 形容詞の語幹に「さう」「すぎる」の付いた語（寒さう・小さすぎる）
+    for o in ["さう", "すぎ"] {
+        for (i, _) in rest.match_indices(o) {
+            for end in [i + o.len(), i + o.len() + 'る'.len_utf8()] {
+                let Some(y) = rest
+                    .get(..end)
+                    .filter(|y| y.chars().count() <= MAX_PREFIX_CHARS)
+                else {
+                    continue;
+                };
+                out.extend(gokan_words(y).into_iter().map(|w| (end, w)));
+            }
+        }
+    }
     let mut ends = rest
         .char_indices()
         .skip(1)
@@ -2661,6 +2676,52 @@ pub(crate) fn to_modern(s: &str, head: bool) -> Vec<String> {
         }
         if stack.len() > 256 {
             break;
+        }
+    }
+    out
+}
+
+/// 形容詞の語幹に付く「さう」「すぎる」を、語として起こす（寒さう・樂しさう・小さすぎる）。
+///
+/// 普段の言葉の辞書は、語幹を助動詞へ繋がる形で持たない（寒さうだ が「三｜操舵」に成つた）。「さう」は形容動詞の
+/// 語幹（静か）、「すぎ・すぎる」は一段の動詞として、後ろの語へ繋がる。語幹は讀み二字以上（無い・良い は「さ」が入る）。
+fn gokan_words(yomi: &str) -> Vec<Word> {
+    /// 尾と、品詞 ID（形容動詞の語幹・一段の終止・未然・連用）
+    const O: [(&str, &[u16]); 3] = [("さう", &[1287]), ("すぎる", &[619]), ("すぎ", &[622, 625])];
+    /// 語幹に尾の付いた形の費用（元の形容詞に足す）
+    const TASU: i32 = 500;
+    if !gendai::enabled() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for (o, cid) in O {
+        let Some(g) = yomi.strip_suffix(o).filter(|g| g.chars().count() >= 2) else {
+            continue;
+        };
+        // 可哀想（かはいさう）は一語で、可愛い の樣態ではない。「さくい」は動詞の 咲く・裂く に紛れる
+        if matches!(g, "かはい" | "さく") && o == "さう" {
+            continue;
+        }
+        // い段で終はる語幹は、シク活用の「し・じ」と 大き だけ。他は動詞の連用形（降りさう を 古さう にしない）
+        if g.ends_with(|c| "いきぎちにひびみりゐ".contains(c)) && g != "おほき" {
+            continue;
+        }
+        for w in lookup(&format!("{g}い")) {
+            if !ADJ_CIDS.contains(&w.lcid) || w.bungo {
+                continue;
+            }
+            let Some(k) = w.surface.strip_suffix('い') else {
+                continue;
+            };
+            let surface = intern(format!("{k}{o}"));
+            out.extend(cid.iter().map(|&c| Word {
+                yomi: intern(yomi.to_string()),
+                surface,
+                cost: w.cost + TASU,
+                lcid: c,
+                rcid: c,
+                ..w
+            }));
         }
     }
     out

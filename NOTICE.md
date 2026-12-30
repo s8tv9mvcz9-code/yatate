@@ -25,6 +25,13 @@
   （手順は [`scripts/import_azookey_dict.py`](./scripts/import_azookey_dict.py)）。
   iOS・macOS・Windows の矢立はこの辞書を組み込んで配布する。
 
+- **chiVe（日本語の語のベクトル）** — https://github.com/WorksApplications/chiVe
+  Copyright Works Applications Enterprise Co., Ltd. Licensed under the **Apache License, Version 2.0**
+  （全文は [`core/data/azookey/LICENSE`](./core/data/azookey/LICENSE) と同じ）。PyPI の `ja-ginza` 5.3.0
+  （Megagon Labs・MIT License）に入つてゐる版から、**改変して** `core/data/imi.bin` を起こした。改変の中身: 普段の言葉の
+  辞書に在る語だけを残し、64 次元へ畳み、一字節の整数に丸めた（手順は [`scripts/gen_imi.py`](./scripts/gen_imi.py)）。
+  同じ読みの語（資料・飼料）を、近くの語（養殖魚）から選ぶのに使ふ。
+
 - **TshetUinh.js（『廣韻』の音韻地位の資料）** — https://github.com/nk2028/tshet-uinh-js
   Copyright (c) nk2028. Licensed under the **MIT License**。字ごとの『廣韻』の音韻地位
   （母・呼・等・類・韻・聲）を `core/data/kouin.tsv` に焼いた（核の辞書に出る字とその舊字體だけ。
