@@ -97,7 +97,8 @@ const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships
 export function docx(g) {
   const b = banme(g.dan, g.han), [W, H] = YOSHI[g.han.yoshi] || YOSHI.a5, yohaku = Math.round(Math.min(W, H) * 0.11);
   // 行送りは紙の橫を行の數で、字送りは縱を字詰めで割る。字はどちらにも收まる大きさ
-  const gyouO = (W - 2 * yohaku) / g.han.gyou / 20, jiO = (H - 2 * yohaku) / g.han.jizume / 20, ji = Math.max(6, Math.min(20, Math.floor(Math.min(jiO, gyouO * 0.62) * 2) / 2));
+  // 段組なら、段の間は字の二倍
+  const D = g.han.dangumi || 1, gyouO = (W - 2 * yohaku) / g.han.gyou / 20, jiO = (H - 2 * yohaku) / (D * g.han.jizume + (D - 1) * 2) / 20, dantake = D > 1 ? jiO * 20 * g.han.jizume : H - 2 * yohaku, ji = Math.max(6, Math.min(20, Math.floor(Math.min(jiO, gyouO * 0.62) * 2) / 2));
   const chuu = [], e = [], kumi = { n: 0, sakuin: false }, out = [];
   const moto = { na: b.na, yomi: g.han.rubi === "sou", ji, kumi };
   const q = { ...moto, chuu: (y) => { chuu.push(`<w:footnote w:id="${chuu.length + 1}"><w:p><w:pPr><w:pStyle w:val="Chuu"/></w:pPr><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteRef/></w:r>${ren("　")}${bun(chuuBun(y), { ...moto, ji: ji * 0.8, chuu: null })}</w:p></w:footnote>`); return `<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="${chuu.length}"/></w:r>`; } };
@@ -110,7 +111,7 @@ export function docx(g) {
     const x = b.dan[p], kai = d.k && p ? "<w:pageBreakBefore/>" : "";
     if (daiDan(d)) out.push(dan(ren(x.mei), '<w:pStyle w:val="Caption"/><w:keepNext/>' + kai));
     if (hyouDan(d)) {
-      const { x: retsu, a } = d.s.find((y) => y.t === "hyou"), n = retsu[0].length, haba = Math.floor((H - 2 * yohaku) / n);
+      const { x: retsu, a } = d.s.find((y) => y.t === "hyou"), n = retsu[0].length, haba = Math.floor(dantake / n);
       out.push(`<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>${["top", "left", "bottom", "right", "insideH", "insideV"].map(KEI).join("")}</w:tblBorders></w:tblPr><w:tblGrid>${`<w:gridCol w:w="${haba}"/>`.repeat(n)}</w:tblGrid>`
         + retsu.map((r, k) => `<w:tr>${a && !k ? "<w:trPr><w:tblHeader/></w:trPr>" : ""}${r.map((c) => `<w:tc><w:tcPr><w:tcW w:w="${haba}" w:type="dxa"/></w:tcPr>${dan(bun(chuuBun(c), q))}</w:tc>`).join("")}</w:tr>`).join("") + "</w:tbl>", dan(""));
       return;
@@ -119,7 +120,7 @@ export function docx(g) {
       const y = d.s.find((z) => z.t === "sashie"), m = /^data:image\/(\w+);base64,(.*)$/.exec(y.e), k = e.length + 1, na = `e${k}.${m[1] === "png" ? "png" : "jpg"}`;
       e.push([na, Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0))]);
       // 取る行の數が橫の幅。版面からは出さない
-      const s = Math.min((y.g * gyouO) / y.w, (W / 20 - yohaku / 10) / y.w, (H / 20 - yohaku / 10) * 0.9 / y.h), cx = Math.round(y.w * s * 12700), cy = Math.round(y.h * s * 12700);
+      const s = Math.min((y.g * gyouO) / y.w, (W / 20 - yohaku / 10) / y.w, ((dantake / 20) * 0.9) / y.h), cx = Math.round(y.w * s * 12700), cy = Math.round(y.h * s * 12700);
       out.push(dan(`<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${k}" name="${na}" descr="${nige(d.y || "插繪")}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${k}" name="${na}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rE${k}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`));
       return;
     }
@@ -128,7 +129,7 @@ export function docx(g) {
     out.push(dan(mei + bun(d, q) + (x.ban ? ren("　" + x.ban) : "") + (x.owari ? ren("　證畢") : ""), (d.h && !d.r ? `<w:pStyle w:val="Heading${d.h}"/>` : "") + kai + sage + (d.c ? '<w:jc w:val="right"/>' : "")));
   });
   if (kumi.sakuin) out.push(dan(ren("索引"), '<w:pStyle w:val="Heading1"/><w:pageBreakBefore/>'), dan(ran('INDEX \\e "　" \\h "A"', "索引（欄を更新すると組まれる）")));
-  const setsu = `<w:sectPr><w:footerReference w:type="default" r:id="rF"/><w:pgSz w:w="${W}" w:h="${H}"${W > H ? ' w:orient="landscape"' : ""}/><w:pgMar w:top="${yohaku}" w:right="${yohaku}" w:bottom="${yohaku}" w:left="${yohaku}" w:header="400" w:footer="400" w:gutter="0"/><w:textDirection w:val="tbRl"/><w:docGrid w:type="linesAndChars" w:linePitch="${Math.floor(gyouO * 20)}" w:charSpace="${Math.floor((jiO - ji) * 4096)}"/></w:sectPr>`;
+  const setsu = `<w:sectPr><w:footerReference w:type="default" r:id="rF"/><w:pgSz w:w="${W}" w:h="${H}"${W > H ? ' w:orient="landscape"' : ""}/><w:pgMar w:top="${yohaku}" w:right="${yohaku}" w:bottom="${yohaku}" w:left="${yohaku}" w:header="400" w:footer="400" w:gutter="0"/>${D > 1 ? `<w:cols w:num="${D}" w:space="${Math.round(jiO * 40)}"/>` : ""}<w:textDirection w:val="tbRl"/><w:docGrid w:type="linesAndChars" w:linePitch="${Math.floor(gyouO * 20)}" w:charSpace="${Math.floor((jiO - ji) * 4096)}"/></w:sectPr>`;
   const kata = (id, na, p, r) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${na}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr>${p}</w:pPr><w:rPr>${r}</w:rPr></w:style>`;
   const sz = (k) => `<w:sz w:val="${Math.round(ji * 2 * k)}"/>`;
   const styles = `<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Yu Mincho" w:hAnsi="Yu Mincho" w:eastAsia="Yu Mincho"/>${sz(1)}<w:lang w:val="en-US" w:eastAsia="ja-JP"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>`

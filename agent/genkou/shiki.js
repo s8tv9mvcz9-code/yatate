@@ -6,6 +6,7 @@
 // 關係（弧）から決まりで振る。振つた後、點だけを見て讀む別の讀み手（yomu）で讀み戻し、木の讀む順と一致しなければ
 // 組まない。知らない命令・深過ぎる入れ子も同じで、其の時は TeX を其の儘見せる（默つて落とさない）。
 import temml from "./oss/temml.js";
+import { tikzcd } from "./yazu.js";
 export { temml };
 
 /** 組めない譯を持つ誤り */
@@ -320,9 +321,10 @@ export function kumu(tex) {
   let r;
   try {
     if (/(^|[^\\])(\\\\)*%/.test(tex)) dame("% の註");      // 行の終りまでを呑むので、一行に持つ式では殘りが消える
-    const xs = temml.__parse(tex, { throwOnError: true, displayMode: true, trust: false, maxExpand: 1000 });
+    const zu = tikzcd(tex, kumiji);
+    const xs = zu ? [] : temml.__parse(tex, { throwOnError: true, displayMode: true, trust: false, maxExpand: 1000 });
     const z = kiyomeru(xs);
-    r = !z.length ? { mama: "式が空" } : z.length === 1 && z[0].type === "array" && (z[0].envClasses || []).includes("cd") ? { zu: zushiki(z[0]) } : { ji: kumiji(z) };
+    r = zu ? { zu } : !z.length ? { mama: "式が空" } : z.length === 1 && z[0].type === "array" && (z[0].envClasses || []).includes("cd") ? { zu: zushiki(z[0]) } : { ji: kumiji(z) };
   } catch (e) {
     r = { mama: e instanceof Kumenai ? "未だ組めない: " + e.message : "TeX として讀めない: " + String(e.message).replace(/\s*at (position|end).*$/s, "").trim() };
   }

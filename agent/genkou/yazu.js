@@ -1,0 +1,206 @@
+// 矢の圖 — tikzcd で書いた可換圖式（斜めの矢・段を飛ぶ矢・竝ぶ矢）を讀み、圖の線と札の場所を決める。畫面は知らない。
+//
+//   \begin{tikzcd} イ \arrow[r,"ヘ"] \arrow[rd,"チ"'] & ロ \arrow[d,"ト"] \\ & ハ \end{tikzcd}
+//
+// 廻し方は CD と同じで、右→下、下→左（shiki.js の zushiki）。札は、進む向きの左手が元の書き方、' を付ければ右手。
+// 廻しても左手は左手なので、右へ行く矢の「上の札は右、下の札は左」が其の儘出る。
+// 置いた後、線の端と札の場所だけを見て、どの升目からどの升目へ行く矢か、どの矢の札かを讀み戻す（yomuZu）。
+// 合はなければ間を廣げて置き直し、其れでも合はなければ組まない。知らない指定も、默つて落とさずに斷る。
+import { temml, Kumenai, kiyomeru } from "./shiki.js";
+
+const dame = (x) => { throw new Kumenai(x); };
+
+// ── 讀む ──
+/** s[i] の開き括弧に合ふ閉ぢ括弧の場所。引用符と波括弧の中は數へない */
+function tojiru(s, i) {
+  const [a, z] = s[i] === "[" ? ["[", "]"] : ["{", "}"];
+  let n = 0, nami = 0, in_ = false;
+  for (let j = i; j < s.length; j++) {
+    const c = s[j];
+    if (c === "\\") { j++; continue; }
+    if (a === "[") { if (c === '"' && !nami) in_ = !in_; if (in_) continue; if (c === "{") nami++; if (c === "}") nami--; if (nami) continue; }
+    if (c === a) n++; else if (c === z && !--n) return j;
+  }
+  return dame("圖式の括弧が閉ぢてゐない");
+}
+/** 外側の讀點で分ける */
+function kugiru(s) {
+  const out = [""];
+  for (let i = 0, in_ = false; i < s.length; i++) {
+    const c = s[i];
+    if (c === "{" && !in_) { const j = tojiru(s, i); out[out.length - 1] += s.slice(i, j + 1); i = j; continue; }
+    if (c === '"') in_ = !in_;
+    if (c === "\\" && in_) { out[out.length - 1] += c + (s[++i] || ""); continue; }
+    if (c === "," && !in_) out.push(""); else out[out.length - 1] += c;
+  }
+  return out.map((x) => x.trim()).filter(Boolean);
+}
+/** 見た目の間だけを變へる指定。此方で間を決めるので讀み飛ばす */
+const AIDA = /^(?:cramped|(?:row |column )?sep=.*)$/, BASHO = /^(?:pos=[\d.]+|(?:very )?near (?:start|end)|\{(?:pos=[\d.]+|(?:very )?near (?:start|end))\})$/;
+const SUGATA = { dashed: "ten", hook: "kagi", "hook'": "kagiura", tail: "o", "two heads": "futasaki", "no head": "sakinashi", equals: "hitoshi", equal: "hitoshi" };
+/** \arrow[…] の中身 → { r, c, r2, c2, a: 左手の札, z: 右手の札, sugata, zure } */
+function yaYomu(s, r, c) {
+  const y = { r, c, r2: null, c2: null, a: "", z: "", sugata: [], zure: 0 };
+  const basho = (t) => { const m = /^(\d+)-(\d+)$/.exec(t.trim()); return m ? [m[1] - 1, m[2] - 1] : dame("矢の端 " + t); };
+  for (const x of kugiru(s)) {
+    let m;
+    if (/^[rlud]+$/.test(x)) { const n = (k) => x.split(k).length - 1; y.r2 = r + n("d") - n("u"); y.c2 = c + n("r") - n("l"); }
+    else if ((m = /^"((?:\\.|[^"\\])*)"\s*('?)\s*(.*)$/.exec(x))) {
+      if (m[3] && !BASHO.test(m[3])) dame("札の指定 " + m[3]);
+      const k = m[2] ? "z" : "a", t = m[1].trim().replace(/^\{(.*)\}$/, "$1");
+      if (y[k]) dame("一つの側に札が二つ在る矢");
+      y[k] = t;
+    } else if ((m = /^from=(.*)$/.exec(x))) [y.r, y.c] = basho(m[1]);
+    else if ((m = /^to=(.*)$/.exec(x))) [y.r2, y.c2] = basho(m[1]);
+    else if ((m = /^shift (left|right)(?:=(\d+(?:\.\d+)?)(?:ex)?)?$/.exec(x))) y.zure += (m[1] === "left" ? 1 : -1) * +(m[2] || 1);
+    else if (Object.hasOwn(SUGATA, x)) y.sugata.push(SUGATA[x]);
+    else dame("矢の指定 " + x);
+  }
+  if (y.r2 === null) dame("矢の行き先が無い");
+  if (y.r === y.r2 && y.c === y.c2) dame("己へ返る矢");
+  y.sugata.sort();
+  return y;
+}
+/** tikzcd の中身を升目と矢に分ける */
+function wakeru(s) {
+  const masu = [[""]], ya = [];
+  let kan = 0;                             // 中の環境（行列など）の深さ
+  for (let i = 0; i < s.length; i++) {
+    const g = masu[masu.length - 1], tasu = (t) => { g[g.length - 1] += t; };
+    if (s[i] === "\\") {
+      const m = /^\\(?:[A-Za-z]+|[^])/.exec(s.slice(i))[0];
+      if (m === "\\\\" && !kan) { masu.push([""]); i++; const k = /^\s*\[[^\]]*\]/.exec(s.slice(i + 1)); if (k) i += k[0].length; continue; }
+      if (m === "\\arrow" || m === "\\ar") {
+        const a = i + m.length + /^\s*/.exec(s.slice(i + m.length))[0].length;
+        if (s[a] !== "[") dame("矢の書き方（\\arrow[r,\"f\"] の形で書く）");
+        const z = tojiru(s, a);
+        ya.push(yaYomu(s.slice(a + 1, z), masu.length - 1, g.length - 1));
+        i = z;
+        continue;
+      }
+      if (m === "\\begin") kan++; else if (m === "\\end") kan--;
+      tasu(m); i += m.length - 1;
+      continue;
+    }
+    if (s[i] === "{") { const z = tojiru(s, i); tasu(s.slice(i, z + 1)); i = z; continue; }
+    if (s[i] === "&" && !kan) { g.push(""); continue; }
+    tasu(s[i]);
+  }
+  return { masu, ya };
+}
+/** 縱橫に一つだけ進む素直な矢は、CD と同じ形にする */
+function naosu(y, a, z) {
+  const dg = y.r2 - y.r, dd = y.c2 - y.c, hitoshi = y.sugata.length === 1 && y.sugata[0] === "hitoshi";
+  if (!y.zure && Math.abs(dg) + Math.abs(dd) === 1 && (!y.sugata.length || hitoshi)) {
+    // 下へ行く矢の左手は右、上へなら左、左へなら下、右へなら上
+    if (dd) return { g: y.r, d: Math.min(y.c, y.c2), muki: hitoshi ? "tatehitoshi" : dd > 0 ? "shita" : "ue", ...(dd > 0 ? { a, z } : { a: z, z: a }) };
+    return { g: Math.min(y.r, y.r2), d: y.c, muki: hitoshi ? "yokohitoshi" : dg > 0 ? "hidari" : "migi", ...(dg > 0 ? { a: z, z: a } : { a, z }) };
+  }
+  if (y.sugata.includes("hitoshi") && y.sugata.length > 1) dame("等しい印に重ねた矢の指定");
+  return { g: y.r, d: y.c, g2: y.r2, d2: y.c2, muki: "naname", a, z, sugata: y.sugata, zure: y.zure };
+}
+/** tikzcd の圖なら { retsu, dan, ten, ya }、違へば null。kumite は升目と札の組み方 */
+export function tikzcd(tex, kumite) {
+  const m = /^\s*\\begin\{tikzcd\}([^]*)\\end\{tikzcd\}\s*$/.exec(tex);
+  if (!m) return null;
+  let naka = m[1];
+  const k = /^\s*\[/.exec(naka);
+  if (k) { const a = k[0].length - 1, z = tojiru(naka, a); for (const x of kugiru(naka.slice(a + 1, z))) if (!AIDA.test(x)) dame("圖式の指定 " + x); naka = naka.slice(z + 1); }
+  const { masu, ya } = wakeru(naka);
+  const kumi = (t) => { const xs = kiyomeru(temml.__parse(t, { throwOnError: true, displayMode: true, trust: false, maxExpand: 1000 })); return xs.length ? kumite(xs) : []; };
+  const ten = masu.flatMap((g, r) => g.map((t, c) => ({ g: r, d: c, ji: t.trim() ? kumi(t) : [] }))).filter((t) => t.ji.d || t.ji.length);
+  if (!ten.length) dame("圖式が空");
+  const aru = new Set(ten.map((t) => t.g + "," + t.d));
+  for (const y of ya) if (!aru.has(y.r + "," + y.c) || !aru.has(y.r2 + "," + y.c2)) dame("圖式の矢の端が空いてゐる");
+  return { retsu: Math.max(...ten.map((t) => t.g)) + 1, dan: Math.max(...ten.map((t) => t.d)) + 1, ten, ya: ya.map((y) => naosu(y, y.a ? kumi(y.a) : [], y.z ? kumi(y.z) : [])) };
+}
+
+// ── 置く ── 長さは字の幾つ分か。hako(ji) は字の竝びの { l, r, h }（軸から左・右、丈）
+export const FUDA = 0.7;                 // 矢の札の字の大きさ
+export const TATE = ["shita", "ue", "tatehitoshi"];
+const AKI = 0.22;                        // 升目と矢の端の間
+const shikaku = (x, y, b, o = 1) => [x - b.l * o, y, x + b.r * o, y + b.h * o];
+/** 斜めや段を飛ぶ矢の線と札。t は札を置く所（線の始めから幾ら） */
+function naname(y, ten, hako, t) {
+  const p = ten(y.g, y.d), q = ten(y.g2, y.d2), L = Math.hypot(q.x - p.x, q.y - p.y), ux = (q.x - p.x) / L, uy = (q.y - p.y) / L;
+  const hx = uy, hy = -ux, zx = hx * y.zure * 0.24, zy = hy * y.zure * 0.24;        // 進む向きの左手
+  /** 升目の眞中から、枠の外へ出るまで */
+  const deru = (e, dx, dy) => { const b = e.b; return Math.min(dx ? ((dx > 0 ? b[2] - e.x : e.x - b[0]) + AKI) / Math.abs(dx) : Infinity, dy ? ((dy > 0 ? b[3] - e.y : e.y - b[1]) + AKI) / Math.abs(dy) : Infinity); };
+  const a = deru(p, ux, uy), z = L - deru(q, -ux, -uy);
+  const s = { x1: p.x + ux * a + zx, y1: p.y + uy * a + zy, x2: p.x + ux * z + zx, y2: p.y + uy * z + zy, sugata: y.sugata };
+  const fuda = [[y.a, 1], [y.z, -1]].map(([ji, te]) => {
+    const b = hako(ji);
+    if (!b.h) return null;
+    const w = ((b.l + b.r) * FUDA) / 2, h = (b.h * FUDA) / 2, D = 0.14 + Math.abs(hx) * w + Math.abs(hy) * h;
+    const cx = s.x1 + (s.x2 - s.x1) * t + hx * te * D, cy = s.y1 + (s.y2 - s.y1) * t + hy * te * D;
+    return { ji, x: cx + ((b.l - b.r) * FUDA) / 2, y: cy - h, te };
+  });
+  return { s, fuda, nagasa: z - a };
+}
+/**
+ * 圖の線と札の場所。basho は { x: (g) => 橫, y: [段の眞中] }。
+ * { ten: [{ x, y, b, ji }], sen: [{ x1, y1, x2, y2, sugata }], fuda: [{ ji, x, y（上端）, b }] }。合はなければ null
+ */
+export function okuZu(zu, basho, hako) {
+  const tens = zu.ten.map((t) => { const b = hako(t.ji), x = basho.x(t.g), y = basho.y[t.d]; return { x, y, b: shikaku(x, y - b.h / 2, b), g: t.g, d: t.d, ji: t.ji }; });
+  const ten = (g, d) => tens.find((t) => t.g === g && t.d === d), out = { ten: tens, sen: [], fuda: [] }, hoka = [];
+  const fuda = (ji, x, y, ya, te) => out.fuda.push({ ji, x, y, ya, te, b: shikaku(x, y, hako(ji), FUDA) });
+  zu.ya.forEach((y, i) => {
+    if (y.muki === "naname") { hoka.push(i); return; }
+    const sugata = /hitoshi$/.test(y.muki) ? ["hitoshi"] : [], a = hako(y.a), z = hako(y.z), p = ten(y.g, y.d);
+    if (TATE.includes(y.muki)) {
+      const y1 = p.b[3] + AKI, y2 = ten(y.g, y.d + 1).b[1] - AKI, m = (y1 + y2) / 2, ue = y.muki === "ue";
+      out.sen[i] = ue ? { x1: p.x, y1: y2, x2: p.x, y2: y1, sugata } : { x1: p.x, y1, x2: p.x, y2, sugata };
+      if (a.h) fuda(y.a, p.x + (y.a.d ? 0.16 + a.l * FUDA : 0.68), m - (a.h * FUDA) / 2, i, ue ? -1 : 1);
+      if (z.h) fuda(y.z, p.x - (y.z.d ? 0.16 + z.r * FUDA : z.r > 0.7 ? 1.02 : 0.68), m - (z.h * FUDA) / 2, i, ue ? 1 : -1);
+    } else {
+      const x1 = p.b[0] - 0.2, x2 = ten(y.g + 1, y.d).b[2] + 0.2, m = (x1 + x2) / 2, migi = y.muki === "migi";
+      out.sen[i] = migi ? { x1: x2, y1: p.y, x2: x1, y2: p.y, sugata } : { x1, y1: p.y, x2, y2: p.y, sugata };
+      if (a.h) fuda(y.a, m, p.y - 0.14 - a.h * FUDA, i, migi ? 1 : -1);
+      if (z.h) fuda(y.z, m, p.y + 0.14, i, migi ? -1 : 1);
+    }
+  });
+  // 線を皆引いてから、札を空いた所に
+  for (const i of hoka) { const k = naname(zu.ya[i], ten, hako, 0.5); if (k.nagasa < 0.7) return null; out.sen[i] = k.s; }
+  for (const i of hoka) {
+    const oite = (t) => { const k = naname(zu.ya[i], ten, hako, t).fuda; return k.map((f) => f && { ...f, ya: i, b: shikaku(f.x, f.y, hako(f.ji), FUDA) }); };
+    const yoi = (f) => !f || (!tens.some((e) => kasanaru(e.b, f.b)) && !out.fuda.some((e) => kasanaru(e.b, f.b)) && out.sen.every((s, j) => hedate(s, f.b) > (j === i ? 0.05 : 0.18)));
+    const t = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74].find((u) => oite(u).every(yoi));
+    if (t === undefined) return null;
+    out.fuda.push(...oite(t).filter(Boolean));
+  }
+  return onaji(yomuZu(out), moto(zu, tens)) ? out : null;
+}
+const kasanaru = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+/** 點と四角の隔たり */
+const tenHedate = (x, y, b) => Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Math.max(b[1] - y, 0, y - b[3]));
+/** 線と四角の隔たり（線を細かく刻んで見る） */
+function hedate(s, b) { let n = Infinity; for (let k = 0; k <= 48; k++) n = Math.min(n, tenHedate(s.x1 + ((s.x2 - s.x1) * k) / 48, s.y1 + ((s.y2 - s.y1) * k) / 48, b)); return n; }
+
+// ── 讀み戻す ── 線の端に一番近い升目が矢の兩端、札に一番近い線が其の矢。書いた側の g・d・ya は見ない
+export function yomuZu({ ten, sen, fuda }) {
+  const chikai = (ks) => { const o = ks.map((v, i) => [v, i]).sort((a, b) => a[0] - b[0]); return o.length > 1 && o[1][0] - o[0][0] < 0.08 ? -1 : o[0][1]; };
+  const out = sen.map((s) => {
+    const kara = chikai(ten.map((t) => tenHedate(s.x1, s.y1, t.b))), made = chikai(ten.map((t) => tenHedate(s.x2, s.y2, t.b)));
+    // 途中で他の升目に掛かる矢は、其處で切れて見える
+    const kakaru = ten.some((t, i) => i !== kara && i !== made && hedate(s, t.b) < 0.1);
+    return { kara: kakaru ? -1 : kara, made, a: null, z: null, sugata: s.sugata };
+  });
+  fuda.forEach((f) => {
+    const i = chikai(sen.map((s) => hedate(s, f.b))), s = sen[i];
+    if (!s) { out.push("迷ひ札"); return; }
+    const te = (s.y2 - s.y1) * ((f.b[0] + f.b[2]) / 2 - s.x1) - (s.x2 - s.x1) * ((f.b[1] + f.b[3]) / 2 - s.y1) > 0 ? "a" : "z";
+    if (out[i][te]) out.push("重なる札"); else out[i][te] = f.ji;
+  });
+  return out;
+}
+/** 書いた通りの矢（讀み戻しと比べる形） */
+function moto(zu, tens) {
+  const na = (g, d) => tens.findIndex((t) => t.g === g && t.d === d), ji = (x) => (x.d || x.length ? x : null);
+  return zu.ya.map((y) => {
+    if (y.muki === "naname") return { kara: na(y.g, y.d), made: na(y.g2, y.d2), a: ji(y.a), z: ji(y.z), sugata: y.sugata };
+    const tate = TATE.includes(y.muki), p = na(y.g, y.d), q = tate ? na(y.g, y.d + 1) : na(y.g + 1, y.d), gyaku = y.muki === "ue" || y.muki === "migi", te = tate ? !gyaku : gyaku;
+    return { kara: gyaku ? q : p, made: gyaku ? p : q, a: ji(te ? y.a : y.z), z: ji(te ? y.z : y.a), sugata: /hitoshi$/.test(y.muki) ? ["hitoshi"] : [] };
+  });
+}
+const onaji = (a, b) => JSON.stringify(a) === JSON.stringify(b);

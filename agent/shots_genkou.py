@@ -140,6 +140,8 @@ SURI = r"""
     if (n > gyou) bad.push(`${i + 1}頁に${n}行（${gyou}行の筈）`);
     const owari = [...h.querySelectorAll(":scope > p")].pop();
     if (owari && owari.classList.contains("midashi") && i + 1 < han.length && !(G.g.dan[bun.length] || {}).k) bad.push(`${i + 1}頁の終りに見出しだけが殘る`);
+    // 行末の字の返り點と空きが、次の行の頭へ離れてゐないか
+    for (const e of h.querySelectorAll(".kt[data-o], .kt[data-k], .sj")) { const xs = [...e.getClientRects()].map((r) => r.right); if (Math.max(...xs) - Math.min(...xs) > okuri * s / 2) bad.push(`${i + 1}頁の「${e.textContent}」の印が次の行へ離れる`); }
     for (const e of h.querySelectorAll("p")) {
       const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), r = document.createRange();
       const js = [];
@@ -159,16 +161,23 @@ SURI = r"""
   // 版心 — 紙の眞中に立ち、表は右、裏は左。丁付は一丁に一つ
   if (G.g.han.taisai === "wasou") {
     const chou = men.filter((m) => m.querySelector(".hanshin"));
-    if (chou.length !== Math.ceil(han.length / 2)) bad.push(`和裝の丁の數 ${chou.length}（版は ${han.length}）`);
+    const D = G.g.han.dangumi || 1;
+    if (chou.length !== Math.ceil(han.length / D / 2)) bad.push(`和裝の丁の數 ${chou.length}（版は ${han.length}）`);
     chou.forEach((m, i) => {
       const w = m.getBoundingClientRect(), s = w.width / m.offsetWidth, v = m.querySelector(".hanshin").getBoundingClientRect();
-      const [o, u] = [...m.querySelectorAll(".han")].map((h) => h.getBoundingClientRect());
+      const [o, u] = [...m.querySelectorAll(".uchi > :not(.hanshin)")].map((h) => h.getBoundingClientRect());
       if (Math.abs((v.left + v.right) / 2 - (w.left + w.right) / 2) > 1 * s) bad.push(`${i + 1}丁の版心が折り目に無い`);
       if (o.left < v.right - 1 || u.right > v.left + 1) bad.push(`${i + 1}丁の表と裏の並び`);
       const [t, c] = [m.querySelector(".hashira"), m.querySelector(".chou")].map((x) => x.getBoundingClientRect());
       if (c.height < 1 || t.bottom > c.top + 1 || c.bottom > v.bottom + 1) bad.push(`${i + 1}丁の柱と丁付`);
     });
   }
+  // 段組 — 段は上から下へ、右の端を揃へて積み、間は字の二倍
+  if ((G.g.han.dangumi || 1) > 1) for (const x of su.querySelectorAll(".dangumi")) {
+    const hs = [...x.children].map((h) => h.getBoundingClientRect()), ji = parseFloat(su.style.getPropertyValue("--ji")) * (x.getBoundingClientRect().width / x.offsetWidth);
+    if (hs.length !== G.g.han.dangumi) bad.push(`段の數 ${hs.length}`);
+    hs.forEach((b, i) => { if (i && (Math.abs(b.right - hs[0].right) > 1 || Math.abs(b.top - hs[i - 1].bottom - 2 * ji) > 1.5)) bad.push(`段の積み方 ${i + 1}段目 ${(b.top - hs[i - 1].bottom).toFixed(1)}`); });
+  } else if (su.querySelector(".dangumi")) bad.push("一段なのに段組の枠が在る");
   const moto = [...document.getElementById("kami").children].map((p) => p.textContent);   // 式は紙の字で比べる（文は OUFUKU が形と照らす）
   if (JSON.stringify(bun) !== JSON.stringify(moto)) bad.push("刷る頁の字が原稿と違ふ " + bun.findIndex((x, i) => x !== moto[i]) + "段目 " + bun.length + "/" + moto.length);
   // 印（ふりがな・送り假名・返り點）も落ちず、重ならない
@@ -315,23 +324,23 @@ MOKUJI = r"""() => {
   const dan = [];
   for (let i = 0; i < 9; i++) dan.push(midashi('加群の完全列と其の圖式に就いて、並びに長い見出しの折り返しを見る爲の題'.slice(0, 6 + i * 4), '大'), bun, midashi('核と像', '中'), bun, bun, midashi('細目', '小'), bun);
   G.kaeru(dan, { p: 0, o: 0 });
-  for (const [taisai, tobira] of [['hira', 'nashi'], ['hira', 'aru'], ['wasou', 'aru']]) {
-    const na = taisai + ' 扉' + tobira + ' ';
-    Object.assign(G.g.han, { taisai, tobira, yoshi: 'a5', jizume: 20, gyou: 10, mokuji: 'aru', midashi: 'ban', chou: 'aru' }); G.shitami(true);
+  for (const [taisai, tobira, dangumi] of [['hira', 'nashi', 1], ['hira', 'aru', 1], ['wasou', 'aru', 1], ['hira', 'aru', 2], ['wasou', 'nashi', 3]]) {
+    const na = taisai + ' 扉' + tobira + ' ' + dangumi + '段 ';
+    Object.assign(G.g.han, { taisai, tobira, dangumi, yoshi: 'a5', jizume: 20, gyou: 10, mokuji: 'aru', midashi: 'ban', chou: 'aru' }); G.shitami(true);
     const ban = [...su.querySelectorAll('.moku .ban')].map((e) => e.textContent), kou = [];
     for (const h of su.querySelectorAll('.han')) for (const p of h.querySelectorAll('p.midashi[data-mei]:not(.tsuzuki)')) {
       const mai = h.closest('.mai'), c = mai.querySelector('.chou').textContent;
-      kou.push(taisai === 'wasou' ? c + ([...mai.querySelectorAll('.uchi > .han')].indexOf(h) ? 'ウ' : 'オ') : c);
+      kou.push(taisai === 'wasou' ? c + ([...mai.querySelectorAll('.uchi > :not(.hanshin)')].indexOf(h.closest('.dangumi') || h) ? 'ウ' : 'オ') : c);
     }
     if (ban.length !== 27 || JSON.stringify(ban) !== JSON.stringify(kou)) o.push(na + '丁付が違ふ ' + ban + ' ≠ ' + kou);
     for (const h of su.querySelectorAll('.han')) if (h.querySelector('.moku')) {
       const b = h.getBoundingClientRect();
-      for (const p of h.querySelectorAll('p')) { const c = p.getBoundingClientRect(), s = p.querySelector('.sen'); if (c.left < b.left - 2 || c.bottom > b.bottom + 2) o.push(na + '目次が頁から出る'); if (s && s.getBoundingClientRect().height < 8) o.push(na + '點線が無い'); }
+      for (const p of h.querySelectorAll('p')) { const c = p.getBoundingClientRect(), s = p.querySelector('.sen'); if (c.left < b.left - 2 || c.bottom > b.bottom + 2) o.push(na + '目次が頁から出る'); if (s && s.offsetHeight < 8) o.push(na + '點線が無い'); }
     }
     if (taisai === 'hira' && !su.querySelector('p.midashi[data-mei]').closest('.mai').classList.contains('omote')) o.push(na + '本文が表から始まらない');
     G.shitami(false);
   }
-  const [d, h] = JSON.parse(mae); Object.assign(G.g.han, h, { mokuji: 'nashi', midashi: 'nashi' }); G.kaeru(d, { p: 0, o: 0 });
+  const [d, h] = JSON.parse(mae); Object.assign(G.g.han, h, { mokuji: 'nashi', midashi: 'nashi', dangumi: 1 }); G.kaeru(d, { p: 0, o: 0 });
   return o;
 }"""
 
@@ -450,6 +459,29 @@ KATACHI = r"""() => {
     for (const e of s.children) { const c = e.getBoundingClientRect(); if (c.left < b.left - 3 || c.right > b.right + 3 || c.top < b.top - 4 || c.bottom > b.bottom + 4) { o.push(`「${e.textContent || "線"}」が形の枠から出る ${s.getAttribute("aria-label")}`); break; } }
   }
   return [...new Set(o)].slice(0, 6);
+}"""
+
+# 枠の無い行列と、斜めの矢の圖式（tikzcd）。圖も字も自分の枠と紙から出ない
+YAZU = [
+    r"別行の枠の無い行列と、文の中の［＃数式「\begin{matrix}イ&ロ\end{matrix}」］。",
+    r"［＃数式「リ=\begin{matrix}イ_{11}&\cdots&イ_{1ル}\\\vdots&\ddots&\vdots\\イ_{ヲ1}&\cdots&イ_{ヲル}\end{matrix}+ヌ」］",
+    r"［＃数式「\begin{pmatrix}\begin{matrix}イ&ロ\\ハ&ニ\end{matrix}&0\\0&\begin{matrix}ホ&ヘ\\ト&チ\end{matrix}\end{pmatrix}」］",
+    "三角の圖式。",
+    r"""［＃数式「\begin{tikzcd} イ \arrow[r,"ヘ"] \arrow[rd,"チ"'] & ロ \arrow[d,"ト"] \\ & ハ \end{tikzcd}」］""",
+    r"""［＃数式「\begin{tikzcd} ヨ \arrow[rrd,"ヘ"] \arrow[rdd,"ト"'] \arrow[rd,dashed,"\varphi"] \\ & イ \arrow[r,hook] \arrow[d,two heads] & ロ \arrow[d,"ヌ"] \\ & ハ \arrow[r,"リ"'] & ニ \end{tikzcd}」］""",
+    r"""［＃数式「\begin{tikzcd} & イ \arrow[ld] \arrow[rr] \arrow[dd] && ロ \arrow[ld] \arrow[dd] \\ ハ \arrow[rr] \arrow[dd] && ニ \arrow[dd] \\ & ホ \arrow[ld] \arrow[rr] && ヘ \arrow[ld] \\ ト \arrow[rr] && チ \end{tikzcd}」］""",
+    "圖の後の文。",
+]
+YAZU_MIRU = r"""() => {
+  const k = document.getElementById("kami"), okuri = parseFloat(getComputedStyle(k).lineHeight), kb = k.getBoundingClientRect(), o = [];
+  if (k.querySelector(".mama")) o.push("組めない式 " + k.querySelector(".mama").title);
+  [...k.children].forEach((p, i) => { const n = p.getBoundingClientRect().width / okuri; if (Math.abs(n - Math.round(n)) > 0.03) o.push(`${i + 1}段の幅 ${n.toFixed(2)}`); });
+  for (const s of k.querySelectorAll(".shiki svg")) {
+    const b = s.getBoundingClientRect();
+    if (b.top < kb.top - 1 || b.bottom > kb.bottom + 1) o.push("圖が紙から出る " + s.getAttribute("aria-label"));
+    for (const e of s.children) { const c = e.getBoundingClientRect(); if (c.left < b.left - 3 || c.right > b.right + 3 || c.top < b.top - 4 || c.bottom > b.bottom + 4) { o.push(`「${e.textContent || "線"}」が圖の枠から出る ${s.getAttribute("aria-label")}`); break; } }
+  }
+  return o.slice(0, 6);
 }"""
 
 # 式を押して選び、切り取つて貼る。式だけを選んだ時は、寫しの中身が段でなく式の節になる（紙の上の選び方では通らない道）
@@ -869,6 +901,25 @@ def tamesu(page, base, kind, tag, out, bad):
             toru(page, out / f"{tag}-g11-wa-suru.png")
     page.evaluate("() => { Object.assign(window.genkou.g.han, { jizume: 20, gyou: 10 }); window.genkou.shitami(false); }")
 
+    # 枠の無い行列と斜めの矢
+    page.evaluate(NOSERU, YAZU)
+    page.wait_for_timeout(150)
+    bad += [f"{tag} 斜めの矢: {b}" for b in page.evaluate(HAKARU)["bad"] + page.evaluate(YAZU_MIRU)]
+    page.evaluate("() => { document.getElementById('tsukue').scrollLeft = 0; getSelection().removeAllRanges(); }")
+    toru(page, out / f"{tag}-g12-yazu.png")
+    page.evaluate("() => { document.getElementById('tsukue').scrollLeft = -99999; }")
+    toru(page, out / f"{tag}-g12-yazu2.png")
+    for ji, gyou in ((14, 8), (20, 10)):
+        page.evaluate("([jizume, gyou]) => { Object.assign(window.genkou.g.han, { jizume, gyou }); window.genkou.shitami(true); }", [ji, gyou])
+        bad += [f"{tag} 斜めの矢を刷る {ji}×{gyou}: {b}" for b in page.evaluate(SURI)["bad"]]
+    page.wait_for_timeout(150)
+    toru(page, out / f"{tag}-g13-yazu-suru.png")
+    if kind == "chromium":
+        page.emulate_media(color_scheme="light")
+        (out / f"{tag}-g13.pdf").write_bytes(page.pdf(prefer_css_page_size=True, print_background=False))
+        page.emulate_media(color_scheme="dark" if tag.endswith("dark") else "light")
+    page.evaluate("() => window.genkou.shitami(false)")
+
     # 刷る — 紙と字詰を替へても、字が落ちず、行が溢れず、印が殘る
     page.evaluate("() => { window.genkou.g.saku = '清少納言'; }")
     page.evaluate(NOSERU, NAGAI)
@@ -889,6 +940,28 @@ def tamesu(page, base, kind, tag, out, bad):
                 (out / f"{tag}-g7.pdf").write_bytes(pdf)
                 must(len(re.findall(rb"/Type\s*/Page\b", pdf)) == kazu, f"和裝の PDF の頁數（下見は {kazu}丁）")
                 page.emulate_media(color_scheme="dark" if tag.endswith("dark") else "light")
+    # 段組 — 二段・三段。和裝でも、式と圖式の在る原稿でも、字が落ちず順の儘に流れる
+    def dangumi(na, kumi):
+        for D, yoshi, ji, gyou, taisai, kei in kumi:
+            page.evaluate("([dangumi, yoshi, jizume, gyou, taisai, kei]) => { Object.assign(window.genkou.g.han, { dangumi, yoshi, jizume, gyou, taisai, kei, tobira: 'nashi' }); document.body.dataset.kei = kei; window.genkou.shitami(true); }", [D, yoshi, ji, gyou, taisai, kei])
+            m = page.evaluate(SURI)
+            bad.extend(f"{tag} {na}{D}段 {taisai} {yoshi} {ji}×{gyou}: {b}" for b in m["bad"])
+            page.wait_for_timeout(120)
+            toru(page, out / f"{tag}-g14-{na}{D}-{taisai}.png")
+            if kind == "chromium":
+                page.emulate_media(color_scheme="light")
+                pdf = page.pdf(prefer_css_page_size=True, print_background=False)
+                (out / f"{tag}-g14-{na}{D}-{taisai}.pdf").write_bytes(pdf)
+                mai = len(re.findall(rb"/Type\s*/Page\b", pdf))
+                must(mai == m["mai"], f"{na}{D}段の PDF が {mai}頁（下見は {m['mai']}頁）")
+                page.emulate_media(color_scheme="dark" if tag.endswith("dark") else "light")
+        page.evaluate("() => { Object.assign(window.genkou.g.han, { dangumi: 1, yoshi: 'a5', jizume: 20, gyou: 10, taisai: 'hira', kei: 'gyou' }); document.body.dataset.kei = 'gyou'; window.genkou.shitami(false); }")
+
+    dangumi("bun", ((2, "a5", 20, 14, "hira", "gyou"), (3, "a4", 20, 22, "hira", "nashi"), (2, "b5", 17, 12, "wasou", "gyou")))
+    page.evaluate("(dan) => window.genkou.kaeru(dan, { p: 0, o: 0 })", mihon)
+    dangumi("suu", ((2, "b5", 20, 14, "hira", "gyou"),))
+    page.evaluate(NOSERU, NAGAI)
+    page.evaluate("() => window.genkou.shitami(true)")
     page.wait_for_timeout(150)
     toru(page, out / f"{tag}-g6-shitami.png")
     page.evaluate("() => window.genkou.shitami(false)")

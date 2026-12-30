@@ -84,6 +84,8 @@ body[data-kei="masu"] :is(#kami, #suri .han) { --masu: color-mix(in srgb, var(--
 .rb[data-l]::after { content: attr(data-l); margin-block-start: var(--hida); margin-inline-start: calc((var(--naka, 1) + var(--ato, 0) * 2 + var(--furil, 1)) * -1em); }
 /* 送り假名（右下）・返り點（左下）・竪點 */
 .kt { margin-inline-end: calc(var(--aki, 0) * 1em); }
+/* 字と、其の後の印と空きの間で折り返させない（行末の字の返り點と空きだけが、次の行の頭へ行く） */
+.kt[data-o], .kt[data-k], .sj { white-space: nowrap; }
 .kt[data-o]::before { content: attr(data-o); margin-block-start: var(--migi); margin-inline-start: 1em; }
 .kt.furi[data-o]::before { margin-inline-start: 2em; }
 .kt[data-k]::after { content: attr(data-k); margin-block-start: calc(var(--hida) - .3em); margin-inline-start: -.7em; }
@@ -272,12 +274,14 @@ body.garasu #obi { max-block-size: none; }   /* 紙が低くなると帶の列�
 #suri .men { color-scheme: light; position: relative; width: var(--w); height: var(--h); overflow: hidden; background: #fff; color: var(--sumi);
   transform: scale(var(--shuku, 1)); transform-origin: 0 0; display: flex; align-items: center; justify-content: center;
   -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-#suri .men > .han { flex: none; block-size: calc(var(--gyou) * var(--okuri)); position: relative; background: none; }
+/* 段組 — 上の段から下へ積む。間は字の二倍（kumi.js の DANKAN） */
+#suri .dangumi { flex: none; display: flex; flex-direction: column; gap: calc(var(--ji) * 2); }
+#suri :is(.men, .dangumi) > .han { flex: none; block-size: calc(var(--gyou) * var(--okuri)); position: relative; background: none; }
 #suri .kei { position: absolute; inset: 0; pointer-events: none; }
 #suri .kei i { position: absolute; display: block; }
 #suri .kei .tate { top: 0; bottom: 0; border-left: .5pt solid var(--keiro); }
 #suri .kei .yoko { left: 0; right: 0; border-top: .4pt solid color-mix(in srgb, var(--keiro) 55%, transparent); }
-#suri .men.shiro > .han { visibility: hidden; }
+#suri .men.shiro > :is(.han, .dangumi) { visibility: hidden; }
 #suri .nagare { position: absolute; top: 0; right: 0; visibility: hidden; }
 /* 柱と丁付 — 小口（表は左、裏は右）に縱に置く */
 #suri .waki { position: absolute; top: 9%; bottom: 9%; width: 9mm; writing-mode: vertical-rl; display: flex; justify-content: space-between; align-items: center;
@@ -294,6 +298,8 @@ body.garasu #obi { max-block-size: none; }   /* 紙が低くなると帶の列�
 body[data-kyoukaku="tanpen"] #suri .kyou { padding: 0; border-width: 1pt; } body[data-kyoukaku="tanpen"] #suri .uchi { border: none; }
 body[data-kyoukaku="nashi"] #suri :is(.kyou, .uchi) { border-color: transparent; }
 #suri .kyou .han { flex: none; block-size: calc(var(--gyou) * var(--okuri)); position: relative; background: none; outline: none !important; }
+#suri .kyou .dangumi > .han + .han::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: calc(var(--ji) * -1); border-inline-start: .5pt solid var(--keiro); }
+body[data-kyoukaku="nashi"] #suri .kyou .dangumi > .han::before { border-color: transparent; }
 #suri .hanshin { flex: none; box-sizing: border-box; width: var(--hanshin); border-inline: .5pt solid var(--keiro); display: flex; flex-direction: column; align-items: center; padding-block: calc(var(--jizume) * var(--ji) * .14);
   position: relative; font: 9pt/1.2 var(--mincho); letter-spacing: .12em; white-space: nowrap; }
 #suri .hanshin .gyobi { flex: none; width: 100%; height: calc(var(--hanshin) * .7); }
@@ -306,7 +312,7 @@ body.suru #suri[hidden] { display: block !important; visibility: hidden; }
 @media print {
   :root { color-scheme: light; }
   html, body { height: auto; }
-  body { display: block; overflow: visible; padding: 0; background: none; }
+  body { display: block; height: auto !important; overflow: visible; padding: 0; background: none; }
   #obi, #tsukue, #hikidashi, yatate-fude { display: none !important; }
   #suri, body.suru #suri[hidden] { display: block !important; visibility: visible; position: static; overflow: visible; padding: 0; background: none; }
   #suri .mai { width: var(--w); height: var(--h); box-shadow: none; break-inside: avoid; }

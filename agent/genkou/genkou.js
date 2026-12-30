@@ -17,7 +17,7 @@ import { docx } from "./word.js";
 import { yomiWord } from "./yomiword.js";
 import { odt } from "./odt.js";
 import { yomiOdt } from "./yomiodt.js";
-import { epub } from "./epub.js";
+import { egaku, epub } from "./epub.js";
 
 const $ = (s) => document.getElementById(s);
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.map(String)); return e; };
@@ -46,7 +46,7 @@ const NA = {
   taisai: { hira: "洋綴ぢ", wasou: "和裝（袋綴ぢ）" }, kyoukaku: { sohen: "雙邊", tanpen: "單邊", nashi: "無し" }, shiki: { wa: "和の記法", kaeri: "返り點" }, gyobi: { sou: "雙魚尾", tan: "單魚尾", nashi: "無し" },
   midashi: { nashi: "無し", ban: "章・節・項" }, mokuji: { nashi: "無し", aru: "付ける" },
 };
-const SUU = { jizume: [14, 17, 20, 23, 25, 30, 40], gyou: [7, 8, 9, 10, 11, 12, 14, 16, 18, 20], ji: [16, 18, 20, 22, 26, 32] };
+const SUU = { dangumi: [1, 2, 3], jizume: [14, 17, 20, 23, 25, 30, 40], gyou: [7, 8, 9, 10, 11, 12, 14, 16, 18, 20], ji: [16, 18, 20, 22, 26, 32] };
 
 let g = K.atarashii();                  // 今の原稿
 let id = null, rev = 0;                 // 棚の番號と版
@@ -289,10 +289,12 @@ for (const b of document.querySelectorAll("[data-dan]")) b.onclick = () => {
 
 // ── 式・定理 ── 式は TeX の儘。組み方は shiki.js、番號は teiri.js
 const HINAGATA = [["等しい", "イ=ロ"], ["添字", "イ_ヌ"], ["分數", "\\frac{イ}{ロ}"], ["總和", "\\sum_{ヌ=1}^{ル}イ_ヌ"], ["寫し", "ヘ\\colon イ\\to ロ"], ["核", "\\ker ヘ"],
-  ["像", "\\operatorname{im}ヘ"], ["絶對値", "|イ|"], ["何乘根", "\\sqrt[3]{イ}"], ["行列", "\\begin{pmatrix} イ & ロ \\\\ ハ & ニ \\end{pmatrix}"],
-  ["行列式", "\\begin{vmatrix} イ & ロ \\\\ ハ & ニ \\end{vmatrix}"], ["場合分け", "\\begin{cases} イ & イ\\ge 0 \\\\ -イ & イ<0 \\end{cases}"], ["圖式", "\\begin{CD} イ @>ヘ>> ロ \\\\ @VトVV @VVチV \\\\ ハ @>>リ> ニ \\end{CD}"]];
+  ["像", "\\operatorname{im}ヘ"], ["絶對値", "|イ|"], ["何乘根", "\\sqrt[3]{イ}"], ["行列", "\\begin{pmatrix} イ & ロ \\\\ ハ & ニ \\end{pmatrix}"], ["枠の無い行列", "\\begin{matrix} イ & ロ \\\\ ハ & ニ \\end{matrix}"],
+  ["行列式", "\\begin{vmatrix} イ & ロ \\\\ ハ & ニ \\end{vmatrix}"], ["場合分け", "\\begin{cases} イ & イ\\ge 0 \\\\ -イ & イ<0 \\end{cases}"], ["圖式", "\\begin{CD} イ @>ヘ>> ロ \\\\ @VトVV @VVチV \\\\ ハ @>>リ> ニ \\end{CD}"],
+  ["斜めの矢の圖式", "\\begin{tikzcd} イ \\arrow[r,\"ヘ\"] \\arrow[rd,\"チ\"'] & ロ \\arrow[d,\"ト\"] \\\\ & ハ \\end{tikzcd}"]];
 let shikiEra = null;                  // 直してゐる紙の式 { p, o }
-const shikiBun = () => $("h-shiki").innerText.replace(/\s*\n\s*/g, " ").trim();
+/** 欄の TeX。一行だけの註と、廻りの \[ \] は落とす（圖を描く道具 quiver の書き出しを其の儘貼れるやうに） */
+const shikiBun = () => $("h-shiki").innerText.replace(/^[^\S\n]*%.*$/gm, "").replace(/\s*\n\s*/g, " ").trim().replace(/^\\\[\s*([^]*?)\s*\\\]$/, "$1");
 function shikiMiru() {
   const x = shikiBun(), s = $("shiki-shitami");
   const e = document.createElement("span");
@@ -541,7 +543,7 @@ function hanmen() {
 }
 for (const r of document.querySelectorAll("[data-han]")) {
   const na = r.dataset.han;
-  for (const [v, t] of SUU[na] ? SUU[na].map((n) => [n, kansuu(n)]) : Object.entries(NA[na])) {
+  for (const [v, t] of SUU[na] ? SUU[na].map((n) => [n, kansuu(n) + (na === "dangumi" ? "段" : "")]) : Object.entries(NA[na])) {
     const b = el("button", "", t);
     b.type = "button";
     b.dataset.na = na; b.dataset.ne = v;
@@ -913,7 +915,7 @@ function honbun() {
 }
 for (const b of document.querySelectorAll("[data-dasu]")) b.onclick = () => {
   const k = b.dataset.dasu;
-  const bun = k === "odt" ? odt(g) : k === "epub" ? epub(g, { id }) : k === "word" ? docx(g) : k === "tex" ? texni(g) : k === "sunao" ? honbun() : A.kaku(g, { kanbun: k === "unicode" ? "unicode" : "chuki", yomi: g.han.rubi === "sou" });
+  const bun = k === "odt" ? odt(g, { egaku }) : k === "epub" ? epub(g, { id }) : k === "word" ? docx(g) : k === "tex" ? texni(g) : k === "sunao" ? honbun() : A.kaku(g, { kanbun: k === "unicode" ? "unicode" : "chuki", yomi: g.han.rubi === "sou" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([bun], { type: k === "odt" ? "application/vnd.oasis.opendocument.text" : k === "epub" ? "application/epub+zip" : k === "word" ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "text/plain;charset=utf-8" }));
   a.download = (g.dai || "無題").replace(/[\\/:*?"<>|\s]+/g, "_") + (k === "odt" ? ".odt" : k === "epub" ? ".epub" : k === "word" ? ".docx" : k === "tex" ? ".tex" : ".txt");
