@@ -17,8 +17,8 @@ export function zip(mono) {
   let at = 0, nagasa = 0;
   for (const [na, x] of mono) {
     const n = enc.encode(na), d = typeof x === "string" ? enc.encode(x) : x;
-    // 版 2.0・壓縮無し・1980-01-01（同じ原稿からは同じ檔が出る）
-    const kyou = [[20, 2], [0, 2], [0, 2], [0, 2], [0x21, 2], [crc32(d), 4], [d.length, 4], [d.length, 4], [n.length, 2], [0, 2]];
+    // 版 2.0・壓縮無し・1980-01-01 の零時二秒（同じ原稿からは同じ檔が出る。零時丁度は Java の讀み手が「日附無し」と讀む）
+    const kyou = [[20, 2], [0, 2], [0, 2], [1, 2], [0x21, 2], [crc32(d), 4], [d.length, 4], [d.length, 4], [n.length, 2], [0, 2]];
     const h = narabi([0x04034b50, 4], ...kyou);
     mae.push(h, n, d);
     const c = narabi([0x02014b50, 4], [20, 2], ...kyou, [0, 2], [0, 2], [0, 2], [0, 4], [at, 4]);

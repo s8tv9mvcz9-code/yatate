@@ -150,6 +150,16 @@ jobs:
           cd .. && python3 scripts/check_odf.py odf/mihon.html
           node agent/genkou/test_odt.mjs odf/ato/mihon.odt
 
+      # 見本の式を一通り。開いた時に誤りの印（¿）が出ず、保存し直した後も元の TeX に戻る
+      - name: 式を開いて保存し直す
+        run: |
+          node agent/genkou/test_odt.mjs --shiki > odf/shiki.odt
+          cd odf
+          soffice --headless --convert-to pdf shiki.odt
+          soffice --headless --convert-to odt --outdir ato shiki.odt
+          ! pdftotext shiki.pdf - | grep -F '¿'
+          cd .. && node agent/genkou/test_odt.mjs --shiki odf/ato/shiki.odt
+
       - name: 刷つた物を上げる
         if: always()
         uses: actions/upload-artifact@v4
