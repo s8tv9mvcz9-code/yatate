@@ -17,6 +17,8 @@ export const YOSHI = {
   a5: { na: "Ａ五", w: 148, h: 210, ten: 18, chi: 18, soba: 16, ori: "Ａ四橫" },
   b6: { na: "Ｂ六", w: 128, h: 182, ten: 15, chi: 15, soba: 14, ori: "Ｂ五橫" },
 };
+import { banme, sakuinRetsu } from "./teiri.js";
+
 const MM = 96 / 25.4;
 export const OKURI = 2.1;         // 行の送り（字の何倍か）。紙と同じ
 const WAKU = 2;                   // 匡郭の太さと隙間（mm、片側）
@@ -158,6 +160,7 @@ function mokuji(su, mais, g, s, kansuu) {
       e.style.setProperty("--fukasa", String([1, 2, 3].find((k) => p.classList.contains("m" + k)) - 1));
       if (p.dataset.mei) { const b = document.createElement("b"); b.textContent = p.dataset.mei; na.append(b); }
       na.append(...[...p.childNodes].map((n) => n.cloneNode(true)));
+      for (const x of na.querySelectorAll(".chuu, .sakuin")) x.remove();
       e.append(na, sen, ban); nagare.append(e); kou.push({ i, ban });
     }
   });
@@ -174,6 +177,35 @@ function mokuji(su, mais, g, s, kansuu) {
   const mae = wari.length + (g.han.tobira === "aru" && !wasou ? 2 : 0);
   for (const { i, ban } of kou) ban.textContent = wasou ? kansuu(((mae + i) >> 1) + 1) + ((mae + i) % 2 ? "ウ" : "オ") : kansuu(mae + i + 1);
   return wari.map((xs) => { const h = el("han"); h.append(...xs.map((x) => ps[x.p])); if (xs.length || wasou) h.append(kei(g.han, s)); return h; });
+}
+
+const danEl = (cls, bun = "") => { const p = document.createElement("p"); p.className = "d " + cls; p.textContent = bun; return p; };
+
+/** 註の文の段。章（大見出し）の終りに集める。[{ ato: 此の段の後に, ps: [要素] }] */
+function chuuDan(chuu) {
+  const out = [];
+  for (const x of chuu) {
+    if (!out.length || out[out.length - 1].ato !== x.ato) out.push({ ato: x.ato, ps: [danEl("chuumei", "註")] });
+    out[out.length - 1].ps.push(danEl("chuudan", x.ban + "　" + x.y));
+  }
+  return out;
+}
+
+/** 索引の頁。頁が全て決まつてから、印の在る頁の丁付を拾ふ。mae は mais の前に來る扉の頁の數 */
+function sakuin(su, mais, g, s, kansuu, mae) {
+  const wasou = g.han.taisai === "wasou", xs = [];
+  mais.forEach((h, i) => {
+    const n = mae + i, basho = wasou ? kansuu((n >> 1) + 1) + (n % 2 ? "ウ" : "オ") : kansuu(n + 1);
+    for (const e of h.querySelectorAll(".sakuin[data-go]")) xs.push({ g: e.dataset.go, y: e.dataset.yomi, basho });
+  });
+  if (!xs.length) return [];
+  const nagare = el("han nagare");
+  nagare.append(danEl("midashi m1", "索引"));
+  for (const r of sakuinRetsu(xs)) nagare.append(danEl("sakuingyou", r.gyou), ...r.go.map((x) => danEl("sakuingo", x.g + "　" + x.basho.join("・"))));
+  su.replaceChildren(nagare);
+  const ps = [...nagare.children];
+  return wariate(ps.map((p, i) => ({ n: Math.max(1, Math.round(p.getBoundingClientRect().width / s.okuri)), h: !i || p.classList.contains("sakuingyou"), w: true })), g.han.gyou)
+    .map((ys) => { const h = el("han"); h.append(...ys.map((x) => ps[x.p]), kei(g.han, s)); return h; });
 }
 
 /**
@@ -197,7 +229,12 @@ export function kumu(su, moto, g, kansuu) {
   nagare.append(...[...moto].map((p) => p.cloneNode(true)));
   for (const e of nagare.querySelectorAll(".ProseMirror-separator, .ProseMirror-trailingBreak")) if (e.parentElement.textContent) e.remove();   // 編輯の爲の詰め物は刷らない
   // 文から別の行へ送つた式は割れないので、段を其の前後で分けて、圖式の段と同じに扱ふ
-  const dans = [...nagare.children].flatMap((p, i) => { const d = g.dan[i] || {}; return wakeru(p).map((q, k) => (k ? { ...d, h: false, k: false } : d)); });
+  const moto2 = [...nagare.children].map((p, i) => ({ p, d: g.dan[i] || {} }));
+  for (const x of chuuDan(banme(g.dan, g.han).chuu).toReversed()) {
+    moto2[x.ato].p.after(...x.ps);
+    moto2.splice(x.ato + 1, 0, ...x.ps.map((p, i) => ({ p, d: { h: !i } })));
+  }
+  const dans = moto2.flatMap(({ p, d }) => { return wakeru(p).map((q, k) => (k ? { ...d, h: false, k: false } : d)); });
   su.replaceChildren(nagare);
   const ps = [...nagare.children];
   const wari = wariate(ps.map((p, i) => {
@@ -235,6 +272,7 @@ export function kumu(su, moto, g, kansuu) {
 
   const mais = wari.map((xs) => { const h = el("han"); h.append(...xs.map((x) => hen[x.p].shift())); if (xs.length || wasou) h.append(kei(g.han, s)); return h; });
   if (g.han.mokuji === "aru") mais.unshift(...mokuji(su, mais, g, s, kansuu));
+  mais.push(...sakuin(su, mais, g, s, kansuu, g.han.tobira === "aru" && !wasou ? 2 : 0));
   let tobira = null;
   if (g.han.tobira === "aru") {
     tobira = el("tobira");

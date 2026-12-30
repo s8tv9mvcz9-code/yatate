@@ -19,4 +19,6 @@ g.dan.push(K.dan("核と像", [], { h: 1 }), K.dan("核", [], { h: 2, i: "setsu"
   K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: String.raw`\begin{CD} イ @>ヘ>> ロ \end{CD}` }], { i: "shikib" }),
   K.dan(K.SHIKI.repeat(4), ["setsu", "kou", "shikia", "shikib"].map((k, s) => ({ t: "sanshou", s, k }))));
 for (const x of [String.raw`|イ+ロ|\le |イ|+\left\|ロ\right\|`, String.raw`\sqrt[3]{イ}`, String.raw`\begin{pmatrix}イ&\cdots\\\vdots&\ddots\end{pmatrix}`, String.raw`\begin{vmatrix}イ&ロ\\ハ&ニ\end{vmatrix}`, String.raw`\begin{cases}イ&イ\ge 0\\-イ&イ<0\end{cases}`]) g.dan.push(shiki(x));
+g.dan.push(K.tsunagu(K.dan("註と索引の見出し"), K.chuuji("見出しの註 50% & 1_2")), K.tsunagu(K.tsunagu(K.dan("核"), K.sakuinji("核@!|", "かく")), K.chuuji("註の文")));
+g.dan[g.dan.length - 2].h = 1;
 process.stdout.write(texni(g));

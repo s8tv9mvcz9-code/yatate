@@ -1,6 +1,7 @@
 // 原稿の形と青空文庫の注記の試験（node だけ）。  node agent/genkou/test_genkou.mjs
 import assert from "node:assert/strict";
 import * as K from "./katachi.js";
+import * as T from "./teiri.js";
 import * as A from "./aozora.js";
 import { wariate, sunpou, YOSHI } from "./kumi.js";
 import { kakikaheru } from "./fudegami.js";
@@ -155,6 +156,22 @@ assert.equal(K.kiyomeru(null).dan.length, 1);
   assert.deepEqual(K.naosu(d, 0, 1, "學").s, [{ t: "rubi", s: 0, e: 2, y: "がくかう" }]);
   assert.deepEqual(K.naosu(d, 0, 1, "學び").s, []);
   assert.deepEqual(K.kiyomeru({ dan: [], mama: ["あ→い", 3] }).mama, ["あ→い"]);
+}
+
+// 註と索引 — 書式の往復・番號・五十音順・TeX
+{
+  const mo = "圏［＃註「「圈」は環でない」］の核［＃索引「核」「かく」］";
+  const d = A.yomuDan(mo);
+  assert.deepEqual(d.s, [{ t: "chuu", s: 1, y: "「圈」は環でない" }, { t: "sakuin", s: 4, g: "核", y: "かく" }]);
+  assert.equal(A.kakuDan(d), mo);
+  for (const y of ["終りに「鉤」］が在る", "「鉤」", "＼」］"]) assert.deepEqual(A.yomuDan(A.kakuDan(K.chuuji(y))).s, K.chuuji(y).s, y);
+  assert.deepEqual(K.chuuji(" ").s, []); assert.deepEqual(K.sakuinji("核", "").s, []);
+  assert.deepEqual(K.kaeru(d, 0, 0, "此の").s.map((x) => x.s), [3, 6]);
+  const c = (y) => K.tsunagu(K.dan("文"), K.chuuji(y)), h = K.dan("章", [], { h: 1 });
+  const b = T.banme([c("い"), h, c("ろ"), K.dan("節", [], { h: 2 }), c("は"), h, K.dan("無し")], K.HANMEN);
+  assert.deepEqual(b.chuu.map((x) => [x.p, x.ban, x.ato]), [[0, "（註一）", 0], [2, "（註一）", 4], [4, "（註二）", 4]]);
+  const r = T.sakuinRetsu([["核", "かく", 1], ["ガロア", "ガロア", 2], ["核", "かく", 3], ["像", "ざう", 1], ["核", "かく", 3], ["居る", "ゐる", 4], ["圈", "けん", 5]].map(([g, y, basho]) => ({ g, y, basho })));
+  assert.deepEqual(r.map((x) => [x.gyou, x.go.map((v) => v.g + v.basho)]), [["か", ["核1,3", "ガロア2", "圈5"]], ["さ", ["像1"]], ["わ", ["居る4"]]]);
 }
 
 console.log("原稿の形の試験: 全て通つた");

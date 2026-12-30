@@ -193,6 +193,7 @@ function hiku(na) {
   if (dete !== "suru" && shitamiChu()) shitami(false);
   if (dete === "sagasu") $("h-nani").focus();
   if (dete === "shiki") shikiHiku();
+  if (dete === "chuu") chuuHiku();
   if (dete === "suikou") suikou(); else kesuHikari("suikou");
   if (!dete) kesuHikari("sagasu");
   if (mae === "koe" || dete === "koe") koeHiku(dete === "koe");
@@ -235,6 +236,7 @@ const kesuHikari = (na) => { if (window.CSS && CSS.highlights) CSS.highlights.de
 function miseruErabi() {
   koeErabi();
   if (dete === "shiki") shikiErabi();
+  if (dete === "chuu") chuuErabi();
   if (dete !== "tsukeru") { kesuHikari("eranda"); return; }
   const { a, b } = kami.sel;
   const d = g.dan[a.p];
@@ -318,6 +320,44 @@ function sanshouRetsu() {
     return t;
   }));
 }
+// ── 註・索引 ──
+const ran = (i) => $(i).textContent.replace(/[\n\r\ufffc]+/g, " ").trim();
+let chuuEra = null;
+/** 紙で選んだ一字が註か索引の印なら欄に出して直す。文を選べば、索引に載せる語と讀みの案にする */
+function chuuErabi() {
+  const { a, b } = kami.sel, d = g.dan[a.p];
+  const x = d && a.p === b.p && b.o === a.o + 1 && d.s.find((y) => (y.t === "chuu" || y.t === "sakuin") && y.s === a.o);
+  const kaku = (i, t) => { if (document.activeElement !== $(i)) $(i).textContent = t; };
+  if (x && x.t === "chuu") kaku("h-chuu", x.y);
+  else if (x) { kaku("h-go", x.g); kaku("h-goyomi", x.y); }
+  else if (d && a.p === b.p && b.o > a.o) {
+    const go = d.m.slice(a.o, b.o).replace(/\ufffc/g, "");
+    let y = "";
+    for (let i = a.o; i < b.o;) { const r = d.s.find((z) => (z.t === "rubi" || z.t === "yomi") && z.s === i && z.e <= b.o); y += r ? r.y : d.m[i] === K.SHIKI ? "" : d.m[i]; i = r ? r.e : i + 1; }
+    kaku("h-go", go); kaku("h-goyomi", K.KANJI.test(y) ? "" : y);
+  } else if (chuuEra) { kaku("h-chuu", ""); kaku("h-go", ""); kaku("h-goyomi", ""); }
+  chuuEra = x || null;
+  $("chuu-ireru").textContent = x && x.t === "chuu" ? "直す" : "入れる";
+  $("saku-ireru").textContent = x && x.t === "sakuin" ? "直す" : "載せる";
+}
+function chuuRetsu() {
+  const b = T.banme(g.dan, g.han);
+  const kan = (bun, x) => { const t = el("button", "", bun); t.type = "button"; t.addEventListener("mousedown", (e) => e.preventDefault()); t.onclick = () => { kami.erabu({ p: x.p, o: x.s }, { p: x.p, o: x.s + 1 }); chuuErabi(); }; return t; };
+  $("chuu-retsu").replaceChildren(...b.chuu.map((x) => kan(x.ban + (x.y.length > 18 ? x.y.slice(0, 18) + "…" : x.y), x)));
+  $("saku-retsu").replaceChildren(...T.sakuinRetsu(b.sakuin.map((x) => ({ ...x, basho: x }))).flatMap((r) => [el("span", "mei", r.gyou), ...r.go.flatMap((v) => v.basho.map((x) => kan(v.g, x)))]));
+}
+function chuuHiku() { chuuErabi(); chuuRetsu(); }
+/** 選んだ印なら替へ、でなければ選びの直ぐ後に差す（選んだ文は消さない） */
+function chuuIreru(ji) {
+  if (!ji.s.length) return;
+  const { a, b } = kami.sel, era = chuuEra && chuuEra.t === ji.s[0].t, r = K.okikaheru(g.dan, era ? a : b, b, [ji]);
+  kaeru(r.dan, r.caret);
+  for (const i of ["h-chuu", "h-go", "h-goyomi"]) $(i).textContent = "";
+  chuuHiku();
+}
+$("chuu-ireru").onclick = () => chuuIreru(K.chuuji(ran("h-chuu")));
+$("saku-ireru").onclick = () => chuuIreru(K.sakuinji(ran("h-go"), ran("h-goyomi")));
+
 function shikiIreru(betsu) {
   const x = shikiBun();
   if (!x || x.length > K.NAGASA) return;
@@ -743,8 +783,8 @@ $("file").onchange = async () => {
 };
 /** 段の s〜e の文。式は TeX、參照は今の名に開く */
 const hirakuBun = (d, na = T.banme(g.dan, g.han).na, s = 0, e = d.m.length) => d.m.slice(s, e).replace(/\ufffc/g, (_, o) => {
-  const x = d.s.find((y) => y.s === s + o && (y.t === "shiki" || y.t === "sanshou"));
-  return !x ? "" : x.t === "shiki" ? "$" + x.x + "$" : na.get(x.k) || "（參照先無し）";
+  const x = d.s.find((y) => y.s === s + o && K.FUSHI.has(y.t));
+  return !x || x.t === "sakuin" ? "" : x.t === "chuu" ? `（註: ${x.y}）` : x.t === "shiki" ? "$" + x.x + "$" : na.get(x.k) || "（參照先無し）";
 });
 /** 印を除いた文。定理の頭には今の番號を書く */
 function honbun() {

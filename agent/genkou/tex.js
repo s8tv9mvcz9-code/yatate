@@ -2,7 +2,7 @@
 //
 // 式は書き手の書いた TeX の儘出す（縱組みの字の竝びからは起こさない）。番號は紙と同じく、
 // 定理の類を通して數へる環境に任せ、參照は \ref にする。
-import { SHIKI, betsugyou } from "./katachi.js";
+import { FUSHI, SHIKI, betsugyou } from "./katachi.js";
 import { RUI, banme } from "./teiri.js";
 import { kumu } from "./shiki.js";
 
@@ -17,15 +17,20 @@ export const nigasu = (s) => s.replace(/[\\{}$&#%_^~"\-'`<>]/g, (c) => NIGE[c]);
  */
 export const shiki = (x) => x.replace(/\\(?:([A-Za-z]+)(?=[^\x00-\x7f])|[A-Za-z]+|[^])/g, (m, w) => (w ? m + " " : m)) + (x.includes("%") ? "\n" : "");
 
-/** 一段の文 */
-function bun(d, na, yomi, tsukau) {
+/** 索引の欄の字。makeindex の印（! @ | "）も逃がす */
+const midashigo = (s) => nigasu(s).replace(/[!@|]/g, '"$&');
+
+/** 一段の文。hashira なら、目次と柱に載せる見出し（註と索引の印を除く） */
+function bun(d, na, yomi, tsukau, hashira = false) {
   const han = (t) => d.s.filter((x) => x.t === t);
   const rubi = [...han("rubi"), ...(yomi ? han("yomi").filter((y) => !han("rubi").some((r) => r.s < y.e && y.s < r.e)) : [])];
   const at = (t, i) => d.s.find((x) => x.t === t && x.s === i);
   const hitotsu = (i, c) => {
     if (c === SHIKI) {
-      const x = d.s.find((y) => y.s === i && (y.t === "shiki" || y.t === "sanshou"));
-      if (!x) return "";
+      const x = d.s.find((y) => y.s === i && FUSHI.has(y.t));
+      if (!x || (hashira && (x.t === "chuu" || x.t === "sakuin"))) return "";
+      if (x.t === "chuu") return `\\footnote{${nigasu(x.y)}}`;
+      if (x.t === "sakuin") { tsukau.add("sakuin"); return `\\index{${midashigo(x.y)}@${midashigo(x.g)}}`; }
       if (x.t === "sanshou") return na.get(x.k) || "\\textbf{??}";
       return `$${shiki(x.x)}$`;
     }
@@ -56,6 +61,7 @@ function bun(d, na, yomi, tsukau) {
 const MACRO = {
   ruby: "\\usepackage{luatexja-ruby}", okurigana: "\\newcommand{\\okurigana}[1]{\\textsuperscript{#1}}", kaeriten: "\\newcommand{\\kaeriten}[1]{\\textsubscript{#1}}",
   hidarigana: "\\newcommand{\\hidarigana}[2]{#1\\textsubscript{（#2）}}", bouten: "\\newcommand{\\bouten}[1]{\\emph{#1}}",
+  sakuin: "\\usepackage{makeidx}\\makeindex % 索引は upmendex（無ければ makeindex）を挾んで、もう一度組む",
 };
 export function texni(g) {
   const b = banme(g.dan, g.han), na = new Map(), tsukau = new Set(), out = [], furu = g.han.midashi === "ban";
@@ -82,7 +88,8 @@ export function texni(g) {
       return;
     }
     const t = bun(d, na, g.han.rubi === "sou", tsukau);
-    if (d.h) out.push(`\\${["", "section", "subsection", "subsubsection"][d.h]}{${t}}${d.i && furu ? `\\label{${d.i}}` : ""}`, "");
+    const soe = d.h && d.s.some((x) => x.t === "chuu" || x.t === "sakuin") ? `[{${bun(d, na, g.han.rubi === "sou", tsukau, true)}}]` : "";
+    if (d.h) out.push(`\\${["", "section", "subsection", "subsubsection"][d.h]}${soe}{${t}}${d.i && furu ? `\\label{${d.i}}` : ""}`, "");
     else if (d.c) out.push(`\\begin{flushright}${t}\\end{flushright}`, "");
     else if (d.j) out.push(`{\\leftskip=${d.j}\\zw ${t}\\par}`, "");
     else out.push(t, "");
@@ -101,5 +108,5 @@ export function texni(g) {
       "\\makeatletter\\renewcommand{\\p@subsection}{\\ifnum\\value{section}>0 \\thesection\\fi}\\renewcommand{\\p@subsubsection}{\\p@subsection\\ifnum\\value{subsection}>0 \\thesubsection\\fi}\\makeatother"]
       : ["\\setcounter{secnumdepth}{0}"]),
     ...(g.dai ? [`\\title{${nigasu(g.dai)}}`, `\\author{${nigasu(g.saku)}}`, "\\date{}"] : []),
-    "\\begin{document}", ...(g.dai ? ["\\maketitle"] : []), ...(g.han.mokuji === "aru" && g.dan.some((d) => d.h && d.m) ? ["\\tableofcontents", "\\clearpage"] : []), "", ...out, "\\end{document}", ""].join("\n");
+    "\\begin{document}", ...(g.dai ? ["\\maketitle"] : []), ...(g.han.mokuji === "aru" && g.dan.some((d) => d.h && d.m) ? ["\\tableofcontents", "\\clearpage"] : []), "", ...out, ...(tsukau.has("sakuin") ? ["\\printindex"] : []), "\\end{document}", ""].join("\n");
 }

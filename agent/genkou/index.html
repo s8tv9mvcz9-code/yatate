@@ -17,6 +17,7 @@
   <button type="button" id="yarinaosu" disabled>やり直す</button>
   <button type="button" data-hiku="tsukeru" aria-expanded="false">讀み・訓點</button>
   <button type="button" data-hiku="shiki" aria-expanded="false">式・定理</button>
+  <button type="button" data-hiku="chuu" aria-expanded="false">註・索引</button>
   <button type="button" data-hiku="suikou" aria-expanded="false" hidden>推敲</button>
   <button type="button" data-hiku="hanmen" aria-expanded="false">版面</button>
   <button type="button" data-hiku="sagasu" aria-expanded="false">探す</button>
@@ -67,6 +68,15 @@
     <div class="gyou" hidden><span class="mei">式の番號</span><button type="button" id="shiki-ban" aria-pressed="false">振る</button></div>
     <div class="gyou" id="sanshou-retsu"></div>
     <p class="note">式は TeX の儘で持ち、紙には返り點を付けて縱に組む。紙の式を選ぶと此處で直せる。番號は段の竝びから振り、間に挾めば參照も付いて替はる。</p>
+  </section>
+  <section data-na="chuu" hidden>
+    <h2>註・索引</h2>
+    <div class="gyou"><div class="hako" id="h-chuu" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="註の文" data-hint="註の文"></div><button type="button" class="omo" id="chuu-ireru">入れる</button><button type="button" class="tojiru">閉ぢる</button></div>
+    <div class="gyou" id="chuu-retsu"></div>
+    <div class="gyou"><span class="mei">索引の語</span><div class="hako" id="h-go" contenteditable="plaintext-only" role="textbox" aria-label="索引に載せる語" data-hint="紙で選ぶ"></div></div>
+    <div class="gyou"><span class="mei">讀み</span><div class="hako" id="h-goyomi" contenteditable="plaintext-only" role="textbox" aria-label="索引の讀み" data-hint="正かなで"></div><button type="button" class="omo" id="saku-ireru">載せる</button></div>
+    <div class="gyou" id="saku-retsu"></div>
+    <p class="note">選んだ所の直ぐ後に入る。註は章の終りに集め、番號は竝びから振る。索引は刷る時に卷末へ五十音順に起こし、印は刷らない。</p>
   </section>
   <section data-na="suikou" hidden>
     <h2>推敲</h2>
