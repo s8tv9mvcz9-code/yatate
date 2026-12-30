@@ -251,7 +251,6 @@ jobs:
         if: always()
         env:
           YATATE_SHOTS_FUDE: "1"
-          YATATE_SHOTS_LOG: "(webkit-iphone-tate-light|chromium-tsukue-light)-g1[234]"
         run: python agent/shots_genkou.py --out shots
 
       - name: 撮つた繪を上げる
