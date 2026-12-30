@@ -333,7 +333,7 @@ MOKUJI = r"""() => {
     if (ban.length !== 27 || JSON.stringify(ban) !== JSON.stringify(kou)) o.push(na + '丁付が違ふ ' + ban + ' ≠ ' + kou);
     for (const h of su.querySelectorAll('.han')) if (h.querySelector('.moku')) {
       const b = h.getBoundingClientRect();
-      for (const p of h.querySelectorAll('p')) { const c = p.getBoundingClientRect(), s = p.querySelector('.sen'); if (c.left < b.left - 2 || c.bottom > b.bottom + 2) o.push(na + '目次が頁から出る'); if (s && s.getBoundingClientRect().height < 8) o.push(na + '點線が無い'); }
+      for (const p of h.querySelectorAll('p')) { const c = p.getBoundingClientRect(), s = p.querySelector('.sen'); if (c.left < b.left - 2 || c.bottom > b.bottom + 2) o.push(na + '目次が頁から出る'); if (s && s.offsetHeight < 8) o.push(na + '點線が無い'); }
     }
     if (taisai === 'hira' && !su.querySelector('p.midashi[data-mei]').closest('.mai').classList.contains('omote')) o.push(na + '本文が表から始まらない');
     G.shitami(false);
@@ -950,7 +950,8 @@ def tamesu(page, base, kind, tag, out, bad):
                 page.emulate_media(color_scheme="light")
                 pdf = page.pdf(prefer_css_page_size=True, print_background=False)
                 (out / f"{tag}-g14-{na}{D}-{taisai}.pdf").write_bytes(pdf)
-                must(len(re.findall(rb"/Type\s*/Page\b", pdf)) == m["mai"], f"段組の PDF の頁數（下見は {m['mai']}）")
+                mai = len(re.findall(rb"/Type\s*/Page\b", pdf))
+                must(mai == m["mai"], f"{na}{D}段の PDF が {mai}頁（下見は {m['mai']}頁）")
                 page.emulate_media(color_scheme="dark" if tag.endswith("dark") else "light")
         page.evaluate("() => { Object.assign(window.genkou.g.han, { dangumi: 1, yoshi: 'a5', jizume: 20, gyou: 10, taisai: 'hira', kei: 'gyou' }); document.body.dataset.kei = 'gyou'; window.genkou.shitami(false); }")
 

@@ -310,7 +310,7 @@ body.suru #suri[hidden] { display: block !important; visibility: hidden; }
 @media print {
   :root { color-scheme: light; }
   html, body { height: auto; }
-  body { display: block; overflow: visible; padding: 0; background: none; }
+  body { display: block; height: auto !important; overflow: visible; padding: 0; background: none; }
   #obi, #tsukue, #hikidashi, yatate-fude { display: none !important; }
   #suri, body.suru #suri[hidden] { display: block !important; visibility: visible; position: static; overflow: visible; padding: 0; background: none; }
   #suri .mai { width: var(--w); height: var(--h); box-shadow: none; break-inside: avoid; }
