@@ -102,7 +102,7 @@ export function zunoKata(zu, nobi = 0) {
   const oku = okuZu(zu, { x: x0, y: naka }, hakoKa);
   if (!oku) return nobi > 11 ? { oku, naka, l, w, gyou, x0 } : zunoKata(zu, nobi + 1);      // 札や矢が込み合へば、間を廣げて置き直す
   // 曲げた矢が升目の外へ張り出せば、其の分だけ紙を廣げる
-  const mage = oku.sen.filter((s) => s.cx !== undefined);
+  const mage = oku.sen.filter((s) => s.cx !== undefined || s.wa);
   if (!mage.length) return { oku, naka, l, w, gyou, x0 };
   const xs = [], ys = [];
   for (const s of mage) for (let k = 0; k <= 24; k++) { const m = michi(s, k / 24); xs.push(m.x - 0.2, m.x + 0.2); ys.push(m.y - 0.2, m.y + 0.2); }
@@ -118,7 +118,7 @@ function yaEl(s) {
   /** 其の端の進む向きに u、右手に v */
   const P = (x, y, u, v) => { const { ux, uy } = x === x1 && y === y1 ? moto : saki0; return `${((x + ux * u - uy * v) * U).toFixed(1)} ${((y + uy * u + ux * v) * U).toFixed(1)}`; };
   /** 元から先への線。v だけ右手へずらす */
-  const suji = (v) => { if (!magaru) return `M${P(x1, y1, 0, v)}L${P(x2, y2, 0, v)}`; const m = michi(s, 0.5); return `M${P(x1, y1, 0, v)}Q${((cx - m.uy * v) * U).toFixed(1)} ${((cy + m.ux * v) * U).toFixed(1)} ${P(x2, y2, 0, v)}`; };
+  const suji = (v) => { if (s.wa) return `M${P(x1, y1, 0, 0)}C${s.wa.map((n) => (n * U).toFixed(1)).join(" ")} ${P(x2, y2, 0, 0)}`; if (!magaru) return `M${P(x1, y1, 0, v)}L${P(x2, y2, 0, v)}`; const m = michi(s, 0.5); return `M${P(x1, y1, 0, v)}Q${((cx - m.uy * v) * U).toFixed(1)} ${((cy + m.ux * v) * U).toFixed(1)} ${P(x2, y2, 0, v)}`; };
   const hiku = (d, o = {}) => out.push(svg("path", { d, fill: "none", stroke: "currentColor", "stroke-width": SEN, ...o }));
   if (aru("hitoshi")) { for (const v of [-0.1, 0.1]) hiku(suji(v)); return out; }
   hiku(suji(0), aru("ten") ? { "stroke-dasharray": "4 3" } : {});

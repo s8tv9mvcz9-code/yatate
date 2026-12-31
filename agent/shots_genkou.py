@@ -120,7 +120,7 @@ SURI = r"""
   const G = window.genkou, bad = [], su = document.getElementById("suri"), { gyou } = G.g.han;
   const men = [...su.querySelectorAll(".men")];
   const okuri = parseFloat(su.style.getPropertyValue("--okuri"));
-  const bun = [], tsugi = [];
+  const bun = [], tsugi = [], uki = [];
   let hikaku = 0;
   // 和裝では一枚に表と裏の二つの版が在る。文の順（右が先）に見る
   const han = men.flatMap((m) => [...m.querySelectorAll(".han")].map((h) => [m, h]));
@@ -135,6 +135,7 @@ SURI = r"""
       if (Math.abs(g - Math.round(g)) > 0.05) bad.push(`${i + 1}頁の行の送り ${g.toFixed(2)}`);
       n += Math.round(g);
       if (p.matches(".soe")) continue;      // 註・索引は原稿の竝びの外
+      if (p.matches(".uku")) { if (p.classList.contains("tsuzuki")) uki[uki.length - 1] += p.textContent; else uki.push(p.textContent); continue; }      // 段を拔く表と插繪は、文が飛び越して續く
       if (p.classList.contains("tsuzuki")) { bun[bun.length - 1] += p.textContent; tsugi.push(p); } else bun.push(p.textContent);
     }
     const gyou2 = +h.style.getPropertyValue("--gyou") || gyou, kumiE = h.closest(".dangumi") || h;
@@ -193,7 +194,14 @@ SURI = r"""
   }
   // 段を拔く見出しは、一段の組に獨りで（續く段拔きの見出しと共に）在る
   for (const p of su.querySelectorAll("p.midashi.nuki")) if (p.closest(".dangumi") || [...p.parentElement.querySelectorAll(":scope > p")].some((q) => !q.matches(".nuki") && (G.g.han.dangumi || 1) > 1 && !G.g.dan.some((d) => d.dk === 1))) bad.push("段を拔く見出しが段の中に在る " + p.textContent);
-  const moto = [...document.getElementById("kami").children].map((p) => p.textContent);   // 式は紙の字で比べる（文は OUFUKU が形と照らす）
+  let ima = G.g.han.dangumi || 1;
+  const uku = G.g.dan.map((d) => { ima = d.dk || ima; return !!d.nu && !d.h && ima > 1; }), kamiJi = [...document.getElementById("kami").children].map((p) => p.textContent), moto = kamiJi.filter((_, i) => !uku[i]);   // 式は紙の字で比べる（文は OUFUKU が形と照らす）
+  if (JSON.stringify(uki) !== JSON.stringify(kamiJi.filter((_, i) => uku[i]))) bad.push("段を拔く表と插繪が原稿と違ふ " + uki.length);
+  for (const p of su.querySelectorAll("p.uku")) {
+    const h = p.closest(".han"), k = h.parentElement, b = p.querySelector(".hyou, .sashie").getBoundingClientRect(), a = h.getBoundingClientRect();
+    if (p.closest(".dangumi") || (k.matches(".kumi") && [...k.children].some((e) => Math.abs(e.getBoundingClientRect().height - a.height) > 1.5))) bad.push("段を拔く物が段の中に在る");
+    if (b.top < a.top - 1 || b.bottom > a.bottom + 1 || b.left < a.left - 1 || b.right > a.right + 1) bad.push("段を拔く物が枠から出る");
+  }
   if (JSON.stringify(bun) !== JSON.stringify(moto)) bad.push("刷る頁の字が原稿と違ふ " + bun.findIndex((x, i) => x !== moto[i]) + "段目 " + bun.length + "/" + moto.length);
   // 印（ふりがな・送り假名・返り點）も落ちず、重ならない
   const kazu = (e, q) => e.querySelectorAll(q).length;
@@ -202,6 +210,25 @@ SURI = r"""
   return { bad: [...new Set(bad)], mai: men.length, kireta: tsugi.length };
 }
 """
+
+# 段を拔く表と插繪。釦で付け、文は飛び越して續く
+UKI = r"""(dan) => {
+  const G = window.genkou, o = [], c = document.createElement("canvas"); c.width = 900; c.height = 300;
+  const t = c.getContext("2d"); t.fillStyle = "#fff"; t.fillRect(0, 0, 900, 300); t.strokeStyle = "#358"; t.lineWidth = 6; t.strokeRect(10, 10, 880, 280); t.beginPath(); t.moveTo(10, 290); t.bezierCurveTo(300, -200, 500, 500, 890, 10); t.stroke();
+  const e = { m: "\ufffc", s: [{ t: "sashie", s: 0, w: 900, h: 300, g: 5, e: c.toDataURL("image/png") }], i: "e1", y: "曲線" }, h = { m: "\ufffc", s: [{ t: "hyou", s: 0, a: true, x: [["名", "讀み", "意味"], ["核", "かく", "零へ寫る物の全體。部分群に成り、環の寫しなら兩側の理想子に成る"], ["像", "ざう", "寫つた先の全體"]] }], i: "h1", y: "語" };
+  const ds = dan.map((x) => (x.startsWith("［＃改丁］") ? { ...G.yomuDan(x.slice(5)), k: true } : G.yomuDan(x))); ds.splice(1, 0, h); ds.splice(4, 0, e); ds.push({ ...e, i: "e2", y: "終りの圖" });
+  Object.assign(G.g.han, { dangumi: 2 }); G.kaeru(ds, { p: 0, o: 0 });
+  for (const p of [1, 4, ds.length - 1]) { G.kami.erabu({ p, o: 0 }, { p, o: 1 }); document.querySelector('[data-dan="nuki"]').click(); }
+  const miru = G.g.dan.map((d, i) => (d.nu ? i + (d.h ? "見出し" : "") : "")).filter(Boolean).join();
+  if (miru !== [1, 4, ds.length - 1].join()) o.push("釦の效き " + miru);
+  const ps = document.getElementById("kami").children, take = (i) => ps[i].getBoundingClientRect().height;
+  if (new Set([0, 1, 4].map(take)).size !== 1) o.push("紙の上では、廻りの段と同じ丈の筈 " + [0, 1, 4].map(take));
+  if ([1, 4, ds.length - 1].some((p) => ps[p].dataset.shirushi !== "段拔")) o.push("段拔きの印");
+  // 印が在つても、插繪の題は紙の内の一行を取る
+  const haba = ps[4].getBoundingClientRect().width / parseFloat(getComputedStyle(document.getElementById("kami")).lineHeight);
+  if (Math.abs(haba - 6) > 0.05) o.push("繪と題の幅 " + haba.toFixed(2) + "（六行の筈）");
+  return o;
+}"""
 
 # 段の數と段拔きを釦で付ける。印は段に、行の長さは紙に出る
 KAWARU = r"""async () => {
@@ -213,7 +240,7 @@ KAWARU = r"""async () => {
   const ps = document.getElementById("kami").children, take = (i) => Math.round(ps[i].getBoundingClientRect().height);
   if (!(take(3) > take(2) * 1.5 && take(4) < take(2))) o.push("紙の行の長さ " + [2, 3, 4].map(take));
   if (ps[3].dataset.shirushi !== "一段" || ps[0].dataset.shirushi !== "段拔") o.push("印 " + ps[3].dataset.shirushi + ps[0].dataset.shirushi);
-  for (const p of ps) if (p.dataset.shirushi) { const w = parseFloat(getComputedStyle(p, "::after").width); if (w > 12) o.push("印の字が橫に竝ぶ " + p.dataset.shirushi + w); }
+  for (const p of ps) if (p.dataset.shirushi) { const w = parseFloat(getComputedStyle(p, p.matches(".sashiedan, .owari:not([data-mei])") ? "::before" : "::after").width); if (w > 12) o.push("印の字が橫に竝ぶ " + p.dataset.shirushi + w); }
   return o;
 }"""
 
@@ -491,6 +518,13 @@ KATACHI = r"""() => {
 }"""
 
 # 枠の無い行列と、斜めの矢の圖式（tikzcd）。圖も字も自分の枠と紙から出ない
+KAIHOU = [
+    r"句と股を各自乘し、幷せて開方すれば弦を得る。",
+    r"［＃数式「ハ=\sqrt{イ^2+ロ^2}」］",
+    r"文の中の［＃数式「\sqrt{イ}+ロ」］と［＃数式「\sqrt[3]{イ+ロ}」］。",
+    r"［＃数式「\int ヘ(イ)\,dイ=ト(イ)+ハ」］",
+    r"［＃数式「\frac{1}{\sqrt{イ_ヌ}}」］",
+]
 YAZU = [
     r"別行の枠の無い行列と、文の中の［＃数式「\begin{matrix}イ&ロ\end{matrix}」］。",
     r"［＃数式「リ=\begin{matrix}イ_{11}&\cdots&イ_{1ル}\\\vdots&\ddots&\vdots\\イ_{ヲ1}&\cdots&イ_{ヲル}\end{matrix}+ヌ」］",
@@ -499,7 +533,9 @@ YAZU = [
     r"""［＃数式「\begin{tikzcd} イ \arrow[r,"ヘ"] \arrow[rd,"チ"'] & ロ \arrow[d,"ト"] \\ & ハ \end{tikzcd}」］""",
     r"""［＃数式「\begin{tikzcd} ヨ \arrow[rrd,"ヘ"] \arrow[rdd,"ト"'] \arrow[rd,dashed,"\varphi"] \\ & イ \arrow[r,hook] \arrow[d,two heads] & ロ \arrow[d,"ヌ"] \\ & ハ \arrow[r,"リ"'] & ニ \end{tikzcd}」］""",
     r"""［＃数式「\begin{tikzcd} ヨ \arrow[rrd,bend left,"ヘ"] \arrow[rdd,bend right,"ト"'] \arrow[rd,dashed] \\ & イ \arrow[r] \arrow[d] & ロ \arrow[d] \\ & ハ \arrow[r,"リ"'] & ニ \end{tikzcd}」］""",
+    r"""［＃数式「\begin{tikzcd} イ \arrow[loop above,"ヘ"] \arrow[r,"ト"] & ロ \arrow[loop below,"チ"] \arrow[loop right,dashed,"リ"] \end{tikzcd}」］""",
     r"""［＃数式「リ=\left(\begin{array}{cc|c}1&0&イ\\0&1&ロ\\\hline 0&0&1\end{array}\right)」］""",
+    r"""［＃数式「\begin{array}{c||cc}イ&0&1\\\hline\hline 0&ハ&ニ\\1&ホ&ヘ\end{array}」］""",
     r"""［＃数式「\begin{tikzcd} & イ \arrow[ld] \arrow[rr] \arrow[dd] && ロ \arrow[ld] \arrow[dd] \\ ハ \arrow[rr] \arrow[dd] && ニ \arrow[dd] \\ & ホ \arrow[ld] \arrow[rr] && ヘ \arrow[ld] \\ ト \arrow[rr] && チ \end{tikzcd}」］""",
     "圖の後の文。",
 ]
@@ -932,6 +968,14 @@ def tamesu(page, base, kind, tag, out, bad):
             toru(page, out / f"{tag}-g11-wa-suru.png")
     page.evaluate("() => { Object.assign(window.genkou.g.han, { jizume: 20, gyou: 10 }); window.genkou.shitami(false); }")
 
+    # 返り點の組みの、根號と積分
+    page.evaluate("(gs) => { const G = window.genkou; document.querySelector('[data-na=shiki][data-ne=kaeri]').click(); G.kaeru(gs.map((x) => G.yomuDan(x)), { p: 0, o: 0 }); }", KAIHOU)
+    page.wait_for_timeout(150)
+    bad += [f"{tag} 返り點の根號: {b}" for b in page.evaluate(HAKARU)["bad"] + page.evaluate("() => { const k = document.getElementById('kami'), m = k.querySelector('.mama'); return m ? ['組めない式 ' + m.title] : k.querySelectorAll('.sj[data-k]').length < 8 ? ['返り點が足りない'] : []; }")]
+    page.evaluate("() => { document.getElementById('tsukue').scrollLeft = 0; getSelection().removeAllRanges(); }")
+    toru(page, out / f"{tag}-g15-kaihou.png")
+    page.evaluate("() => document.querySelector('[data-na=shiki][data-ne=wa]').click()")
+
     # 枠の無い行列と斜めの矢
     page.evaluate(NOSERU, YAZU)
     page.wait_for_timeout(150)
@@ -999,6 +1043,11 @@ def tamesu(page, base, kind, tag, out, bad):
     page.wait_for_timeout(150)
     toru(page, out / f"{tag}-g14-shirushi.png")
     dangumi("kawaru", ((2, "a5", 20, 14, "hira", "gyou"), (1, "a5", 40, 14, "hira", "masu"), (3, "a4", 20, 22, "hira", "nashi"), (2, "b5", 17, 12, "wasou", "gyou")))
+    page.evaluate(NOSERU, NAGAI)
+    bad += [f"{tag} 段を拔く表と插繪: {b}" for b in page.evaluate(UKI, NAGAI)]
+    page.wait_for_timeout(150)
+    toru(page, out / f"{tag}-g14-ukikami.png")
+    dangumi("uki", ((2, "a5", 20, 14, "hira", "gyou"), (3, "a4", 20, 22, "hira", "masu"), (2, "b5", 17, 12, "wasou", "gyou")))
     page.evaluate(NOSERU, NAGAI)
     page.evaluate("() => window.genkou.shitami(true)")
     page.wait_for_timeout(150)
