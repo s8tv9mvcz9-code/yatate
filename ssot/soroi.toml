@@ -44,9 +44,17 @@ web.ari = "web/fude.js: Op.CONVERT"
 [[kinou]]
 na = "普段の言葉まで入つた同じ辞書"
 kuchi = []
-iphone.ari = "apple/Cargo.toml: yatate-core = { path = \"../core\" }"
+iphone.ari = "apple/Cargo.toml: yatate-core = { path = \"../core\", default-features = false, features = [\"gendai\"] }"
 android.ari = "android/rust/Cargo.toml: yatate-core = { path = \"../../core\" }"
 web.ari = "web/Cargo.toml: yatate-core = { path = \"../core\" }"
+
+[[kinou]]
+na = "今の言葉の續き方で同音の語を選ぶ"
+kuchi = ["yatate_hyou_uketoru"]
+iphone.ari = "ios/YatateCore/Sources/YatateCore/Hyou.swift: yatate_hyou_uketoru"
+iphone.chu = "表は束の中の別の檔（CC BY-SA 4.0）"
+android.ari = "core/Cargo.toml: default = [\"gendai\", \"ima\"]"
+web.ari = "core/Cargo.toml: default = [\"gendai\", \"ima\"]"
 
 [[kinou]]
 na = "画面の鍵で文節を移し、区切りを動かす"

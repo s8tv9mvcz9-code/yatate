@@ -196,6 +196,8 @@ jobs:
           # 許諾と帰属（辞書は Apache-2.0 なので全文も添へる）
           Copy-Item "LICENSE", "NOTICE.md" $stage
           Copy-Item "core/data/azookey/LICENSE" "$stage/LICENSE-azooKey.txt"
+          # 語の續き方の表の出典と許諾（CC BY-SA 4.0）
+          Copy-Item "core/data/ima/LICENSE.md" "$stage/LICENSE-hyou.md"
           # 書體は DLL の隣に置く（DLL がそこから自分のプロセスにだけ読み込む）。許諾書も添へる
           foreach ($f in @("I.Ming-8.10.ttf", "I.Ming-LICENSE.md")) {
             if (-not (Test-Path "font/$f")) { throw "書體の $f が無い（取り寄せの段を確かめよ）" }

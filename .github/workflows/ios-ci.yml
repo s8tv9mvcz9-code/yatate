@@ -163,6 +163,13 @@ jobs:
           CURRENT_PROJECT_VERSION=${{ github.run_number }}
           CODE_SIGNING_ALLOWED=NO
 
+      # 語の續き方の表と許諾は、檔のまま本体と鍵盤の兩方の束に入る（無いと、黙つて舊い表で動く）
+      - name: 語の續き方の表が束に在るか
+        run: |
+          set -euo pipefail
+          APP=$(ls -d "$RUNNER_TEMP"/dd-ios/Build/Products/*-iphonesimulator/Yatate.app)
+          scripts/hyou-aru.sh "$APP" "$APP/PlugIns/YatateKeyboard.appex"
+
       # ビルド番号が設定から Info.plist へ届くか（本体・鍵盤拡張とも）。
       # リリース（ios-release.yml）は CURRENT_PROJECT_VERSION を採番で差し替へるので、
       # Info.plist が "1" を直書きしてゐると IPA が 1 のまま組まれ、送る直前で止まる

@@ -25,6 +25,13 @@
   （手順は [`scripts/import_azookey_dict.py`](./scripts/import_azookey_dict.py)）。
   iOS・macOS・Windows の矢立はこの辞書を組み込んで配布する。
 
+- **日本語版ウィキペディア（語の續き方の數）** — https://ja.wikipedia.org/
+  ウィキペディアの執筆者による。**[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/legalcode.ja)**。
+  2026年12月1日の控へ（https://dumps.wikimedia.org/jawiki/20261201/ ）の本文を語に割り、續き方（一語・二語・三語）を
+  數へ、青空文庫から數へた數と混ぜて刈り、`core/data/ima/mitsugumi_ima.bin` を起こした。**此の一枚だけは MIT でなく
+  CC BY-SA 4.0 で配る**（[`core/data/ima/LICENSE.md`](./core/data/ima/LICENSE.md)）。記事の文その物は含まない。
+  同音の語や切り方を、前後の語から選ぶのに使ふ。
+
 - **chiVe（日本語の語のベクトル）** — https://github.com/WorksApplications/chiVe
   Copyright Works Applications Enterprise Co., Ltd. Licensed under the **Apache License, Version 2.0**
   （全文は [`core/data/azookey/LICENSE`](./core/data/azookey/LICENSE) と同じ）。PyPI の `ja-ginza` 5.3.0
@@ -143,6 +150,7 @@
 | AzooKeyKanaKanjiConverter | MIT | 使はない（変換は矢立の核 `core/` が辞書を直に引く） |
 | azooKey 既定辞書データ | Apache-2.0 | **同梱**（上記。改変再配布・表示義務を果たす） |
 | IPADIC（mecab-ipadic 2.7.0-20070801） | NAIST の許諾（配布・改変は自由、著作権表示と無保証の文を添へる） | **同梱**（上記。改変して再配布） |
+| 日本語版ウィキペディアから數へた語の續き方の表 | CC-BY-SA-4.0 | **同梱**（上記。`core/data/ima/` に分け、其の表だけを同じ許諾で配る） |
 | zenz モデル重み | CC-BY-SA-4.0 | **同梱しない**（表示＋継承義務があるため実験枠に隔離） |
 | serde_json（MCP サーバ `mcp/` のみ） | MIT / Apache-2.0 | JSON の読み書き。`yatate-mcp` の実行ファイルに組み込む（核と配布物の IME には入らない） |
 | ProseMirror 一式・orderedmap・rope-sequence・w3c-keyname（書記の原稿の頁のみ） | MIT | **同梱**（`agent/genkou/oss/`。版は package-lock.json で固定） |

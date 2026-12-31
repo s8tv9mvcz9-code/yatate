@@ -31,3 +31,4 @@ macOS 13 以降。Apple Silicon・Intel のどちらでも動く形で組んで�
 
 打ち方: https://s8tv9mvcz9-code.github.io/yatate/
 許諾: MIT（LICENSE）。第三者の部品とデータの帰属は NOTICE.md。
+語の續き方の表だけは CC BY-SA 4.0（LICENSE-hyou.md。日本語版ウィキペディアの執筆者による本文から數へた物）。

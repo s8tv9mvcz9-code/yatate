@@ -27,6 +27,7 @@ struct YatateGuideView: View {
                     ])
                     kehaiNote
                     iroNote
+                    shuttenNote
                     Spacer(minLength: 8)
                 }
                 .padding(20)
@@ -91,6 +92,23 @@ struct YatateGuideView: View {
             Text("「文机」では、畫面全體を五十音の紙面として一筆で書けます。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Sumi.slip(scheme), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    /// 語の續き方の表の出典と許諾（CC BY-SA 4.0 の表示）。
+    private var shuttenNote: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("出典").font(.headline)
+            Text("前後の語から同音の語を選ぶ表は、青空文庫の作品と、[日本語版ウィキペディア](https://ja.wikipedia.org/)の"
+                 + "執筆者による本文（2026年12月1日）から語の續き方を數へ、混ぜて刈つた物です。此の表は"
+                 + "[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.ja)で配ります。"
+                 + "辭書などの出典は[矢立の倉](https://github.com/s8tv9mvcz9-code/yatate/blob/main/NOTICE.md)に在ります。")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)

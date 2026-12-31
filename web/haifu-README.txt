@@ -15,4 +15,5 @@
 
 組んだ元のコミットは VERSION.txt にあります。
 許諾: MIT（LICENSE）。第三者の部品とデータの帰属は NOTICE.md。
+核に焼いた語の續き方の表だけは CC BY-SA 4.0（LICENSE-hyou.md。日本語版ウィキペディアの執筆者による本文から數へた物）。
 https://github.com/s8tv9mvcz9-code/yatate

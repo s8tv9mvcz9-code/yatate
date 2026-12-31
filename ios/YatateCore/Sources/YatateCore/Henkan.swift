@@ -78,7 +78,7 @@ public struct Segment: Equatable, Sendable {
 public final class Henkan {
     private let handle = yatate_henkan_new()
 
-    public init() {}
+    public init() { _ = Hyou.ireta }
 
     deinit { yatate_henkan_free(handle) }
 

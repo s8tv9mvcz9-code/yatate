@@ -376,6 +376,16 @@ fn lookup_merged(yomi: &str, ichihon: bool) -> Vec<Word> {
     out
 }
 
+/// 普段の言葉の辞書で、五段の「う」に續く未然形（讀も・話そ）の品詞 ID。
+const MIZEN_U: [u16; 14] = [
+    681, 697, 698, 724, 732, 739, 747, 755, 763, 778, 804, 820, 821, 822,
+];
+
+/// 「う」にしか續かない未然形（讀も・話そ・會お）か。現代假名遣の形で、舊い綴りの未然形（讀ま）は數へない。
+pub(crate) fn mizen_u(w: &Word) -> bool {
+    MIZEN_U.contains(&w.lcid) && w.surface.ends_with(|c| "こごそとのぼもろお".contains(c))
+}
+
 /// 普段の言葉の辞書で、現代の五段ワ行の終止形（歴史的にはハ行四段。品詞 ID 817）の語。
 const WA_GODAN_SHUSHI: u16 = 817;
 /// 同じく、連用形のウ音便（「思うて」「乞うた」の「思う」「乞う」。品詞 ID 810）。

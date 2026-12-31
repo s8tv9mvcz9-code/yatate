@@ -89,6 +89,22 @@ pub unsafe extern "C" fn yatate_string_free(s: *mut c_char) {
     }
 }
 
+// ── 語の續き方の表（束の中の檔から渡す） ────────────────────────
+
+/// 語の續き方の表（`mitsugumi_ima.bin`）を、檔を讀んだ番地と長さで核へ渡す。入れば 1、形が違ふか二度目なら 0。
+/// 0 でも変換は動く（核に焼いた、青空文庫だけの表を引く）。
+///
+/// # Safety
+/// `p` から `len` バイトは讀めて、**使ひ終はるまで（＝ずつと）動かず消えないこと**。
+#[no_mangle]
+pub unsafe extern "C" fn yatate_hyou_uketoru(p: *const u8, len: usize) -> i32 {
+    if p.is_null() || len == 0 {
+        return 0;
+    }
+    let d: &'static [u8] = unsafe { std::slice::from_raw_parts(p, len) };
+    i32::from(yatate_core::mitsugumi::uketoru(d))
+}
+
 /// Rust の `String` を C の文字列へ。内部に NUL が混じつたら空を返す
 /// （矢立の扱ふ文（仮名・漢字）に NUL は現れないので、実際には起こらない）。
 fn out(s: String) -> *mut c_char {
@@ -1283,6 +1299,18 @@ mod tests {
         assert!(t.contains("\nsome\thiru\t") && t.contains("\nsome\tyoru\t"));
         let muji = unsafe { take(yatate_iro(std::ptr::null(), std::ptr::null(), 0)) };
         assert!(!muji.contains("some"), "{muji}");
+    }
+
+    #[test]
+    fn 語の續き方の表は一度だけ受け取る() {
+        const HYOU: &[u8] = include_bytes!("../../core/data/ima/mitsugumi_ima.bin");
+        unsafe {
+            assert_eq!(yatate_hyou_uketoru(std::ptr::null(), 4), 0);
+            // 途中で切れた檔は受け取らない
+            assert_eq!(yatate_hyou_uketoru(HYOU.as_ptr(), HYOU.len() - 1), 0);
+            assert_eq!(yatate_hyou_uketoru(HYOU.as_ptr(), HYOU.len()), 1);
+            assert_eq!(yatate_hyou_uketoru(HYOU.as_ptr(), HYOU.len()), 0);
+        }
     }
 
     #[test]
