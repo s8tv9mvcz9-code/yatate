@@ -2626,6 +2626,7 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
     // 同じ読みの語を、係り先・係り元の語で選ぶ規則（國語の規則表の「語の組」）
     let kimari = crate::bunmyaku::kumi(&mut out);
     crate::imi::erabu(&mut out, &kimari);
+    yoi(&mut out);
     mae_de_kimaru(&mut out);
     // 一番目が決まつた後に、文節の中を組み直した形を足して竝べる
     naka::tasu(yomi, &mut out, false, &mut hiki, &mut ten);
@@ -3015,6 +3016,27 @@ fn keishiki_meishi(segs: &mut [Bunsetsu]) {
             });
         if let Some(j) = pick {
             seg.chosen = j;
+        }
+    }
+}
+
+/// 形容詞の「よい」は、一番目を假名にする（今日は良い天氣だ → 今日はよい天氣だ）。良・好・善 の書き分けは意味が殆ど重なり、
+/// 前後の語では決まらない。漢字の形は候補に殘る。
+fn yoi(segs: &mut [Bunsetsu]) {
+    for seg in segs.iter_mut() {
+        let hit = seg
+            .surface()
+            .strip_prefix(['良', '好', '善', '佳'])
+            .is_some_and(|r| {
+                r.starts_with('い')
+                    && !r.chars().any(is_kanji_char)
+                    && seg.yomi.strip_prefix('よ') == Some(r)
+            });
+        if let Some(k) = hit
+            .then(|| seg.candidates.iter().position(|c| c.surface == seg.yomi))
+            .flatten()
+        {
+            seg.chosen = k;
         }
     }
 }

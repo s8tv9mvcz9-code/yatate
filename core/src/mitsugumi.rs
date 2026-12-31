@@ -46,6 +46,9 @@ const KANA_DE_YOI: [&str; 8] = [
     "やめ",
     "おき",
 ];
+/// 假名で書く方が普通の形容詞（よい・ない）の頭。漢字（良い・無い）へ替へる時の方に
+/// [`KANA_KAHERU`] を足す。
+const KANA_KEIYOUSHI: [&str; 6] = ["よい", "よか", "よけれ", "ない", "なか", "なけれ"];
 /// 一番安い切り方から動かす費用。切り方の違ひは道の費用にもう出てゐるので、同音の語を替へる時より小さい。
 const KIRI_KAHERU: i32 = 900;
 /// 用言で言ひ切る道の、一番安い道との費用の差の頭打ち。意味の組の當て推量（雨と北・方角と天氣）で開いた差に、
@@ -538,11 +541,18 @@ fn ten(segs: &mut [Bunsetsu], yougen: Option<usize>, oboe: &mut Oboe) -> Option<
                 c.cost
             };
             let sa = hiyou.saturating_sub(yasui).min(tei!(HIYOU_CAP)) * tei!(HIYOU) / 256;
-            let futsuu = KANA_DE_YOI.iter().any(|k| seg.yomi.starts_with(k))
+            let futsuu = KANA_DE_YOI
+                .iter()
+                .chain(&KANA_KEIYOUSHI)
+                .any(|k| seg.yomi.starts_with(k))
                 || sahen && seg.yomi.starts_with("した");
+            // 假名で書く方が普通の形容詞（よい天氣・無理はないです）を、漢字へ替へる
+            let kanji_e = k != seg.chosen
+                && seg.surface() == seg.yomi
+                && KANA_KEIYOUSHI.iter().any(|k| seg.yomi.starts_with(k));
             let bachi = sa
                 + if k == seg.chosen { 0 } else { kaheru() }
-                + if kana && !futsuu {
+                + if kana && !futsuu || kanji_e {
                     tei!(KANA_KAHERU)
                 } else {
                     0
