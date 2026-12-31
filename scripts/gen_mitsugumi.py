@@ -68,6 +68,59 @@ def yomu(path: str):
     return grams[1], grams[2], grams[3]
 
 
+def mazeru(a, b, wari: float):
+    """二つの表（yomu の値）を割合で混ぜて、一つの表にする。wari は一つ目の重み。
+
+    どちらかに在る組は残らず書き出し、片方にしか無い組のもう片方の値は、短い組へ下がつて求める。下がる重みは、
+    足して一に成るやう数へ直す。同じ表どうしを混ぜると、ほぼ元の表に戻る。
+    """
+    T = lambda x: 10.0**x  # noqa: E731
+
+    def p1(m, w):
+        r = m[0].get((w,))
+        return T(r[0]) if r else 0.0
+
+    def p2(m, h, w):
+        r = m[1].get((h, w))
+        if r:
+            return T(r[0])
+        q = m[0].get((h,))
+        return (T(q[1]) if q else 1.0) * p1(m, w)
+
+    def p3(m, h, k, w):
+        r = m[2].get((h, k, w))
+        if r:
+            return T(r[0])
+        q = m[1].get((h, k))
+        return (T(q[1]) if q else 1.0) * p2(m, k, w)
+
+    naku = 1.0 - wari
+    u, bi, tri = {}, {}, {}
+    for k in a[0].keys() | b[0].keys():
+        u[k] = wari * p1(a, k[0]) + naku * p1(b, k[0])
+    for k in a[1].keys() | b[1].keys():
+        bi[k] = wari * p2(a, *k) + naku * p2(b, *k)
+    for k in a[2].keys() | b[2].keys():
+        tri[k] = wari * p3(a, *k) + naku * p3(b, *k)
+    # 頭ごとに、書き出した組の確率の合計と、それを短い組で見積もつた合計
+    s2, l2, s3, l3 = ({} for _ in range(4))
+    for (h, w), p in bi.items():
+        s2[h] = s2.get(h, 0.0) + p
+        l2[h] = l2.get(h, 0.0) + u.get((w,), 0.0)
+    omomi = lambda s, l: math.log10(max(1 - s, 1e-4) / max(1 - l, 1e-4))  # noqa: E731
+    bo1 = {h: omomi(s2[h], l2[h]) for h in s2}
+    for (h, k, w), p in tri.items():
+        x = bi.get((k, w))
+        if x is None:
+            x = T(bo1.get(k, 0.0)) * u.get((w,), 0.0)
+        s3[h, k] = s3.get((h, k), 0.0) + p
+        l3[h, k] = l3.get((h, k), 0.0) + x
+    lg = lambda p: math.log10(max(p, 1e-9))  # noqa: E731
+    uu = {k: (-99.0 if k == ("<s>",) else lg(p), bo1.get(k[0], 0.0)) for k, p in u.items()}
+    bb = {k: (lg(p), omomi(s3[k], l3[k]) if k in s3 else 0.0) for k, p in bi.items()}
+    return uu, bb, {k: (lg(p), 0.0) for k, p in tri.items()}
+
+
 def karu(u, b, t, eda: float):
     """値の動きが小さい組を落とす。"""
     omosa = lambda j, d: 10**j * abs(d) * 1e8  # noqa: E731
@@ -113,11 +166,16 @@ def kango(u, sa: float):
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("arpa")
+    ap.add_argument("--mazeru", help="今の言葉を數へた、もう一つの ARPA の表")
+    ap.add_argument("--wari", type=float, default=0.2, help="混ぜる時の、一つ目の表の重み")
     ap.add_argument("--eda", type=float, default=64)
     ap.add_argument("--kango", type=float, default=0.0, help="漢語の補ひから引く桁")
     ap.add_argument("--out", default=OUT)
     a = ap.parse_args()
     u, b, t = yomu(a.arpa)
+    if a.mazeru:
+        u, b, t = mazeru((u, b, t), yomu(a.mazeru), a.wari)
+        print(f"[混] 一つ目の重み {a.wari}（語 {len(u)}・二つ組 {len(b)}・三つ組 {len(t)}）")
     b, t = karu(u, b, t, a.eda)
     n = kango(u, a.kango)
     print(f"[漢語] {n} 語を補ふ")

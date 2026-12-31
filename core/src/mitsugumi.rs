@@ -59,6 +59,28 @@ const DATA: &[u8] = include_bytes!("../data/mitsugumi.bin");
 #[cfg(not(feature = "gendai"))]
 const DATA: &[u8] = &[];
 
+/// 殼が後から置いた表（[`uketoru`]）。
+static SOTO: std::sync::OnceLock<&'static [u8]> = std::sync::OnceLock::new();
+
+/// 焼いた表の代はりに引く表を、殼の側から置く。許諾の違ふ表を、実行ファイルとは別の檔のまま配る爲の口。
+/// 最初の変換より前に一度だけ呼ぶ。形が違ふ時・二度目の時は何もせず `false` を返し、変換は今までの表で動く。
+pub fn uketoru(d: &'static [u8]) -> bool {
+    Hyou::new(d).is_some_and(|h| h.sorofu()) && SOTO.set(d).is_ok()
+}
+
+/// 引く表。測る時（機能 `kenkyu`）だけ、環境の `YATATE_MITSUGUMI` に書いた所の表に替へられる——割合や刈り込みを
+/// 變へる度に組み直さずに比べる爲。
+fn data() -> &'static [u8] {
+    #[cfg(feature = "kenkyu")]
+    if SOTO.get().is_none() {
+        if let Some(p) = std::env::var_os("YATATE_MITSUGUMI") {
+            let d = std::fs::read(p).expect("YATATE_MITSUGUMI の表が讀めない");
+            assert!(uketoru(Vec::leak(d)) || SOTO.get().is_some());
+        }
+    }
+    SOTO.get().copied().unwrap_or(DATA)
+}
+
 /// 焼いた表を引く。
 struct Hyou {
     d: &'static [u8],
@@ -103,6 +125,11 @@ impl Hyou {
             ng,
             gn,
         })
+    }
+
+    /// 頭に書いた數と、檔の長さが合ふか（途中で切れた檔を引かない爲）。
+    fn sorofu(&self) -> bool {
+        self.d.len() == self.gn + u32at(self.d, 20) as usize * 4
     }
 
     /// 語 → 番号。
@@ -384,7 +411,7 @@ pub fn erabu(segs: &mut [Bunsetsu]) {
 /// [`erabu`] と同じに選び直し、文としての點（小さいほど良い）を返す。一文節だけなら選び直さずに點だけを付ける。
 /// 表が無ければ何もしない。
 fn ten(segs: &mut [Bunsetsu], yougen: Option<usize>, oboe: &mut Oboe) -> Option<i32> {
-    let hyou = Hyou::new(DATA)?;
+    let hyou = Hyou::new(data())?;
     let hitotsu = segs.len() < 2;
     // 道: 姿・費用・（前の道, この文節で選んだ候補）
     let mut ato: Vec<Vec<(usize, usize)>> = Vec::with_capacity(segs.len());
@@ -488,7 +515,7 @@ pub(crate) fn naka_ten(
 ) -> Vec<i32> {
     let yasui = hiyou.iter().copied().min().unwrap_or(0);
     let sa = |h: i32| h.saturating_sub(yasui).min(tei!(NAKA_CAP)) * tei!(NAKA_HIYOU) / 256;
-    let Some(hyou) = Hyou::new(DATA) else {
+    let Some(hyou) = Hyou::new(data()) else {
         return hiyou.iter().map(|&h| sa(h)).collect();
     };
     let buntou = Mae {
@@ -654,8 +681,15 @@ mod tests {
     use crate::bunsetsu::{compose, segment};
 
     #[test]
+    fn 置く表は形を確かめる() {
+        assert!(Hyou::new(DATA).unwrap().sorofu());
+        assert!(!uketoru(b"YMG0"));
+        assert!(!uketoru(&DATA[..DATA.len() - 1]));
+    }
+
+    #[test]
     fn 表が引ける() {
-        let h = Hyou::new(DATA).unwrap();
+        let h = Hyou::new(data()).unwrap();
         for w in ["天気", "関する", "と", "事故"] {
             assert!(h.go(w).is_some(), "{w}");
         }
