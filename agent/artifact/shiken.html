@@ -38,7 +38,13 @@ try{
     const z=(await O.yomu(G.id)).genkou.dan; mira(JSON.stringify(z)===JSON.stringify(dan)&&dan[0].i==='a1'&&dan[0].s[0].x==='イ\\toロ','式・定理・參照が殘る',z);
     mira(!!d.querySelector('#kami .zu svg')&&d.querySelector('#kami .sanshou').textContent==='補題一','紙に組める',d.getElementById('kami').textContent);
     osu('[data-hiku="dasu"]'); await neru(200); osu('[data-dasu="tex"]'); await neru(400); const t=q.dashita.at(-1); mira(t.filename.endsWith('.tex.txt')&&t.data.includes('$イ\\to ロ$')&&t.data.includes('補題\\ref{a1}'),'TeX で出す',t);
+    for (const [k,na] of [['odt','.odt.zip'],['epub','.epub']]) { osu(`[data-dasu="${k}"]`); await neru(1200); const x=q.dashita.at(-1), b=new Uint8Array(await new Blob([x.data]).arrayBuffer()), atama=new TextDecoder('latin1').decode(b.slice(0,90));
+      mira(x.filename.endsWith(na)&&atama.startsWith('PK')&&atama.includes(k==='odt'?'opendocument.text':'epub+zip'),k==='odt'?'ODF で出す':'EPUB で出す',[x.filename,b.length]);
+      if (k==='odt') { const Y=await q.eval("import('./yomiodt.js')"), y=await Y.yomiOdt(b); mira(JSON.stringify(y.dan)===JSON.stringify(dan),'出した ODF を讀み戻す',y.dan); } }
     q.dashita.length=2; G.kaeru(JSON.parse(mae),{p:0,o:0}); await neru(300); osu('#hikidashi section:not([hidden]) .tojiru'); }
+  // 變換 — 語の續き方の表（今の言葉）まで載つてゐる事
+  { const f=q.genkou.fude; f.use(d.getElementById('kami'));
+    for (const [y,x] of [['いぬはまつ','犬は待つ'],['いぬがはしりませんでした','犬が走りませんでした'],['けふはよいてんきだ','今日はよい天氣だ']]) { kaku(q,''); q.genkou.kami.erabu({p:0,o:0},{p:0,o:0}); await neru(200); for (const c of y) f.run(()=>f.core.kana(c)); await neru(100); f.space(); await neru(100); f.commit(); await neru(200); mira(bun(q)===x,'變換 '+x,bun(q)); } }
   // 書記との相談 — 送る物・仕上げ・止める・斷られた時・紙に入れる
   await matsu(()=>!d.querySelector('[data-hiku="soudan"]').hidden,'相談の釦'); osu('[data-hiku="soudan"]');
   const E=q.genkou, kake=(m)=>{E.kaeru([{...E.g.dan[0],m}],{p:0,o:0})}; kake('祕めた文。添へる所。');

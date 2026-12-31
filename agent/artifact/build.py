@@ -14,6 +14,8 @@ G, W = R / "agent/genkou", R / "web/dist"
 for n in "genkou.js shimen.js katachi.js aozora.js kumi.js fudegami.js suikou.js koe.js teiri.js shiki.js yazu.js wa.js shikikami.js tex.js word.js yure.js yomiword.js ato.js odt.js yomiodt.js mathtex.js epub.js genkou.css index.html oss/prosemirror.js oss/temml.js oss/LICENSES.txt".split(): shutil.copyfile(G / n, D / n)
 for n in "core.js fude.js kami.js kenban.js ran.js fude.css kami.css yatate.wasm".split(): shutil.copyfile(W / n, D / n)
 for n in ("oku.js", "soudan.js"): shutil.copyfile(KOKO / n, D / n)
+# 出典と許諾 — 語の續き方の表は CC BY-SA 4.0、azooKey 既定辭書は Apache-2.0
+for n, m in (("NOTICE.md", "NOTICE.txt"), ("LICENSE", "LICENSE.txt"), ("core/data/ima/LICENSE.md", "LICENSE-hyou.txt"), ("core/data/azookey/LICENSE", "LICENSE-azooKey.txt")): shutil.copyfile(R / n, D / m)
 font = Path.home() / "yatate-fonts/I.Ming-8.10.ttf"
 if font.is_file(): shutil.copyfile(font, D / "kouki.ttf")
 

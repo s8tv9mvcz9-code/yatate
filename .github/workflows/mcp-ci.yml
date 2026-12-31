@@ -253,6 +253,13 @@ jobs:
           YATATE_SHOTS_FUDE: "1"
         run: python agent/shots_genkou.py --out shots
 
+      # 獨りで使ふ頁（claude.ai の artifact）— 保存場所の代はりの上で通しに試す
+      - name: 自分用の頁を組んで試す
+        if: always()
+        run: |
+          python agent/artifact/build.py . "$RUNNER_TEMP/jibun"
+          python agent/artifact/shiken.py "$RUNNER_TEMP/jibun" shots
+
       - name: 撮つた繪を上げる
         if: always()
         uses: actions/upload-artifact@v4
