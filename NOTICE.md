@@ -32,6 +32,90 @@
   辞書に在る語だけを残し、64 次元へ畳み、一字節の整数に丸めた（手順は [`scripts/gen_imi.py`](./scripts/gen_imi.py)）。
   同じ読みの語（資料・飼料）を、近くの語（養殖魚）から選ぶのに使ふ。
 
+- **IPADIC（mecab-ipadic 2.7.0-20070801）** — https://taku910.github.io/mecab/ （PyPI の `ipadic` 1.0.0 から取つた）
+  Copyright 2000, 2001, 2002, 2003 Nara Institute of Science and Technology。全文は下と
+  [`core/data/ipadic/COPYING`](./core/data/ipadic/COPYING)。**改変して** `core/data/ipadic/goi.tsv`
+  （読み・表記・品詞 ID、約三万二千語）を起こした。改変の中身: azooKey の辞書に無い語のうち、歴史的仮名遣ひの綴りが
+  字音の表かルビで決まる語だけを残し、固有名詞・交ぜ書き・送り仮名だけの違ひを除き、読みをひらがなへ直した
+  （手順は [`scripts/import_ipadic.py`](./scripts/import_ipadic.py) と `core/examples/goi_shirabe.rs`）。
+
+  <details><summary>IPADIC の許諾の全文</summary>
+
+  ```text
+  Copyright 2000, 2001, 2002, 2003 Nara Institute of Science
+  and Technology.  All Rights Reserved.
+
+  Use, reproduction, and distribution of this software is permitted.
+  Any copy of this software, whether in its original form or modified,
+  must include both the above copyright notice and the following
+  paragraphs.
+
+  Nara Institute of Science and Technology (NAIST),
+  the copyright holders, disclaims all warranties with regard to this
+  software, including all implied warranties of merchantability and
+  fitness, in no event shall NAIST be liable for
+  any special, indirect or consequential damages or any damages
+  whatsoever resulting from loss of use, data or profits, whether in an
+  action of contract, negligence or other tortuous action, arising out
+  of or in connection with the use or performance of this software.
+
+  A large portion of the dictionary entries
+  originate from ICOT Free Software.  The following conditions for ICOT
+  Free Software applies to the current dictionary as well.
+
+  Each User may also freely distribute the Program, whether in its
+  original form or modified, to any third party or parties, PROVIDED
+  that the provisions of Section 3 ("NO WARRANTY") will ALWAYS appear
+  on, or be attached to, the Program, which is distributed substantially
+  in the same form as set out herein and that such intended
+  distribution, if actually made, will neither violate or otherwise
+  contravene any of the laws and regulations of the countries having
+  jurisdiction over the User or the intended distribution itself.
+
+  NO WARRANTY
+
+  The program was produced on an experimental basis in the course of the
+  research and development conducted during the project and is provided
+  to users as so produced on an experimental basis.  Accordingly, the
+  program is provided without any warranty whatsoever, whether express,
+  implied, statutory or otherwise.  The term "warranty" used herein
+  includes, but is not limited to, any warranty of the quality,
+  performance, merchantability and fitness for a particular purpose of
+  the program and the nonexistence of any infringement or violation of
+  any right of any third party.
+
+  Each user of the program will agree and understand, and be deemed to
+  have agreed and understood, that there is no warranty whatsoever for
+  the program and, accordingly, the entire risk arising from or
+  otherwise connected with the program is assumed by the user.
+
+  Therefore, neither ICOT, the copyright holder, or any other
+  organization that participated in or was otherwise related to the
+  development of the program and their respective officials, directors,
+  officers and other employees shall be held liable for any and all
+  damages, including, without limitation, general, special, incidental
+  and consequential damages, arising out of or otherwise in connection
+  with the use or inability to use the program or any product, material
+  or result produced or otherwise obtained by using the program,
+  regardless of whether they have been advised of, or otherwise had
+  knowledge of, the possibility of such damages at any time during the
+  project or thereafter.  Each user will be deemed to have agreed to the
+  foregoing by his or her commencement of use of the program.  The term
+  "use" as used herein includes, but is not limited to, the use,
+  modification, copying and distribution of the program and the
+  production of secondary products from the program.
+
+  In the case where the program, whether in its original form or
+  modified, was distributed or delivered to or received by a user from
+  any person, organization or entity other than ICOT, unless it makes or
+  grants independently of ICOT any specific warranty to the user in
+  writing, such person, organization or entity, will also be exempted
+  from and not be held liable to the user for any such damages as noted
+  above as far as the program is concerned.
+  ```
+
+  </details>
+
 - **TshetUinh.js（『廣韻』の音韻地位の資料）** — https://github.com/nk2028/tshet-uinh-js
   Copyright (c) nk2028. Licensed under the **MIT License**。字ごとの『廣韻』の音韻地位
   （母・呼・等・類・韻・聲）を `core/data/kouin.tsv` に焼いた（核の辞書に出る字とその舊字體だけ。
@@ -58,6 +142,7 @@
 |---|---|---|
 | AzooKeyKanaKanjiConverter | MIT | 使はない（変換は矢立の核 `core/` が辞書を直に引く） |
 | azooKey 既定辞書データ | Apache-2.0 | **同梱**（上記。改変再配布・表示義務を果たす） |
+| IPADIC（mecab-ipadic 2.7.0-20070801） | NAIST の許諾（配布・改変は自由、著作権表示と無保証の文を添へる） | **同梱**（上記。改変して再配布） |
 | zenz モデル重み | CC-BY-SA-4.0 | **同梱しない**（表示＋継承義務があるため実験枠に隔離） |
 | serde_json（MCP サーバ `mcp/` のみ） | MIT / Apache-2.0 | JSON の読み書き。`yatate-mcp` の実行ファイルに組み込む（核と配布物の IME には入らない） |
 | ProseMirror 一式・orderedmap・rope-sequence・w3c-keyname（書記の原稿の頁のみ） | MIT | **同梱**（`agent/genkou/oss/`。版は package-lock.json で固定） |

@@ -28,6 +28,11 @@
 - **chiVe**（Works Applications Enterprise Co., Ltd.、Apache License 2.0） —
   https://github.com/WorksApplications/chiVe
   語のベクトル。小さく畳んで同梱し、同じ読みの語を近くの語から選ぶのに使ふ（改変の中身はリポジトリの `NOTICE.md`）。
+- **IPADIC**（奈良先端科学技術大学院大学、mecab-ipadic 2.7.0-20070801） —
+  https://taku910.github.io/mecab/
+  普段の言葉の辞書に無い語（平仄・神嘗祭・熟柿）。歴史的仮名遣ひの綴りが決まる語だけを、改変して同梱してゐる
+  （Copyright 2000, 2001, 2002, 2003 Nara Institute of Science and Technology。許諾の全文と改変の中身は
+  リポジトリの `NOTICE.md`）。
 
 ## 規則
 

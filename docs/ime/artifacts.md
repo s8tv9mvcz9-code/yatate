@@ -36,6 +36,7 @@ issue #4 はこの形を辞書と RAG へ広げるだけの話に落ちる。
 | `scripts/harvest_hyouki.py`（Mac） | `scripts/gen_hyouki_tables.py` | `core/data/hyouki.tsv` → `core/src/generated/hyouki_table.rs`（仮名で書かれた形の語だけ） |
 | `kenkyu/jitsuyou/sankumi.py`（Mac・表は枝 `data/aozora-arpa`） | `scripts/gen_mitsugumi.py` | `core/data/mitsugumi.bin` → `core/src/mitsugumi.rs` がそのまま読む（4.7 MB。文節の候補を語の続きやすさで選ぶ） |
 | 語のベクトル chiVe（PyPI の `ja-ginza` 5.3.0・Apache-2.0） | `scripts/gen_imi.py`（手で回す・通信なし） | `core/data/imi.bin` → `core/src/imi.rs` がそのまま読む（1.7 MB。同じ読みの語を、近くの語との意味の近さで選ぶ） |
+| IPADIC（PyPI の `ipadic` 1.0.0・NAIST の許諾） | `scripts/import_ipadic.py` → `core/examples/goi_shirabe.rs`（手で回す・通信なし） | `core/data/ipadic/goi.tsv` → `core/src/jisho.rs` がそのまま読む（0.9 MB。普段の辞書に無く、歴史的仮名遣ひの綴りが典據で決まる語だけ） |
 | （別リポ・未着手） | （未着手） | 埋め込み・索引 — §4 |
 
 ## 2. 境界 — どこまでを核へ、どこからを別リポの契約テストへ

@@ -245,7 +245,7 @@ mod tests {
         for (yomi, want) in [
             ("やうしよくぎよのしれう", "養殖魚の飼料"),
             ("ゐさんをぶんぴつする", "胃酸を分泌する"),
-            ("ばつきんをかす", "罰金を科す"),
+            ("ばつきむをかす", "罰金を科す"),
         ] {
             assert_eq!(to_kyuji(&commit(&segment(yomi))), to_kyuji(want), "{yomi}");
         }
