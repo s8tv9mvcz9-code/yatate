@@ -2605,6 +2605,7 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
     kanagaki(&mut out);
     keishiki_meishi(&mut out);
     hojo(&mut out);
+    ichiji_meishi(&mut out);
     kandoushi(&mut out);
     shuujoshi(&mut out);
     han(&mut out);
@@ -3044,6 +3045,39 @@ fn hojo(segs: &mut [Bunsetsu]) {
     }
 }
 
+/// 一字の名詞に「が・を・に」が付いただけの文節（すを・せが・はに）は、假名のままでは何の事か分からないので漢字にする。
+fn ichiji_meishi(segs: &mut [Bunsetsu]) {
+    const KANJI: [(char, &str); 7] = [
+        ('せ', "背"),
+        ('す', "巣"),
+        ('は', "歯"),
+        ('め', "目"),
+        ('て', "手"),
+        ('ち', "血"),
+        ('き', "気"),
+    ];
+    for seg in segs {
+        let cs: Vec<char> = seg.yomi.chars().collect();
+        let [atama, joshi @ ('が' | 'を' | 'に')] = cs[..] else {
+            continue;
+        };
+        if seg.surface() != seg.yomi {
+            continue;
+        }
+        let Some(&(_, k)) = KANJI.iter().find(|x| x.0 == atama) else {
+            continue;
+        };
+        let want = to_kyuji(&format!("{k}{joshi}"));
+        if let Some(i) = seg
+            .candidates
+            .iter()
+            .position(|c| to_kyuji(&c.surface) == want)
+        {
+            seg.chosen = i;
+        }
+    }
+}
+
 /// 前の文節の形で決まる同音の語 — 前の語に付く「つき」は 付き（制限付き・合唱付きの曲）、「を」を取るのは 使用する
 /// （稱する は「と」を取る）、「な」の後の「きが」は 氣が（やうな氣が）。三つ組の表は戰前の本文なので、放つておくと
 /// 月・稱する・飢餓 へ戻す。
@@ -3058,10 +3092,19 @@ fn mae_de_kimaru(segs: &mut [Bunsetsu]) {
                 .last()
                 .is_some_and(|c| is_kanji_char(c) && !TOKI.contains(c) || matches!(c, 'ァ'..='ー'))
     }
-    const KIMARI: [Kimari; 3] = [
+    // 人を指す字で終はる語（副操縱士に｜會つた）と、久しぶり
+    fn hito(s: &str) -> bool {
+        const HITO: &str = "人士者員長君生友氏師達父母兄弟姉姊妹親妻夫客孫様樣";
+        s.strip_suffix('に').is_some_and(|s| {
+            s.ends_with(|c| HITO.contains(c)) || s.ends_with("さん") || s.ends_with("ぶり")
+        })
+    }
+    const KIMARI: [Kimari; 5] = [
         (meishi, "つき", "月", "付き"),
         (|s| s.ends_with('を'), "しよう", "称", "使用"),
         (|s| s.ends_with('な'), "きが", "飢餓", "気が"),
+        (hito, "あつ", "あつ", "会つ"),
+        (hito, "あひ", "あひ", "会ひ"),
     ];
     for i in 1..segs.len() {
         let (mae, ato) = segs.split_at_mut(i);
@@ -3701,7 +3744,7 @@ mod tests {
         for (yomi, iru) in [
             ("つれたのはさかなでした", "魚で"),
             ("しゆつさんをきにたいしよく", "を機に"),
-            ("きよせいをはる", "を張る"),
+            ("けうせいをはる", "を張る"),
             ("さういふやうなきが", "気が"),
         ] {
             let segs = segment(yomi);
@@ -4004,6 +4047,11 @@ mod tests {
             ("くるまをしようする", "車を使用する"),
             ("いぬがはしりません", "犬が走りません"),
             ("いぬがはしりませんでした", "犬が走りませんでした"),
+            ("きよせいをはる", "虚勢を張る"),
+            ("さくをねる", "策を練る"),
+            ("せがのびた", "背が伸びた"),
+            ("ひさしぶりにあつた", "久しぶりに会つた"),
+            ("じけんにあつた", "事件にあつた"),
             ("こどもがはしりませんでした", "子供が走りませんでした"),
             ("あめがふりさうだ", "雨が降りさうだ"),
         ] {

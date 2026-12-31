@@ -311,6 +311,11 @@ fn hiku_exact(yomi: &str) -> Vec<Word> {
             sort_words(&mut out);
         }
     }
+    let kyu = gendai::lookup_kyu(&narabi(yomi));
+    if !kyu.is_empty() {
+        out.extend(kyu);
+        sort_words(&mut out);
+    }
     out
 }
 
@@ -2733,7 +2738,7 @@ pub const KANA_RESPELL_PENALTY: i32 = 300;
 
 /// 歴史的仮名遣ひの綴りを現代仮名遣ひへ直したもの（書き換へない綴りを含む・辞書を引かない）。
 /// `head` は語頭か。短い綴り（送り仮名）にしか使はないので、組み合はせを全部数へる。
-pub(crate) fn to_modern(s: &str, head: bool) -> Vec<String> {
+pub fn to_modern(s: &str, head: bool) -> Vec<String> {
     let cs: Vec<char> = s.chars().collect();
     let mut out = Vec::new();
     let mut stack = vec![(0usize, String::new())];
@@ -3774,6 +3779,12 @@ pub mod gendai {
     const GOI: &str = include_str!("../data/ipadic/goi.tsv");
     #[cfg(not(feature = "gendai"))]
     const GOI: &str = "";
+    /// 部分（ルビ・字音の表・送り假名の規則で綴りの決まる語）から歴史的假名遣ひの綴りを起こした語（岐阜提燈・明け拂ふ）。
+    /// 讀みも送り假名も舊い綴りなので、讀みちやうどでだけ引き、現代の綴りの關門には掛けない。
+    #[cfg(feature = "gendai")]
+    const KYU: &str = include_str!("../data/ipadic/goi_kyu.tsv");
+    #[cfg(not(feature = "gendai"))]
+    const KYU: &str = "";
     /// [`GOI`] の語の費用。普段の辭書のどの語よりも重く、在る語の前には立たない。
     const GOI_COST: i32 = 8600;
 
@@ -3871,6 +3882,7 @@ pub mod gendai {
     const START: usize = body_start(DATA.as_bytes());
     /// 普段の辭書と、それに無い語の表。どちらも讀みのバイト順で、本體の始まりを添へる。
     const HYOU: [(&str, usize); 2] = [(DATA, START), (GOI, body_start(GOI.as_bytes()))];
+    const KYU_HYOU: (&str, usize) = (KYU, body_start(KYU.as_bytes()));
 
     /// 辞書が埋め込まれてゐるか（機能 `gendai` の有無）。
     pub const fn enabled() -> bool {
@@ -3979,6 +3991,11 @@ pub mod gendai {
         hiku(yomi, &HYOU[..1])
     }
 
+    /// 舊い綴りの讀みで持つ語（[`KYU`]）を引く。
+    pub fn lookup_kyu(yomi: &str) -> Vec<Word> {
+        hiku(yomi, &[KYU_HYOU])
+    }
+
     fn hiku(yomi: &str, hyou: &[(&'static str, usize)]) -> Vec<Word> {
         let mut out = Vec::new();
         if !enabled() || yomi.is_empty() {
@@ -4048,10 +4065,16 @@ pub mod gendai {
     /// 讀みが `key` 以上である最初の行が、どちらかの表で `au` に適ふか。
     fn aru(key: &str, au: impl Fn(&[u8]) -> bool) -> bool {
         enabled()
-            && HYOU.iter().any(|&hyou| {
+            && HYOU.iter().chain([&KYU_HYOU]).any(|&hyou| {
                 let at = lower_bound(hyou, key.as_bytes());
                 at < hyou.0.len() && au(key_at(hyou.0.as_bytes(), at))
             })
+    }
+
+    /// 部分から綴りを起こした語（[`KYU`]）を順に渡す（綴りの檢査に使ふ）。
+    #[cfg(test)]
+    pub fn okoshita_go() -> impl Iterator<Item = Word> {
+        KYU[KYU_HYOU.1..].lines().filter_map(parse_line)
     }
 
     /// 普段の辭書に無い、足した語（[`GOI`]）だけを順に渡す（綴りの檢査に使ふ）。
@@ -4208,6 +4231,34 @@ mod tests {
                 "{y} {hyouki}"
             );
         }
+    }
+
+    /// 部分から起こした語（岐阜提燈 ぎふぢやうちん）は、舊い綴りで立ち、現代の綴りでは立たない。普段は 7 語に一語、
+    /// `ZENBU=1` で全部を見る。
+    #[test]
+    #[cfg(feature = "gendai")]
+    fn 起こした語は舊い綴りでだけ立つ() {
+        let ma = if std::env::var_os("ZENBU").is_some() {
+            1
+        } else {
+            7
+        };
+        let mut n = 0;
+        for w in gendai::okoshita_go().step_by(ma) {
+            let tatsu = |y: &str| lookup(y).iter().any(|x| x.surface == w.surface);
+            assert!(tatsu(w.yomi), "{} で {} が立たない", w.yomi, w.surface);
+            for m in to_modern(w.yomi, true) {
+                if narabi(&m) != w.yomi {
+                    n += 1;
+                    assert!(
+                        !tatsu(&m) && !tatsu(&narabi(&m)),
+                        "{m} で {} が立つ",
+                        w.surface
+                    );
+                }
+            }
+        }
+        assert!(n * ma > 3000, "{n}");
     }
 
     /// 足した語（IPADIC）は、現代の綴りが歴史的假名遣ひと違ふなら、現代の綴りでは立たない。

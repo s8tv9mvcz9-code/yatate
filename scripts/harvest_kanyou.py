@@ -11,6 +11,7 @@ core/data/kanyou.tsv へ書く（通信なし。本文の控へが要るので M
 句は人が書いた物なので、控へに用例の無い組も殘し、作品の欄を「—」、數を 0 にして見分ける。度數で順は付けない。
 見てゐない作品（採點表の元）は讀まない。
 
+`--tasu` は控へを使はずに、表に無い組だけを足す。
 `--selftest` は控へを使はずに組の起こし方だけを確かめる（CI）。
 """
 from __future__ import annotations
@@ -37,9 +38,18 @@ HEAD = """# 慣用の言ひ囘しの二つ組 — scripts/harvest_kanyou.py が 
 """
 
 
+# 此の行より後の句からは、一字と一字の組（手—出・氣—付）を採らない。有りふれた字の組は、他の文で當て違へる
+NIJI = "# 二字以上"
+
+
 def ku(path: str = MOTO) -> list[str]:
     with open(path, encoding="utf-8") as f:
         return [l.strip() for l in f if l.strip() and not l.startswith("#")]
+
+
+def niji(path: str = MOTO) -> set[str]:
+    with open(path, encoding="utf-8") as f:
+        return {l.strip() for l in f.read().split(NIJI, 1)[-1].splitlines()[1:]}
 
 
 def kumi(phrase: str) -> list[tuple[str, str]]:
@@ -47,15 +57,36 @@ def kumi(phrase: str) -> list[tuple[str, str]]:
     return list(zip(r, r[1:]))
 
 
+def subete() -> dict[tuple[str, str], str]:
+    """組 → 其の組を採つた句。"""
+    moto, ato = {}, niji()
+    for p in ku():
+        for k in kumi(p):
+            if len(k[0]) + len(k[1]) > 2 or p not in ato:
+                moto.setdefault(k, p)
+    return moto
+
+
+def tasu() -> None:
+    """控へ無しで、表に無い組だけを足す（用例の欄は「—」。控へを使つて囘せば埋まる）。"""
+    with open(OUT, encoding="utf-8") as f:
+        rows = {tuple(l.split("\t")[:2]): l.rstrip("\n") for l in f if not l.startswith("#")}
+    moto = subete()
+    rows = {k: rows.get(k) or "\t".join([*k, moto[k], "—", "0"]) for k in moto}
+    with open(OUT, "w", encoding="utf-8") as f:
+        f.write(HEAD + "".join(rows[k] + "\n" for k in sorted(rows)))
+    print(f"[out] core/data/kanyou.tsv {len(rows)} 組")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--cache")
     ap.add_argument("--selftest", action="store_true")
+    ap.add_argument("--tasu", action="store_true", help="控へ無しで、表に無い組だけを足す")
     args = ap.parse_args()
-    moto: dict[tuple[str, str], str] = {}
-    for p in ku():
-        for k in kumi(p):
-            moto.setdefault(k, p)
+    if args.tasu:
+        return tasu()
+    moto = subete()
     if args.selftest:
         assert kumi("肩の荷が下りる") == [("肩", "荷"), ("荷", "下")]
         assert kumi("聲を潛める") == [("聲", "潛")]
