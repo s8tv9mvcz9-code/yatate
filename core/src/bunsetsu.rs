@@ -672,7 +672,7 @@ pub(crate) mod setsuzoku {
             .iter()
             .all(|x| x.pos == Pos::Fuzoku && HAGAWO.contains(&x.surface))
         {
-            return SETSUZOKU_PENALTY;
+            return SETSUZOKU_PENALTY * 2;
         }
         // 「ます」は名詞に付かない（話ました は 話しました）。「側・皮」は助詞無しで動詞へ續かない（犬側｜知りません は
         // 犬が｜走りません）
@@ -683,9 +683,17 @@ pub(crate) mod setsuzoku {
         {
             return SETSUZOKU_PENALTY;
         }
-        // 續きの重しに負けないやう、二倍にする
-        if p.yomi == "がは" && (570..=850).contains(&w.lcid) {
+        // 續きの重しに負けないやう、二倍にする。普段の辭書の 側 は「がわ」の讀みの儘來る
+        if matches!(p.yomi, "がは" | "がわ") && (570..=850).contains(&w.lcid) {
             return SETSUZOKU_PENALTY * 2;
+        }
+        // 「が」と「は」に一字づつ漢字を當てて「がは」を作らない（犬蛾は｜知りません・犬が葉｜知りません は 犬が｜走りません）
+        if w.yomi == "が" && w.pos == Pos::Jiritsu && p.pos == Pos::Jiritsu
+            || matches!(p.surface, "葉" | "歯" | "齒" | "刃")
+                && p.yomi == "は"
+                && (570..=850).contains(&w.lcid)
+        {
+            return SETSUZOKU_PENALTY;
         }
         // 受身の「れる」は四段の未然形（あ段）に付く。言ひ切りの形には付かない（置くれて は 遲れて）
         if w.pos == Pos::Fuzoku
@@ -3691,7 +3699,7 @@ mod tests {
     #[test]
     fn 境の違ふ形が候補に出る() {
         for (yomi, iru) in [
-            ("らくはくのたね", "は苦の"),
+            ("つれたのはさかなでした", "魚で"),
             ("しゆつさんをきにたいしよく", "を機に"),
             ("きよせいをはる", "を張る"),
             ("さういふやうなきが", "気が"),
@@ -3995,6 +4003,8 @@ mod tests {
             ("せいげんつき", "制限付き"),
             ("くるまをしようする", "車を使用する"),
             ("いぬがはしりません", "犬が走りません"),
+            ("いぬがはしりませんでした", "犬が走りませんでした"),
+            ("こどもがはしりませんでした", "子供が走りませんでした"),
             ("あめがふりさうだ", "雨が降りさうだ"),
         ] {
             assert_eq!(compose(&segment(yomi)), bun, "{yomi}");
@@ -4276,7 +4286,7 @@ mod tests {
     #[cfg(feature = "gendai")] // 品詞 ID（azooKey の辞書）を使ふ
     fn 格助詞で言ひさす文は崩さない() {
         // 格助詞で終はる言ひさしは受け手が無くても自然——待ちの段 1 のまま終はるので重くしない
-        assert_eq!(commit(&segment("ごじようだんを")), "御冗談を");
+        assert_eq!(commit(&segment("ごじようだむを")), "御冗談を");
         assert_eq!(commit(&segment("ふうとうにて")), "封筒にて");
     }
 

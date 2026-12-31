@@ -292,8 +292,17 @@ fn nobasu(yomi: &str, cx: &Context, mode: Kanazukai, limit: usize) -> Vec<Yosoku
                 } else {
                     match jisho::respell(w, &hist, w.yomi, false) {
                         // 打ち手の綴りが字音と食ひ違ふ漢語（てふて → 朝廷 てうてい）は伸ばさない
-                        Some(_) if jisho::jion_kuichigai(w.surface, &hist) => continue,
                         Some(mut r) => {
+                            if jisho::jion_kuichigai(w.surface, &hist) {
+                                // 殘りは辞書の現代の綴りのまま（諸行無常 しよぎやう＋むじょう）なので、正しい綴りへ
+                                let Some(h) = jisho::jion::tsuzuri(w.surface, w.yomi)
+                                    .into_iter()
+                                    .find(|h| h.starts_with(tail))
+                                else {
+                                    continue;
+                                };
+                                hist = h;
+                            }
                             r.cost += KANAZUKAI_PENALTY;
                             r
                         }
