@@ -23,18 +23,43 @@ const NAKA: usize = 6;
 const NAGASA: usize = 8;
 
 /// 点の刻み。確率の一刻み（1/32 桁）に [`OMOSA`]、語の費用の差に [`HIYOU`]/256 を掛ける。
-const OMOSA: i32 = 73;
+const OMOSA: i32 = 110;
+const OMOSA_AOZORA: i32 = 73;
 /// 候補の費用の差の重み。
 const HIYOU: i32 = 600;
 /// 費用の差の頭打ち（1/256 ビット）。
 const HIYOU_CAP: i32 = 12 * 256;
 /// いま選ばれてゐる候補から動かす費用。
-const KAHERU: i32 = 5000;
+const KAHERU: i32 = 5500;
+const KAHERU_AOZORA: i32 = 5000;
+/// 漢字の形を假名へ替へる時に、上に足す費用。數へた表では、助詞や助動詞と同じ綴りの假名（ね・きた・なく・いで）が
+/// 桁違ひに出易く、鐘の音・服も着た・よく泣く・逃れ出むと の漢字を崩す。
+const KANA_KAHERU: i32 = 1500;
+/// 假名で書く方が普通の語の頭。上の費用を足さない（助詞の無い語に直に續く「した」も。再コンパイルした）。
+const KANA_DE_YOI: [&str; 8] = [
+    "わか",
+    "くださ",
+    "いただ",
+    "また",
+    "まだ",
+    "やすい",
+    "やめ",
+    "おき",
+];
 /// 一番安い切り方から動かす費用。切り方の違ひは道の費用にもう出てゐるので、同音の語を替へる時より小さい。
-const KIRI_KAHERU: i32 = 500;
+const KIRI_KAHERU: i32 = 900;
 /// 用言で言ひ切る道の、一番安い道との費用の差の頭打ち。意味の組の當て推量（雨と北・方角と天氣）で開いた差に、
 /// 「雨は來た」が負けないやうにする。
-const IIKIRI_CAP: i32 = 1600;
+const IIKIRI_CAP: i32 = 2600;
+/// 一番安い道が助詞を挾まない漢語で終はる時（資料｜配布）、切り方の違ふ用言の道（資料は｜言ふ）が拂ふ費用と、
+/// 道の費用の差の重みと頭打ち。
+const IIKIRI_CAP_KIRI: i32 = 2400;
+const IIKIRI_KIRI: i32 = 4200;
+const IIKIRI_KIRI_HIYOU: i32 = 800;
+/// 文末の漢字の語を、同じ讀みの假名だけの語へ替へる道の費用。した・いた は殆どの文が終はる形なので、數の上では何にでも勝つ。
+const KANA_IIKIRI: i32 = 5000;
+/// 用言の言ひ切りから引く點。數へた本文（記事と見出し）は體言止めが多く、言ひ切りは實際に打たれるより少ない。
+const IIKIRI_TASU: i32 = 1100;
 /// 選ばれなかつた切り方の形を、一つの文節に幾つまで足すか。置く場所は、選んだ語から數へて幾つ後か。
 const KIRI_KOUHO: usize = 2;
 const KIRI_BASHO: usize = 2;
@@ -45,6 +70,8 @@ const NAKA_CAP: i32 = 24 * 256;
 /// 表に無い字の費用（刻み）。漢字とそれ以外。
 const SHIRANU_KANJI: i32 = 208;
 const SHIRANU: i32 = 176;
+/// 平假名の後の長音（ぜー）に足す費用（刻み）。外來語（ゼーマン）の頭だけを平假名で切り離した道を採らない。
+const NOBASHI: i32 = 48;
 /// 表に無い字の後に、同じ種類の字（片假名どうし・漢字どうし）が續く時の費用。戰前の本文に無い語
 /// （バイナリ・起動）を一字づつ重く數へると、假名や別の語に割れた切り方（ば稻荷・置きどう）が勝つ。
 const SHIRANU_TSUDUKI: i32 = 60;
@@ -54,9 +81,13 @@ const BUNTOU: u32 = 0;
 const BUNMATSU: u32 = 1;
 const NASHI: u32 = u32::MAX;
 
-#[cfg(feature = "gendai")]
+/// 焼いた表。機能 `ima` なら、青空文庫にウィキペディアを混ぜて數へた表（CC BY-SA 4.0。`data/ima/`）を、無ければ
+/// 青空文庫だけの表を引く。
+#[cfg(feature = "ima")]
+const DATA: &[u8] = include_bytes!("../data/ima/mitsugumi_ima.bin");
+#[cfg(all(feature = "gendai", not(feature = "ima")))]
 const DATA: &[u8] = include_bytes!("../data/mitsugumi.bin");
-#[cfg(not(feature = "gendai"))]
+#[cfg(not(any(feature = "gendai", feature = "ima")))]
 const DATA: &[u8] = &[];
 
 /// 殼が後から置いた表（[`uketoru`]）。
@@ -79,6 +110,27 @@ fn data() -> &'static [u8] {
         }
     }
     SOTO.get().copied().unwrap_or(DATA)
+}
+
+/// 今の言葉を混ぜた表を引いてゐるか。青空文庫だけの表には、重みの小さい方が良い。
+fn ima_ka() -> bool {
+    cfg!(feature = "ima") || SOTO.get().is_some()
+}
+
+fn omosa() -> i32 {
+    if ima_ka() {
+        tei!(OMOSA)
+    } else {
+        tei!(OMOSA_AOZORA)
+    }
+}
+
+fn kaheru() -> i32 {
+    if ima_ka() {
+        tei!(KAHERU)
+    } else {
+        tei!(KAHERU_AOZORA)
+    }
 }
 
 /// 焼いた表を引く。
@@ -278,11 +330,17 @@ impl Hyou {
             cur.sort_by_key(|&(h, c)| (c, h));
             cur.truncate(NAKA);
             buf.clear();
+            let mut nobashi = 0;
             for (j, &c) in text[i..].iter().take(NAGASA).enumerate() {
                 buf.push(c);
+                // 平假名の後の長音（ぜー）
+                if c == 'ー' && i + j > 0 && ('ぁ'..='ゖ').contains(&text[i + j - 1]) {
+                    nobashi += tei!(NOBASHI);
+                }
                 if let Some(w) = self.go(&buf) {
                     for &(h, c) in &cur {
-                        oku(&mut at[i + j + 1], self.tsugi(h, w), c + self.hiyou(h, w));
+                        let c = c + nobashi + self.hiyou(h, w);
+                        oku(&mut at[i + j + 1], self.tsugi(h, w), c);
                     }
                 }
             }
@@ -435,6 +493,11 @@ fn ten(segs: &mut [Bunsetsu], yougen: Option<usize>, oboe: &mut Oboe) -> Option<
         // 用言で言ひ切る道（朝に待つ・氷は張る）の文末を、送り假名の無い漢字だけの語（松・春）へ替へない。
         // 字面では見ない——度數の表が假名（はる）へ直した後でも、道は用言のまま
         let iikiri = Some(i) == yougen;
+        // 前の文節が助詞無しの語（再コンパイル｜した）
+        let sahen = i > 0
+            && segs[i - 1]
+                .surface()
+                .ends_with(|c| kanji(c) || matches!(c, 'ァ'..='ヺ' | 'ー'));
         let mut nx: Vec<(Mae, i32, usize, usize)> = Vec::new();
         for &k in &kouho {
             let c = &seg.candidates[k];
@@ -467,14 +530,29 @@ fn ten(segs: &mut [Bunsetsu], yougen: Option<usize>, oboe: &mut Oboe) -> Option<
             if kata >= 4 && kata_nagasa(&c.surface) < kata {
                 continue;
             }
-            let sa = c.cost.saturating_sub(yasui).min(tei!(HIYOU_CAP)) * tei!(HIYOU) / 256;
-            let bachi = sa + if k == seg.chosen { 0 } else { tei!(KAHERU) };
+            // 漢字の形を假名へ替へる時は、假名の語（助動詞と同じ綴りの きた など）の安さを數へない
+            let kana = k != seg.chosen && !ima.is_empty() && c.surface == seg.yomi;
+            let hiyou = if kana {
+                c.cost.max(seg.candidates[seg.chosen].cost)
+            } else {
+                c.cost
+            };
+            let sa = hiyou.saturating_sub(yasui).min(tei!(HIYOU_CAP)) * tei!(HIYOU) / 256;
+            let futsuu = KANA_DE_YOI.iter().any(|k| seg.yomi.starts_with(k))
+                || sahen && seg.yomi.starts_with("した");
+            let bachi = sa
+                + if k == seg.chosen { 0 } else { kaheru() }
+                + if kana && !futsuu {
+                    tei!(KANA_KAHERU)
+                } else {
+                    0
+                };
             for (m, &(h, t)) in michi.iter().enumerate() {
                 for (h2, v) in text
                     .iter()
                     .flat_map(|&t| oboe.nobasu(&hyou, h, t, c.in_jisho))
                 {
-                    let t = t + bachi + v * tei!(OMOSA);
+                    let t = t + bachi + v * omosa();
                     match nx.iter_mut().find(|e| e.0 == h2) {
                         Some(e) if e.1 <= t => {}
                         Some(e) => *e = (h2, t, m, k),
@@ -491,10 +569,11 @@ fn ten(segs: &mut [Bunsetsu], yougen: Option<usize>, oboe: &mut Oboe) -> Option<
     let ((mut saigo, h), mut m) = michi
         .iter()
         .enumerate()
-        .map(|(m, &(h, t))| ((t + hyou.hiyou(h, BUNMATSU) * tei!(OMOSA), h), m))
+        .map(|(m, &(h, t))| ((t + hyou.hiyou(h, BUNMATSU) * omosa(), h), m))
         .min()?;
     if yougen.is_some() {
-        saigo += (hyou.owari(h) - hyou.hiyou(h, BUNMATSU)) * tei!(OMOSA);
+        saigo += (hyou.owari(h) - hyou.hiyou(h, BUNMATSU)) * omosa();
+        saigo -= tei!(IIKIRI_TASU);
     }
     for (seg, a) in segs.iter_mut().zip(&ato).rev() {
         let (mae, k) = a[m];
@@ -567,6 +646,25 @@ pub(crate) fn kiri(kumi: Vec<Kumi>, oboe: &mut Oboe) -> Vec<Bunsetsu> {
     // 組み方と、文節ごとの、選び直す前の候補の番號
     let mut zenbu: Vec<(Vec<Bunsetsu>, Vec<usize>)> = Vec::with_capacity(kumi.len());
     let mut tens: Vec<i32> = Vec::with_capacity(kumi.len());
+    let sakai = |segs: &[Bunsetsu]| segs.iter().map(|s| s.yomi.len()).collect::<Vec<_>>();
+    // 一番安い道と切り方が同じで、漢字の語（答へは｜下）を假名だけの語（答へは｜した）に替へただけの道か
+    let hajime = kumi.first().map(|k| {
+        let kanji = k.1.last().is_some_and(|s| s.surface().chars().any(kanji));
+        (sakai(&k.1), kanji)
+    });
+    let kana_iikiri = |segs: &[Bunsetsu]| {
+        let kana = segs.last().is_some_and(|s| !s.surface().chars().any(kanji));
+        kana && segs.len() > 1
+            && hajime
+                .as_ref()
+                .is_some_and(|(b, k)| *k && *b == sakai(segs))
+    };
+    // 一番安い道が漢語で終はるなら、其の切り方
+    let kango = |s: &str| s.chars().count() > 1 && s.chars().all(kanji);
+    let saki_sakai = kumi
+        .first()
+        .filter(|k| k.1.len() > 1 && k.1.last().is_some_and(|s| kango(s.surface())))
+        .map(|k| sakai(&k.1));
     for (i, (c, mut segs, yougen)) in kumi.into_iter().enumerate() {
         let moto = segs.iter().map(|s| s.chosen).collect();
         let Some(t) = ten(&mut segs, yougen, oboe) else {
@@ -575,10 +673,23 @@ pub(crate) fn kiri(kumi: Vec<Kumi>, oboe: &mut Oboe) -> Vec<Bunsetsu> {
         // 用言で言ひ切る道は、名詞で終はる道と切り方が同じなので、切り方を動かす費用は拂はない
         let (sa, kaheru) = match (i, yougen) {
             (0, _) => (0, 0),
+            (_, Some(_)) if saki_sakai.as_ref().is_some_and(|s| *s != sakai(&segs)) => {
+                let sa = (c - yasui).min(tei!(IIKIRI_CAP_KIRI));
+                (sa * tei!(IIKIRI_KIRI_HIYOU) / HIYOU, tei!(IIKIRI_KIRI))
+            }
             (_, Some(_)) => ((c - yasui).min(tei!(IIKIRI_CAP)), 0),
+            _ if kana_iikiri(&segs) => (c - yasui, tei!(KANA_IIKIRI)),
             _ => (c - yasui, tei!(KIRI_KAHERU)),
         };
-        let t = t + sa * tei!(HIYOU) / 256 + kaheru;
+        let mitsu = t;
+        let t = mitsu + sa * tei!(HIYOU) / 256 + kaheru;
+        // 測る時だけ、組み方ごとの點を書き出す
+        #[cfg(feature = "kenkyu")]
+        if std::env::var_os("MIRU").is_some() {
+            let go: Vec<_> = segs.iter().map(|s| s.surface()).collect();
+            let (michi, go) = (c - yasui, go.join("｜"));
+            eprintln!("  {t}\t三つ組 {mitsu}\t道 {michi}\t{go}\t{yougen:?}");
+        }
         if ichi.as_ref().map_or(true, |(k, _)| t < *k) {
             ichi = Some((t, i));
         }

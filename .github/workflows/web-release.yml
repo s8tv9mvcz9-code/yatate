@@ -52,6 +52,8 @@ jobs:
           cp LICENSE NOTICE.md "$D/"
           # 同梱する辞書の許諾（Apache-2.0 の全文）
           cp core/data/azookey/LICENSE "$D/LICENSE-azooKey.txt"
+          # 語の續き方の表の出典と許諾（CC BY-SA 4.0）
+          cp core/data/ima/LICENSE.md "$D/LICENSE-hyou.md"
           printf 'commit: %s\n' "$GITHUB_SHA" > "$D/VERSION.txt"
           (cd "$RUNNER_TEMP/stage" && zip -qr "$GITHUB_WORKSPACE/yatate-web.zip" yatate-web)
           ls -l yatate-web.zip

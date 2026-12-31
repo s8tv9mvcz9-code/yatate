@@ -122,5 +122,11 @@ for slice in macos-arm64_x86_64 ios-arm64 ios-arm64_x86_64-simulator; do
   [[ -d "$OUT/$slice" ]] || { echo "枝が無い: $slice" >&2; exit 1; }
 done
 
+# 語の續き方の表と許諾は、焼かずに檔のまま束へ入れる（core/data/ima/README.md）
+HYOU="$ROOT/ios/YatateCore/Sources/YatateCore/Hyou"
+rm -rf "$HYOU"
+mkdir -p "$HYOU"
+cp "$ROOT/core/data/ima/mitsugumi_ima.bin" "$ROOT/core/data/ima/LICENSE.md" "$HYOU/"
+
 echo "▸ 出来た"
 lipo -info "$OUT"/*/"$LIB" | sed 's/^/   /'

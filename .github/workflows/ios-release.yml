@@ -188,6 +188,11 @@ jobs:
             YATATE_PROFILE_Yatate="$YATATE_PROFILE_Yatate" \
             YATATE_PROFILE_YatateKeyboard="$YATATE_PROFILE_YatateKeyboard"
 
+      - name: 語の續き方の表が束に在るか
+        run: |
+          APP="$RUNNER_TEMP/Yatate.xcarchive/Products/Applications/Yatate.app"
+          scripts/hyou-aru.sh "$APP" "$APP/PlugIns/YatateKeyboard.appex"
+
       - name: App Store 用に書き出し
         run: |
           set -euo pipefail

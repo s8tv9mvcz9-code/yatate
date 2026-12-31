@@ -24,7 +24,10 @@ let package = Package(
     targets: [
         // 核（Rust）の静的ライブラリ。macos / ios / ios-simulator の三枝を持つ。
         .binaryTarget(name: "YatateFFI", path: "YatateFFI.xcframework"),
-        .target(name: "YatateCore", dependencies: ["YatateFFI"], path: "Sources/YatateCore"),
+        // Hyou/ は語の續き方の表（CC BY-SA 4.0）と其の許諾。核へ焼かず、檔のまま束へ入れる（core/data/ima/README.md）。
+        // build-apple-ffi.sh が core/data/ima/ から寫す。
+        .target(name: "YatateCore", dependencies: ["YatateFFI"], path: "Sources/YatateCore",
+                resources: [.copy("Hyou")]),
         .testTarget(name: "YatateCoreTests", dependencies: ["YatateCore"],
                     path: "Tests/YatateCoreTests"),
     ]

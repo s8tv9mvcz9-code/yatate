@@ -34,7 +34,8 @@ issue #4 はこの形を辞書と RAG へ広げるだけの話に落ちる。
 | `scripts/harvest_rubi.py`（Mac・通信なし・控へから） | `scripts/gen_jisho_tables.py` | `core/data/jisho_rubi.tsv` → `core/src/generated/jisho_table.rs`（三作品以上のルビに在つて、どう区切つても候補に出なかつた語。在る語の前には立たない） |
 | `scripts/harvest_rensetsu.py` | `scripts/gen_rensetsu_tables.py` | `core/data/rensetsu.tsv` → `core/src/generated/rensetsu_table.rs` |
 | `scripts/harvest_hyouki.py`（Mac） | `scripts/gen_hyouki_tables.py` | `core/data/hyouki.tsv` → `core/src/generated/hyouki_table.rs`（仮名で書かれた形の語だけ） |
-| `kenkyu/jitsuyou/sankumi.py`（Mac・表は枝 `data/aozora-arpa`） | `scripts/gen_mitsugumi.py` | `core/data/mitsugumi.bin` → `core/src/mitsugumi.rs` がそのまま読む（4.7 MB。文節の候補を語の続きやすさで選ぶ） |
+| `kenkyu/jitsuyou/sankumi.py`（Mac・表は枝 `data/aozora-arpa`） | `scripts/gen_mitsugumi.py` | `core/data/mitsugumi.bin` → `core/src/mitsugumi.rs` がそのまま読む（4.7 MB。文節の候補を語の続きやすさで選ぶ。下の表が無い時に引く） |
+| 日本語版ウィキペディアの控へ 2026-12-01（CC BY-SA 4.0）と、枝 `data/aozora-arpa` | `kenkyu/jitsuyou/ima/tsukuru.sh`（通信あり・手で回す・四十分ほど） | `core/data/ima/mitsugumi_ima.bin`（約 7 MB。**此の一枚だけ CC BY-SA 4.0**）。機能 `ima` で焼き、Apple の殼は束の中の檔のまま渡す（`core/data/ima/README.md`） |
 | 語のベクトル chiVe（PyPI の `ja-ginza` 5.3.0・Apache-2.0） | `scripts/gen_imi.py`（手で回す・通信なし） | `core/data/imi.bin` → `core/src/imi.rs` がそのまま読む（1.7 MB。同じ読みの語を、近くの語との意味の近さで選ぶ） |
 | IPADIC（PyPI の `ipadic` 1.0.0・NAIST の許諾） | `scripts/import_ipadic.py` → `core/examples/goi_shirabe.rs`（手で回す・通信なし） | `core/data/ipadic/goi.tsv`・`goi_kyu.tsv` → `core/src/jisho.rs` がそのまま読む（1.1 MB。普段の辞書に無く、歴史的仮名遣ひの綴りが典據で決まる語だけ） |
 | （別リポ・未着手） | （未着手） | 埋め込み・索引 — §4 |

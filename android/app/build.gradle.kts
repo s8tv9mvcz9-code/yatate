@@ -47,6 +47,13 @@ android {
     }
 }
 
+// 語の續き方の表（CC BY-SA 4.0）の出典と許諾を APK へ添へる。元は core/data/ima/ の一枚だけ
+val shoudaku by tasks.registering(Copy::class) {
+    from("../../core/data/ima/LICENSE.md") { rename { "LICENSE-hyou.md" } }
+    into("src/main/assets/shoudaku")
+}
+tasks.named("preBuild") { dependsOn(shoudaku) }
+
 dependencies {
     testImplementation("junit:junit:4.13.2")
 }

@@ -55,6 +55,12 @@ extern "C" {
 
 void yatate_string_free(char *s);
 
+/* ── 語の續き方の表 ──────────────────────────────────────── */
+
+/** 束の中の表（mitsugumi_ima.bin）を核へ渡す。入れば 1、形が違ふか二度目なら 0（其の時も變換は動く）。
+ *  p から len バイトは、以後ずつと動かず消えないこと。最初の變換より前に呼ぶ。 */
+int32_t yatate_hyou_uketoru(const uint8_t *p, size_t len);
+
 /* ── 卓（変換まで含む一つの入力欄） ──────────────────────── */
 
 typedef struct YatateHenkanHandle YatateHenkanHandle;

@@ -41,6 +41,16 @@ for S in "${SCHEMES[@]}"; do
   rm -rf "${OUT:?}/$S.app"
   ditto "$SRC" "$APP"
 
+  # ── 語の續き方の表（核へ焼かず、檔のまま渡す。core/data/ima/README.md）──
+  # 素の組み上げに入らなかつた時は、隣に出來た束を寫す。
+  TABA=YatateCore_YatateCore.bundle
+  if [[ ! -d "$APP/Contents/Resources/$TABA" ]]; then
+    mkdir -p "$APP/Contents/Resources"
+    ditto "$BUILD/Build/Products/Release/$TABA" "$APP/Contents/Resources/$TABA"
+  fi
+  [[ -n "$(find "$APP/Contents/Resources/$TABA" -name mitsugumi_ima.bin)" ]] \
+    || { echo "✗ ${S} に語の續き方の表が無い" >&2; exit 1; }
+
   # ── 表示名の入れ物（入力方式だけ）──────────────────────
   # 入力ソースの名前は Resources/<lang>.lproj/InfoPlist.strings から引かれる。
   # CODE_SIGNING_ALLOWED=NO の素の組み上げには Resources が一つも入らないため、

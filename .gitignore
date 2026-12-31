@@ -14,6 +14,8 @@ target/
 # 核を Apple へ載せた静的ライブラリ（scripts/build-apple-ffi.sh が組む生成物）。
 # 表もコードも再生成できるのがこのリポジトリの流儀なので、バイナリだけ例外にしない。
 ios/YatateCore/YatateFFI.xcframework/
+# 束へ入れる語の表（scripts/build-apple-ffi.sh が core/data/ima/ から寫す）
+ios/YatateCore/Sources/YatateCore/Hyou/
 
 # Xcode（xcodegen generate が起こすもの・ビルド中間物）
 ios/build/
@@ -26,5 +28,7 @@ DerivedData/
 # 候補の書體（ios/scripts/fetch-font.sh が取る。約 26MB）
 ios/YatateKeyboard/Fonts/
 android/app/src/main/assets/fonts/
+# 出典と許諾（gradle が core/data/ima/ から寫す）
+android/app/src/main/assets/shoudaku/
 /shots/
 node_modules/

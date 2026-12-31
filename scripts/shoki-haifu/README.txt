@@ -47,3 +47,4 @@ macOS 13 以降（Apple Silicon・Intel）と Python 3.9 以上で動く形に�
   出どころ（https://github.com/s8tv9mvcz9-code/yatate）を信じられるときだけ使つてください。
 
 許諾: MIT（LICENSE）。第三者の部品とデータの帰属は NOTICE.md、書體は font/I.Ming-LICENSE.md。
+語の續き方の表だけは CC BY-SA 4.0（LICENSE-hyou.md。日本語版ウィキペディアの執筆者による本文から數へた物）。

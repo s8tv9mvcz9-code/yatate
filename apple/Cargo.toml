@@ -15,7 +15,9 @@ crate-type = ["staticlib", "lib"]
 
 [dependencies]
 # 決定的核。原器も氣配も旧字確定も辞書も変換も、ここから来る（束縛は運ぶだけ）。
-yatate-core = { path = "../core" }
+# 語の續き方の新しい表（CC BY-SA 4.0）は實行ファイルへ焼かず、束の中の檔のまま渡す（yatate_hyou_uketoru）。
+# App Store の鍵は實行ファイルに掛かるので、受け手が取り出せる形を保つ爲（core/data/ima/README.md）。
+yatate-core = { path = "../core", default-features = false, features = ["gendai"] }
 
 # **uniffi を使はない。**
 #

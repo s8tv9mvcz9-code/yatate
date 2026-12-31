@@ -703,6 +703,18 @@ pub(crate) mod setsuzoku {
         {
             return SETSUZOKU_PENALTY;
         }
+        // 「う」に續く未然形（含も・讀も）は、「う」の他へ續かない（含も｜きた は 服も｜着た）
+        if jisho::mizen_u(&p) && w.surface != "う" {
+            return SETSUZOKU_PENALTY * 2;
+        }
+        // 補助の「くる」（持つて｜きた）は「て」の後だけ（服も｜きた は 服も｜着た）
+        if w.pos == Pos::Fuzoku && (897..=914).contains(&w.lcid) && !matches!(last, 'て' | 'で') {
+            return SETSUZOKU_PENALTY * 2;
+        }
+        // 日の後に「月（ぐゑつ）」は續かない（五日｜月 は 一箇月・五日と月）
+        if w.surface == "月" && w.yomi != "つき" && p.surface.ends_with('日') {
+            return SETSUZOKU_PENALTY;
+        }
         // 指す連體詞は重ねない（このこの名前 は この子の名前）
         const SASU: [&str; 4] = ["この", "その", "あの", "どの"];
         if SASU.contains(&p.surface) && SASU.contains(&w.surface) {
@@ -2964,6 +2976,24 @@ fn keishiki_meishi(segs: &mut [Bunsetsu]) {
     use crate::generated::kokugo_table::KEISHIKI_MEISHI;
     // 連体の形の尻: 動詞・形容詞・助動詞の連体形（る・た・だ・い・う・ぬ・き・し）と、連体の助詞「の」・「な」
     const RENTAI: &str = "るただいうぬきしのな";
+    // 用言と同じ文節に入つた物（使用｜する事を → 使用｜することを）
+    for seg in segs.iter_mut() {
+        let cur = seg.surface();
+        let hyou = KEISHIKI_MEISHI
+            .iter()
+            .chain(&[("事", "こと"), ("為", "ため")]);
+        let pick = hyou.into_iter().find_map(|&(k, kana)| {
+            let (mae, ato) = cur.split_once(k)?;
+            let hit = mae.ends_with(['る', 'た', 'い', 'う'])
+                && !ato.chars().any(is_kanji_char)
+                && seg.yomi.contains(kana);
+            let want = hit.then(|| format!("{mae}{kana}{ato}"))?;
+            seg.candidates.iter().position(|c| c.surface == want)
+        });
+        if let Some(j) = pick {
+            seg.chosen = j;
+        }
+    }
     for i in 1..segs.len() {
         let Some(last) = segs[i - 1].surface().chars().last() else {
             continue;
@@ -2996,7 +3026,7 @@ fn keishiki_meishi(segs: &mut [Bunsetsu]) {
 /// …てみる・…かもしれない）。規則を一つづつ入れて、直る文と崩れる文を見て採つた（`kenkyu/graph/`）。來る・置く は
 /// 效き目が無かつたので採らない。
 fn hojo(segs: &mut [Bunsetsu]) {
-    const HOJO: [(&str, &str, &str); 10] = [
+    const HOJO: [(&str, &str, &str); 12] = [
         ("頂", "いただ", "て頂"),
         ("戴", "いただ", "て頂"),
         ("下", "くださ", "て下"),
@@ -3007,6 +3037,9 @@ fn hojo(segs: &mut [Bunsetsu]) {
         ("行", "い", "て行"),
         ("見", "み", "て見"),
         ("知", "し", "かも知"),
+        // 別の名を舉げる「…ともいふ」（公用文の「…という」と同じ）
+        ("言", "い", "とも言"),
+        ("云", "い", "とも言"),
     ];
     for i in 1..segs.len() {
         let cur = crate::kyuji::to_kyuji(segs[i].surface());
@@ -3032,6 +3065,12 @@ fn hojo(segs: &mut [Bunsetsu]) {
                 && match na {
                     "て頂" | "て下" | "ご致" => te || o,
                     "かも知" => mae.ends_with("かも"),
+                    "とも言" => {
+                        cur.ends_with('ふ')
+                            && mae.strip_suffix("とも").is_some_and(|m| {
+                                m.ends_with(|c| is_kanji_char(c) || matches!(c, 'ァ'..='ー'))
+                            })
+                    }
                     _ => te,
                 }
         });
@@ -3106,6 +3145,19 @@ fn mae_de_kimaru(segs: &mut [Bunsetsu]) {
         (hito, "あつ", "あつ", "会つ"),
         (hito, "あひ", "あひ", "会ひ"),
     ];
+    // 天氣と季節の後の、文を終へる「きた」は來た（雪は｜北 と言ひ切る文は無い。風は北 は在る）
+    if let [.., mae, seg] = &mut segs[..] {
+        const TENKI: &str = "雨雪霰雹霜霧雷嵐春夏秋冬";
+        let tenki = mae
+            .surface()
+            .strip_suffix(['は', 'も', 'が'])
+            .is_some_and(|s| s.ends_with(|c| TENKI.contains(c)));
+        if tenki && seg.surface() == "北" {
+            if let Some(k) = seg.candidates.iter().position(|c| c.surface == "来た") {
+                seg.chosen = k;
+            }
+        }
+    }
     for i in 1..segs.len() {
         let (mae, ato) = segs.split_at_mut(i);
         let (mae, seg) = (to_kyuji(mae[i - 1].surface()), &mut ato[0]);
@@ -3742,8 +3794,8 @@ mod tests {
     #[test]
     fn 境の違ふ形が候補に出る() {
         for (yomi, iru) in [
-            ("つれたのはさかなでした", "魚で"),
-            ("しゆつさんをきにたいしよく", "を機に"),
+            ("つれたのはさかなでした", "魚でした"),
+            ("しゆつさんをきにたいしよく", "機に"),
             ("けうせいをはる", "を張る"),
             ("さういふやうなきが", "気が"),
         ] {
