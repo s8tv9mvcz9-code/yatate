@@ -40,7 +40,7 @@ try{
     osu('[data-hiku="dasu"]'); await neru(200); osu('[data-dasu="tex"]'); await neru(400); const t=q.dashita.at(-1); mira(t.filename.endsWith('.tex.txt')&&t.data.includes('$イ\\to ロ$')&&t.data.includes('補題\\ref{a1}'),'TeX で出す',t);
     for (const [k,na] of [['odt','.odt.zip'],['epub','.epub']]) { osu(`[data-dasu="${k}"]`); await neru(1200); const x=q.dashita.at(-1), b=new Uint8Array(await new Blob([x.data]).arrayBuffer()), atama=new TextDecoder('latin1').decode(b.slice(0,90));
       mira(x.filename.endsWith(na)&&atama.startsWith('PK')&&atama.includes(k==='odt'?'opendocument.text':'epub+zip'),k==='odt'?'ODF で出す':'EPUB で出す',[x.filename,b.length]);
-      if (k==='odt') { const Y=await q.eval("import('./yomiodt.js')"), y=await Y.yomiOdt(b); nara=(z)=>JSON.stringify(z,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort()):v); mira(nara(y.dan)===nara(dan),'出した ODF を讀み戻す',y.dan); } }
+      if (k==='odt') { const Y=await q.eval("import('./yomiodt.js')"), y=await Y.yomiOdt(b); const nara=(z)=>JSON.stringify(z,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort()):v); mira(nara(y.dan)===nara(dan),'出した ODF を讀み戻す',y.dan); } }
     q.dashita.length=2; G.kaeru(JSON.parse(mae),{p:0,o:0}); await neru(300); osu('#hikidashi section:not([hidden]) .tojiru'); }
   // 變換 — 語の續き方の表（今の言葉）まで載つてゐる事
   { const f=q.genkou.fude; f.use(d.getElementById('kami'));
