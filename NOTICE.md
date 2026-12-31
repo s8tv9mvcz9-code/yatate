@@ -34,9 +34,9 @@
 
 - **IPADIC（mecab-ipadic 2.7.0-20070801）** — https://taku910.github.io/mecab/ （PyPI の `ipadic` 1.0.0 から取つた）
   Copyright 2000, 2001, 2002, 2003 Nara Institute of Science and Technology。全文は下と
-  [`core/data/ipadic/COPYING`](./core/data/ipadic/COPYING)。**改変して** `core/data/ipadic/goi.tsv`
-  （読み・表記・品詞 ID、約三万二千語）を起こした。改変の中身: azooKey の辞書に無い語のうち、歴史的仮名遣ひの綴りが
-  字音の表かルビで決まる語だけを残し、固有名詞・交ぜ書き・送り仮名だけの違ひを除き、読みをひらがなへ直した
+  [`core/data/ipadic/COPYING`](./core/data/ipadic/COPYING)。**改変して** `core/data/ipadic/goi.tsv` と
+  `goi_kyu.tsv`（読み・表記・品詞 ID、合はせて約三万七千語）を起こした。改変の中身: azooKey の辞書に無い語のうち、歴史的仮名遣ひの綴りが
+  字音の表・ルビ・送り仮名の規則で決まる語だけを残し、固有名詞・交ぜ書き・送り仮名だけの違ひを除き、読みをひらがなへ直した
   （手順は [`scripts/import_ipadic.py`](./scripts/import_ipadic.py) と `core/examples/goi_shirabe.rs`）。
 
   <details><summary>IPADIC の許諾の全文</summary>

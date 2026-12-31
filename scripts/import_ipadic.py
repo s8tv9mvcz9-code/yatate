@@ -4,8 +4,9 @@ import_ipadic.py — IPADIC から、普段の言葉の辞書に無い語だけ�
 
     python3 -m pip download ipadic==1.0.0 --no-deps --no-binary :all: -d /tmp/ipadic
     python3 scripts/import_ipadic.py /tmp/ipadic/ipadic-1.0.0.tar.gz /tmp/moto.tsv
-    (cd core && cargo run --release --features kenkyu --example goi_shirabe /tmp/moto.tsv > /tmp/goi.tsv)
+    (cd core && cargo run --release --features kenkyu --example goi_shirabe /tmp/moto.tsv /tmp/kyu.tsv > /tmp/goi.tsv)
     (grep '^#' /tmp/goi.tsv; grep -v '^#' /tmp/goi.tsv | LC_ALL=C sort) > core/data/ipadic/goi.tsv
+    (head -3 core/data/ipadic/goi_kyu.tsv; LC_ALL=C sort -u /tmp/kyu.tsv | grep .) > /tmp/k && mv /tmp/k core/data/ipadic/goi_kyu.tsv
 
 azooKey の既定辞書は稀な語を切つて取り込んだので（`scripts/import_azookey_dict.py` の `--min-value`）、平仄・等閑・神嘗祭・
 熟柿・綯ふ・近来 が候補にも出なかつた。IPADIC（奈良先端科学技術大学院大学・配布と改変は自由）は同じ品詞 ID の体系なので、
