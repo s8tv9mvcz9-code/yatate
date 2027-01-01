@@ -79,7 +79,7 @@ export async function yomiOdt(b) {
         case "text:note": if (!uchi) { const t = [...subete(ko(y, "text:note-body") || { c: [] }, "text:p", "text:h")].map((v) => { const q = bun(v, true); return kakuDan(K.dan(q.m, q.s)); }).filter(Boolean).join("　").trim(); if (t) fushi({ t: "chuu", y: t }); } break;
         case "draw:frame": waku(y, fushi); break;
         case "text:span": {
-          const na = tadoru("text", k, (n) => (/^Y(Mei|Tex|Tcy|Okuri|Kaeri|Tate|Hidari-\d+|San-[a-z0-9]+|Ka_\w+_\w+)$/.test(n) ? n : undefined));
+          const na = tadoru("text", k, (n) => (/^Y(Mei|Tex|Tcy|Okuri|Kaeri|Tate|Hidari-\d+|San-[a-z0-9]+|Ka-\w+-\w+)$/.test(n) ? n : undefined));
           if (na === "YMei") { for (const v of subete(y, "text:bookmark", "text:bookmark-start")) shiori(v); const m = /（([^]*)）　$/.exec(ji(y)); if (m && !o.m) o.y = m[1]; break; }
           if (na === "YTex") { fushi({ t: "shiki", x: ji(y) }); break; }
           if (na && na.startsWith("YSan-")) { fushi({ t: "sanshou", k: idOf("yatate-" + na.slice(5)) }); break; }
@@ -90,7 +90,7 @@ export async function yomiOdt(b) {
           if (o.m.length === a) break;
           if (na === "YTcy") o.s.push({ t: "tcy", s: a, e: o.m.length });
           // 書記の出した檔なら型の名に種類が在る。他の道具の物は、形の近い物に
-          const ka = /^YKa_(\w+)_(\w+)$/.exec(na || ""), em = (kakaru(k, "style:text-emphasize") || "none").split(" ")[0], ul = kakaru(k, "style:text-underline-style") || "none";
+          const ka = /^YKa-(\w+)-(\w+)$/.exec(na || ""), em = (kakaru(k, "style:text-emphasize") || "none").split(" ")[0], ul = kakaru(k, "style:text-underline-style") || "none";
           const bo = ka ? (ka[1] === "0" ? null : ka[1] === "goma" ? "" : ka[1]) : em === "none" ? null : { disc: "maru", dot: "maru", circle: "shiromaru" }[em] || "";
           const sen = ka ? (ka[2] === "0" ? null : ka[2] === "ichi" ? "" : ka[2]) : ul === "none" ? null : kakaru(k, "style:text-underline-type") === "double" ? "nijuu" : { dotted: "sa", dash: "ha", "long-dash": "ha", wave: "nami" }[ul] || "";
           for (const [t, v] of [["boten", bo], ["bousen", sen]]) if (v !== null) { const mae = o.s.findLast((x) => x.t === t && x.e === a && (x.k || "") === v); if (mae) mae.e = o.m.length; else o.s.push({ t, s: a, e: o.m.length, ...(v ? { k: v } : {}) }); }

@@ -24,7 +24,7 @@ export const SHIKIRI = /\\h(?:dash)?line|\\begin\{array\}\s*(?:\[\w\]\s*)?\{[^{}
 /** 傍點と傍線の型 — 名に種類を書いておき、讀み戻す時は其れを見る。無い形の圈點は近い物に */
 const KENTEN = { maru: "disc", sankaku: "disc", janome: "disc", shiromaru: "circle", shirosankaku: "circle", nijuumaru: "circle" };
 const SEN = { "": 'style:text-underline-style="solid"', nijuu: 'style:text-underline-style="solid" style:text-underline-type="double"', sa: 'style:text-underline-style="dotted"', ha: 'style:text-underline-style="dash"', nami: 'style:text-underline-style="wave"' };
-const kazariKata = (na) => { const [, b, n] = na.split("_"); return (b === "0" ? "" : `style:text-emphasize="${KENTEN[b] || "accent"} above" `) + (n === "0" ? "" : SEN[n === "ichi" ? "" : n] + ' style:text-underline-width="auto" style:text-underline-color="font-color"'); };
+const kazariKata = (na) => { const [, b, n] = na.split("-"); return (b === "0" ? "" : `style:text-emphasize="${KENTEN[b] || "accent"} above" `) + (n === "0" ? "" : SEN[n === "ichi" ? "" : n] + ' style:text-underline-width="auto" style:text-underline-color="font-color"'); };
 const NAMAE = (i) => "yatate-" + i;
 
 /** 原稿 → .odt の中身（Uint8Array）。o.egaku は圖を SVG にする手（epub.js の egaku）。無ければ圖は TeX の字の儘 */
@@ -34,12 +34,12 @@ export function odt(g, o = {}) {
   const kata = new Map(), shikiObj = [], e = [], out = [], sougou = g.han.rubi === "sou";
   let en = 0, chuuN = 0, kd = 0, dantake = D > 1 ? jiO * g.han.jizume : H - 2 * yohaku;
   const kazariSan = new Set();
-  /** i の字の傍點と傍線の型の名。「YKa_傍點_傍線」、無い方は 0、一本線は ichi */
+  /** i の字の傍點と傍線の型の名。「YKa-傍點-傍線」、無い方は 0、一本線は ichi */
   const kazariNa = (d, i) => {
     const b = kazariAt(d, "boten", i), n = kazariAt(d, "bousen", i);
     if (b === null && n === null) return "";
     if (b === "" && n === null) return "YBoten";
-    const na = `YKa_${b === null ? "0" : b || "goma"}_${n === null ? "0" : n || "ichi"}`;
+    const na = `YKa-${b === null ? "0" : b || "goma"}-${n === null ? "0" : n || "ichi"}`;
     kazariSan.add(na);
     return na;
   };
