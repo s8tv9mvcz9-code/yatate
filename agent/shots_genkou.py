@@ -401,6 +401,32 @@ ZUHYOU = r"""(hiraku) => {
 }"""
 
 
+# 長い原稿の速さ — 十五萬字（本一冊の分）。載せる・字を打つ・點檢・下見の掛かる時
+HAYASA = r"""async () => {
+  const G = window.genkou, neru = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), o = {};
+  const gen = [];
+  for (let i = 0; i < 3000; i++) gen.push(i % 100 ? `　春は曙。「やうやう白くなりゆく山際｜少《すこ》し明りて」、紫だちたる雲の細く棚引きたる、${'一二三四五六七八九'[i % 9]}度見た。` : `第${i}の章［＃「第${i}の章」は大見出し］`);
+  const dan = gen.map((x) => G.yomuDan(x)), hakaru = async (na, f) => { const t = performance.now(); await f(); document.getElementById('kami').getBoundingClientRect(); o[na] = Math.round(performance.now() - t); await neru(); };
+  await hakaru('載せる', () => G.noseru({ dai: '長い原稿', saku: '', dan, han: G.g.han }, null, 0, true));
+  o.字 = dan.reduce((n, d) => n + d.m.length, 0);
+  for (const [na, p] of [['頭', 1], ['中', 1501], ['末', 2998]]) {
+    G.kami.erabu({ p, o: 5 }, { p, o: 5 }); await neru();
+    const ts = [];
+    for (let i = 0; i < 5; i++) { const t = performance.now(); document.execCommand('insertText', false, 'あ'); document.getElementById('kami').getBoundingClientRect(); await neru(); ts.push(performance.now() - t); }
+    o['打つ（' + na + '）'] = Math.round(ts.sort((a, b) => a - b)[2]);
+  }
+  await hakaru('章立て', () => document.querySelector('[data-hiku="shou"]').click());
+  await hakaru('推敲', async () => { document.querySelector('[data-hiku="suikou"]').click(); document.querySelector('[data-mite="yakumono"]').click(); });
+  await hakaru('正字正かな', () => document.querySelector('[data-mite="seikana"]').click());
+  document.querySelector('#hikidashi section:not([hidden]) .tojiru').click();
+  await hakaru('下見', () => G.shitami(true));
+  o.頁 = document.querySelectorAll('#suri .mai').length;
+  G.shitami(false);
+  await hakaru('殘す', () => G.nokosu());
+  return o;
+}"""
+
+
 NYUUKOU = r"""(hiraku) => {
   const G = window.genkou, o = [], su = document.getElementById('suri');
   if (!hiraku) { G.shitami(false); return o; }
@@ -1295,6 +1321,9 @@ def tamesu(page, base, kind, tag, out, bad):
         mai = len(re.findall(rb"/Type\s*/Page\b", pdf))
         must(hako == {(174, 236)} and mai == page.evaluate("() => document.querySelectorAll('#suri .mai').length"), f"入稿の PDF {hako} {mai}頁")
     page.evaluate(NYUUKOU, False)
+    if tag in ("chromium-tsukue-light", "webkit-iphone-tate-light"):
+        h = page.evaluate(HAYASA)
+        print(f"{tag} 長い原稿: " + "・".join(f"{k} {v}" for k, v in h.items()))
     page.evaluate("(s) => window.genkou.noseru(JSON.parse(s), null, 0, true)", hikae)
     if kind == "chromium":   # 本物の PDF にして、頁の數と紙の寸法を照らす
         page.emulate_media(color_scheme="light")
