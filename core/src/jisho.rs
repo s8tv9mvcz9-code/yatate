@@ -224,6 +224,11 @@ pub fn lookup(yomi: &str) -> Vec<Word> {
             }
         }
     }
+    // 現代の綴りの意志の形は、漢字を外して假名のまま立てる（泳ご → およご）
+    for v in [&mut out, &mut extra] {
+        v.iter_mut().for_each(|w| ishi_kana(w, yomi));
+        v.retain(|w| !ishi_imayou(w));
+    }
     for w in extra {
         if !out.iter().any(|e| {
             e.surface == w.surface && e.pos == w.pos && e.lcid == w.lcid && e.rcid == w.rcid
@@ -377,13 +382,70 @@ fn lookup_merged(yomi: &str, ichihon: bool) -> Vec<Word> {
 }
 
 /// 普段の言葉の辞書で、五段の「う」に續く未然形（讀も・話そ）の品詞 ID。
-const MIZEN_U: [u16; 14] = [
-    681, 697, 698, 724, 732, 739, 747, 755, 763, 778, 804, 820, 821, 822,
+const MIZEN_U: [u16; 16] = [
+    681, 697, 698, 724, 732, 739, 747, 755, 763, 778, 804, 820, 821, 822, 996, 998,
 ];
+/// 同じく、一段の命令形「ろ」（起きろ）。
+const MEIREI_RO: u16 = 623;
+/// 同じく、意志・推量の助動詞「う」。
+const JODOUSHI_U: u16 = 506;
 
 /// 「う」にしか續かない未然形（讀も・話そ・會お）か。現代假名遣の形で、舊い綴りの未然形（讀ま）は數へない。
 pub(crate) fn mizen_u(w: &Word) -> bool {
     MIZEN_U.contains(&w.lcid) && w.surface.ends_with(|c| "こごそとのぼもろお".contains(c))
+}
+
+/// 意志・推量の「う」の前の、現代の綴りの漢字の語（急ご｜う・良かろ｜う）か。歴史的仮名遣ひは 急が｜う・良から｜う なので、
+/// 漢字に届かせない（綴りの代案に いそがう を出す: [`tsuzuri_daian`]）。
+fn ishi_imayou(w: &Word) -> bool {
+    let kanji = w
+        .surface
+        .starts_with(|c| matches!(c, '\u{4E00}'..='\u{9FFF}'));
+    // 「う」まで一語の物（行こう。品詞 ID の後ろ側が助動詞の「う」）。食べよう・見よう は歴史的仮名遣ひでも同じ
+    let hitotsu = || {
+        w.rcid == JODOUSHI_U
+            && !w.surface.ends_with("よう")
+            && w.surface
+                .strip_suffix('う')
+                .is_some_and(|s| s.ends_with(|c| ISHI_O.contains(c)))
+    };
+    let karo = || ["かろ", "かろう"].iter().any(|k| w.surface.ends_with(k));
+    kanji && (mizen_u(w) || hitotsu() || karo())
+}
+
+/// 漢字を外した意志の形を假名で立てる時の重し（1/256 ビット）。
+const ISHI_KANA_YUZURI: i32 = 1500;
+
+/// 現代の綴りの意志の形から漢字を外し、打つたままの假名にする（泳ご → およご）。語の境は保たれ、
+/// 正しい綴り（およが｜う）は代案に出る。
+fn ishi_kana(w: &mut Word, yomi: &str) {
+    if ishi_imayou(w) && w.yomi == yomi {
+        w.surface = w.yomi;
+        w.cost += ISHI_KANA_YUZURI;
+    }
+}
+
+/// `yomi`（いそごう・よかろう）が、現代の綴りの意志・推量の形か。
+pub(crate) fn ishi_imayou_yomi(yomi: &str) -> bool {
+    yomi.strip_suffix('う')
+        .is_some_and(|m| !ishi_go(m).is_empty())
+}
+
+/// 現代の綴りの意志の形 `yomi`（いそご・かへろ）で辞書が知つてゐる語。漢字には届かせないので、代案を起こすのに使ふ。
+fn ishi_go(yomi: &str) -> Vec<Word> {
+    if !yomi.ends_with(|c| ISHI_O.contains(c)) {
+        return Vec::new();
+    }
+    let mut out = lookup_exact_raw(yomi);
+    kana_variants(yomi, true, &mut |_, modern| {
+        out.extend(
+            gendai::lookup(modern)
+                .into_iter()
+                .filter_map(|w| respell(w, yomi, modern, false)),
+        );
+    });
+    out.retain(ishi_imayou);
+    out
 }
 
 /// 普段の言葉の辞書で、現代の五段ワ行の終止形（歴史的にはハ行四段。品詞 ID 817）の語。
@@ -548,6 +610,15 @@ pub fn rekishi_ok(w: &Word, yomi: &str) -> bool {
         match jion::judge(&full, yomi) {
             jion::Judge::Fit => return true,
             jion::Judge::Misfit => return false,
+            // 字の境の促音を「つ」と打つた綴り（厄介 やつかい・復興 ふつこう）は、現代の綴りではない
+            jion::Judge::Unknown
+                if yomi.contains('つ')
+                    && jion::tsuzuri(&full, orig)
+                        .iter()
+                        .any(|h| sokuon_onaji(&narabi(h), yomi)) =>
+            {
+                return true
+            }
             // 字音の表に適ふ綴りが別に在り、それを畳むと打ち手の綴りになる（金剛: こむがう → こんごう）。
             // 尻の長音を落とした口語の形（ちょうちょ ← ちょうちょう ← てふてふ）も同じに見る
             jion::Judge::Unknown
@@ -1348,6 +1419,41 @@ pub fn tsuzuri_daian(yomi: &str) -> Vec<String> {
             }
         }
     });
+    // 意志・推量の「う」の前のオ段（いそごう・よかろう）は、ア段の綴り（いそがう・よからう）を出す
+    for (i, _) in yomi.match_indices('う') {
+        for w in ishi_go(&yomi[..i]) {
+            let Some(o) = yomi[..i].chars().last() else {
+                continue;
+            };
+            let a = match o {
+                // ワ行の未然形（會お）は、歴史的仮名遣ひではハ行（會は）
+                'お' => 'は',
+                _ => match ISHI_O.chars().position(|c| c == o) {
+                    Some(k) => ISHI_A.chars().nth(k).unwrap_or(o),
+                    None => continue,
+                },
+            };
+            let h = format!("{}{a}{}", &yomi[..i - o.len_utf8()], &yomi[i..]);
+            // 語幹も現代の綴り（かえろう）なら、もう一度綴りを起こす（かえらう → かへらう）
+            let atama = w.surface.chars().next();
+            let todoku = lookup(&h[..i])
+                .iter()
+                .any(|x| x.surface.chars().next() == atama);
+            let hs = if todoku {
+                vec![h]
+            } else {
+                tsuzuri_daian(&h[..i])
+                    .into_iter()
+                    .map(|k| format!("{k}{}", &h[i..]))
+                    .collect()
+            };
+            for h in hs {
+                if !found.iter().any(|(.., x)| *x == h) {
+                    found.push((w.cost, 0, h));
+                }
+            }
+        }
+    }
     // 一部だけが現代仮名遣ひの綴り（げんくわん）は、畳み切つた綴り（げんかん）で漢語を引き、打ち手がもう歴史的に
     // 書いた所（くわ）を残す綴りだけを出す（ぐゑんくわん。厳寒 げむかん は くわ が消えるので出さない）
     let marks = kana_shirushi(yomi);
@@ -1376,6 +1482,13 @@ pub fn tsuzuri_daian(yomi: &str) -> Vec<String> {
             }
         }
     }
+    // 直した綴りがまだ現代の意志の形（かへろう）なら出さない
+    found.retain(|(.., h)| {
+        let imayou = h
+            .match_indices('う')
+            .any(|(i, _)| !ishi_go(&h[..i]).is_empty());
+        !imayou || lookup(h).iter().any(|w| w.surface.chars().any(is_kanji))
+    });
     found.sort();
     found.into_iter().map(|(.., h)| h).collect()
 }
@@ -1784,20 +1897,36 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
         }
     }
     chouon_katakana(rest, &mut out);
+    for (end, w) in &mut out {
+        ishi_kana(w, &rest[..*end]);
+    }
     // 送り仮名を持たない漢字の語（拂 はら・出會 であ）の後に、現代仮名遣ひの活用語尾（う・い・わ・え・お）が続き、
     // 合はせた読み（はらう）が、その字の動詞（拂う）の現代仮名遣ひの読みとしてふさいだものなら、その語をここで
     // 切らない（ふさいだ 払う を「拂｜う」と組み立て直して出さない）
     out.retain(|(end, w)| {
+        // 命令の形（獲ろ）も「う」には続かない
+        if ishi_imayou(w) || MEIREI_RO == w.lcid && rest[*end..].starts_with('う') {
+            return false;
+        }
         let Some(c) = rest[*end..].chars().next() else {
             return true;
         };
-        if !"うい わえお".contains(c)
-            || c == ' '
-            || !w
-                .surface
+        let zen_kanji = || {
+            w.surface
                 .chars()
                 .all(|x| matches!(x, '\u{4E00}'..='\u{9FFF}'))
-        {
+        };
+        // 同じく、ふさいだ意志の形（讀もう）を「讀｜もう」「登｜ろう」と組み立て直して出さない
+        if ISHI_O.contains(c) && rest[*end + c.len_utf8()..].starts_with('う') {
+            if !zen_kanji() {
+                return true;
+            }
+            let want = crate::kyuji::to_kyuji(&format!("{}{c}", w.surface));
+            return !ishi_go(&rest[..*end + c.len_utf8()])
+                .iter()
+                .any(|v| crate::kyuji::to_kyuji(v.surface) == want);
+        }
+        if !"うい わえお".contains(c) || c == ' ' || !zen_kanji() {
             return true;
         }
         let y = &rest[..*end + c.len_utf8()];
@@ -1918,11 +2047,13 @@ fn narabiji_words(yomi: &str) -> Vec<Word> {
         .collect()
 }
 
+/// 推量・意志の「う」の前の、歴史的仮名遣ひのア段と、現代の綴りのオ段。同じ場所が組になる。
+const ISHI_A: &str = "かがさざただなはばぱまやらわ";
+const ISHI_O: &str = "こごそぞとどのほぼぽもよろお";
+
 /// 打ち手の綴り `hist` の尻がア段で、現代の綴り `modern` の尻が同じ行のオ段、すぐ後ろが「う」か
 /// （推量・意志の「う」に付く未然形: いか｜う ↔ いこ｜う）。尻の他は同じ綴りであること。
 fn ishi_mizen(hist: &str, modern: &str, before_u: bool) -> bool {
-    const A: &str = "かがさざただなはばぱまやらわ";
-    const O: &str = "こごそぞとどのほぼぽもよろお";
     if !before_u {
         return false;
     }
@@ -1934,9 +2065,9 @@ fn ishi_mizen(hist: &str, modern: &str, before_u: bool) -> bool {
         &modern[..modern.len() - m.len_utf8()],
     );
     // ハ行四段の未然形「は」は、現代の綴りでワ行の「お」（食は｜う ↔ 食お｜う）
-    let row =
-        A.chars().position(|c| c == h) == O.chars().position(|c| c == m) || (h, m) == ('は', 'お');
-    hs == ms && A.contains(h) && row
+    let row = ISHI_A.chars().position(|c| c == h) == ISHI_O.chars().position(|c| c == m)
+        || (h, m) == ('は', 'お');
+    hs == ms && ISHI_A.contains(h) && row
 }
 
 /// 文語の収穫辞書から、読みが `prefix` で**始まる**語をすべて `f` へ渡す（予測に使ふ）。
@@ -2884,6 +3015,14 @@ fn misspelt(surface: &str, hist: &str, modern: &str) -> bool {
     {
         return false;
     }
+    // 入聲を促音で打つただけの綴り（厄介 やつかい——ルビは やくかい）も誤りではない
+    if hist.contains('つ')
+        && readings
+            .iter()
+            .any(|r| sokuon_onaji(&narabi(r), &narabi(hist)))
+    {
+        return false;
+    }
     readings.iter().any(|r| {
         let mut same = *r == modern;
         if !same {
@@ -3080,24 +3219,45 @@ pub mod jion {
 
     const DATA: &str = include_str!("../data/jion.tsv");
 
+    /// 手で足した慣用音（擴 くわく・症 しやう）。規則で起こした字音と同じに扱ふ。
+    const KANYOU: &str = include_str!("../data/jion_kanyou.tsv");
+
+    type Hyou = HashMap<char, Vec<&'static str>>;
+
+    fn yomu(data: &'static str) -> Hyou {
+        let mut m = Hyou::new();
+        for l in data
+            .lines()
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        {
+            let mut cols = l.split('\t');
+            let (Some(k), Some(r)) = (cols.next(), cols.next()) else {
+                continue;
+            };
+            let mut cs = k.chars();
+            if let (Some(c), None) = (cs.next(), cs.next()) {
+                if !r.is_empty() {
+                    m.entry(c).or_default().push(r);
+                }
+            }
+        }
+        m
+    }
+
     /// 例外の表（規則で起こせない読み: 慣用音・和語の訓・国字）。
-    fn exceptions() -> &'static HashMap<char, Vec<&'static str>> {
-        static T: OnceLock<HashMap<char, Vec<&'static str>>> = OnceLock::new();
+    fn exceptions() -> &'static Hyou {
+        static T: OnceLock<Hyou> = OnceLock::new();
+        T.get_or_init(|| yomu(DATA))
+    }
+
+    /// 手で足した慣用音。新字の形で書いた行を、正字にも效かせる。
+    fn kanyou() -> &'static Hyou {
+        static T: OnceLock<Hyou> = OnceLock::new();
         T.get_or_init(|| {
-            let mut m: HashMap<char, Vec<&'static str>> = HashMap::new();
-            for l in DATA
-                .lines()
-                .filter(|l| !l.is_empty() && !l.starts_with('#'))
-            {
-                let mut cols = l.split('\t');
-                let (Some(k), Some(r)) = (cols.next(), cols.next()) else {
-                    continue;
-                };
-                let mut cs = k.chars();
-                if let (Some(c), None) = (cs.next(), cs.next()) {
-                    if !r.is_empty() {
-                        m.entry(c).or_default().push(r);
-                    }
+            let mut m = yomu(KANYOU);
+            for (c, v) in m.clone() {
+                if let Some(k) = crate::kyuji::to_kyuji(&c.to_string()).chars().next() {
+                    m.entry(k).or_insert(v);
                 }
             }
             m
@@ -3122,6 +3282,13 @@ pub mod jion {
             .into_iter()
             .map(String::into_boxed_str)
             .collect();
+        for r in kanyou().get(&c).into_iter().flatten() {
+            // 手で定めた綴りは規則にも勝つ（域 ゐき。資料の開合が いき に成つてゐる）
+            v.retain(|x| !gendai_no_tsuzuri(r, x));
+            if !v.iter().any(|x| &**x == *r) {
+                v.push((*r).into());
+            }
+        }
         let kisoku = v.len();
         for r in exceptions().get(&c).into_iter().flatten() {
             // ルビには、規則で起こした字音を現代の綴りで書いた物（京 きよう・場 じよう）が混じる。讀みと認めると、
@@ -4322,6 +4489,44 @@ mod tests {
     }
 
     /// ルビが現代の綴り（えん・ぼう）で振つてゐる一字の漢語も、規則に適ふ綴りで出て、現代の綴りでは出ない。
+    /// 字音の表に手で足した慣用音（`data/jion_kanyou.tsv`）: 正しい綴りで屆き、現代の綴りでは屆かない。
+    /// 字の境の促音は「つ」と打つても屆く。
+    #[test]
+    #[cfg(feature = "gendai")]
+    fn 足した慣用音と促音の綴り() {
+        let aru = |y: &str, s: &str| {
+            lookup(y)
+                .iter()
+                .any(|w| crate::kyuji::to_kyuji(w.surface) == crate::kyuji::to_kyuji(s))
+        };
+        for (y, s) in [
+            ("くわくだい", "拡大"),
+            ("けいけむ", "経験"),
+            ("かむせむ", "感染"),
+            ("かうくわ", "硬貨"),
+            ("ちゐき", "地域"),
+            ("さうぢ", "掃除"),
+            ("やつかい", "厄介"),
+            ("やくかい", "厄介"),
+            ("ふつこう", "復興"),
+            ("じやつかん", "若干"),
+            ("がつかう", "学校"),
+        ] {
+            assert!(aru(y, s), "{y} で {s} に屆かない");
+        }
+        for (y, s) in [
+            ("かくだい", "拡大"),
+            ("けいけん", "経験"),
+            ("じつけん", "実験"),
+            ("かんせん", "感染"),
+            ("こうくわ", "硬貨"),
+            ("ちいき", "地域"),
+            ("そうじ", "掃除"),
+        ] {
+            assert!(!aru(y, s), "{y} で {s} に屆く");
+        }
+    }
+
     #[test]
     fn 慣用の字音と片假名の後の字音() {
         let aru = |y: &str, v: &str| lookup(y).iter().any(|w| w.surface == v);

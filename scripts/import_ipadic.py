@@ -123,6 +123,9 @@ def main() -> None:
                 o = 1
             elif kata.startswith(("サ変・−ズル", "サ変・−スル")) or s.endswith(("ずる", "じる")):
                 o = max(len(re.search(r"[ぁ-ん]*$", s).group()), 1)
+            # 形容詞の「…かろ（う）」は現代の綴り（高からう が正しい）なので足さない
+            if str(cid) in ("25", "46") and y.endswith("かろ"):
+                continue
             out.add((y, s, cid, o))
 
     with open(sys.argv[2], "w", encoding="utf-8") as f:

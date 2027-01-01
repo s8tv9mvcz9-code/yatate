@@ -242,13 +242,22 @@ pub fn kumi(segs: &mut [Bunsetsu]) -> std::collections::HashSet<usize> {
 }
 
 /// 候補の頭の漢語が、普段の言葉の辭書に其の讀みで在るか。「鄕里—歸る」の組は きやうり の語の物で、
-/// 「くにへかへる」に當て讀みの 鄕里 を選ぶ證にはならない。一字の語（着く・聽く）は訓なので見ない。
+/// 「くにへかへる」に當て讀みの 鄕里 を選ぶ證にはならない。一字の語（着く・聽く）は訓なので見ないが、
+/// 字音で讀んだ一字（歸 き）に「た・て」が直に附いた形（歸た）は、訓の動詞（歸る）の組には當たらない。
 fn yomi_au(yomi: &str, surface: &str) -> bool {
     let k = kashira(surface);
-    if k.chars().count() < 2 || !gendai::enabled() {
+    let ato: String = surface.chars().skip_while(|&c| is_kanji(c)).collect();
+    if k.chars().count() < 2 {
+        return !(ato.starts_with(['た', 'て'])
+            && yomi.strip_suffix(ato.as_str()).is_some_and(|y| {
+                k.chars()
+                    .next()
+                    .is_some_and(|c| crate::kouin::jion(c).iter().any(|r| r == y))
+            }));
+    }
+    if !gendai::enabled() {
         return true;
     }
-    let ato: String = surface.chars().skip_while(|&c| is_kanji(c)).collect();
     let Some(y) = yomi.strip_suffix(ato.as_str()) else {
         return true;
     };
