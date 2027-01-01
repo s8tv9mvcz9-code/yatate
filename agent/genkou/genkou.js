@@ -44,7 +44,7 @@ const NA = {
   rubi: { nashi: "無し", eranda: "付けた語だけ", sou: "總ルビ" },
   yoshi: Object.fromEntries(Object.entries(YOSHI).map(([k, y]) => [k, y.na])), hashira: { dai: "題", nashi: "無し" },
   chou: { aru: "付ける", nashi: "無し" }, tobira: { nashi: "無し", aru: "付ける" },
-  taisai: { hira: "洋綴ぢ", wasou: "和裝（袋綴ぢ）" }, kyoukaku: { sohen: "雙邊", tanpen: "單邊", nashi: "無し" }, shiki: { wa: "和の記法", kaeri: "返り點" }, gyobi: { sou: "雙魚尾", tan: "單魚尾", nashi: "無し" },
+  taisai: { hira: "洋綴ぢ", wasou: "和裝（袋綴ぢ）" }, kyoukaku: { sohen: "雙邊", tanpen: "單邊", nashi: "無し" }, shiki: { wa: "和の記法", kaeri: "返り點" }, gyobi: { sou: "雙魚尾", tan: "單魚尾", nashi: "無し" }, hyoushi: { nashi: "無し", tomogami: "共紙", kuri: "栗皮", ni: "丹" },
   midashi: { nashi: "無し", ban: "章・節・項" }, mokuji: { nashi: "無し", aru: "付ける" },
 };
 const SUU = { dangumi: [1, 2, 3], jizume: [14, 17, 20, 23, 25, 30, 40], gyou: [7, 8, 9, 10, 11, 12, 14, 16, 18, 20], ji: [16, 18, 20, 22, 26, 32] };
@@ -542,7 +542,7 @@ function hanmen() {
   document.body.dataset.kei = h.kei;
   document.body.dataset.keiro = h.keiro;
   document.body.dataset.kyoukaku = h.kyoukaku;
-  for (const na of ["kyoukaku", "gyobi"]) document.querySelector(`[data-han="${na}"]`).hidden = h.taisai !== "wasou";
+  for (const na of ["kyoukaku", "gyobi", "hyoushi"]) document.querySelector(`[data-han="${na}"]`).hidden = h.taisai !== "wasou";
   kami.mikata(h.rubi);
   kami.shikiMuki(h.shiki, h.jizume, h.midashi, h.dangumi, danJizume());
   if (dete === "shiki") shikiHiku();
@@ -571,7 +571,7 @@ function kumiageru() {
   kami.shikiMuki(g.han.shiki, g.han.jizume, g.han.midashi, g.han.dangumi, danJizume());
   const n = kumu($("suri"), $("kami").children, g, kansuu, (y, jizume) => danKaku(A.chuuBun(y), { rubi: g.han.rubi, hou: g.han.shiki, nagasa: jizume - 1, na: kami.banme.na }));
   $("suru-note").textContent = g.han.taisai === "wasou"
-    ? kansuu(n) + "丁。" + YOSHI[g.han.yoshi].ori + "の紙に片面で刷り、字を外にして版心で二つに折り、折り目でない方を綴ぢる"
+    ? kansuu(n) + "丁。" + YOSHI[g.han.yoshi].ori + "の紙に片面で刷り、字を外にして版心で二つに折り、折り目でない方を綴ぢる" + (g.han.hyoushi === "nashi" ? "" : "。初めと終りの一枚づつは表紙（題簽の在る方が表）")
     : kansuu(n) + "頁（紙の表と裏に刷れば" + kansuu(Math.ceil(n / 2)) + "枚）";
   chijimeru();
   return n;

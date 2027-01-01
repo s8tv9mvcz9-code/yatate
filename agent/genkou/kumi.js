@@ -28,6 +28,9 @@ export const OKURI = 2.1;         // 行の送り（字の何倍か）。紙と�
 const WAKU = 2;                   // 匡郭の太さと隙間（mm、片側）
 const DANKAN = 2;                 // 段と段の間（字の何倍か）
 const BURASAGE = 0.62;            // 行末の外へぶら下げた句讀點の分
+// 和裝の、字の送りの限り（行の送りの幾つ分か）。版本の匡郭の内法から: 十行二十字 18.6×12.1 糎で 0.77、十一行二十一字 21.8×15.5 糎で 0.74
+// （勉誠社『書誌学』の記述例）。此れより空けると、縱に讀む目が隣の行へ移る
+const JIOKURI = 0.75;
 
 /** 刷る字の大きさと行の送り（px）。字詰と行數が餘白の内に收まる一番大きい字 */
 export function sunpou(han) {
@@ -41,8 +44,10 @@ export function sunpou(han) {
   const D = han.dangumi || 1;
   const ji = Math.min((takasa - 6 * D) / (D * (han.jizume + BURASAGE) + (D - 1) * DANKAN), haba / (han.gyou * OKURI));
   // 行の送りは割り切れる幅にして、界線と字の列がずれないやうにする
-  const okuri = Math.floor(ji * OKURI * 8) / 8;
-  return { ...y, w: wasou ? y.w * 2 : y.w, hanshin, ji: Math.floor((okuri / OKURI) * 64) / 64, okuri };
+  const okuri = Math.floor(ji * OKURI * 8) / 8, j = Math.floor((okuri / OKURI) * 64) / 64;
+  // 和裝は、餘つた丈を字の間へ配つて、匡郭を縱に延ばす
+  const jikan = wasou ? Math.max(0, Math.floor((Math.min(okuri * JIOKURI, (takasa - (6 + BURASAGE * j) * D - (D - 1) * DANKAN * j) / (D * han.jizume)) - j) * 64) / 64) : 0;
+  return { ...y, w: wasou ? y.w * 2 : y.w, hanshin, ji: j, okuri, jikan };
 }
 
 /**
@@ -50,11 +55,11 @@ export function sunpou(han) {
  * 版面の儘の段の數なら、字詰も其の儘。
  */
 export function danKata(han, D) {
-  const { ji } = sunpou(han), D0 = han.dangumi || 1, hashi = 6 + BURASAGE * ji;
+  const { ji, jikan } = sunpou(han), p = ji + jikan, D0 = han.dangumi || 1, hashi = 6 + BURASAGE * ji;
   if (D === D0) return { jizume: han.jizume, kan: DANKAN * ji };
-  const T = D0 * (hashi + han.jizume * ji) + (D0 - 1) * DANKAN * ji;
-  const jizume = Math.max(4, Math.floor(((T - (D - 1) * DANKAN * ji) / D - hashi) / ji + 1e-6));
-  const nokori = T - D * (hashi + jizume * ji);
+  const T = D0 * (hashi + han.jizume * p) + (D0 - 1) * DANKAN * ji;
+  const jizume = Math.max(4, Math.floor(((T - (D - 1) * DANKAN * ji) / D - hashi) / p + 1e-6));
+  const nokori = T - D * (hashi + jizume * p);
   return { jizume, kan: D > 1 ? nokori / (D - 1) : 0, amari: D > 1 ? 0 : nokori };
 }
 
@@ -157,6 +162,37 @@ function fushi(p) {
 }
 const tokoro = (fs, i) => { let k = fs.length - 1; while (k > 0 && fs[k].s > i) k--; return [fs[k].n, i - fs[k].s]; };
 
+/**
+ * 字の間を空けた時（和裝）の直し。字の後の空き（送り假名や返り點の分）は、空けた間で足りる分だけ減らし、ふりがなの場所も量り直す。
+ * くの字點と、續けて引く棒や點は離さず、二字分の場所の眞中に置く。續く歐字・數字の間も空けない。
+ */
+function hirogeru(su, { ji, jikan }) {
+  if (!jikan) return;
+  const k = jikan / ji, yomu = (e, na, v = 0) => parseFloat(e.style.getPropertyValue(na)) || v, kaku = (e, na, v) => e.style.setProperty(na, String(+v.toFixed(3)));
+  const heru = (x) => Math.max(0, x - k);
+  for (const e of su.querySelectorAll(".rb")) {
+    const akis = [...e.querySelectorAll(".kt, .sj, .wh")].map((x) => yomu(x, "--aki")), ato = yomu(e, "--ato"), naka = yomu(e, "--naka", 1);
+    const uchi = akis.reduce((a, b) => a + b, 0) - ato, n = Math.max(1, Math.round(naka - uchi));
+    kaku(e, "--naka", n + (n - 1) * k + akis.reduce((a, b) => a + heru(b), 0) - heru(ato));
+    kaku(e, "--ato", heru(ato) + k);
+    kaku(e, "--nobi", Math.max(0, yomu(e, "--nobi") - (n * k) / 2));
+  }
+  for (const e of su.querySelectorAll(".kt, .sj, .wh")) if (yomu(e, "--aki")) kaku(e, "--aki", heru(yomu(e, "--aki")));
+  const w = document.createTreeWalker(su, NodeFilter.SHOW_TEXT, (n) => (n.parentElement.closest("svg, .tcy, .wh") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)), fs = [];
+  for (let n; (n = w.nextNode());) fs.push(n);
+  for (const f of fs) {
+    for (const m of [...f.data.matchAll(/[―—─…‥]{2,}|[!-~][ -~]*[!-~]|[〳〴](?=〵|$)|〵/g)].reverse()) {
+      const r = document.createRange(), e = document.createElement("span"), c = m[0], n = c.length;
+      r.setStart(f, m.index); r.setEnd(f, m.index + n);
+      e.className = "renji";
+      const [mae, ato] = /[〳〴]/.test(c) ? [0.5, 0] : c === "〵" ? [0, 1.5] : /[!-~]/.test(c) ? [0, 1] : [(n - 1) / 2, (n + 1) / 2];
+      if (mae) e.style.marginInlineStart = mae * jikan + "px";
+      if (ato) e.style.marginInlineEnd = ato * jikan + "px";
+      r.surroundContents(e);
+    }
+  }
+}
+
 /** 段を、別の行へ送つた式の前後で分ける。分けた片の竝びを返す */
 function wakeru(p) {
   const out = [p];
@@ -222,7 +258,7 @@ function kei(han, s) {
   if (han.kei === "nashi") return k;
   const sen = (na, muki, at) => { const e = document.createElement("i"); e.className = na; e.style[muki] = at.toFixed(3) + "px"; k.append(e); };
   for (let i = 1; i < han.gyou; i++) sen("tate", "right", i * s.okuri - s.ji * 0.05);
-  if (han.kei === "masu") for (let i = 1; i < han.jizume; i++) sen("yoko", "top", 6 + i * s.ji);
+  if (han.kei === "masu") for (let i = 1; i < han.jizume; i++) sen("yoko", "top", 6 + i * (s.ji + s.jikan));
   return k;
 }
 
@@ -246,7 +282,7 @@ const menRetsu = (wari, irete, g, s) => wari.map((men) => {
       h.append(...irete(xs));
       if (k.gyou !== g.han.gyou) h.style.setProperty("--gyou", String(k.gyou));
       if (jizume !== g.han.jizume) h.style.setProperty("--jizume", String(jizume));
-      if (amari) h.style.paddingInlineEnd = `calc(var(--ji) * ${BURASAGE} + ${amari.toFixed(2)}px)`;      // 隣の組と、地の線を揃へる
+      if (amari) h.style.paddingInlineEnd = `calc(var(--ji) * ${BURASAGE} - var(--jikan) / 2 + ${amari.toFixed(2)}px)`;      // 隣の組と、地の線を揃へる
       if (!shiro) h.append(kei({ ...g.han, gyou: k.gyou, jizume }, s));
       return h;
     });
@@ -272,6 +308,33 @@ function icchou(g, omote, ura, chou, kansuu) {
 }
 
 /**
+ * 和裝の表紙。本文と同じく紙一枚の片面に刷つて二つに折る。初めの一枚は右が表表紙で、折れば左が其の裏の見返しになる。
+ * 終りの一枚は左が裏表紙で、右が後ろの見返し。題簽は表紙の左の肩に、丈は表紙の三分の二（JAANUS「daisen」）。
+ */
+const IRO = { tomogami: "", kuri: "#6a4028", ni: "#e2603a" };
+function hyoushi(g, s) {
+  const SVG = "http://www.w3.org/2000/svg", nuru = (iro) => {      // 背景は刷る窓の設定で落ちるので、塗りは SVG で
+    const v = document.createElementNS(SVG, "svg"), r = document.createElementNS(SVG, "rect");
+    v.setAttribute("class", "nuri"); r.setAttribute("width", "100%"); r.setAttribute("height", "100%"); r.setAttribute("fill", iro);
+    v.append(r);
+    return v;
+  };
+  return ["omote", "ura"].map((na) => {
+    const men = el("men wasou"), h = el("hyoushi " + na), mai = el("mai");
+    if (IRO[g.han.hyoushi]) h.append(nuru(IRO[g.han.hyoushi]));
+    if (na === "omote") {
+      const dai = g.dai || "無題", n = [...dai].length, haba = (s.w / 2) * 0.17, take = s.h * 2 / 3, x = el("daisen"), b = el("waku");
+      // 一行に收まる大きさに。小さくなり過ぎる長い題は二行にする
+      const ichi = (take * 0.86) / (n * 1.1), ookisa = Math.min(haba * 0.56, ichi < haba * 0.3 ? Math.min(haba * 0.3, ((take * 0.86) / (Math.ceil(n / 2) + 1)) / 1.1) : ichi);
+      x.style.cssText = `inline-size: ${take.toFixed(2)}mm; block-size: ${haba.toFixed(2)}mm; font-size: ${ookisa.toFixed(2)}mm`;
+      b.append(el("gedai", dai)); x.append(nuru("#fff"), b); h.append(x);
+    }
+    men.append(h); mai.append(men);
+    return mai;
+  });
+}
+
+/**
  * 目次の頁。本文の頁割りが決まつてから、見出しを拾つて其の丁付を書く。本文が表から始まるやうに、頁の數は偶にする。
  * 目次の長さで本文の丁付が動くので、先に行を數へて頁の數を決め、丁付は後から書く。書いて折り返しが變はらないやうに、
  * 丁付の欄は有り得る一番長い數の幅に固めて置く。
@@ -293,7 +356,7 @@ function mokuji(su, mais, g, s, kansuu) {
   if (!kou.length) return [];
   let haba = 2;
   for (let n = mais.length + kou.length + 8; n; n--) haba = Math.max(haba, kansuu(wasou ? (n >> 1) + 1 : n).length + (wasou ? 1 : 0));
-  for (const { ban } of kou) ban.style.inlineSize = haba + "em";
+  for (const { ban } of kou) ban.style.inlineSize = `calc(${haba} * (1em + var(--jikan)))`;
   const dai = document.createElement("p"); dai.className = "d midashi m1"; dai.textContent = "目次";
   nagare.prepend(dai);
   su.replaceChildren(nagare);
@@ -330,6 +393,7 @@ function sakuin(su, mais, g, s, kansuu, mae) {
   const nagare = el("han nagare");
   nagare.append(danEl("midashi m1", "索引"));
   for (const r of sakuinRetsu(xs)) nagare.append(danEl("sakuingyou", r.gyou), ...r.go.map((x) => danEl("sakuingo", x.g + "　" + x.basho.join("・"))));
+  hirogeru(nagare, s);
   su.replaceChildren(nagare);
   const ps = [...nagare.children];
   const wari = kumiwari(ps.map((p, i) => ({ n: Math.max(1, Math.round(p.getBoundingClientRect().width / s.okuri)), h: !i || p.classList.contains("sakuingyou"), w: true, D })), g.han.gyou);
@@ -344,6 +408,7 @@ export function kumu(su, moto, g, kansuu, chuuKaku) {
   const s = sunpou(g.han), { gyou, jizume } = g.han, D = g.han.dangumi || 1;
   su.style.setProperty("--ji", s.ji + "px");
   su.style.setProperty("--okuri", s.okuri + "px");
+  su.style.setProperty("--jikan", s.jikan + "px");
   su.style.setProperty("--jizume", String(jizume));
   su.style.setProperty("--gyou", String(gyou));
   su.style.setProperty("--zu-saidai", String(gyou));     // 圖式は一頁より大きくしない（縮めて收める）
@@ -366,6 +431,7 @@ export function kumu(su, moto, g, kansuu, chuuKaku) {
   }
   for (const { p, d } of moto2) if ((d.f ? 1 : d.D) !== D) p.style.setProperty("--jizume", String(kata[d.f ? 1 : d.D].jizume)); else p.style.removeProperty("--jizume");
   const dans = moto2.flatMap(({ p, d }) => { return wakeru(p).map((q, k) => (k ? { ...d, h: false, k: false } : d)); });
+  hirogeru(nagare, s);
   su.replaceChildren(nagare);
   const ps = [...nagare.children];
   ps.forEach((p, i) => p.classList.toggle("uku", !!dans[i].f));
@@ -409,7 +475,7 @@ export function kumu(su, moto, g, kansuu, chuuKaku) {
   const mais = menRetsu(wari, (xs) => xs.map((x) => hen[x.p].shift()), g, s);
   if (g.han.mokuji === "aru") mais.unshift(...mokuji(su, mais, g, s, kansuu));
   mais.push(...sakuin(su, mais, g, s, kansuu, g.han.tobira === "aru" && !wasou ? 2 : 0));
-  let tobira = null;
+  let tobira = null, kazu = mais.length;
   if (g.han.tobira === "aru") {
     tobira = el("tobira");
     tobira.append(el("dai", g.dai || "無題"));
@@ -424,8 +490,9 @@ export function kumu(su, moto, g, kansuu, chuuKaku) {
       const ura = mais[i + 1] || menRetsu([[]], (x) => x, g, s)[0];
       chou.push(tsutsumu(icchou(g, mais[i], ura, i / 2 + 1, kansuu)));
     }
-    mais.splice(0, mais.length, ...chou);   // 返す數は丁の數
-    su.replaceChildren(...chou);
+    kazu = chou.length;                     // 返す數は丁の數。表紙は數へない
+    const [omote, ura] = g.han.hyoushi === "nashi" ? [] : hyoushi(g, s);
+    su.replaceChildren(...(omote ? [omote, ...chou, ura] : chou));
   } else su.replaceChildren(...mais.map((h, i) => {
     const m = el("mai " + (i % 2 ? "ura" : "omote")), men = el("men");
     men.append(h);
@@ -442,5 +509,5 @@ export function kumu(su, moto, g, kansuu, chuuKaku) {
   let st = document.getElementById("yoshi-sunpou");
   if (!st) { st = document.createElement("style"); st.id = "yoshi-sunpou"; document.head.append(st); }
   st.textContent = `@page { size: ${s.w}mm ${s.h}mm; margin: 0; }`;
-  return mais.length;
+  return wasou ? kazu : mais.length;
 }

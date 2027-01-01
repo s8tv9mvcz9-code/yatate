@@ -663,6 +663,37 @@ SASHIE = r"""async () => {
   return o;
 }"""
 
+# 和裝 — 字の間を空けて匡郭が紙の丈まで延び、字は等しい送りで竝び、くの字點と棒は離れない。表紙は初めと終りに一枚づつ、題簽は左の肩に
+WASOU = r"""([han, dai]) => {
+  const G = window.genkou, o = [], su = document.getElementById('suri'), moto = G.g.dai;
+  Object.assign(G.g.han, { taisai: 'wasou', yoshi: 'a5', jizume: 20, gyou: 10, tobira: 'nashi', ...han }); G.g.dai = dai; document.body.dataset.kei = G.g.han.kei;
+  G.shitami(true); G.g.dai = moto;
+  const ya = (na) => parseFloat(su.style.getPropertyValue(na)), R = (e) => e.getBoundingClientRect(), men = [...su.querySelectorAll('.men')], s = R(men[0]).width / men[0].offsetWidth;
+  const ji = ya('--ji') * s, p = ji + ya('--jikan') * s, okuri = ya('--okuri') * s, kyou = su.querySelector('.kyou'), w = R(kyou.closest('.men'));
+  if (R(kyou).height < w.height * .76) o.push('匡郭が延びない ' + (R(kyou).height / w.height).toFixed(2));
+  if (p > okuri * .76 || p < ji * 1.2) o.push('字の送り ' + (p / okuri).toFixed(2));
+  // 印の無い段で、字の場所を量る
+  const d = [...su.querySelectorAll('.han > p')].find((e) => !e.querySelector('.rb, .kt, .wh, .renji') && e.textContent.length > 30), t = d.firstChild, r = document.createRange(), h = R(d.closest('.han'));
+  const at = (n, i) => { r.setStart(n, i); r.setEnd(n, i + 1); return R(r); };
+  const atama = h.top + (6 + ya('--jikan') / 2) * s;
+  for (let i = 1; i < 12; i++) if (Math.abs(at(t, i).top - atama - (i + (parseFloat(getComputedStyle(d).getPropertyValue('--jisage')) || 0)) * p) > 1) { o.push(`${i + 1}字目の場所 ${((at(t, i).top - atama) / p).toFixed(2)}`); break; }
+  const ku = [...su.querySelectorAll('.renji')], a = ku.find((e) => /[〳〴]/.test(e.textContent)), b = ku.find((e) => e.textContent === '〵');
+  if (!a || !b || Math.abs(R(b).top - R(a).bottom) > 1.5) o.push('くの字點が離れる ' + (a && b && (R(b).top - R(a).bottom).toFixed(1)));
+  for (const x of ['――', 'Hilbert']) { const e = ku.find((e) => e.textContent === x); if (!e || getComputedStyle(e).letterSpacing !== '0px' && getComputedStyle(e).letterSpacing !== 'normal') o.push(x + ' の間が空く'); }
+  // 表紙
+  const hs = [...su.querySelectorAll('.hyoushi')], x = su.querySelector('.daisen');
+  if (hs.length !== 2 || !men[0].contains(hs[0]) || !men.at(-1).contains(hs[1]) || !x) return [...o, '表紙 ' + hs.length];
+  const [m0, m1, u, v, z] = [men[0], men.at(-1), hs[0], hs[1], x].map(R);
+  if (Math.abs(u.left - (m0.left + m0.right) / 2) > 1 || Math.abs(u.right - m0.right) > 1 || Math.abs(v.left - m1.left) > 1 || Math.abs(v.right - (m1.left + m1.right) / 2) > 1) o.push('表紙の場所');
+  if (Math.abs(z.height / u.height - 2 / 3) > .01 || z.left < u.left || z.left - u.left > u.width * .08 || z.top - u.top > u.height * .06) o.push('題簽の場所');
+  const g = x.querySelector('.gedai'), gr = document.createRange(); gr.selectNodeContents(g);
+  const c = R(gr), y = R(g);
+  if (x.textContent !== dai || c.top < y.top - 1 || c.bottom > y.bottom + 1 || c.left < y.left - 1 || c.right > y.right + 1) o.push(`外題が題簽に收まらない ${dai.length}字`);
+  if (!document.getElementById('suru-note').textContent.includes('表紙')) o.push('表紙の刷り方の知らせ');
+  return o;
+}"""
+
+
 def toru(page, michi):
     page.screenshot(path=str(michi))
     # 成果物を取りに行けない所からも見られるやう、名の合ふ繪は小さくして記錄（log）にも出す
@@ -1040,6 +1071,26 @@ def tamesu(page, base, kind, tag, out, bad):
                 (out / f"{tag}-g7.pdf").write_bytes(pdf)
                 must(len(re.findall(rb"/Type\s*/Page\b", pdf)) == kazu, f"和裝の PDF の頁數（下見は {kazu}丁）")
                 page.emulate_media(color_scheme="dark" if tag.endswith("dark") else "light")
+    # 和裝の字の間と表紙。印の多い文で、ふりがな・訓點が字に付いて行くかも繪で見る
+    page.evaluate(NOSERU, [*KANBUN, "いよ〳〵春に成り、山々の雪も解けて――川の水も増した。Hilbert空間の話は、又の日に……。", "行く川の流れは絶えずして、しかも、もとの水にあらず。淀みに浮ぶうたかたは、かつ消え、かつ結びて、久しく留まりたる例なし。", WABUN[2] * 6, WABUN[4], KANBUN[0] * 4])
+    for na, han, dai in (("masu", {"kei": "masu", "hyoushi": "ni"}, "枕草子"), ("gyou", {"kei": "gyou", "hyoushi": "kuri"}, "高等數學の初步より位相空間の入口に至るまでの覺え書き、附たり圖式の讀み方と索引"), ("nashi", {"kei": "gyou", "hyoushi": "tomogami", "kyoukaku": "tanpen"}, "論語抄")):
+        bad += [f"{tag} 和裝の{na}: {b}" for b in page.evaluate(WASOU, [han, dai])]
+        m = page.evaluate(SURI)
+        bad += [f"{tag} 和裝の{na}: {b}" for b in m["bad"]]
+        page.wait_for_timeout(150)
+        toru(page, out / f"{tag}-g18-{na}.png")
+        page.evaluate("() => { const s = document.getElementById('suri'); s.scrollLeft = -s.querySelector('.mai').getBoundingClientRect().width - 18; }")
+        page.wait_for_timeout(80)
+        toru(page, out / f"{tag}-g18-{na}2.png")
+        if kind == "chromium":
+            page.emulate_media(color_scheme="light")
+            pdf = page.pdf(prefer_css_page_size=True, print_background=False)      # 表紙の色と題簽の白も、背景を刷らない設定で出る
+            (out / f"{tag}-g18-{na}.pdf").write_bytes(pdf)
+            pdflog(out / f"{tag}-g18-{na}.pdf", pdf)
+            must(len(re.findall(rb"/Type\s*/Page\b", pdf)) == m["mai"], f"表紙の在る PDF の頁數（下見は {m['mai']}枚）")
+            page.emulate_media(color_scheme="dark" if tag.endswith("dark") else "light")
+    page.evaluate("() => { Object.assign(window.genkou.g.han, { hyoushi: 'nashi', kyoukaku: 'sohen', kei: 'gyou', taisai: 'hira' }); document.body.dataset.kei = 'gyou'; window.genkou.shitami(false); }")
+    page.evaluate(NOSERU, NAGAI)
     # 段組 — 二段・三段。和裝でも、式と圖式の在る原稿でも、字が落ちず順の儘に流れる
     def dangumi(na, kumi):
         for D, yoshi, ji, gyou, taisai, kei in kumi:

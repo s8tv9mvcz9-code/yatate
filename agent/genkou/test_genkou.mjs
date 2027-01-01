@@ -161,6 +161,7 @@ assert.equal(K.kiyomeru(null).dan.length, 1);
     const o = K.okikaheru(y, { p: 1, o: 0 }, { p: 1, o: 0 }, "\n").dan;
     assert.deepEqual([o[1].dk, o[2].dk], [2, undefined], "頭で改めても、段の數の替はる所は動かない");
   }
+  assert.deepEqual([K.kiyomeru({}), K.kiyomeru({ han: { hyoushi: "ni" } }), K.kiyomeru({ han: { hyoushi: "kin" } })].map((x) => x.han.hyoushi), ["nashi", "ni", "nashi"]);
   assert.deepEqual([K.kiyomeru({ han: { dangumi: "2" } }), K.kiyomeru({ han: { dangumi: 9 } }), K.kiyomeru({})].map((x) => x.han.dangumi), [2, 3, 1]);
   for (const yoshi of Object.keys(YOSHI)) for (const [jizume, gyou] of [[20, 10], [40, 18], [5, 3], [60, 30]]) {
     const s = sunpou({ yoshi, jizume, gyou }), mm = 96 / 25.4;
@@ -168,6 +169,9 @@ assert.equal(K.kiyomeru(null).dan.length, 1);
     // 和裝 — 折り目には版心の半分、喉には綴ぢ代を殘す。紙は倍の幅
     const o = sunpou({ yoshi, jizume, gyou, taisai: "wasou" });
     assert.ok((2 * o.okuri * gyou) / mm + o.hanshin <= o.w - 2 * o.soba && (o.ji * (jizume + 0.62) + 6) / mm <= o.h - o.ten - o.chi, `和裝 ${yoshi} ${jizume}×${gyou}`);
+    // 字の間は、餘つた丈か、行の送りの四分の三まで。洋綴ぢでは空けない
+    const take = (k) => (k * jizume + 0.62 * o.ji + 6) / mm, arau = o.h - o.ten - o.chi - 4, p = o.ji + o.jikan;
+    assert.ok(s.jikan === 0 && o.jikan >= 0 && (!o.jikan || (take(p) <= arau + 0.01 && p <= o.okuri * 0.75 + 1e-9)) && (take(p) > arau - 0.5 || p > o.okuri * 0.75 - 0.05), `和裝の字の間 ${yoshi} ${jizume}×${gyou} ${o.jikan}`);
   }
   assert.deepEqual([sunpou({ yoshi: "b5", jizume: 20, gyou: 10, taisai: "wasou" }).w, sunpou({ yoshi: "a4yoko", jizume: 20, gyou: 10, taisai: "wasou" }).w], [364, 296]);
 }
