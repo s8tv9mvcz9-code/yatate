@@ -663,6 +663,37 @@ SASHIE = r"""async () => {
   return o;
 }"""
 
+# 和裝 — 字の間を空けて匡郭が紙の丈まで延び、字は等しい送りで竝び、くの字點と棒は離れない。表紙は初めと終りに一枚づつ、題簽は左の肩に
+WASOU = r"""([han, dai]) => {
+  const G = window.genkou, o = [], su = document.getElementById('suri'), moto = G.g.dai;
+  Object.assign(G.g.han, { taisai: 'wasou', yoshi: 'a5', jizume: 20, gyou: 10, tobira: 'nashi', ...han }); G.g.dai = dai; document.body.dataset.kei = G.g.han.kei;
+  G.shitami(true); G.g.dai = moto;
+  const ya = (na) => parseFloat(su.style.getPropertyValue(na)), R = (e) => e.getBoundingClientRect(), men = [...su.querySelectorAll('.men')], s = R(men[0]).width / men[0].offsetWidth;
+  const ji = ya('--ji') * s, p = ji + ya('--jikan') * s, okuri = ya('--okuri') * s, kyou = su.querySelector('.kyou'), w = R(kyou.closest('.men'));
+  if (R(kyou).height < w.height * .76) o.push('匡郭が延びない ' + (R(kyou).height / w.height).toFixed(2));
+  if (p > okuri * .76 || p < ji * 1.2) o.push('字の送り ' + (p / okuri).toFixed(2));
+  // 印の無い段で、字の場所を量る（Linux の Chromium は字の幅を整數の px に丸めるので、其の分は許す）
+  const d = [...su.querySelectorAll('.han > p')].find((e) => !e.querySelector('.rb, .kt, .wh, .renji') && e.textContent.length > 30), js = [...d.querySelectorAll('.ji')], r = document.createRange(), h = R(d.closest('.han'));
+  const at = (i) => { r.selectNodeContents(js[i]); return R(r); };
+  const atama = h.top + (6 + ya('--jikan') / 2) * s;
+  for (let i = 1; i < 12; i++) if (Math.abs(at(i).top - atama - (i + (parseFloat(getComputedStyle(d).getPropertyValue('--jisage')) || 0)) * p) > 1 + i * ji * .015) { o.push(`${i + 1}字目の場所 ${((at(i).top - atama) / p).toFixed(2)}`); break; }
+  const ku = [...su.querySelectorAll('.renji')], a = ku.find((e) => /[〳〴]/.test(e.textContent)), b = ku.find((e) => e.textContent === '〵');
+  if (!a || !b || Math.abs(R(b).top - R(a).bottom) > 1.5) o.push('くの字點が離れる ' + (a && b && (R(b).top - R(a).bottom).toFixed(1)));
+  for (const x of ['――', 'Hilbert']) { const e = ku.find((e) => e.textContent === x); if (!e) o.push(x + ' の間が空く'); }
+  // 表紙
+  const hs = [...su.querySelectorAll('.hyoushi')], x = su.querySelector('.daisen');
+  if (hs.length !== 2 || !men[0].contains(hs[0]) || !men.at(-1).contains(hs[1]) || !x) return [...o, '表紙 ' + hs.length];
+  const [m0, m1, u, v, z] = [men[0], men.at(-1), hs[0], hs[1], x].map(R);
+  if (Math.abs(u.left - (m0.left + m0.right) / 2) > 1 || Math.abs(u.right - m0.right) > 1 || Math.abs(v.left - m1.left) > 1 || Math.abs(v.right - (m1.left + m1.right) / 2) > 1) o.push('表紙の場所');
+  if (Math.abs(z.height / u.height - 2 / 3) > .01 || z.left < u.left || z.left - u.left > u.width * .08 || z.top - u.top > u.height * .06) o.push('題簽の場所');
+  const g = x.querySelector('.gedai'), gr = document.createRange(); gr.selectNodeContents(g);
+  const c = R(gr), y = R(g);
+  if (x.textContent !== dai || c.top < y.top - 1 || c.bottom > y.bottom + 1 || c.left < y.left - 1 || c.right > y.right + 1) o.push(`外題が題簽に收まらない ${dai.length}字`);
+  if (!document.getElementById('suru-note').textContent.includes('表紙')) o.push('表紙の刷り方の知らせ');
+  return o;
+}"""
+
+
 def toru(page, michi):
     page.screenshot(path=str(michi))
     # 成果物を取りに行けない所からも見られるやう、名の合ふ繪は小さくして記錄（log）にも出す
@@ -855,6 +886,22 @@ def tamesu(page, base, kind, tag, out, bad):
         must(g["dan"][0]["s"] == [{"t": "rubi", "s": 2, "e": 4, "y": "がくかう"}], f"推敲でふりがなが殘る {g['dan'][0]['s']}")
         page.locator("#modosu").click()
         must(page.evaluate(GENKOU)["dan"][1]["m"] == "国は変わらない。シャツもただの布だ。", "推敲は一手で戻る")
+        # 直した跡 — 印と式・註の中身も擧げ、一つづつ戻せる
+        NORU = "(xs) => { const G = window.genkou; G.kaeru(xs.map((x) => G.yomuDan(x)), { p: 0, o: 0 }); }"
+        page.evaluate(NORU, ["今日《けふ》は［＃数式「イ=ロ」］を學ぶ［＃註「初めの註」］。", "消える段。", "夏は夜。"])
+        page.locator('[data-mite="ato"]').click()
+        page.locator("#moto-ni").click()
+        must(page.locator("#suikou-retsu .nao").count() == 0, "元にした直後の跡")
+        page.evaluate(NORU, ["今日《こむにち》は［＃数式「イ=ハ」］を學ぶ［＃註「後の註」］。", "夏は夜《よる》。"])
+        page.locator('[data-mite="ato"]').click()
+        a = [x.replace("\n", "") for x in page.locator("#suikou-retsu .nao .gen").all_inner_texts()]
+        must(len(a) == 5 and "けふ" in a[0] and "こむにち" in a[0] and "イ=ロ" in a[1] and "初めの註" in a[2] and "消える段" in a[3] and "よる" in a[4], f"直した跡 {a}")
+        page.wait_for_timeout(150)
+        toru(page, out / f"{tag}-g17-ato.png")
+        for _ in a:
+            page.locator("#suikou-retsu .nao").last.locator("button").nth(1).click()
+        g = page.evaluate("() => window.genkou.g.dan.map((d) => [d.m, d.s.map((x) => x.y || x.x)])")
+        must(g == [["今日は\ufffcを學ぶ\ufffc。", ["けふ", "イ=ロ", "初めの註"]], ["消える段。", []], ["夏は夜。", []]], f"跡を戻し切る {g}")
         page.locator('#hikidashi section:not([hidden]) .tojiru').click()
     elif os.environ.get("YATATE_SHOTS_FUDE"):
         bad.append("web/dist が無い（./web/build.sh を先に）")
@@ -1015,6 +1062,29 @@ def tamesu(page, base, kind, tag, out, bad):
                 (out / f"{tag}-g7.pdf").write_bytes(pdf)
                 must(len(re.findall(rb"/Type\s*/Page\b", pdf)) == kazu, f"和裝の PDF の頁數（下見は {kazu}丁）")
                 page.emulate_media(color_scheme="dark" if tag.endswith("dark") else "light")
+    # 和裝の字の間と表紙。印の多い文で、ふりがな・訓點が字に付いて行くかも繪で見る
+    page.evaluate(NOSERU, [*KANBUN, "いよ〳〵春に成り、山々の雪も解けて――川の水も増した。Hilbert空間の話は、又の日に……。", "行く川の流れは絶えずして、しかも、もとの水にあらず。淀みに浮ぶうたかたは、かつ消え、かつ結びて、久しく留まりたる例なし。", WABUN[2] * 6, WABUN[4], KANBUN[0] * 4])
+    for na, han, dai in (("masu", {"kei": "masu", "hyoushi": "ni"}, "枕草子"), ("gyou", {"kei": "gyou", "hyoushi": "kuri"}, "高等數學の初步より位相空間の入口に至るまでの覺え書き、附たり圖式の讀み方と索引"), ("nashi", {"kei": "gyou", "hyoushi": "tomogami", "kyoukaku": "tanpen"}, "論語抄")):
+        bad += [f"{tag} 和裝の{na}: {b}" for b in page.evaluate(WASOU, [han, dai])]
+        m = page.evaluate(SURI)
+        bad += [f"{tag} 和裝の{na}: {b}" for b in m["bad"]]
+        page.wait_for_timeout(150)
+        toru(page, out / f"{tag}-g18-{na}.png")
+        page.evaluate("() => { const s = document.getElementById('suri'); s.scrollLeft = -s.querySelector('.mai').getBoundingClientRect().width - 18; }")
+        page.wait_for_timeout(80)
+        toru(page, out / f"{tag}-g18-{na}2.png")
+        if kind == "chromium":
+            page.emulate_media(color_scheme="light")
+            pdf = page.pdf(prefer_css_page_size=True, print_background=False)      # 表紙の色と題簽の白も、背景を刷らない設定で出る
+            (out / f"{tag}-g18-{na}.pdf").write_bytes(pdf)
+            must(len(re.findall(rb"/Type\s*/Page\b", pdf)) == m["mai"], f"表紙の在る PDF の頁數（下見は {m['mai']}枚）")
+            page.emulate_media(color_scheme="dark" if tag.endswith("dark") else "light")
+    if tag == "chromium-tsukue-light":      # 字ごとに包むので、長い原稿でも待たせない事を量る
+        ms = page.evaluate("(gs) => { const G = window.genkou; G.kaeru(gs.map((x) => G.yomuDan(x)), { p: 0, o: 0 }); const t = performance.now(); G.shitami(true); document.getElementById('suri').getBoundingClientRect(); return performance.now() - t; }", [WABUN[2] * 6] * 60)
+        print(f"和裝 {len(WABUN[2]) * 360}字（ふりがな込み）を組むのに {ms:.0f} ms")
+        must(ms < 8000, f"長い和裝を組むのに {ms:.0f} ms")
+    page.evaluate("() => { Object.assign(window.genkou.g.han, { hyoushi: 'nashi', kyoukaku: 'sohen', kei: 'gyou', taisai: 'hira' }); document.body.dataset.kei = 'gyou'; window.genkou.shitami(false); }")
+    page.evaluate(NOSERU, NAGAI)
     # 段組 — 二段・三段。和裝でも、式と圖式の在る原稿でも、字が落ちず順の儘に流れる
     def dangumi(na, kumi):
         for D, yoshi, ji, gyou, taisai, kei in kumi:
@@ -1079,6 +1149,23 @@ def tamesu(page, base, kind, tag, out, bad):
     page.locator('[data-hiku="tana"]').click()
     page.wait_for_timeout(300)
     toru(page, out / f"{tag}-g5-tana.png")
+
+    # 訓點から書き下し文を作る — 別の原稿に成り、元の原稿は棚に殘る
+    page.locator('#hikidashi section:not([hidden]) .tojiru').click()
+    page.locator('[data-hiku="dasu"]').click()
+    page.locator("#kakikudasu").click()
+    page.wait_for_function("() => window.genkou.g.dai.endsWith('（書き下し）')", timeout=10000)
+    k = page.evaluate("() => window.genkou.g.dan.slice(0, 4).map((d) => d.m)")
+    must(k == ["學びて時に之を習ふ、亦た說ばしからずや。", "朋の遠方より來たる有り、亦た樂しからずや。", "人知らずして慍らず、亦君子ならずや。", "未だ知らざる。天神地祇を敬祭す。"], f"書き下し文 {k}")
+    must(page.evaluate("() => window.genkou.g.dan.every((d) => !d.s.some((x) => ['okuri', 'kaeri', 'tate'].includes(x.t)))"), "書き下し文に訓點が殘る")
+    page.evaluate("() => { document.getElementById('tsukue').scrollLeft = 0; getSelection().removeAllRanges(); }")
+    page.wait_for_timeout(200)
+    toru(page, out / f"{tag}-g16-kakikudashi.png")
+    page.evaluate("() => window.genkou.nokosu()")
+    page.locator('#hikidashi section:not([hidden]) .tojiru').click()
+    page.locator('[data-hiku="tana"]').click()
+    page.wait_for_timeout(300)
+    must(page.locator("#hikidashi section:not([hidden])").inner_text().count("五項補題") >= 2, "元の原稿が棚に無い")
 
 
 def main(argv=None) -> int:

@@ -1,6 +1,6 @@
 /* 原稿の頁 — 縱書きの紙。並びは右から 見出しの帯 ｜ 紙 ｜ 引出し（引出しは紙の上に重なる）。 */
 @font-face { font-family: "Kouki"; src: url("/font/kouki.ttf") format("truetype"); font-display: swap; }
-:root {
+:root { --jikan: 0px;
   color-scheme: light dark;
   --sumi: light-dark(#1f1a17, #ece6dc);
   --usu: light-dark(#6f655c, #a89f94);
@@ -64,9 +64,9 @@ button[aria-pressed="true"], button[aria-expanded="true"] { background: var(--su
 body[data-keiro="sumi"] { --keiro: var(--kei-sumi); } body[data-keiro="shu"] { --keiro: var(--kei-shu); } body[data-keiro="ai"] { --keiro: var(--kei-ai); }
 body[data-kei="gyou"] :is(#kami, #suri .han), body[data-kei="masu"] :is(#kami, #suri .han) { --kei: var(--keiro); outline: 1px solid var(--keiro); outline-offset: 2px; }
 body[data-kei="masu"] :is(#kami, #suri .han) { --masu: color-mix(in srgb, var(--keiro) 55%, transparent); }
-:is(#kami, #suri) p.d { margin: 0; padding-inline-start: calc(var(--jisage, 0) * 1em); min-block-size: var(--okuri); position: relative; }
+:is(#kami, #suri) p.d { margin: 0; padding-inline-start: calc(var(--jisage, 0) * (1em + var(--jikan))); min-block-size: var(--okuri); position: relative; }
 /* 段の數を替へた所と、段を拔く見出しの行の長さ（kumi.js の danKata） */
-:is(#kami, #suri) p.d[style*="--jizume"] { inline-size: calc(var(--jizume) * var(--ji)); }
+:is(#kami, #suri) p.d[style*="--jizume"] { inline-size: calc(var(--jizume) * (var(--ji) + var(--jikan))); }
 :is(#kami, #suri) p.chitsuki { text-align: end; }
 :is(#kami, #suri) p.midashi { font-weight: 600; }
 /* 插繪の題と 證畢 も ::after なので、其の段では印を ::before に描く */
@@ -91,9 +91,9 @@ body[data-kei="masu"] :is(#kami, #suri .han) { --masu: color-mix(in srgb, var(--
 .kt[data-o], .kt[data-k], .sj { white-space: nowrap; }
 .kt[data-o]::before { content: attr(data-o); margin-block-start: var(--migi); margin-inline-start: 1em; }
 .kt.furi[data-o]::before { margin-inline-start: 2em; }
-.kt[data-k]::after { content: attr(data-k); margin-block-start: calc(var(--hida) - .3em); margin-inline-start: -.7em; }
-.kt.hida[data-k]::after { margin-block-start: var(--hida); margin-inline-start: 0; }
-.kt.tate { padding-inline-end: .42em; background: linear-gradient(currentColor, currentColor) no-repeat center bottom / 1px .34em; }
+.kt[data-k]::after { content: attr(data-k); margin-block-start: calc(var(--hida) - .3em); margin-inline-start: calc(-.7em - var(--jikan)); }
+.kt.hida[data-k]::after { margin-block-start: var(--hida); margin-inline-start: calc(0px - var(--jikan)); }
+.kt.tate { padding-inline-end: max(0px, .42em - var(--jikan)); background: linear-gradient(currentColor, currentColor) no-repeat center bottom / 1px .34em; }
 .kt.boten { text-emphasis: filled sesame; -webkit-text-emphasis: filled sesame; text-emphasis-position: over right; -webkit-text-emphasis-position: over right; }
 /* 式 — 中身は本物の字で、添字と總和の範圍（右）・返り點（左）だけを脇に描く */
 .shiki { white-space: normal; }
@@ -102,9 +102,9 @@ body[data-kei="masu"] :is(#kami, #suri .han) { --masu: color-mix(in srgb, var(--
 .sj::before, .sj::after { text-orientation: upright; }
 .sj[data-m]::before { content: attr(data-m); margin-block-start: var(--migi); }
 .sj.shita[data-m]::before { margin-inline-start: 2em; }
-.sj[data-k]::after { content: attr(data-k); margin-block-start: calc(var(--hida) - .3em); margin-inline-start: -.7em; }
+.sj[data-k]::after { content: attr(data-k); margin-block-start: calc(var(--hida) - .3em); margin-inline-start: calc(-.7em - var(--jikan)); }
 /* 和の記法 — 文の中は、透明な一字を流して其の場から形を描く（ふりがなと同じく、基準の箱を作らない）。收まらない式は別の行へ */
-.wh { margin-inline-end: calc(var(--aki, 0) * 1em); -webkit-text-fill-color: transparent; text-emphasis: none; -webkit-text-emphasis: none; letter-spacing: 0; }
+.wh { margin-inline-end: calc(var(--aki, 0) * 1em + var(--jikan)); -webkit-text-fill-color: transparent; text-emphasis: none; -webkit-text-emphasis: none; letter-spacing: 0; }
 .wh svg { position: absolute; pointer-events: none; overflow: visible; margin-block-start: calc((var(--okuri) - var(--wh-w) * 1em) / 2); margin-inline-start: calc(var(--wh-y) * 1em); }
 .wh svg, .zu svg { -webkit-text-fill-color: currentColor; font-family: var(--mincho); fill: currentColor; font-weight: 400; }
 .wh svg *, .zu svg * { writing-mode: horizontal-tb; text-orientation: mixed; }      /* 字は一つづつ場所を決めて置く。縱書きを繼ぐと WebKit では半字下がる */
@@ -142,10 +142,10 @@ p.sashiedan .sashie { display: block; position: relative; z-index: 1; block-size
 .ProseMirror-selectednode { background: light-dark(rgba(22, 94, 131, .22), rgba(127, 178, 214, .3)); }
 img.ProseMirror-separator { display: inline !important; border: none !important; margin: 0 !important; width: 0 !important; height: 0 !important; }
 /* 別行の式は二字下げ。圖式は行の送りの整數倍の幅を取り、字詰か頁に餘れば縮む */
-:is(#kami, #suri) p.betsu { padding-inline-start: calc(var(--jisage, 2) * 1em); }
+:is(#kami, #suri) p.betsu { padding-inline-start: calc(var(--jisage, 2) * (1em + var(--jikan))); }
 :is(#kami, #suri) p.zushiki { padding-inline-start: 0; }
-:is(#kami, #suri) p.washiki { padding-inline-start: calc(var(--jisage, 2) * 1em); }
-:is(#kami, #suri) p.okuridan { padding-inline-start: calc(var(--jisage, 0) * 1em); }
+:is(#kami, #suri) p.washiki { padding-inline-start: calc(var(--jisage, 2) * (1em + var(--jikan))); }
+:is(#kami, #suri) p.okuridan { padding-inline-start: calc(var(--jisage, 0) * (1em + var(--jikan))); }
 p.washiki .zu, .okuru .zu { margin-inline: 0 auto; }
 p.zushiki .ProseMirror-trailingBreak, p.zushiki .ProseMirror-separator { display: none !important; }
 p.zushiki .shiki, .zu { display: block; }
@@ -165,10 +165,16 @@ p.zushiki .shiki, .zu { display: block; }
 :is(#kami, #suri) p.d.bunken { padding-inline-start: 2em; } :is(#kami, #suri) p.d.bunken:not(.tsuzuki)::before { margin-inline: -2em .5em; font-weight: 400; }
 :is(#kami, #suri) p.d.owari:not(.nakaba, .sashiedan)::after { content: "證畢"; font-size: .7em; margin-inline-start: 1.2em; color: var(--usu); }
 .tcy { text-combine-upright: all; -webkit-text-combine: horizontal; }
+/* 和裝の刷る頁 — 字の間（--jikan）を空けて匡郭を縱に延ばす（kumi.js の sunpou と hirogeru）。升の眞中に字が來るやうに、頭に間の半分を置く */
+#suri .han { inline-size: calc(var(--jizume) * (var(--ji) + var(--jikan))); padding-inline: calc(6px + var(--jikan) / 2) calc(var(--ji) * .62 - var(--jikan) / 2); }
+#suri :is(.ji, .renji, .tcy) { margin-inline-end: var(--jikan); } #suri p:is([data-mei], [data-ban])::before, #suri p.sashiedan::after { letter-spacing: var(--jikan); }
 body[data-kunten="0"] .kt[data-o]::before, body[data-kunten="0"] .kt[data-k]::after { display: none; }
 body[data-kunten="0"] .kt { --aki: 0 !important; }
 body[data-kunten="0"] .kt.tate { background: none; padding: 0; }
 ::highlight(eranda) { background: light-dark(rgba(22, 94, 131, .26), rgba(127, 178, 214, .36)); }
+/* 塗つた所でも、形の下の透明な字は透明の儘に（Chromium は塗る所で字の塗りの色を忘れる） */
+.wh::highlight(eranda), .wh::highlight(suikou), .wh::highlight(sagasu) { color: transparent; -webkit-text-fill-color: transparent; }
+.wh svg::highlight(eranda), .wh svg::highlight(suikou), .wh svg::highlight(sagasu) { color: var(--sumi); -webkit-text-fill-color: var(--sumi); }
 ::highlight(suikou) { text-decoration: underline 2px light-dark(rgba(183, 40, 46, .75), rgba(224, 106, 106, .85)); background: light-dark(rgba(183, 40, 46, .1), rgba(224, 106, 106, .18)); }
 ::highlight(sagasu) { background: light-dark(rgba(230, 180, 34, .45), rgba(200, 150, 20, .5)); }
 
@@ -310,13 +316,20 @@ body[data-kyoukaku="nashi"] #suri :is(.kyou, .uchi) { border-color: transparent;
 #suri .kyou .han { flex: none; block-size: calc(var(--gyou) * var(--okuri)); position: relative; background: none; outline: none !important; }
 #suri .kyou .dangumi > .han + .han::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: calc(var(--dankan, calc(var(--ji) * 2)) / -2); border-inline-start: .5pt solid var(--keiro); }
 body[data-kyoukaku="nashi"] #suri .kyou .dangumi > .han::before { border-color: transparent; }
-#suri .hanshin { flex: none; box-sizing: border-box; width: var(--hanshin); border-inline: .5pt solid var(--keiro); display: flex; flex-direction: column; align-items: center; padding-block: calc(var(--jizume) * var(--ji) * .14);
+#suri .hanshin { flex: none; box-sizing: border-box; width: var(--hanshin); border-inline: .5pt solid var(--keiro); display: flex; flex-direction: column; align-items: center; padding-block: calc(var(--jizume) * (var(--ji) + var(--jikan)) * .14);
   position: relative; font: 9pt/1.2 var(--mincho); letter-spacing: .12em; white-space: nowrap; }
 #suri .hanshin .gyobi { flex: none; width: 100%; height: calc(var(--hanshin) * .7); }
 #suri .gyobi svg { display: block; width: 100%; height: 100%; fill: var(--keiro); } #suri .gyobi.shita svg { transform: scaleY(-1); }
 #suri .hanshin :is(.hashira, .chou) { writing-mode: vertical-rl; margin: 2.5mm 0; } #suri .hanshin .hashira { flex: 1 1 0; min-height: 0; max-inline-size: none; }
 #hikidashi [data-han][hidden] { display: none; }
 #suri .omotemen { width: 50%; height: 100%; margin-left: auto; display: flex; align-items: center; justify-content: center; }
+/* 和裝の表紙 — 紙の半分。題簽は左の肩に貼る */
+#suri .hyoushi { position: absolute; inset-block: 0; width: 50%; } #suri .hyoushi.omote { right: 0; } #suri .hyoushi.ura { left: 0; }
+#suri .nuri { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#suri .daisen { position: absolute; top: 3%; left: 4%; box-sizing: border-box; writing-mode: vertical-rl; padding: .8mm; font-family: var(--mincho); font-weight: 600; line-height: 1.35; letter-spacing: .1em; }
+#suri .daisen .waku { position: relative; box-sizing: border-box; width: 100%; height: 100%; border: 1.2pt solid var(--sumi); padding: .6mm; }
+#suri .daisen .gedai { box-sizing: border-box; width: 100%; height: 100%; border: .5pt solid var(--sumi); padding-block-start: 0; padding-inline-start: 3.5%; display: flex; flex-direction: column; justify-content: center; overflow-wrap: anywhere; }
+body[data-kyoukaku="tanpen"] #suri .daisen .gedai { border-color: transparent; } body[data-kyoukaku="nashi"] #suri .daisen :is(.waku, .gedai) { border-color: transparent; }
 /* 刷る直前に組む時、下見が閉ぢてゐても寸法を量れるやうにする */
 body.suru #suri[hidden] { display: block !important; visibility: hidden; }
 @media print {

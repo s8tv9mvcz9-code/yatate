@@ -8,7 +8,7 @@ import { YOSHI, danKata, kumu } from "./kumi.js";
 import { FudeKami } from "./fudegami.js";
 import { miru, kagi } from "./suikou.js";
 import { yure } from "./yure.js";
-import { ato } from "./ato.js";
+import { ato, karuku, mieruShirushi, modosu as modosuAto, yomeru } from "./ato.js";
 import * as V from "./koe.js";
 import * as T from "./teiri.js";
 import { kakuShiki } from "./shikikami.js";
@@ -18,6 +18,7 @@ import { yomiWord } from "./yomiword.js";
 import { odt } from "./odt.js";
 import { yomiOdt } from "./yomiodt.js";
 import { egaku, epub } from "./epub.js";
+import { kakikudashi } from "./kakikudashi.js";
 
 const $ = (s) => document.getElementById(s);
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.map(String)); return e; };
@@ -43,7 +44,7 @@ const NA = {
   rubi: { nashi: "無し", eranda: "付けた語だけ", sou: "總ルビ" },
   yoshi: Object.fromEntries(Object.entries(YOSHI).map(([k, y]) => [k, y.na])), hashira: { dai: "題", nashi: "無し" },
   chou: { aru: "付ける", nashi: "無し" }, tobira: { nashi: "無し", aru: "付ける" },
-  taisai: { hira: "洋綴ぢ", wasou: "和裝（袋綴ぢ）" }, kyoukaku: { sohen: "雙邊", tanpen: "單邊", nashi: "無し" }, shiki: { wa: "和の記法", kaeri: "返り點" }, gyobi: { sou: "雙魚尾", tan: "單魚尾", nashi: "無し" },
+  taisai: { hira: "洋綴ぢ", wasou: "和裝（袋綴ぢ）" }, kyoukaku: { sohen: "雙邊", tanpen: "單邊", nashi: "無し" }, shiki: { wa: "和の記法", kaeri: "返り點" }, gyobi: { sou: "雙魚尾", tan: "單魚尾", nashi: "無し" }, hyoushi: { nashi: "無し", tomogami: "共紙", kuri: "栗皮", ni: "丹" },
   midashi: { nashi: "無し", ban: "章・節・項" }, mokuji: { nashi: "無し", aru: "付ける" },
 };
 const SUU = { dangumi: [1, 2, 3], jizume: [14, 17, 20, 23, 25, 30, 40], gyou: [7, 8, 9, 10, 11, 12, 14, 16, 18, 20], ji: [16, 18, 20, 22, 26, 32] };
@@ -541,7 +542,7 @@ function hanmen() {
   document.body.dataset.kei = h.kei;
   document.body.dataset.keiro = h.keiro;
   document.body.dataset.kyoukaku = h.kyoukaku;
-  for (const na of ["kyoukaku", "gyobi"]) document.querySelector(`[data-han="${na}"]`).hidden = h.taisai !== "wasou";
+  for (const na of ["kyoukaku", "gyobi", "hyoushi"]) document.querySelector(`[data-han="${na}"]`).hidden = h.taisai !== "wasou";
   kami.mikata(h.rubi);
   kami.shikiMuki(h.shiki, h.jizume, h.midashi, h.dangumi, danJizume());
   if (dete === "shiki") shikiHiku();
@@ -570,7 +571,7 @@ function kumiageru() {
   kami.shikiMuki(g.han.shiki, g.han.jizume, g.han.midashi, g.han.dangumi, danJizume());
   const n = kumu($("suri"), $("kami").children, g, kansuu, (y, jizume) => danKaku(A.chuuBun(y), { rubi: g.han.rubi, hou: g.han.shiki, nagasa: jizume - 1, na: kami.banme.na }));
   $("suru-note").textContent = g.han.taisai === "wasou"
-    ? kansuu(n) + "丁。" + YOSHI[g.han.yoshi].ori + "の紙に片面で刷り、字を外にして版心で二つに折り、折り目でない方を綴ぢる"
+    ? kansuu(n) + "丁。" + YOSHI[g.han.yoshi].ori + "の紙に片面で刷り、字を外にして版心で二つに折り、折り目でない方を綴ぢる" + (g.han.hyoushi === "nashi" ? "" : "。初めと終りの一枚づつは表紙（題簽の在る方が表）")
     : kansuu(n) + "頁（紙の表と裏に刷れば" + kansuu(Math.ceil(n / 2)) + "枚）";
   chijimeru();
   return n;
@@ -645,27 +646,24 @@ const KAKU = {
   seikana: (t) => ({ text: fude.core.seikana(t), get kaki() { return fude.core.seikanaKaki(t); } }),
   bungo: (t) => ({ text: fude.core.bungoka(t), get kaki() { return fude.core.bungokaKaki(t); } }),
 };
-// 直した跡の元の姿。文だけを此の端末に持つ（初めて此の見方を開いた時か、「今の姿を元にする」を押した時）
+// 直した跡の元の姿。印も式も註も、此の端末に持つ。插繪の畫素だけは、頁を閉ぢれば忘れる（初めて此の見方を開いた時か、「今の姿を元にする」を押した時）
 const MOTO = "yatate/genkou/moto/";
-let moto = null;                      // { id, ms }
+let moto = null;                      // { id, ms: 段の竝び }
 function motoToru() {
   if (moto && (moto.id === id || !moto.id)) { if (!moto.id && id) motoOku(moto.ms); return moto.ms; }
   let ms = null;
   try { ms = id && JSON.parse(localStorage.getItem(MOTO + id)); } catch { /* 讀めなければ、今の姿から */ }
-  if (Array.isArray(ms) && ms.every((m) => typeof m === "string")) moto = { id, ms }; else motoOku(g.dan.map((d) => d.m));
+  if (yomeru(ms)) moto = { id, ms }; else motoOku(g.dan);
   return moto.ms;
 }
 function motoOku(ms) {
   moto = { id, ms };
-  if (id) try { localStorage.setItem(MOTO + id, JSON.stringify(ms)); } catch { /* 置けない端末では、頁を閉ぢるまで */ }
+  if (id) try { localStorage.setItem(MOTO + id, JSON.stringify(karuku(ms))); } catch { /* 置けない端末では、頁を閉ぢるまで */ }
 }
 /** 跡の一つを元へ戻す */
-function modosuAto(h) {
-  if (!h.dan) return toru([h]);
-  const dans = g.dan.slice();
-  if (h.dan === "fueta") dans.splice(h.p, 1); else dans.splice(h.p, 0, K.dan(h.ins.replace(/\ufffc/g, "")));
-  if (!dans.length) dans.push(K.dan(""));
-  kaeru(dans, { p: Math.min(h.p, dans.length - 1), o: 0 });
+function atoModosu(h) {
+  const dans = modosuAto(g.dan, h);
+  kaeru(dans, { p: Math.min(h.p, dans.length - 1), o: h.dan ? 0 : h.wake ? h.s : h.s + h.ins.length });
   suikou();
 }
 function suikou() {
@@ -674,28 +672,33 @@ function suikou() {
   let nokoshi = 0;
   nao = [];
   if (mite === "yure") for (const h of yure(g.dan.map((d) => d.m))) if (mama.has(kagi(h))) nokoshi++; else nao.push(h);
-  if (mite === "ato") nao = ato(motoToru(), g.dan.map((d) => d.m));
+  if (mite === "ato") nao = ato(motoToru(), g.dan);
   if (oboe) g.dan.forEach((d, p) => {
     if (!oboe.has(d)) oboe.set(d, miru(d.m, KAKU[mite], mite === "bungo"));
     for (const h of oboe.get(d)) if (mama.has(kagi(h))) nokoshi++; else nao.push({ ...h, p });
   });
   hikari("suikou", nao.slice(0, 1000).filter((h) => h.e > h.s).map((h) => kami.han({ p: h.p, o: h.s }, { p: h.p, o: h.e })));
   for (const b of document.querySelectorAll("[data-mite]")) b.setAttribute("aria-pressed", String(b.dataset.mite === mite));
-  $("suikou-note").textContent = nao.length ? kansuu(nao.length) + "箇所" + (nao.length > SUI_NARABI ? "（初めの" + kansuu(SUI_NARABI) + "箇所を竝べる）" : "") + (mite === "ato" ? "　線で消した字が元、赤い字が今" : mite === "yure" ? "　數の多い書き方へ揃へる" : mite === "bungo" ? "　文ごとに書き直す" : "　文體は變へず、字と假名遣ひだけ")
-    : mite === "ato" ? "元の姿から變はつた字は無い。此の後に直した所が此處に竝ぶ" : mite === "yure" ? "表記の搖れは見當たらない" : mite === "bungo" ? "文語に直す所は無い" : "字も假名遣ひも整つてゐる";
+  $("suikou-note").textContent = nao.length ? kansuu(nao.length) + "箇所" + (nao.length > SUI_NARABI ? "（初めの" + kansuu(SUI_NARABI) + "箇所を竝べる）" : "") + (mite === "ato" ? "　線で消した物が元、赤い物が今" : mite === "yure" ? "　數の多い書き方へ揃へる" : mite === "bungo" ? "　文ごとに書き直す" : "　文體は變へず、字と假名遣ひだけ")
+    : mite === "ato" ? "元の姿から變はつた所は無い。此の後に直した所が、ふりがなや式・註の中身も此處に竝ぶ" : mite === "yure" ? "表記の搖れは見當たらない" : mite === "bungo" ? "文語に直す所は無い" : "字も假名遣ひも整つてゐる";
   $("toru-subete").disabled = !nao.length;
   $("toru-subete").hidden = mite === "ato";
   $("moto-ni").hidden = mite !== "ato";
   $("mama-wasureru").hidden = !nokoshi;
+  const na = mite === "ato" ? T.banme(g.dan, g.han).na : null;
   $("suikou-retsu").replaceChildren(...nao.slice(0, SUI_NARABI).map((h) => {
     const r = el("div", "gyou nao"), b = el("button", "gen"), t = el("button", "omo", "採る"), z = el("button", "", "殘す");
     b.type = t.type = z.type = "button";
     // 跡では、消えた字（元）が線、入つた字（今）が赤
-    const kesu = mite === "ato" ? h.ins : h.kara, ireru = mite === "ato" ? h.kara : h.ins, mieru = (x) => x.replace(/\ufffc/g, "〔式など〕");
-    b.append(mieru(h.mae), el("del", "", mieru(kesu)), el("ins", "", mieru(ireru)), mieru(h.ato), el("small", "", h.dan === "fueta" ? "增えた段" : h.dan === "kieta" ? "消えた段" : h.wake || ""));
-    if (mite === "ato") { t.textContent = "元へ戻す"; t.classList.remove("omo"); }
+    const mieru = (x) => x.replace(/\ufffc/g, "〔式など〕");
+    let kesu = mite === "ato" ? h.ins : h.kara, ireru = mite === "ato" ? h.kara : h.ins;
+    if (h.moto || h.ima) {                // 印の直しは、付いた字を「」で示して、印の中身を竝べる
+      [kesu, ireru] = mieruShirushi(h, A.chuuRan, (k) => na.get(k) || "（參照先無し）");
+      b.append(h.ji === "\ufffc" ? mieru(h.mae) : "「" + mieru(h.ji) + "」", el("del", "", kesu), el("ins", "", ireru), h.ji === "\ufffc" ? mieru(h.ato) : "", el("small", "", h.wake + (h.modorenai ? "（元の繪は此の端末に殘つてゐない）" : "")));
+    } else b.append(mieru(h.mae), el("del", "", mieru(kesu)), el("ins", "", mieru(ireru)), mieru(h.ato), el("small", "", h.dan === "fueta" ? "增えた段" : h.dan === "kieta" ? "消えた段" + (h.modorenai ? "（繪は戻らない）" : "") : h.wake || ""));
+    if (mite === "ato") { t.textContent = "元へ戻す"; t.classList.remove("omo"); t.disabled = !!h.modorenai && !h.dan; }
     b.onclick = () => kami.erabu({ p: h.p, o: h.s }, { p: h.p, o: h.e });
-    t.onclick = () => (mite === "ato" ? modosuAto(h) : toru([h]));
+    t.onclick = () => (mite === "ato" ? atoModosu(h) : toru([h]));
     z.onclick = () => { g = { ...g, mama: [...g.mama, kagi(h)] }; kawatta(); suikou(); };
     for (const x of [b, t, z]) x.addEventListener("mousedown", (e) => e.preventDefault());
     r.append(b, t);
@@ -713,7 +716,7 @@ function toru(hs) {
 }
 for (const b of document.querySelectorAll("[data-mite]")) b.onclick = () => { mite = b.dataset.mite; suikou(); };
 $("toru-subete").onclick = () => { const n = nao.length; if (n) { toru(nao); shiraseru(kansuu(n) + "箇所を直した（「戻す」一つで元に）"); } };
-$("moto-ni").onclick = () => { motoOku(g.dan.map((d) => d.m)); suikou(); };
+$("moto-ni").onclick = () => { motoOku(g.dan); suikou(); };
 $("mama-wasureru").onclick = () => { g = { ...g, mama: [] }; kawatta(); suikou(); };
 
 // ── 話す ── 話した文を正字正かなにして紙へ入れる。聞き取るのは端末やブラウザで（koe.js）、直すのは核。
@@ -908,6 +911,16 @@ $("file").onchange = async () => {
   noseru({ ...K.atarashii(y.dai || f.name.replace(/\.[^.]*$/, "")), saku: y.saku || "", dan: y.dan, han: g.han }, null, 0, true);
   $("yonda-note").textContent = x.length ? "此の檔から入らなかつた物 — " + x.join("・") : "";
   if (!x.length) hiku("dasu");
+};
+// 書き下し文は別の原稿にする（元の訓點は其の儘）
+$("kakikudasu").onclick = async () => {
+  kimeru();
+  const r = kakikudashi(g.dan), x = r.shirase.map((y) => `「${y.ji.length > 12 ? y.ji.slice(0, 12) + "…" : y.ji}」（${kansuu(y.p + 1)}段目の${y.wake}）`);
+  const bun = x.length ? "決まらない所は漢字の儘殘した — " + x.slice(0, 12).join("・") + (x.length > 12 ? ` 他に${kansuu(x.length - 12)}箇所` : "") : "";
+  if (!r.kazu) { $("yonda-note").textContent = bun || "訓點の在る所が無い。「讀み・訓點」で送り假名と返り點を付けて下さい"; return; }
+  await nokosu();
+  noseru({ ...K.atarashii((g.dai || "無題") + "（書き下し）"), saku: g.saku, dan: r.dan, han: g.han }, null, 0, true);
+  $("yonda-note").textContent = "書き下し文を別の原稿にした。元の原稿は棚に在る。" + bun;
 };
 /** 段の s〜e の文。式は TeX、參照は今の名に開く */
 const hirakuBun = (d, na = T.banme(g.dan, g.han).na, s = 0, e = d.m.length) => d.m.slice(s, e).replace(/\ufffc/g, (_, o) => {

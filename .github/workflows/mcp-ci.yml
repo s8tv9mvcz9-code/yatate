@@ -93,6 +93,7 @@ jobs:
           node agent/test_page.mjs
           node agent/genkou/test_genkou.mjs
           node agent/genkou/test_shiki.mjs
+          node agent/genkou/test_kakikudashi.mjs
           node agent/genkou/test_wa.mjs
           node agent/genkou/test_word.mjs > /tmp/mihon.docx
           python3 scripts/check_word.py /tmp/mihon.docx 祇園精舎 ぎをんしやうじや 定理一（小さい定理） '$\frac{a}{b}<1$' '一 & 二' '表一　數の表'
@@ -252,6 +253,13 @@ jobs:
         env:
           YATATE_SHOTS_FUDE: "1"
         run: python agent/shots_genkou.py --out shots
+
+      # 獨りで使ふ頁（claude.ai の artifact）— 保存場所の代はりの上で通しに試す
+      - name: 自分用の頁を組んで試す
+        if: always()
+        run: |
+          python agent/artifact/build.py . "$RUNNER_TEMP/jibun"
+          python agent/artifact/shiken.py "$RUNNER_TEMP/jibun" shots
 
       - name: 撮つた繪を上げる
         if: always()
