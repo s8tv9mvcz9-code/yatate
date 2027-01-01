@@ -103,7 +103,9 @@ body[data-gyoudori="aru"]:is([data-kei="gyou"], [data-kei="masu"]) :is(#kami, #s
 .kt.b-sankaku { text-emphasis: filled triangle; -webkit-text-emphasis: filled triangle; } .kt.b-shirosankaku { text-emphasis: open triangle; -webkit-text-emphasis: open triangle; } .kt.b-nijuumaru { text-emphasis: open double-circle; -webkit-text-emphasis: open double-circle; }
 .kt.b-janome { text-emphasis: filled double-circle; -webkit-text-emphasis: filled double-circle; } .kt.b-batsu { text-emphasis: "×"; -webkit-text-emphasis: "×"; }
 /* 傍線 — 字の右に。脇の字（::before・::after）は場所を外してあるので、線は掛からない。下の線が右に出るか左に出るかはブラウザで違ふので、右と決める（決められない WebKit では元から右） */
-.kt.bousen { text-decoration: underline; text-underline-position: right; } .kt.n-nijuu { text-decoration-style: double; } .kt.n-sa { text-decoration-style: dotted; } .kt.n-ha { text-decoration-style: dashed; } .kt.n-nami { text-decoration-style: wavy; }
+.kt.bousen { text-decoration: underline; text-underline-position: right; }
+/* WebKit は縱の下の線を字の中へ引くので、字の外まで離す（hanging-punctuation を知るのは WebKit だけ） */
+@supports (hanging-punctuation: first) { .kt.bousen { text-underline-offset: .2em; } } .kt.n-nijuu { text-decoration-style: double; } .kt.n-sa { text-decoration-style: dotted; } .kt.n-ha { text-decoration-style: dashed; } .kt.n-nami { text-decoration-style: wavy; }
 /* 式 — 中身は本物の字で、添字と總和の範圍（右）・返り點（左）だけを脇に描く */
 .shiki { white-space: normal; }
 .sj { margin-inline-end: calc(var(--aki, 0) * 1em); }
@@ -232,6 +234,8 @@ body[data-kunten="0"] .kt.tate { background: none; padding: 0; }
 #suikou-retsu .gen { max-inline-size: 26em; }
 #hikidashi button.gen { border-radius: .5em; padding: .5em .45em; text-align: start; font: 16px/1.5 var(--mincho); }
 #suikou-retsu small { margin-inline-start: .9em; font: 11px var(--gothic); color: var(--usu); }
+#suikou-retsu [aria-pressed="true"] small { color: inherit; }
+#tana-retsu .gyou { flex-wrap: nowrap; } #tana-retsu .gyou > button:not(.gen) { flex: none; white-space: nowrap; }
 #suikou-retsu del { color: var(--usu); text-decoration: line-through; } #suikou-retsu ins { color: var(--shu); text-decoration: none; margin-inline: .15em; }
 #suikou-retsu del.shirase { color: var(--shu); text-decoration: none; font-weight: 600; }
 

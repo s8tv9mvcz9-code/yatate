@@ -1058,6 +1058,17 @@ def tamesu(page, base, kind, tag, out, bad):
             must(page.locator("#yomiage").is_hidden(), "前の核で讀み上げの釦が出る")
         page.locator('#hikidashi section:not([hidden]) .tojiru').click()
         must(not page.evaluate("() => window.genkou.yomiage.yonderu"), "引出しを閉ぢても讀み續ける")
+        # ふりがなを纏めて — 同じ語の全てに付け、章の初めだけに減らす
+        page.evaluate(NORU, ["春［＃「春」は大見出し］", "曙は曙、曙光。", "曙。"])
+        page.evaluate("() => window.genkou.kami.erabu({ p: 1, o: 0 }, { p: 1, o: 1 })")
+        page.locator('[data-hiku="tsukeru"]').click()
+        page.evaluate("() => { document.getElementById('h-rubi').textContent = 'あけぼの'; }")
+        page.locator("#rubi-onaji").click()
+        RUBI = "() => window.genkou.g.dan.map((d) => d.s.filter((x) => x.t === 'rubi').map((x) => x.s + x.y).join())"
+        must(page.evaluate(RUBI) == ["", "0あけぼの,2あけぼの", "0あけぼの"], f"同じ語の全てに {page.evaluate(RUBI)}")
+        page.locator("#rubi-hatsu").click()
+        must(page.evaluate(RUBI) == ["", "0あけぼの", ""], f"章の初めだけ {page.evaluate(RUBI)}")
+        page.locator('#hikidashi section:not([hidden]) .tojiru').click()
         # 傍點と傍線 — 種類ごとに付けて、替へて、外す。線は字の右に出て、行の送りも字の竝びも動かさない
         page.evaluate(NORU, ["胡麻白胡麻丸白丸三角白三角二重丸蛇目罰", "一本二重鎖線破線波線", "春《はる》は曙《あけぼの》なり"])
         page.locator('[data-hiku="tsukeru"]').click()

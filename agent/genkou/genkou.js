@@ -9,6 +9,7 @@ import { FudeKami } from "./fudegami.js";
 import { miru, kagi } from "./suikou.js";
 import { yure } from "./yure.js";
 import { yakumono, sewa } from "./yakumono.js";
+import { hatsudeDake, onajiGo } from "./furigana.js";
 import { Yomiage } from "./yomiage.js";
 import { bunmatsu, hinshutsu } from "./hinshutsu.js";
 import { ato, karuku, mieruShirushi, modosu as modosuAto, yomeru } from "./ato.js";
@@ -367,6 +368,20 @@ const HAKO = { rubi: "h-rubi", okuri: "h-okuri", hidari: "h-hidari" };
 for (const b of document.querySelectorAll("[data-tsuke]")) b.onclick = () => {
   const t = b.dataset.tsuke, y = $(HAKO[t]).textContent.trim();
   eranda((d, s, e) => K.tsukeru(d, s, e, { t, y }));
+};
+/** 選んだ語の讀みを、原稿の中の同じ語の全てに */
+$("rubi-onaji").onclick = () => {
+  const { a, b } = kami.sel, d = g.dan[a.p], go = a.p === b.p ? d.m.slice(a.o, b.o) : "", x = d.s.find((v) => v.t === "rubi" && v.s === a.o && v.e === b.o), y = $("h-rubi").textContent.trim() || (x ? x.y : "");
+  if (!go || !y) { shiraseru(go ? "先にふりがなを書いて下さい" : "先に紙の上で語を選んで下さい"); return; }
+  const r = onajiGo(x ? g.dan : g.dan.with(a.p, K.tsukeru(d, a.o, b.o, { t: "rubi", y })), go, y), n = r.kazu + (x ? 0 : 1);
+  if (n) kaeru(r.dan, { a, b });
+  shiraseru(n ? "「" + go + "」の" + kansuu(n) + "箇所に付けた" : "「" + go + "」の他の所には、もう付いてゐる");
+};
+/** 章ごとに、同じ語の同じふりがなは初めの一つだけにする */
+$("rubi-hatsu").onclick = () => {
+  const r = hatsudeDake(g.dan);
+  if (r.kazu) kaeru(r.dan, kami.sel);
+  shiraseru(r.kazu ? "二度目からのふりがなを" + kansuu(r.kazu) + "箇所外した（「戻す」一つで元に）" : "重なるふりがなは無い");
 };
 for (const k of [...K.KAERI, ""]) {
   const b = el("button", "", k || "外す");
