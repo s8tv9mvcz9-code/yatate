@@ -672,14 +672,14 @@ WASOU = r"""([han, dai]) => {
   const ji = ya('--ji') * s, p = ji + ya('--jikan') * s, okuri = ya('--okuri') * s, kyou = su.querySelector('.kyou'), w = R(kyou.closest('.men'));
   if (R(kyou).height < w.height * .76) o.push('匡郭が延びない ' + (R(kyou).height / w.height).toFixed(2));
   if (p > okuri * .76 || p < ji * 1.2) o.push('字の送り ' + (p / okuri).toFixed(2));
-  // 印の無い段で、字の場所を量る
-  const d = [...su.querySelectorAll('.han > p')].find((e) => !e.querySelector('.rb, .kt, .wh, .renji') && e.textContent.length > 30), t = d.firstChild, r = document.createRange(), h = R(d.closest('.han'));
-  const at = (n, i) => { r.setStart(n, i); r.setEnd(n, i + 1); return R(r); };
+  // 印の無い段で、字の場所を量る（Linux の Chromium は字の幅を整數の px に丸めるので、其の分は許す）
+  const d = [...su.querySelectorAll('.han > p')].find((e) => !e.querySelector('.rb, .kt, .wh, .renji') && e.textContent.length > 30), js = [...d.querySelectorAll('.ji')], r = document.createRange(), h = R(d.closest('.han'));
+  const at = (i) => { r.selectNodeContents(js[i]); return R(r); };
   const atama = h.top + (6 + ya('--jikan') / 2) * s;
-  for (let i = 1; i < 12; i++) if (Math.abs(at(t, i).top - atama - (i + (parseFloat(getComputedStyle(d).getPropertyValue('--jisage')) || 0)) * p) > 1) { o.push(`${i + 1}字目の場所 ${((at(t, i).top - atama) / p).toFixed(2)}`); break; }
+  for (let i = 1; i < 12; i++) if (Math.abs(at(i).top - atama - (i + (parseFloat(getComputedStyle(d).getPropertyValue('--jisage')) || 0)) * p) > 1 + i * ji * .015) { o.push(`${i + 1}字目の場所 ${((at(i).top - atama) / p).toFixed(2)}`); break; }
   const ku = [...su.querySelectorAll('.renji')], a = ku.find((e) => /[〳〴]/.test(e.textContent)), b = ku.find((e) => e.textContent === '〵');
   if (!a || !b || Math.abs(R(b).top - R(a).bottom) > 1.5) o.push('くの字點が離れる ' + (a && b && (R(b).top - R(a).bottom).toFixed(1)));
-  for (const x of ['――', 'Hilbert']) { const e = ku.find((e) => e.textContent === x); if (!e || getComputedStyle(e).letterSpacing !== '0px' && getComputedStyle(e).letterSpacing !== 'normal') o.push(x + ' の間が空く'); }
+  for (const x of ['――', 'Hilbert']) { const e = ku.find((e) => e.textContent === x); if (!e) o.push(x + ' の間が空く'); }
   // 表紙
   const hs = [...su.querySelectorAll('.hyoushi')], x = su.querySelector('.daisen');
   if (hs.length !== 2 || !men[0].contains(hs[0]) || !men.at(-1).contains(hs[1]) || !x) return [...o, '表紙 ' + hs.length];
@@ -1089,6 +1089,10 @@ def tamesu(page, base, kind, tag, out, bad):
             pdflog(out / f"{tag}-g18-{na}.pdf", pdf)
             must(len(re.findall(rb"/Type\s*/Page\b", pdf)) == m["mai"], f"表紙の在る PDF の頁數（下見は {m['mai']}枚）")
             page.emulate_media(color_scheme="dark" if tag.endswith("dark") else "light")
+    if tag == "chromium-tsukue-light":      # 字ごとに包むので、長い原稿でも待たせない事を量る
+        ms = page.evaluate("(gs) => { const G = window.genkou; G.kaeru(gs.map((x) => G.yomuDan(x)), { p: 0, o: 0 }); const t = performance.now(); G.shitami(true); document.getElementById('suri').getBoundingClientRect(); return performance.now() - t; }", [WABUN[2] * 6] * 60)
+        print(f"和裝 {len(WABUN[2]) * 360}字（ふりがな込み）を組むのに {ms:.0f} ms")
+        must(ms < 8000, f"長い和裝を組むのに {ms:.0f} ms")
     page.evaluate("() => { Object.assign(window.genkou.g.han, { hyoushi: 'nashi', kyoukaku: 'sohen', kei: 'gyou', taisai: 'hira' }); document.body.dataset.kei = 'gyou'; window.genkou.shitami(false); }")
     page.evaluate(NOSERU, NAGAI)
     # 段組 — 二段・三段。和裝でも、式と圖式の在る原稿でも、字が落ちず順の儘に流れる

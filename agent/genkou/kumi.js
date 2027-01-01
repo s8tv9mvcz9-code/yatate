@@ -162,6 +162,8 @@ function fushi(p) {
 }
 const tokoro = (fs, i) => { let k = fs.length - 1; while (k > 0 && fs[k].s > i) k--; return [fs[k].n, i - fs[k].s]; };
 
+// 棒と點の續き・歐字の續き・くの字點の半分・一字（異體字の選びや、合はせる濁點は前の字と一緖に）
+const HITOMATOME = /[―—─…‥]{2,}|[!-~][ -~]*[!-~]|[〳〴](?=〵|$)|[^][\udc00-\udfff]?(?:[\ufe00-\ufe0f\u3099\u309a]|\udb40[\udd00-\uddef])*/g;
 /**
  * 字の間を空けた時（和裝）の直し。字の後の空き（送り假名や返り點の分）は、空けた間で足りる分だけ減らし、ふりがなの場所も量り直す。
  * くの字點と、續けて引く棒や點は離さず、二字分の場所の眞中に置く。續く歐字・數字の間も空けない。
@@ -178,18 +180,19 @@ function hirogeru(su, { ji, jikan }) {
     kaku(e, "--nobi", Math.max(0, yomu(e, "--nobi") - (n * k) / 2));
   }
   for (const e of su.querySelectorAll(".kt, .sj, .wh")) if (yomu(e, "--aki")) kaku(e, "--aki", heru(yomu(e, "--aki")));
+  // 字ごとに包んで、後の餘白で空ける。letter-spacing は、縱書きで字の前へ空ける WebKit が在るので使はない
   const w = document.createTreeWalker(su, NodeFilter.SHOW_TEXT, (n) => (n.parentElement.closest("svg, .tcy, .wh") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)), fs = [];
   for (let n; (n = w.nextNode());) fs.push(n);
   for (const f of fs) {
-    for (const m of [...f.data.matchAll(/[―—─…‥]{2,}|[!-~][ -~]*[!-~]|[〳〴](?=〵|$)|〵/g)].reverse()) {
-      const r = document.createRange(), e = document.createElement("span"), c = m[0], n = c.length;
-      r.setStart(f, m.index); r.setEnd(f, m.index + n);
-      e.className = "renji";
-      const [mae, ato] = /[〳〴]/.test(c) ? [0.5, 0] : c === "〵" ? [0, 1.5] : /[!-~]/.test(c) ? [0, 1] : [(n - 1) / 2, (n + 1) / 2];
+    f.replaceWith(...[...f.data.matchAll(HITOMATOME)].map(([c]) => {
+      const e = document.createElement("span"), n = c.length;
+      e.textContent = c;
+      const [mae, ato] = /^[〳〴]/.test(c) ? [0.5, 0] : c === "〵" ? [0, 1.5] : /^[!-~]/.test(c) ? [0, 1] : /^[―—─…‥]{2}/.test(c) ? [(n - 1) / 2, (n + 1) / 2] : [0, 1];
+      e.className = mae || ato > 1 || /^[!-~]{2}/.test(c) ? "renji" : "ji";
       if (mae) e.style.marginInlineStart = mae * jikan + "px";
-      if (ato) e.style.marginInlineEnd = ato * jikan + "px";
-      r.surroundContents(e);
-    }
+      if (ato > 1 || !ato) e.style.marginInlineEnd = ato * jikan + "px";
+      return e;
+    }));
   }
 }
 
@@ -355,8 +358,9 @@ function mokuji(su, mais, g, s, kansuu) {
   if (!kou.length) return [];
   let haba = 2;
   for (let n = mais.length + kou.length + 8; n; n--) haba = Math.max(haba, kansuu(wasou ? (n >> 1) + 1 : n).length + (wasou ? 1 : 0));
-  for (const { ban } of kou) ban.style.inlineSize = `calc(${haba} * (1em + var(--jikan)))`;
+  for (const { ban } of kou) ban.style.inlineSize = haba + "em";
   const dai = document.createElement("p"); dai.className = "d midashi m1"; dai.textContent = "目次";
+  hirogeru(dai, s);
   nagare.prepend(dai);
   su.replaceChildren(nagare);
   const ps = [...nagare.children];

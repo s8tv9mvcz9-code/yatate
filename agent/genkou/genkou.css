@@ -166,8 +166,8 @@ p.zushiki .shiki, .zu { display: block; }
 :is(#kami, #suri) p.d.owari:not(.nakaba, .sashiedan)::after { content: "證畢"; font-size: .7em; margin-inline-start: 1.2em; color: var(--usu); }
 .tcy { text-combine-upright: all; -webkit-text-combine: horizontal; }
 /* 和裝の刷る頁 — 字の間（--jikan）を空けて匡郭を縱に延ばす（kumi.js の sunpou と hirogeru）。升の眞中に字が來るやうに、頭に間の半分を置く */
-#suri .han { letter-spacing: var(--jikan); inline-size: calc(var(--jizume) * (var(--ji) + var(--jikan))); padding-inline: calc(6px + var(--jikan) / 2) calc(var(--ji) * .62 - var(--jikan) / 2); }
-#suri .zu { letter-spacing: 0; } #suri .renji, #suri .tcy { letter-spacing: 0; } #suri .tcy { margin-inline-end: var(--jikan); }
+#suri .han { inline-size: calc(var(--jizume) * (var(--ji) + var(--jikan))); padding-inline: calc(6px + var(--jikan) / 2) calc(var(--ji) * .62 - var(--jikan) / 2); }
+#suri :is(.ji, .renji, .tcy) { margin-inline-end: var(--jikan); } #suri p:is([data-mei], [data-ban])::before, #suri p.sashiedan::after { letter-spacing: var(--jikan); }
 body[data-kunten="0"] .kt[data-o]::before, body[data-kunten="0"] .kt[data-k]::after { display: none; }
 body[data-kunten="0"] .kt { --aki: 0 !important; }
 body[data-kunten="0"] .kt.tate { background: none; padding: 0; }
