@@ -105,7 +105,7 @@ body[data-gyoudori="aru"]:is([data-kei="gyou"], [data-kei="masu"]) :is(#kami, #s
 /* 傍線 — 字の右に。脇の字（::before・::after）は場所を外してあるので、線は掛からない。下の線が右に出るか左に出るかはブラウザで違ふので、右と決める（決められない WebKit では元から右） */
 .kt.bousen { text-decoration: underline; text-underline-position: right; }
 /* WebKit は縱の下の線を字の中へ引くので、字の外まで離す（hanging-punctuation を知るのは WebKit だけ） */
-@supports (hanging-punctuation: first) { .kt.bousen { text-underline-offset: .2em; } } .kt.n-nijuu { text-decoration-style: double; } .kt.n-sa { text-decoration-style: dotted; } .kt.n-ha { text-decoration-style: dashed; } .kt.n-nami { text-decoration-style: wavy; }
+@supports (hanging-punctuation: first) { .kt.bousen { text-underline-offset: .2em; } .kt.furi.bousen { text-underline-offset: .12em; } .kt.n-nijuu { text-underline-offset: .24em; } } .kt.n-nijuu { text-decoration-style: double; } .kt.n-sa { text-decoration-style: dotted; } .kt.n-ha { text-decoration-style: dashed; } .kt.n-nami { text-decoration-style: wavy; }
 /* 式 — 中身は本物の字で、添字と總和の範圍（右）・返り點（左）だけを脇に描く */
 .shiki { white-space: normal; }
 .sj { margin-inline-end: calc(var(--aki, 0) * 1em); }
