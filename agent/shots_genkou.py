@@ -703,13 +703,6 @@ def toru(page, michi):
             print(f"@@{michi.stem} {b[i:i + 3000]}")
 
 
-def pdflog(michi, pdf):
-    if "chromium-tsukue-light" in michi.stem and os.environ.get("YATATE_SHOTS_LOG"):
-        b = base64.b64encode(pdf).decode()
-        for i in range(0, len(b), 3000):
-            print(f"@@{michi.stem}.pdf {b[i:i + 3000]}")
-
-
 def tamesu(page, base, kind, tag, out, bad):
     def must(ok, what):
         if not ok:
@@ -1045,9 +1038,7 @@ def tamesu(page, base, kind, tag, out, bad):
     toru(page, out / f"{tag}-g13-yazu-suru.png")
     if kind == "chromium":
         page.emulate_media(color_scheme="light")
-        pdf = page.pdf(prefer_css_page_size=True, print_background=False)
-        (out / f"{tag}-g13.pdf").write_bytes(pdf)
-        pdflog(out / f"{tag}-g13.pdf", pdf)
+        (out / f"{tag}-g13.pdf").write_bytes(page.pdf(prefer_css_page_size=True, print_background=False))
         page.emulate_media(color_scheme="dark" if tag.endswith("dark") else "light")
     page.evaluate("() => window.genkou.shitami(false)")
 
@@ -1086,7 +1077,6 @@ def tamesu(page, base, kind, tag, out, bad):
             page.emulate_media(color_scheme="light")
             pdf = page.pdf(prefer_css_page_size=True, print_background=False)      # 表紙の色と題簽の白も、背景を刷らない設定で出る
             (out / f"{tag}-g18-{na}.pdf").write_bytes(pdf)
-            pdflog(out / f"{tag}-g18-{na}.pdf", pdf)
             must(len(re.findall(rb"/Type\s*/Page\b", pdf)) == m["mai"], f"表紙の在る PDF の頁數（下見は {m['mai']}枚）")
             page.emulate_media(color_scheme="dark" if tag.endswith("dark") else "light")
     if tag == "chromium-tsukue-light":      # 字ごとに包むので、長い原稿でも待たせない事を量る
@@ -1107,7 +1097,6 @@ def tamesu(page, base, kind, tag, out, bad):
                 page.emulate_media(color_scheme="light")
                 pdf = page.pdf(prefer_css_page_size=True, print_background=False)
                 (out / f"{tag}-g14-{na}{D}-{taisai}.pdf").write_bytes(pdf)
-                pdflog(out / f"{tag}-g14-{na}{D}-{taisai}.pdf", pdf)
                 mai = len(re.findall(rb"/Type\s*/Page\b", pdf))
                 must(mai == m["mai"], f"{na}{D}段の PDF が {mai}頁（下見は {m['mai']}頁）")
                 page.emulate_media(color_scheme="dark" if tag.endswith("dark") else "light")
