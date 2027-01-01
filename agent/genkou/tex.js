@@ -136,7 +136,7 @@ export function texni(g) {
   const rui = Object.keys(RUI).filter((r) => RUI[r].kazu && g.dan.some((d) => d.r === r)), hajime = rui[0];
   const aru = (f) => g.dan.some((d) => d.s.some((x) => (x.t === "shiki" ? [x] : x.t === "chuu" ? chuuBun(x.y).s.filter((y) => y.t === "shiki") : x.t === "hyou" ? x.x.flat().flatMap((c) => chuuBun(c).s.filter((y) => y.t === "shiki")) : []).some((y) => f(y.x)))), kankyou = (na) => aru((x) => x.includes(`\\begin{${na}}`));
   return ["% 矢立の書き出し。lualatex で組む（番號と參照が落ち着くまで二度）",
-    `\\documentclass${D === 2 && !multi ? "[twocolumn]" : ""}{ltjsarticle}`, ...(multi ? ["\\usepackage{multicol,float}"] : []), `\\usepackage{amsmath,amssymb,amsthm${kankyou("CD") ? ",amscd" : ""}}`, ...(kankyou("tikzcd") ? ["\\usepackage{tikz-cd}"] : []), ...(aru((x) => /\\hdashline|\\begin\{array\}\s*\{[^{}]*:/.test(x)) ? ["\\usepackage{arydshln}"] : []),
+    `\\documentclass${D === 2 && !multi ? "[twocolumn]" : ""}{ltjsarticle}`, ...(multi ? ["\\usepackage{multicol,float}"] : []), `\\usepackage{amsmath,amssymb,amsthm${kankyou("CD") ? ",amscd" : ""}}`, ...(kankyou("tikzcd") ? ["\\usepackage{tikz-cd}"] : []), ...(aru((x) => /\\mathscr/.test(x)) ? ["\\usepackage{mathrsfs}"] : []), ...(aru((x) => /\\(?:coloneqq|xhookrightarrow|xtwoheadrightarrow)(?![A-Za-z])/.test(x)) ? ["\\usepackage{mathtools}"] : []), ...(aru((x) => /\\hdashline|\\begin\{array\}\s*\{[^{}]*:/.test(x)) ? ["\\usepackage{arydshln}"] : []),
     ...Object.entries(MACRO).filter(([k]) => tsukau.has(k)).map(([, v]) => v),
     "\\setlength{\\parindent}{0pt}", "\\theoremstyle{definition}",
     ...rui.map((r) => (r === hajime ? `\\newtheorem{${r}}{${RUI[r].na}}` : `\\newtheorem{${r}}[${hajime}]{${RUI[r].na}}`)),

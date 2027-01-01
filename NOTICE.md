@@ -188,7 +188,7 @@
 
 ## 第三者ソフトウェア
 
-同梱してゐる第三者のコードは、原稿の頁の編輯の仕組み（ProseMirror の束 `agent/genkou/oss/prosemirror.js`）と、式の TeX を讀む Temml（`agent/genkou/oss/temml.js`）だけ。許諾の全文は同じ所の `LICENSES.txt`。
+同梱してゐる第三者のコードは、原稿の頁の編輯の仕組み（ProseMirror の束 `agent/genkou/oss/prosemirror.js`）、式の TeX を讀む Temml（`agent/genkou/oss/temml.js`）、白拔き・筆記・獨逸字などの字形を KaTeX から寫した表（`agent/genkou/oss/shotai.js`）だけ。許諾の全文は同じ所の `LICENSES.txt`。
 
 | 対象 | ライセンス | 扱ひ |
 |---|---|---|

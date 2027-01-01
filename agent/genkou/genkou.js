@@ -410,11 +410,16 @@ for (const b of document.querySelectorAll("[data-dan]")) b.onclick = () => {
 };
 
 // ── 式・定理 ── 式は TeX の儘。組み方は shiki.js、番號は teiri.js
-const HINAGATA = [["等しい", "イ=ロ"], ["添字", "イ_ヌ"], ["分數", "\\frac{イ}{ロ}"], ["總和", "\\sum_{ヌ=1}^{ル}イ_ヌ"], ["寫し", "ヘ\\colon イ\\to ロ"], ["核", "\\ker ヘ"],
-  ["像", "\\operatorname{im}ヘ"], ["絶對値", "|イ|"], ["何乘根", "\\sqrt[3]{イ}"], ["行列", "\\begin{pmatrix} イ & ロ \\\\ ハ & ニ \\end{pmatrix}"], ["枠の無い行列", "\\begin{matrix} イ & ロ \\\\ ハ & ニ \\end{matrix}"], ["仕切りの在る行列", "\\left(\\begin{array}{c|c} イ & ロ \\\\ \\hline ハ & ニ \\end{array}\\right)"],
-  ["行列式", "\\begin{vmatrix} イ & ロ \\\\ ハ & ニ \\end{vmatrix}"], ["場合分け", "\\begin{cases} イ & イ\\ge 0 \\\\ -イ & イ<0 \\end{cases}"], ["圖式", "\\begin{CD} イ @>ヘ>> ロ \\\\ @VトVV @VVチV \\\\ ハ @>>リ> ニ \\end{CD}"],
-  ["斜めの矢の圖式", "\\begin{tikzcd} イ \\arrow[r,\"ヘ\"] \\arrow[rd,\"チ\"'] & ロ \\arrow[d,\"ト\"] \\\\ & ハ \\end{tikzcd}"],
-  ["曲げた矢の圖式", "\\begin{tikzcd} イ \\arrow[r,bend left,\"ヘ\"] \\arrow[r,bend right,\"ト\"'] & ロ \\end{tikzcd}"], ["己へ返る矢", "\\begin{tikzcd} イ \\arrow[loop above,\"ヘ\"] \\end{tikzcd}"]];
+const HINAGATA = {
+  雛形: [["等しい", "イ=ロ"], ["添字", "イ_ヌ"], ["分數", "\\frac{イ}{ロ}"], ["何乘根", "\\sqrt[3]{イ}"], ["絶對値", "|イ|"], ["二項係數", "\\binom{ル}{ヌ}"], ["場合分け", "\\begin{cases} イ & イ\\ge 0 \\\\ -イ & イ<0 \\end{cases}"]],
+  集合と論理: [["屬す", "イ\\in ロ"], ["含まれる", "イ\\subset ロ"], ["交はり", "イ\\cap ロ"], ["倂せ", "イ\\cup ロ"], ["集める", "\\{ウ\\in イ\\mid ウ>0\\}"], ["任意の", "\\forall ウ\\in イ"], ["在る", "\\exists ウ\\in イ"], ["ならば", "イ\\Rightarrow ロ"], ["同値", "イ\\Leftrightarrow ロ"]],
+  解析: [["極限", "\\lim_{ウ\\to 0} ヘ(ウ)"], ["總和", "\\sum_{ヌ=1}^{ル}イ_ヌ"], ["積分", "\\int_{イ}^{ロ} ヘ(ウ)\\,dウ"], ["微分", "\\frac{d}{dウ} ヘ"], ["偏微分", "\\frac{\\partial}{\\partial ウ} ヘ"], ["上限", "\\sup_{ウ\\in イ} ヘ(ウ)"], ["ノルム", "\\|イ\\|"]],
+  代數: [["寫し", "ヘ\\colon イ\\to ロ"], ["核", "\\ker ヘ"], ["像", "\\operatorname{im}ヘ"], ["直和", "イ\\oplus ロ"], ["テンソル積", "イ\\otimes ロ"], ["合同", "イ\\equiv ロ \\pmod{ル}"], ["行列", "\\begin{pmatrix} イ & ロ \\\\ ハ & ニ \\end{pmatrix}"], ["行列式", "\\begin{vmatrix} イ & ロ \\\\ ハ & ニ \\end{vmatrix}"],
+    ["枠の無い行列", "\\begin{matrix} イ & ロ \\\\ ハ & ニ \\end{matrix}"], ["仕切りの在る行列", "\\left(\\begin{array}{c|c} イ & ロ \\\\ \\hline ハ & ニ \\end{array}\\right)"]],
+  圖: [["圖式", "\\begin{CD} イ @>ヘ>> ロ \\\\ @VトVV @VVチV \\\\ ハ @>>リ> ニ \\end{CD}"],
+    ["斜めの矢の圖式", "\\begin{tikzcd} イ \\arrow[r,\"ヘ\"] \\arrow[rd,\"チ\"'] & ロ \\arrow[d,\"ト\"] \\\\ & ハ \\end{tikzcd}"],
+    ["曲げた矢の圖式", "\\begin{tikzcd} イ \\arrow[r,bend left,\"ヘ\"] \\arrow[r,bend right,\"ト\"'] & ロ \\end{tikzcd}"], ["己へ返る矢", "\\begin{tikzcd} イ \\arrow[loop above,\"ヘ\"] \\end{tikzcd}"]],
+};
 let shikiEra = null;                  // 直してゐる紙の式 { p, o }
 /** 欄の TeX。一行だけの註と、廻りの \[ \] は落とす（圖を描く道具 quiver の書き出しを其の儘貼れるやうに） */
 const shikiBun = () => $("h-shiki").innerText.replace(/^[^\S\n]*%.*$/gm, "").replace(/\s*\n\s*/g, " ").trim().replace(/^\\\[\s*([^]*?)\s*\\\]$/, "$1");
@@ -584,12 +589,32 @@ function shikiIreru(betsu) {
   kami.view.focus();
   shikiErabi();
 }
-for (const [na, x] of HINAGATA) {
-  const b = el("button", "", na);
-  b.type = "button";
-  b.dataset.hina = na;
-  b.onclick = () => { $("h-shiki").textContent = shikiBun() + (na === "圖式" || !shikiBun() ? "" : " ") + x; shikiMiru(); };
-  $("shiki-hinagata").append(b);
+/** 式の欄で、終ひに字を入れてゐた所 */
+let shikiSaki = null;
+document.addEventListener("selectionchange", () => { const r = getSelection().rangeCount && getSelection().getRangeAt(0); if (r && $("h-shiki").contains(r.commonAncestorContainer)) shikiSaki = r.cloneRange(); });
+/** 雛形を、字を入れてゐた所に差す。前後の命令と繫がらないやうに空ける */
+function hinaIreru(x) {
+  const h = $("h-shiki"), ari = shikiSaki && h.contains(shikiSaki.commonAncestorContainer) && shikiBun();
+  const r = ari ? shikiSaki : document.createRange();
+  if (!ari) { r.selectNodeContents(h); r.collapse(false); }
+  r.deleteContents();
+  const mae = document.createRange(); mae.selectNodeContents(h); mae.setEnd(r.startContainer, r.startOffset);
+  const ato = document.createRange(); ato.selectNodeContents(h); ato.setStart(r.endContainer, r.endOffset);
+  r.insertNode(document.createTextNode((/\\[A-Za-z]+$/.test(mae.toString()) ? " " : "") + x + (/\\[A-Za-z]+$/.test(x) && /^[A-Za-z\u3040-\u30ff\u3400-\u9fff]/.test(ato.toString()) ? " " : "")));
+  h.normalize(); shikiSaki = null;
+  shikiMiru();
+}
+for (const [kumi, xs] of Object.entries(HINAGATA)) {
+  const g = el("div", "gyou hinagata");
+  g.append(el("span", "mei", kumi));
+  for (const [na, x] of xs) {
+    const b = el("button", "", na);
+    b.type = "button";
+    b.dataset.hina = na;
+    b.onclick = () => hinaIreru(x);
+    g.append(b);
+  }
+  $("rui-retsu").before(g);
 }
 for (const [r, na] of [...Object.entries(T.RUI).map(([k, v]) => [k, v.na]), ["tsuzuki", "續き"], ["", "外す"]]) {
   const b = el("button", "", na);
