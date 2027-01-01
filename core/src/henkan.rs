@@ -1138,6 +1138,29 @@ mod tests {
         assert!(h.chosen_is_learned());
     }
 
+    /// 竝の字で打つた外來語は小書きの形（キャベツ）が先に立ち、竝の字の形（キヤベツ）も候補に在つて、選べば覺える。
+    #[test]
+    #[cfg(feature = "gendai")]
+    fn 竝の字の片假名を選べば覺える() {
+        let mut h = Henkan::new();
+        h.insert_kana("きやべつ");
+        h.convert();
+        assert_eq!(h.preedit(), "キャベツ");
+        h.cancel();
+        h.cancel();
+        assert_eq!(pick(&mut h, "きやべつ", "キヤベツ"), "キヤベツ");
+        for (y, want) in [("きやべつ", "キヤベツ"), ("きやべつを", "キヤベツを")]
+        {
+            h.insert_kana(y);
+            assert!(h.preedit().starts_with("きやべつ"), "打つた平假名は其の儘");
+            h.convert();
+            assert_eq!(h.preedit(), want, "次からは選んだ形");
+            h.cancel();
+            h.cancel();
+            h.cancel();
+        }
+    }
+
     #[test]
     fn 既定のまま確定しても覚えない() {
         let mut h = kana("きしや");
