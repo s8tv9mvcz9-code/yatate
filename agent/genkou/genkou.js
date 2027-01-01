@@ -8,7 +8,7 @@ import { YOSHI, danKata, kumu } from "./kumi.js";
 import { FudeKami } from "./fudegami.js";
 import { miru, kagi } from "./suikou.js";
 import { yure } from "./yure.js";
-import { ato } from "./ato.js";
+import { ato, karuku, mieruShirushi, modosu as modosuAto, yomeru } from "./ato.js";
 import * as V from "./koe.js";
 import * as T from "./teiri.js";
 import { kakuShiki } from "./shikikami.js";
@@ -646,27 +646,24 @@ const KAKU = {
   seikana: (t) => ({ text: fude.core.seikana(t), get kaki() { return fude.core.seikanaKaki(t); } }),
   bungo: (t) => ({ text: fude.core.bungoka(t), get kaki() { return fude.core.bungokaKaki(t); } }),
 };
-// 直した跡の元の姿。文だけを此の端末に持つ（初めて此の見方を開いた時か、「今の姿を元にする」を押した時）
+// 直した跡の元の姿。印も式も註も、此の端末に持つ。插繪の畫素だけは、頁を閉ぢれば忘れる（初めて此の見方を開いた時か、「今の姿を元にする」を押した時）
 const MOTO = "yatate/genkou/moto/";
-let moto = null;                      // { id, ms }
+let moto = null;                      // { id, ms: 段の竝び }
 function motoToru() {
   if (moto && (moto.id === id || !moto.id)) { if (!moto.id && id) motoOku(moto.ms); return moto.ms; }
   let ms = null;
   try { ms = id && JSON.parse(localStorage.getItem(MOTO + id)); } catch { /* 讀めなければ、今の姿から */ }
-  if (Array.isArray(ms) && ms.every((m) => typeof m === "string")) moto = { id, ms }; else motoOku(g.dan.map((d) => d.m));
+  if (yomeru(ms)) moto = { id, ms }; else motoOku(g.dan);
   return moto.ms;
 }
 function motoOku(ms) {
   moto = { id, ms };
-  if (id) try { localStorage.setItem(MOTO + id, JSON.stringify(ms)); } catch { /* 置けない端末では、頁を閉ぢるまで */ }
+  if (id) try { localStorage.setItem(MOTO + id, JSON.stringify(karuku(ms))); } catch { /* 置けない端末では、頁を閉ぢるまで */ }
 }
 /** 跡の一つを元へ戻す */
-function modosuAto(h) {
-  if (!h.dan) return toru([h]);
-  const dans = g.dan.slice();
-  if (h.dan === "fueta") dans.splice(h.p, 1); else dans.splice(h.p, 0, K.dan(h.ins.replace(/\ufffc/g, "")));
-  if (!dans.length) dans.push(K.dan(""));
-  kaeru(dans, { p: Math.min(h.p, dans.length - 1), o: 0 });
+function atoModosu(h) {
+  const dans = modosuAto(g.dan, h);
+  kaeru(dans, { p: Math.min(h.p, dans.length - 1), o: h.dan ? 0 : h.wake ? h.s : h.s + h.ins.length });
   suikou();
 }
 function suikou() {
@@ -675,28 +672,33 @@ function suikou() {
   let nokoshi = 0;
   nao = [];
   if (mite === "yure") for (const h of yure(g.dan.map((d) => d.m))) if (mama.has(kagi(h))) nokoshi++; else nao.push(h);
-  if (mite === "ato") nao = ato(motoToru(), g.dan.map((d) => d.m));
+  if (mite === "ato") nao = ato(motoToru(), g.dan);
   if (oboe) g.dan.forEach((d, p) => {
     if (!oboe.has(d)) oboe.set(d, miru(d.m, KAKU[mite], mite === "bungo"));
     for (const h of oboe.get(d)) if (mama.has(kagi(h))) nokoshi++; else nao.push({ ...h, p });
   });
   hikari("suikou", nao.slice(0, 1000).filter((h) => h.e > h.s).map((h) => kami.han({ p: h.p, o: h.s }, { p: h.p, o: h.e })));
   for (const b of document.querySelectorAll("[data-mite]")) b.setAttribute("aria-pressed", String(b.dataset.mite === mite));
-  $("suikou-note").textContent = nao.length ? kansuu(nao.length) + "箇所" + (nao.length > SUI_NARABI ? "（初めの" + kansuu(SUI_NARABI) + "箇所を竝べる）" : "") + (mite === "ato" ? "　線で消した字が元、赤い字が今" : mite === "yure" ? "　數の多い書き方へ揃へる" : mite === "bungo" ? "　文ごとに書き直す" : "　文體は變へず、字と假名遣ひだけ")
-    : mite === "ato" ? "元の姿から變はつた字は無い。此の後に直した所が此處に竝ぶ" : mite === "yure" ? "表記の搖れは見當たらない" : mite === "bungo" ? "文語に直す所は無い" : "字も假名遣ひも整つてゐる";
+  $("suikou-note").textContent = nao.length ? kansuu(nao.length) + "箇所" + (nao.length > SUI_NARABI ? "（初めの" + kansuu(SUI_NARABI) + "箇所を竝べる）" : "") + (mite === "ato" ? "　線で消した物が元、赤い物が今" : mite === "yure" ? "　數の多い書き方へ揃へる" : mite === "bungo" ? "　文ごとに書き直す" : "　文體は變へず、字と假名遣ひだけ")
+    : mite === "ato" ? "元の姿から變はつた所は無い。此の後に直した所が、ふりがなや式・註の中身も此處に竝ぶ" : mite === "yure" ? "表記の搖れは見當たらない" : mite === "bungo" ? "文語に直す所は無い" : "字も假名遣ひも整つてゐる";
   $("toru-subete").disabled = !nao.length;
   $("toru-subete").hidden = mite === "ato";
   $("moto-ni").hidden = mite !== "ato";
   $("mama-wasureru").hidden = !nokoshi;
+  const na = mite === "ato" ? T.banme(g.dan, g.han).na : null;
   $("suikou-retsu").replaceChildren(...nao.slice(0, SUI_NARABI).map((h) => {
     const r = el("div", "gyou nao"), b = el("button", "gen"), t = el("button", "omo", "採る"), z = el("button", "", "殘す");
     b.type = t.type = z.type = "button";
     // 跡では、消えた字（元）が線、入つた字（今）が赤
-    const kesu = mite === "ato" ? h.ins : h.kara, ireru = mite === "ato" ? h.kara : h.ins, mieru = (x) => x.replace(/\ufffc/g, "〔式など〕");
-    b.append(mieru(h.mae), el("del", "", mieru(kesu)), el("ins", "", mieru(ireru)), mieru(h.ato), el("small", "", h.dan === "fueta" ? "增えた段" : h.dan === "kieta" ? "消えた段" : h.wake || ""));
-    if (mite === "ato") { t.textContent = "元へ戻す"; t.classList.remove("omo"); }
+    const mieru = (x) => x.replace(/\ufffc/g, "〔式など〕");
+    let kesu = mite === "ato" ? h.ins : h.kara, ireru = mite === "ato" ? h.kara : h.ins;
+    if (h.moto || h.ima) {                // 印の直しは、付いた字を「」で示して、印の中身を竝べる
+      [kesu, ireru] = mieruShirushi(h, A.chuuRan, (k) => na.get(k) || "（參照先無し）");
+      b.append(h.ji === "\ufffc" ? mieru(h.mae) : "「" + mieru(h.ji) + "」", el("del", "", kesu), el("ins", "", ireru), h.ji === "\ufffc" ? mieru(h.ato) : "", el("small", "", h.wake + (h.modorenai ? "（元の繪は此の端末に殘つてゐない）" : "")));
+    } else b.append(mieru(h.mae), el("del", "", mieru(kesu)), el("ins", "", mieru(ireru)), mieru(h.ato), el("small", "", h.dan === "fueta" ? "增えた段" : h.dan === "kieta" ? "消えた段" + (h.modorenai ? "（繪は戻らない）" : "") : h.wake || ""));
+    if (mite === "ato") { t.textContent = "元へ戻す"; t.classList.remove("omo"); t.disabled = !!h.modorenai && !h.dan; }
     b.onclick = () => kami.erabu({ p: h.p, o: h.s }, { p: h.p, o: h.e });
-    t.onclick = () => (mite === "ato" ? modosuAto(h) : toru([h]));
+    t.onclick = () => (mite === "ato" ? atoModosu(h) : toru([h]));
     z.onclick = () => { g = { ...g, mama: [...g.mama, kagi(h)] }; kawatta(); suikou(); };
     for (const x of [b, t, z]) x.addEventListener("mousedown", (e) => e.preventDefault());
     r.append(b, t);
@@ -714,7 +716,7 @@ function toru(hs) {
 }
 for (const b of document.querySelectorAll("[data-mite]")) b.onclick = () => { mite = b.dataset.mite; suikou(); };
 $("toru-subete").onclick = () => { const n = nao.length; if (n) { toru(nao); shiraseru(kansuu(n) + "箇所を直した（「戻す」一つで元に）"); } };
-$("moto-ni").onclick = () => { motoOku(g.dan.map((d) => d.m)); suikou(); };
+$("moto-ni").onclick = () => { motoOku(g.dan); suikou(); };
 $("mama-wasureru").onclick = () => { g = { ...g, mama: [] }; kawatta(); suikou(); };
 
 // ── 話す ── 話した文を正字正かなにして紙へ入れる。聞き取るのは端末やブラウザで（koe.js）、直すのは核。

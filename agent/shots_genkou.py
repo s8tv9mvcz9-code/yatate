@@ -855,6 +855,22 @@ def tamesu(page, base, kind, tag, out, bad):
         must(g["dan"][0]["s"] == [{"t": "rubi", "s": 2, "e": 4, "y": "がくかう"}], f"推敲でふりがなが殘る {g['dan'][0]['s']}")
         page.locator("#modosu").click()
         must(page.evaluate(GENKOU)["dan"][1]["m"] == "国は変わらない。シャツもただの布だ。", "推敲は一手で戻る")
+        # 直した跡 — 印と式・註の中身も擧げ、一つづつ戻せる
+        NORU = "(xs) => { const G = window.genkou; G.kaeru(xs.map((x) => G.yomuDan(x)), { p: 0, o: 0 }); }"
+        page.evaluate(NORU, ["今日《けふ》は［＃数式「イ=ロ」］を學ぶ［＃註「初めの註」］。", "消える段。", "夏は夜。"])
+        page.locator('[data-mite="ato"]').click()
+        page.locator("#moto-ni").click()
+        must(page.locator("#suikou-retsu .nao").count() == 0, "元にした直後の跡")
+        page.evaluate(NORU, ["今日《こむにち》は［＃数式「イ=ハ」］を學ぶ［＃註「後の註」］。", "夏は夜《よる》。"])
+        page.locator('[data-mite="ato"]').click()
+        a = [x.replace("\n", "") for x in page.locator("#suikou-retsu .nao .gen").all_inner_texts()]
+        must(len(a) == 5 and "けふ" in a[0] and "こむにち" in a[0] and "イ=ロ" in a[1] and "初めの註" in a[2] and "消える段" in a[3] and "よる" in a[4], f"直した跡 {a}")
+        page.wait_for_timeout(150)
+        toru(page, out / f"{tag}-g17-ato.png")
+        for _ in a:
+            page.locator("#suikou-retsu .nao").last.locator("button").nth(1).click()
+        g = page.evaluate("() => window.genkou.g.dan.map((d) => [d.m, d.s.map((x) => x.y || x.x)])")
+        must(g == [["今日は\ufffcを學ぶ\ufffc。", ["けふ", "イ=ロ", "初めの註"]], ["消える段。", []], ["夏は夜。", []]], f"跡を戻し切る {g}")
         page.locator('#hikidashi section:not([hidden]) .tojiru').click()
     elif os.environ.get("YATATE_SHOTS_FUDE"):
         bad.append("web/dist が無い（./web/build.sh を先に）")
@@ -1081,6 +1097,7 @@ def tamesu(page, base, kind, tag, out, bad):
     toru(page, out / f"{tag}-g5-tana.png")
 
     # 訓點から書き下し文を作る — 別の原稿に成り、元の原稿は棚に殘る
+    page.locator('#hikidashi section:not([hidden]) .tojiru').click()
     page.locator('[data-hiku="dasu"]').click()
     page.locator("#kakikudasu").click()
     page.wait_for_function("() => window.genkou.g.dai.endsWith('（書き下し）')", timeout=10000)
@@ -1091,6 +1108,7 @@ def tamesu(page, base, kind, tag, out, bad):
     page.wait_for_timeout(200)
     toru(page, out / f"{tag}-g16-kakikudashi.png")
     page.evaluate("() => window.genkou.nokosu()")
+    page.locator('#hikidashi section:not([hidden]) .tojiru').click()
     page.locator('[data-hiku="tana"]').click()
     page.wait_for_timeout(300)
     must(page.locator("#hikidashi section:not([hidden])").inner_text().count("五項補題") >= 2, "元の原稿が棚に無い")

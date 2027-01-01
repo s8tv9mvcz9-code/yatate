@@ -7,7 +7,7 @@ import { danKata, kumiwari, sunpou, YOSHI } from "./kumi.js";
 import { kakikaheru } from "./fudegami.js";
 import { kiru, chigai, miru, kagi } from "./suikou.js";
 import { yure } from "./yure.js";
-import { ato } from "./ato.js";
+import { ato, karuku, modosu as modosuAto } from "./ato.js";
 
 const P = (p, o) => ({ p, o });
 
@@ -257,6 +257,27 @@ assert.equal(K.kiyomeru(null).dan.length, 1);
     [["春は曙やうやう白く", "夏は夜月の頃は", "秋は夕暮"], ["前置き", "春は曙やうやう白くなりゆく", "秋は夕暮夕日のさして"]], [[""], ["書いた"]], [["甲乙丙", "丁"], ["丁", "甲乙丙"]]]) assert.deepEqual(modosu(b, ato(a, b)), a, b.join("／"));
   assert.deepEqual(ato(["春は曙。"], ["春はあけぼの。"]).map((h) => [h.p, h.kara, h.ins, h.mae]), [[0, "あけぼの", "曙", "春は"]]);
   assert.deepEqual(ato(["一", "三"], ["一", "新しい段", "三"]).map((h) => [h.p, h.dan]), [[1, "fueta"]]);
+  // 印と中身 — ふりがな・訓點・式・註・表・插繪・題。一つづつ戻し切れば、元の姿に成る
+  const Y = (...xs) => xs.map((x) => A.yomuDan(x)), mita = (a, b) => ato(a, b).map((h) => [h.wake, h.ji, h.moto && (h.moto.y || h.moto.k || h.moto.x), h.ima && (h.ima.y || h.ima.k || h.ima.x)]);
+  assert.deepEqual(mita(Y("今日《けふ》は晴"), Y("今日《こむにち》は晴")), [["ふりがな", "今日", "けふ", "こむにち"]]);
+  assert.deepEqual(mita(Y("今日は晴"), Y("今日《けふ》は晴")), [["ふりがな", "今日", null, "けふ"]]);
+  assert.deepEqual(mita(Y("知［＃レ］之［＃（ヲ）］"), Y("知［＃二］之")), [["返り點", "知", "レ", "二"], ["送り假名", "之", "ヲ", null]]);
+  assert.deepEqual(mita(Y("［＃数式「イ=ロ」］", "［＃数式「ハ」］"), Y("［＃数式「イ=ロ」］", "［＃数式「ニ」］", "［＃数式「ハ」］")), [[undefined, undefined, undefined, undefined]], "增えた式の段を、隣の式の直しと見ない");
+  assert.deepEqual(mita(Y("甲は［＃数式「イ」］［＃註「初め」］なり"), Y("甲は［＃数式「ロ」］［＃註「終り」］なり")), [["式", "\ufffc", "イ", "ロ"], ["註", "\ufffc", "初め", "終り"]]);
+  assert.deepEqual(ato(Y("［＃補題「名」（a1）］文"), Y("［＃補題「別」（a1）］文")).map((h) => [h.wake, h.kara, h.ins]), [["段の種類と呼び名", "補題（別）", "補題（名）"]]);
+  assert.deepEqual(ato(["今日は晴"], Y("今日《けふ》は晴")), [], "字だけの古い控へは、字だけを比べる");
+  const E1 = { t: "sashie", s: 0, e: "data:image/png;base64,AAAA", w: 9, h: 9, g: 4 }, E2 = { ...E1, e: "data:image/png;base64,BBBB" }, e1 = [K.sashieji(E1)], e2 = [K.sashieji(E2)];
+  assert.deepEqual([ato(karuku(e1), e1).length, ato(karuku(e1), e2).map((h) => h.modorenai), ato(e1, e2).map((h) => h.modorenai)], [0, [true], [false]]);
+  const nashi = (ds) => ds.map((d) => K.dan(d.m, d.s.filter((x) => x.t !== "yomi"), d)), kire = ["春《はる》は曙《あけぼの》", "學［＃（ビテ）］而時［＃（ニ）］習［＃（フ）］［＃レ］之［＃（ヲ）］", "敬‐［＃二］祭", "式［＃数式「イ=ロ」］", "［＃数式「ハ\\in ニ」］", "註［＃註「甲」］付き", "［＃表「一」「二」／「三」「四」］", "熟語［＃「熟語」に傍点］", "只の文", "［＃定義「名」（t1）］文", "𠮟責［＃「𠮟責」の左に「シカル」のルビ］", ""];
+  let seed = 3; const ran = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  const tsukuru = () => Y(...Array.from({ length: 1 + ran(4) }, () => { let t = ""; for (let i = ran(3); i >= 0; i--) { const k = kire[ran(kire.length)]; t = k.startsWith("［＃定義") || k.startsWith("［＃表") ? k : t + k; } return t; }));
+  for (let n = 0; n < 1500; n++) {
+    const a = K.kiyomeru({ dan: tsukuru() }).dan; let b = K.kiyomeru({ dan: ran(2) ? tsukuru() : a.map((d) => (ran(2) && d.m ? K.tsukeru(K.kaeru(d, ran(d.m.length), d.m.length, "替へ"), 0, 1, { t: "rubi", y: "か" }) : d)) }).dan;
+    const hajime = JSON.stringify([a, b]);
+    for (let k = 0; ; k++) { const hs = ato(a, b); if (!hs.length) break; assert.ok(k < 80, "戻し切れない " + hajime); b = modosuAto(b, hs[ran(hs.length)]); }
+    const nara = (ds) => JSON.stringify(nashi(ds).map((d) => [d.m, d.s.map((x) => JSON.stringify(x, Object.keys(x).sort())).sort(), d.y]));
+    assert.equal(nara(b), nara(a), hajime);
+  }
 }
 
 // 文獻 — 定理とは別に數へ、一段に一つ
