@@ -26,6 +26,9 @@ export const yomu = (id) => yobu("/genkou/yomu/" + id);
 export const nokosu = (id, rev, genkou) => yobu("/genkou/nokosu", { id, rev, genkou });
 export const suteru = (id) => yobu("/genkou/suteru", { id });
 export const hirou = (id) => yobu("/genkou/hirou", { id });
+/** 前の姿の一覽（新しい順） [{ na, toki, ji }] と、其の一つ */
+export const atoRetsu = async (id) => (await yobu("/genkou/ato/" + id)).ato;
+export const atoYomu = async (id, na) => (await yobu("/genkou/ato/" + id + "/" + na)).genkou;
 
 export const hikae = {
   oku(id, o) { try { localStorage.setItem(HIKAE + id, JSON.stringify(o)); return true; } catch { return false; } },

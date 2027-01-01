@@ -3,7 +3,7 @@
 // .docx は XML の檔を zip に納めた物（ECMA-376）。壓縮せずに納める。
 // ふりがな・傍點・縱中橫・註・見出し・表・插繪は Word の物に成る。式は書いた TeX を $…$ で殘す。
 // 番號と參照は出した時の値を字で書く（Word の側で段を動かしても付いて替はらない）。目次と索引は Word が組む欄にする。
-import { FUSHI, SHIKI, daiDan, danWari, hyouDan, jichou, sashieDan } from "./katachi.js";
+import { FUSHI, SHIKI, daiDan, danWari, hyouDan, jichou, kazariAt, sashieDan } from "./katachi.js";
 import { banme } from "./teiri.js";
 import { chuuBun } from "./aozora.js";
 
@@ -46,7 +46,9 @@ const ranji = (s) => s.replace(/["\\:]/g, "");
 function bun(d, q) {
   const han = (t) => d.s.filter((x) => x.t === t);
   const rubi = [...han("rubi"), ...(q.yomi ? han("yomi").filter((y) => !han("rubi").some((r) => r.s < y.e && y.s < r.e)) : [])].sort((a, b) => a.s - b.s);
-  const kazari = (i) => (han("boten").some((x) => x.s <= i && i < x.e) ? '<w:em w:val="comma"/>' : "");
+  // Word の圈點は四種しか無いので、形の近い物に
+  const kazari = (i) => { const n = kazariAt(d, "bousen", i), b = kazariAt(d, "boten", i);
+    return (n === null ? "" : `<w:u w:val="${{ "": "single", nijuu: "double", sa: "dotted", ha: "dash", nami: "wave" }[n]}"/>`) + (b === null ? "" : `<w:em w:val="${{ maru: "dot", sankaku: "dot", janome: "dot", shiromaru: "circle", shirosankaku: "circle", nijuumaru: "circle" }[b] || "comma"}"/>`); };
   /** s〜e を、飾りの同じ所ごとに一連に */
   const jun = (s, e, uchi = false) => {
     let out = "", t = "", p = "";
@@ -106,7 +108,10 @@ export function docx(g) {
   const KEI = (na) => `<w:${na} w:val="single" w:sz="4" w:space="0" w:color="auto"/>`;
   if (g.dai) out.push(dan(ren(g.dai), '<w:pStyle w:val="Title"/>'));
   if (g.dai && g.saku) out.push(dan(ren(g.saku), '<w:jc w:val="right"/>'));
-  if (g.han.mokuji === "aru" && g.dan.some((d) => d.h && d.m)) out.push(dan(ran('TOC \\o "1-3"', "目次（欄を更新すると組まれる）")), dan("<w:r><w:br w:type=\"page\"/></w:r>"));
+  const zuhyou = ["zuhyou", "teiri"].includes(g.han.mokuji) && g.dan.some(daiDan), moku = g.han.mokuji !== "nashi" && g.dan.some((d) => d.h && d.m);
+  if (moku) out.push(dan(ran('TOC \\o "1-3"', "目次（欄を更新すると組まれる）")));
+  if (zuhyou) out.push(dan(ran('TOC \\t "caption,1"', "圖と表の目次（欄を更新すると組まれる）")));
+  if (moku || zuhyou) out.push(dan("<w:r><w:br w:type=\"page\"/></w:r>"));
   // 段の數の替はる所は節を分ける。節の決まりは、其の節の終りの段に付ける
   const setsuKaku = (n, tsuzuku) => `<w:sectPr><w:footerReference w:type="default" r:id="rF"/>${tsuzuku ? '<w:type w:val="continuous"/>' : ""}<w:pgSz w:w="${W}" w:h="${H}"${W > H ? ' w:orient="landscape"' : ""}/><w:pgMar w:top="${yohaku}" w:right="${yohaku}" w:bottom="${yohaku}" w:left="${yohaku}" w:header="400" w:footer="400" w:gutter="0"/>${n > 1 ? `<w:cols w:num="${n}" w:space="${Math.round(jiO * 40)}"/>` : ""}<w:textDirection w:val="tbRl"/><w:docGrid w:type="linesAndChars" w:linePitch="${Math.floor(gyouO * 20)}" w:charSpace="${Math.floor((jiO - ji) * 4096)}"/></w:sectPr>`;
   const tojiru = (k, i) => { const m = out[out.length - 1], s = setsuKaku(k.D, i > 0 && !k.k); out[out.length - 1] = /^<w:p><w:pPr>/.test(m) ? m.replace("</w:pPr>", s + "</w:pPr>") : m.replace(/^<w:p>/, `<w:p><w:pPr>${s}</w:pPr>`); };
@@ -139,7 +144,7 @@ export function docx(g) {
   const kata = (id, na, p, r) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${na}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr>${p}</w:pPr><w:rPr>${r}</w:rPr></w:style>`;
   const sz = (k) => `<w:sz w:val="${Math.round(ji * 2 * k)}"/>`;
   const styles = `<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Yu Mincho" w:hAnsi="Yu Mincho" w:eastAsia="Yu Mincho"/>${sz(1)}<w:lang w:val="en-US" w:eastAsia="ja-JP"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>`
-    + kata("Title", "Title", "", "<w:b/>" + sz(1.4)) + [1, 2, 3].map((n) => kata("Heading" + n, "heading " + n, `<w:keepNext/><w:outlineLvl w:val="${n - 1}"/>`, "<w:b/>" + sz([1.2, 1.1, 1][n - 1]))).join("") + kata("Caption", "caption", "", sz(0.9)) + kata("Chuu", "footnote text", "", sz(0.8)) + "</w:styles>";
+    + kata("Title", "Title", "", "<w:b/>" + sz(1.4)) + [1, 2, 3].map((n) => kata("Heading" + n, "heading " + n, `<w:keepNext/>${g.han.gyoudori === "aru" && n < 3 ? `<w:spacing w:before="${Math.round((gyouO * 20) / n)}" w:after="${Math.round((gyouO * 20) / n)}"/>` : ""}<w:outlineLvl w:val="${n - 1}"/>`, "<w:b/>" + sz([1.2, 1.1, 1][n - 1]))).join("") + kata("Caption", "caption", "", sz(0.9)) + kata("Chuu", "footnote text", "", sz(0.8)) + "</w:styles>";
   const wake = (n) => `<w:footnote w:type="${n ? "continuationSeparator" : "separator"}" w:id="${n - 1}"><w:p><w:r><w:${n ? "continuationSeparator" : "separator"}/></w:r></w:p></w:footnote>`;
   const M = "application/vnd.openxmlformats-officedocument.wordprocessingml.";
   return zip([
@@ -148,7 +153,7 @@ export function docx(g) {
     ["word/document.xml", ATAMA + `<w:document ${NS}><w:body>${out.join("")}${setsu}</w:body></w:document>`],
     ["word/_rels/document.xml.rels", ATAMA + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${["styles", "settings", "footnotes"].map((n, i) => `<Relationship Id="r${i + 1}" Type="${REL}${n}" Target="${n}.xml"/>`).join("")}<Relationship Id="rF" Type="${REL}footer" Target="footer1.xml"/>${e.map(([na], i) => `<Relationship Id="rE${i + 1}" Type="${REL}image" Target="media/${na}"/>`).join("")}</Relationships>`],
     ["word/styles.xml", ATAMA + styles],
-    ["word/settings.xml", ATAMA + `<w:settings ${NS}>${kumi.sakuin || g.han.mokuji === "aru" ? '<w:updateFields w:val="true"/>' : ""}<w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/></w:footnotePr></w:settings>`],
+    ["word/settings.xml", ATAMA + `<w:settings ${NS}>${kumi.sakuin || g.han.mokuji !== "nashi" ? '<w:updateFields w:val="true"/>' : ""}<w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/></w:footnotePr></w:settings>`],
     ["word/footnotes.xml", ATAMA + `<w:footnotes ${NS}>${wake(0)}${wake(1)}${chuu.join("")}</w:footnotes>`],
     ["word/footer1.xml", ATAMA + `<w:ftr ${NS}>${dan(g.han.chou === "aru" ? ran("PAGE", "1") : "", '<w:jc w:val="center"/>')}</w:ftr>`],
     ...e.map(([na, x]) => ["word/media/" + na, x]),

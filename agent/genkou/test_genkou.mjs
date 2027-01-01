@@ -272,7 +272,7 @@ assert.equal(K.kiyomeru(null).dan.length, 1);
   assert.deepEqual(ato(["今日は晴"], Y("今日《けふ》は晴")), [], "字だけの古い控へは、字だけを比べる");
   const E1 = { t: "sashie", s: 0, e: "data:image/png;base64,AAAA", w: 9, h: 9, g: 4 }, E2 = { ...E1, e: "data:image/png;base64,BBBB" }, e1 = [K.sashieji(E1)], e2 = [K.sashieji(E2)];
   assert.deepEqual([ato(karuku(e1), e1).length, ato(karuku(e1), e2).map((h) => h.modorenai), ato(e1, e2).map((h) => h.modorenai)], [0, [true], [false]]);
-  const nashi = (ds) => ds.map((d) => K.dan(d.m, d.s.filter((x) => x.t !== "yomi"), d)), kire = ["春《はる》は曙《あけぼの》", "學［＃（ビテ）］而時［＃（ニ）］習［＃（フ）］［＃レ］之［＃（ヲ）］", "敬‐［＃二］祭", "式［＃数式「イ=ロ」］", "［＃数式「ハ\\in ニ」］", "註［＃註「甲」］付き", "［＃表「一」「二」／「三」「四」］", "熟語［＃「熟語」に傍点］", "只の文", "［＃定義「名」（t1）］文", "𠮟責［＃「𠮟責」の左に「シカル」のルビ］", ""];
+  const nashi = (ds) => ds.map((d) => K.dan(d.m, d.s.filter((x) => x.t !== "yomi"), d)), kire = ["春《はる》は曙《あけぼの》", "雲［＃「雲」に白丸傍点］の［＃「の」に傍点］細く［＃「細く」に波線］", "學［＃（ビテ）］而時［＃（ニ）］習［＃（フ）］［＃レ］之［＃（ヲ）］", "敬‐［＃二］祭", "式［＃数式「イ=ロ」］", "［＃数式「ハ\\in ニ」］", "註［＃註「甲」］付き", "［＃表「一」「二」／「三」「四」］", "熟語［＃「熟語」に傍点］", "只の文", "［＃定義「名」（t1）］文", "𠮟責［＃「𠮟責」の左に「シカル」のルビ］", ""];
   let seed = 3; const ran = (n) => (seed = (seed * 48271) % 2147483647) % n;
   const tsukuru = () => Y(...Array.from({ length: 1 + ran(4) }, () => { let t = ""; for (let i = ran(3); i >= 0; i--) { const k = kire[ran(kire.length)]; t = k.startsWith("［＃定義") || k.startsWith("［＃表") ? k : t + k; } return t; }));
   for (let n = 0; n < 1500; n++) {
@@ -282,6 +282,23 @@ assert.equal(K.kiyomeru(null).dan.length, 1);
     const nara = (ds) => JSON.stringify(nashi(ds).map((d) => [d.m, d.s.map((x) => JSON.stringify(x, Object.keys(x).sort())).sort(), d.y]));
     assert.equal(nara(b), nara(a), hajime);
   }
+}
+
+// 傍點と傍線の種類 — 青空の注記で往復し、始めと終りで挾む書き方も讀む。縮めても殘り、知らない種類は落とす
+{
+  for (const [t, ks] of Object.entries(A.KAZARI_NA)) for (const [k, na] of Object.entries(ks)) {
+    const d = K.dan("此處に點を打つ", [{ t, s: 3, e: 4, ...(k ? { k } : {}) }]), c = A.kakuDan(d);
+    assert.ok(k in K.KAZARI[t]);
+    assert.equal(c, `此處に點［＃「點」に${na}］を打つ`);
+    assert.deepEqual([A.yomuDan(c), A.yomuDan(`此處に［＃${na}］點［＃${na}終わり］を打つ`)], [d, d]);
+  }
+  assert.deepEqual(A.yomuDan("甲［＃傍線］乙丙").s, [{ t: "bousen", s: 1, e: 3 }]);
+  assert.deepEqual(K.dan("甲乙", [{ t: "boten", s: 0, e: 1, k: "warui" }]).s, []);
+  const d = K.dan("春は曙", [{ t: "bousen", s: 0, e: 3, k: "nami" }]);
+  assert.deepEqual(K.kaeru(d, 1, 2).s, [{ t: "bousen", s: 0, e: 2, k: "nami" }]);
+  assert.deepEqual(K.tsukeru(d, 0, 3, { t: "bousen" }).s, [{ t: "bousen", s: 0, e: 3 }]);
+  const a = A.yomuDan("春は［＃「春は」に丸傍点］曙"), b = A.yomuDan("春は［＃「春は」に傍点］曙"), h = ato([a], [b]);
+  assert.deepEqual([h.length, h[0].wake, modosuAto([b], h[0])[0].s], [1, "傍點", a.s]);
 }
 
 // 文獻 — 定理とは別に數へ、一段に一つ

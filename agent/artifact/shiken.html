@@ -26,6 +26,7 @@ try{
   const y=await O.yomu(x.id), o=JSON.parse(localStorage.STUB), m=o['tana/'+x.id], hen=Object.keys(o).filter(k=>k.startsWith('honbun/'+x.id)).length;
   mira(JSON.stringify(y.genkou)===JSON.stringify(g)&&x.rev===4&&m.hen>1,'長い原稿（'+JSON.stringify(g).length+' 字）を分けて置き、元通り讀む',[x.rev,m.hen]);
   mira(hen===m.hen+m.ato.reduce((n,z)=>n+z.hen,0),'要らない片が殘らない',[hen,m.hen,m.ato.length]);
+  { const r=await O.atoRetsu(x.id), v=r.length&&await O.atoYomu(x.id,r[0].na); mira(r.length===1&&r[0].ji>0&&v.dan.length===3000,'前の姿を讀む',[r,v&&v.dan.length]); }
   await O.suteru(x.id); const a=(await O.tana()).sute.length; let ku=0; try{await O.nokosu(x.id,x.rev,g)}catch(e){ku=e instanceof O.Kuichigai} await O.hirou(x.id); mira(a===1&&(await O.tana()).sute.length===0&&ku,'消す・戻す・消した物へは書かない',[a,ku]);
   q.KIRE=1; kaku(q,'切れた間の文'); await neru(3500); mira(shi(q).includes('此の端末に控へた'),'切れたら端末に控へる',shi(q)); q.KIRE=0; await neru(10500); mira(shi(q).includes('殘した'),'繫がれば殘る',shi(q));
   const d=q.document, osu=(s)=>d.querySelector(s).click(); osu('[data-hiku="dasu"]'); window.dan='dasu'; await neru(300+(window.TORU||0)); osu('[data-dasu="aozora"]'); await neru(300); osu('[data-hiku="suru"]'); osu('#suru'); await neru(1500);

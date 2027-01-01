@@ -6,6 +6,7 @@
 //   確定     … 一手として積み、打つた讀みを漢字に添へる（總ルビの時に見せる讀みになる）
 
 import * as K from "./katachi.js";
+import { sewa } from "./yakumono.js";
 
 const jibo = typeof Intl.Segmenter === "function"
   ? (s) => [...new Intl.Segmenter("ja", { granularity: "grapheme" }).segment(s)].map((g) => g.segment)
@@ -81,7 +82,11 @@ export class FudeKami {
     }
     return [{ ...this._oku([K.dan(m, s)]), m }];
   }
-  insert(text) { this.clearPreedit(); this._oku(text); }
+  insert(text) {
+    this.clearPreedit();
+    const { a, b } = this.kami.sel, x = sewa(this.dans(), a, b, text), r = K.okikaheru(this.dans(), x.a, x.b, x.ins);
+    this.kaeru(r.dan, r.caret);
+  }
   newline() { this.insert("\n"); }
   deleteBackward() {
     if (!this.kami.maru) { this._oku(""); return; }

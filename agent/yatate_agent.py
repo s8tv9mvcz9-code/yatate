@@ -990,7 +990,7 @@ GENKOU_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-sr
 GENKOU_DIR = Path(__file__).with_name("genkou")
 GENKOU_FILES = {
     "genkou.css": "text/css; charset=utf-8",
-    **{n: "text/javascript; charset=utf-8" for n in ("genkou.js", "shimen.js", "katachi.js", "aozora.js", "oku.js", "kumi.js", "fudegami.js", "suikou.js", "koe.js", "teiri.js", "shiki.js", "yazu.js", "wa.js", "shikikami.js", "tex.js", "word.js", "yure.js", "yomiword.js", "ato.js", "odt.js", "yomiodt.js", "mathtex.js", "epub.js", "kakikudashi.js", "oss/prosemirror.js", "oss/temml.js")},
+    **{n: "text/javascript; charset=utf-8" for n in ("genkou.js", "shimen.js", "katachi.js", "aozora.js", "oku.js", "kumi.js", "fudegami.js", "suikou.js", "koe.js", "teiri.js", "shiki.js", "yazu.js", "wa.js", "shikikami.js", "tex.js", "word.js", "yure.js", "yomiword.js", "ato.js", "odt.js", "yomiodt.js", "mathtex.js", "epub.js", "kakikudashi.js", "shou.js", "yakumono.js", "hinshutsu.js", "yomiage.js", "furigana.js", "oss/prosemirror.js", "oss/temml.js")},
     "oss/LICENSES.txt": "text/plain; charset=utf-8",
 }
 MAX_GENKOU = 8 * 1024 * 1024
@@ -1133,10 +1133,12 @@ def make_handler(
             elif path == "tana":
                 if self._genkou_yoi():
                     self._json(200, tana.tana())
-            elif path.startswith("yomu/"):
+            elif path.startswith(("yomu/", "ato/")):
                 if self._genkou_yoi():
+                    shu, _, id = path.partition("/")
+                    id, _, na = id.partition("/")
                     try:
-                        self._json(200, tana.yomu(path[5:]))
+                        self._json(200, tana.yomu(path[5:]) if shu == "yomu" else tana.ato_yomu(id, na) if na else tana.ato_retsu(id))
                     except Nai as e:
                         self._json(404, {"error": str(e)})
                     except ValueError as e:

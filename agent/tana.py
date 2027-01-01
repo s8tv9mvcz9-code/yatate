@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 _ID = re.compile(r"^[0-9a-f]{16}$")
+_ATO = re.compile(r"^\d{8}T\d{12}$")
 ATO_AKI = 600  # 前の姿を殘す間（秒）
 ATO_MAX = 50
 
@@ -50,6 +51,10 @@ def _oku(p: Path, obj: Any) -> None:
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp, p)
+
+
+def _jisuu(genkou: Dict[str, Any]) -> int:
+    return sum(len(re.sub(r"\s", "", s["m"])) for s in genkou.get("dan") or [] if isinstance(s, dict) and isinstance(s.get("m"), str))
 
 
 class Tana:
@@ -83,9 +88,7 @@ class Tana:
                 x = self._yomu(p)
             except (Nai, ValueError):
                 continue
-            dan = x["genkou"].get("dan") or []
-            ji = sum(len(re.sub(r"\s", "", s["m"])) for s in dan if isinstance(s, dict) and isinstance(s.get("m"), str))
-            out.append({"id": p.stem, "dai": str(x["genkou"].get("dai") or "")[:200], "toki": str(x.get("toki", "")), "rev": x.get("rev", 0), "ji": ji})
+            out.append({"id": p.stem, "dai": str(x["genkou"].get("dai") or "")[:200], "toki": str(x.get("toki", "")), "rev": x.get("rev", 0), "ji": _jisuu(x["genkou"])})
         return sorted(out, key=lambda x: x["toki"], reverse=True)
 
     def tana(self) -> Dict[str, Any]:
@@ -125,6 +128,26 @@ class Tana:
         os.chmod(to, 0o600)
         for q in aru[: max(0, len(aru) + 1 - ATO_MAX)]:
             q.unlink()
+
+    def ato_retsu(self, id: Any) -> Dict[str, Any]:
+        """前の姿の一覽（新しい順）。na は `ato_yomu` に渡す名、toki は其の姿を殘した時"""
+        d = self._michi(id).parent / "ato" / id
+        out = []
+        for p in sorted(d.glob("*.json"), reverse=True) if d.is_dir() else []:
+            if not _ATO.match(p.stem):
+                continue
+            try:
+                x = self._yomu(p)
+            except (Nai, ValueError):
+                continue
+            out.append({"na": p.stem, "toki": str(x.get("toki", "")), "ji": _jisuu(x["genkou"])})
+        return {"ato": out}
+
+    def ato_yomu(self, id: Any, na: Any) -> Dict[str, Any]:
+        if not isinstance(na, str) or not _ATO.match(na):
+            raise Nai("其の姿は無い")
+        d = self._yomu(self._michi(id).parent / "ato" / id / (na + ".json"))
+        return {"toki": d.get("toki", ""), "genkou": d["genkou"]}
 
     def _utsusu(self, id: Any, mae: List[str], ato: List[str]) -> None:
         with self.lock:

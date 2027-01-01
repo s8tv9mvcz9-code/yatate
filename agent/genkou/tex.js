@@ -3,7 +3,7 @@
 // 式は書き手の書いた TeX の儘出す（縱組みの字の竝びからは起こさない）。番號は紙と同じく、
 // 定理の類を通して數へる環境に任せ、參照は \ref にする。
 import { mageNaosu } from "./yazu.js";
-import { FUSHI, SHIKI, betsugyou, danSuu, hyouDan, sashieDan } from "./katachi.js";
+import { FUSHI, KAZARI, SHIKI, betsugyou, danSuu, hyouDan, sashieDan } from "./katachi.js";
 import { RUI, banme } from "./teiri.js";
 import { chuuBun } from "./aozora.js";
 
@@ -42,14 +42,14 @@ function bun(d, na, yomi, tsukau, hashira = false) {
     return r;
   };
   /** s〜e を、内側の範圍の印を包みながら */
-  const TSUTSUMU = [["boten", (t) => { tsukau.add("bouten"); return `\\bouten{${t}}`; }], ["hidari", (t, x) => { tsukau.add("hidarigana"); return `\\hidarigana{${t}}{${nigasu(x.y)}}`; }],
+  const TSUTSUMU = [["bousen", (t) => { tsukau.add("bousen"); return `\\bousen{${t}}`; }], ["boten", (t) => { tsukau.add("bouten"); return `\\bouten{${t}}`; }], ["hidari", (t, x) => { tsukau.add("hidarigana"); return `\\hidarigana{${t}}{${nigasu(x.y)}}`; }],
     ["rubi", (t, x) => { tsukau.add("ruby"); return `\\ruby{${t}}{${nigasu(x.y)}}`; }]];
   const nagasu = (s, e, n) => {
     if (n === TSUTSUMU.length) { let r = ""; for (let i = s; i < e;) { const c = String.fromCodePoint(d.m.codePointAt(i)); r += hitotsu(i, c); i += c.length; } return r; }
     const [t, f] = TSUTSUMU[n];
     let r = "", i = s;
     // 掛かる所が重なつて割れる時は、内の範圍だけに掛ける（ふりがなは割れば讀みが合はないので、全て收まる時だけ）
-    for (const x of (t === "rubi" ? rubi : han(t)).filter((y) => (t === "boten" ? y.s < e && y.e > s : y.s >= s && y.e <= e)).sort((a, b) => a.s - b.s)) {
+    for (const x of (t === "rubi" ? rubi : han(t)).filter((y) => (t in KAZARI ? y.s < e && y.e > s : y.s >= s && y.e <= e)).sort((a, b) => a.s - b.s)) {
       const a = Math.max(s, x.s), b = Math.min(e, x.e);
       r += nagasu(i, a, n + 1) + f(nagasu(a, b, n + 1), x);
       i = b;
@@ -62,7 +62,7 @@ function bun(d, na, yomi, tsukau, hashira = false) {
 const MACRO = {
   sashie: "\\usepackage{graphicx}\\renewcommand{\\figurename}{圖}\n\\newcommand{\\yatatezu}[2]{\\directlua{local f=assert(io.open(\"\\luaescapestring{#1}\",\"wb\")) f:write((require(\"mime\").unb64(\"\\luaescapestring{#2}\"))) f:close()}}",
   ruby: "\\usepackage{luatexja-ruby}", okurigana: "\\newcommand{\\okurigana}[1]{\\textsuperscript{#1}}", kaeriten: "\\newcommand{\\kaeriten}[1]{\\textsubscript{#1}}",
-  hidarigana: "\\newcommand{\\hidarigana}[2]{#1\\textsubscript{（#2）}}", bouten: "\\newcommand{\\bouten}[1]{\\emph{#1}}",
+  hidarigana: "\\newcommand{\\hidarigana}[2]{#1\\textsubscript{（#2）}}", bouten: "\\newcommand{\\bouten}[1]{\\emph{#1}}", bousen: "\\usepackage{lua-ul}\\newcommand{\\bousen}[1]{\\underLine{#1}}",
   sakuin: "\\usepackage{makeidx}\\makeindex % 索引は upmendex（無ければ makeindex）を挾んで、もう一度組む",
 };
 export function texni(g) {
@@ -130,6 +130,9 @@ export function texni(g) {
   });
   tojiru();
   if (dansuu > 1) out.push("\\end{multicols}");
+  const mokuji = [...(g.han.mokuji !== "nashi" && g.dan.some((d) => d.h && d.m) ? ["\\tableofcontents"] : []),
+    ...(["zuhyou", "teiri"].includes(g.han.mokuji) ? [...(g.dan.some(sashieDan) ? ["\\listoffigures"] : []), ...(g.dan.some(hyouDan) ? ["\\listoftables"] : [])] : [])];
+  if (mokuji.length) mokuji.push("\\clearpage");
   const rui = Object.keys(RUI).filter((r) => RUI[r].kazu && g.dan.some((d) => d.r === r)), hajime = rui[0];
   const aru = (f) => g.dan.some((d) => d.s.some((x) => (x.t === "shiki" ? [x] : x.t === "chuu" ? chuuBun(x.y).s.filter((y) => y.t === "shiki") : x.t === "hyou" ? x.x.flat().flatMap((c) => chuuBun(c).s.filter((y) => y.t === "shiki")) : []).some((y) => f(y.x)))), kankyou = (na) => aru((x) => x.includes(`\\begin{${na}}`));
   return ["% 矢立の書き出し。lualatex で組む（番號と參照が落ち着くまで二度）",
@@ -138,10 +141,11 @@ export function texni(g) {
     "\\setlength{\\parindent}{0pt}", "\\theoremstyle{definition}",
     ...rui.map((r) => (r === hajime ? `\\newtheorem{${r}}{${RUI[r].na}}` : `\\newtheorem{${r}}[${hajime}]{${RUI[r].na}}`)),
     "\\renewcommand{\\proofname}{證明}",
+    ...(mokuji.length ? ["\\renewcommand{\\contentsname}{目次}\\renewcommand{\\listfigurename}{圖の目次}\\renewcommand{\\listtablename}{表の目次}"] : []),
     // 見出しの番號。參照は上の見出しから續けて書く
     ...(furu ? ["\\renewcommand{\\thesection}{第\\arabic{section}章}", "\\renewcommand{\\thesubsection}{第\\arabic{subsection}節}", "\\renewcommand{\\thesubsubsection}{第\\arabic{subsubsection}項}",
       "\\makeatletter\\renewcommand{\\p@subsection}{\\ifnum\\value{section}>0 \\thesection\\fi}\\renewcommand{\\p@subsubsection}{\\p@subsection\\ifnum\\value{subsection}>0 \\thesubsection\\fi}\\makeatother"]
       : ["\\setcounter{secnumdepth}{0}"]),
     ...(g.dai ? [`\\title{${nigasu(g.dai)}}`, `\\author{${nigasu(g.saku)}}`, "\\date{}"] : []),
-    "\\begin{document}", ...(g.dai ? ["\\maketitle"] : []), ...(g.han.mokuji === "aru" && g.dan.some((d) => d.h && d.m) ? ["\\tableofcontents", "\\clearpage"] : []), "", ...out, ...(tsukau.has("sakuin") ? ["\\printindex"] : []), "\\end{document}", ""].join("\n");
+    "\\begin{document}", ...(g.dai ? ["\\maketitle"] : []), ...mokuji, "", ...out, ...(tsukau.has("sakuin") ? ["\\printindex"] : []), "\\end{document}", ""].join("\n");
 }

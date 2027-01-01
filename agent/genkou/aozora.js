@@ -57,6 +57,12 @@ export function ranHyou(t) {
 /** 註の欄では、式を $ で挾んで書く */
 export const chuuRan = (y) => y.replace(/［＃数式「(.*?)」］/g, (_, x) => "$" + x.replace(/」(＼*)＼］/g, "」$1］") + "$");
 export const ranChuu = (t) => t.replace(/\$([^$]*[^$\s][^$]*)\$/g, (_, x) => shikiChuuki({ t: "shiki", x }));
+/** 傍點と傍線の注記の名（『注記一覧』の「強調」） */
+export const KAZARI_NA = {
+  boten: { "": "傍点", shirogoma: "白ゴマ傍点", maru: "丸傍点", shiromaru: "白丸傍点", sankaku: "黒三角傍点", shirosankaku: "白三角傍点", nijuumaru: "二重丸傍点", janome: "蛇の目傍点", batsu: "ばつ傍点" },
+  bousen: { "": "傍線", nijuu: "二重傍線", sa: "鎖線", ha: "破線", nami: "波線" },
+};
+const KAZARI_GYAKU = Object.fromEntries(Object.entries(KAZARI_NA).flatMap(([t, ks]) => Object.entries(ks).map(([k, na]) => [na, { t, ...(k ? { k } : {}) }])));
 const RUI_GYAKU = Object.fromEntries(Object.entries(RUI).map(([k, v]) => [v.na, k]));
 const RUI_RE = new RegExp(`^(${Object.keys(RUI_GYAKU).join("|")})(?:「(.+)」)?（([a-z0-9]{1,12})）$`);
 
@@ -70,7 +76,7 @@ export function kakuDan(d, opt = {}) {
   const okuri = hajimaru("okuri"), kaeri = hajimaru("kaeri"), tate = hajimaru("tate");
   const owari = (t) => d.s.filter((x) => x.t === t);
   const shiki = new Map(d.s.filter((x) => FUSHI.has(x.t)).map((x) => [x.s, x]));
-  const atoni = [...owari("hidari"), ...owari("boten"), ...owari("tcy")];
+  const atoni = [...owari("hidari"), ...owari("boten"), ...owari("bousen"), ...owari("tcy")];
   let out = "", mae = "", rubiE = -1, y = "";
   for (let i = 0; i < d.m.length;) {
     const c = String.fromCodePoint(d.m.codePointAt(i));
@@ -89,7 +95,7 @@ export function kakuDan(d, opt = {}) {
     for (const x of atoni) if (x.e === j) {
       const moto = d.m.slice(x.s, x.e);
       if (x.t === "hidari") out += `［＃「${moto}」の左に「${x.y}」のルビ］`;
-      if (x.t === "boten") out += `［＃「${moto}」に傍点］`;
+      if (x.t in KAZARI_NA) out += `［＃「${moto}」に${KAZARI_NA[x.t][x.k || ""]}］`;
       if (x.t === "tcy") out += `［＃「${moto}」は縦中横］`;
     }
     // 送り假名が先、返り點が後。竪點は返り點の前
@@ -130,6 +136,7 @@ export function yomuDan(gyou, k = false, dk = 0) {
     return m.length - n;
   };
   const mae = (moto) => (m.endsWith(moto) ? m.length - moto.length : m.lastIndexOf(moto));
+  const kakko = new Map();
   let i = 0;
   while (i < gyou.length) {
     const rest = gyou.slice(i);
@@ -171,7 +178,9 @@ export function yomuDan(gyou, k = false, dk = 0) {
       if (m && KAERI.includes(n)) { s.push({ t: "kaeri", s: tsugi(), k: n }); toru(); continue; }
       if (m && (q = /^（(.+)）$/.exec(n))) { s.push({ t: "okuri", s: tsugi(), y: q[1] }); toru(); continue; }
       if ((q = /^「(.+)」の左に「(.+)」のルビ$/.exec(n)) && mae(q[1]) >= 0) { s.push({ t: "hidari", s: mae(q[1]), e: mae(q[1]) + q[1].length, y: q[2] }); toru(); continue; }
-      if ((q = /^「(.+)」に傍点$/.exec(n)) && mae(q[1]) >= 0) { s.push({ t: "boten", s: mae(q[1]), e: mae(q[1]) + q[1].length }); toru(); continue; }
+      if ((q = /^「(.+)」に([^「」]+)$/.exec(n)) && KAZARI_GYAKU[q[2]] && mae(q[1]) >= 0) { s.push({ ...KAZARI_GYAKU[q[2]], s: mae(q[1]), e: mae(q[1]) + q[1].length }); toru(); continue; }
+      if (KAZARI_GYAKU[n]) { kakko.set(n, m.length); toru(); continue; }                    // 始めと終りで挾む書き方
+      if ((q = /^(.+)終わり$/.exec(n)) && kakko.has(q[1])) { if (kakko.get(q[1]) < m.length) s.push({ ...KAZARI_GYAKU[q[1]], s: kakko.get(q[1]), e: m.length }); kakko.delete(q[1]); toru(); continue; }
       if ((q = /^「(.+)」は縦中横$/.exec(n)) && mae(q[1]) >= 0) { s.push({ t: "tcy", s: mae(q[1]), e: mae(q[1]) + q[1].length }); toru(); continue; }
       if ((q = /^「(.+)」は(大|中|小)見出し$/.exec(n)) && m) { o.h = { 大: 1, 中: 2, 小: 3 }[q[2]]; toru(); continue; }
       if (!m && (q = /^番号（([a-z0-9]{1,12})）$/.exec(n))) { o.i = q[1]; toru(); continue; }
@@ -186,6 +195,7 @@ export function yomuDan(gyou, k = false, dk = 0) {
     m += c;
     i += c.length;
   }
+  for (const [na, at] of kakko) if (at < m.length) s.push({ ...KAZARI_GYAKU[na], s: at, e: m.length });
   return dan(m, s, o);
 }
 

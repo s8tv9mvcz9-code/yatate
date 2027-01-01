@@ -94,6 +94,11 @@ jobs:
           node agent/genkou/test_genkou.mjs
           node agent/genkou/test_shiki.mjs
           node agent/genkou/test_kakikudashi.mjs
+          node agent/genkou/test_shou.mjs
+          node agent/genkou/test_yakumono.mjs
+          node agent/genkou/test_hinshutsu.mjs
+          node agent/genkou/test_yomiage.mjs
+          node agent/genkou/test_furigana.mjs
           node agent/genkou/test_wa.mjs
           node agent/genkou/test_word.mjs > /tmp/mihon.docx
           python3 scripts/check_word.py /tmp/mihon.docx 祇園精舎 ぎをんしやうじや 定理一（小さい定理） '$\frac{a}{b}<1$' '一 & 二' '表一　數の表'
@@ -206,8 +211,13 @@ jobs:
   # 書記の頁と文机を本物のブラウザ（WebKit・Chromium）で iPhone の縱置き・橫置き、iPad、机の上の畫面に開いて撮り、
   # 畫面の外へはみ出す所が無いかを測る（agent/shots.py）。撮つた繪は成果物「yatate-shots」に上げる。
   # Foundry は偽物、yatate-mcp は本物、書體は #40 と同じ取り方（sha256 を照らす）。
+  # 二つのブラウザは互ひに待たないので、別の機械で一度に回す。
   shots:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [webkit, chromium]
     steps:
       - uses: actions/checkout@v4
 
@@ -235,12 +245,12 @@ jobs:
       - name: Playwright（版を固定）とブラウザ
         run: |
           python -m pip install playwright==1.66.1
-          python -m playwright install --with-deps webkit chromium
+          python -m playwright install --with-deps ${{ matrix.browser }}
 
       - name: 撮つて測る
         env:
           YATATE_MCP_BIN: mcp/target/debug/yatate-mcp
-        run: python agent/shots.py --out shots
+        run: python agent/shots.py --out shots --browsers ${{ matrix.browser }}
 
       # 原稿の頁に載る筆（web 版の部品）
       - name: web 版を組む
@@ -252,20 +262,20 @@ jobs:
         if: always()
         env:
           YATATE_SHOTS_FUDE: "1"
-        run: python agent/shots_genkou.py --out shots
+        run: python agent/shots_genkou.py --out shots --browsers ${{ matrix.browser }}
 
       # 獨りで使ふ頁（claude.ai の artifact）— 保存場所の代はりの上で通しに試す
       - name: 自分用の頁を組んで試す
         if: always()
         run: |
           python agent/artifact/build.py . "$RUNNER_TEMP/jibun"
-          python agent/artifact/shiken.py "$RUNNER_TEMP/jibun" shots
+          python agent/artifact/shiken.py "$RUNNER_TEMP/jibun" shots ${{ matrix.browser }}
 
       - name: 撮つた繪を上げる
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: yatate-shots
+          name: yatate-shots-${{ matrix.browser }}
           path: shots/
           if-no-files-found: warn
 

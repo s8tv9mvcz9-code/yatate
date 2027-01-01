@@ -15,6 +15,7 @@
   <button type="button" data-hiku="tana" aria-expanded="false">棚</button>
   <button type="button" id="modosu" disabled>戻す</button>
   <button type="button" id="yarinaosu" disabled>やり直す</button>
+  <button type="button" data-hiku="shou" aria-expanded="false">章立て</button>
   <button type="button" data-hiku="tsukeru" aria-expanded="false">讀み・訓點</button>
   <button type="button" data-hiku="shiki" aria-expanded="false">式・定理</button>
   <button type="button" data-hiku="chuu" aria-expanded="false">註・索引</button>
@@ -47,16 +48,26 @@
     <h2>棚</h2>
     <div class="gyou"><button type="button" class="omo" id="atarashii">新しい原稿</button><button type="button" class="tojiru">閉ぢる</button></div>
     <div id="tana-retsu"></div>
+    <div id="ato-retsu" hidden></div>
     <p class="note" id="tana-note"></p>
+  </section>
+  <section data-na="shou" hidden>
+    <h2>章立て</h2>
+    <div class="gyou"><button type="button" id="shou-mae">前へ</button><button type="button" id="shou-ato">後へ</button><button type="button" id="shou-ageru">段階を上げる</button><button type="button" id="shou-sageru">段階を下げる</button><button type="button" id="shou-wakeru">別の原稿へ</button><button type="button" class="tojiru">閉ぢる</button></div>
+    <div id="shou-retsu"></div>
+    <p class="note" id="shou-note"></p>
   </section>
   <section data-na="tsukeru" hidden>
     <h2>讀み・訓點</h2>
     <div class="gyou"><span class="mei" id="eranda-ji">紙の上で字を選ぶ</span><button type="button" class="tojiru">閉ぢる</button></div>
     <div class="gyou"><span class="mei">ふりがな</span><div class="hako" id="h-rubi" contenteditable="plaintext-only" role="textbox" aria-label="ふりがな" data-hint="正かなで"></div><button type="button" class="omo" data-tsuke="rubi">付ける</button></div>
+    <div class="gyou"><span class="mei">纏めて</span><button type="button" id="rubi-onaji">同じ語の全てに</button><button type="button" id="rubi-hatsu">章の初めだけに</button></div>
     <div class="gyou"><span class="mei">送り假名</span><div class="hako" id="h-okuri" contenteditable="plaintext-only" role="textbox" aria-label="送り假名" data-hint="片假名で"></div><button type="button" class="omo" data-tsuke="okuri">付ける</button></div>
     <div class="gyou"><span class="mei">左の讀み</span><div class="hako" id="h-hidari" contenteditable="plaintext-only" role="textbox" aria-label="左の讀み" data-hint="再讀の字に"></div><button type="button" class="omo" data-tsuke="hidari">付ける</button></div>
     <div class="gyou" id="kaeri-retsu"><span class="mei">返り點</span></div>
-    <div class="gyou"><span class="mei">其の他</span><button type="button" data-in="tate">竪點</button><button type="button" data-in="boten">傍點</button><button type="button" data-in="tcy">縱中橫</button><button type="button" id="hazusu">印を外す</button></div>
+    <div class="gyou"><span class="mei">其の他</span><button type="button" data-in="tate">竪點</button><button type="button" data-in="tcy">縱中橫</button><button type="button" id="hazusu">印を外す</button></div>
+    <div class="gyou" id="boten-retsu"><span class="mei">傍點</span></div>
+    <div class="gyou" id="bousen-retsu"><span class="mei">傍線</span></div>
     <div class="gyou"><span class="mei">段</span><button type="button" data-dan="sageru">字下げ</button><button type="button" data-dan="ageru">字上げ</button><button type="button" data-dan="chi">地付き</button><button type="button" data-dan="midashi">見出し</button><button type="button" data-dan="kai">改丁</button><button type="button" data-dan="dansuu">段の數</button><button type="button" data-dan="nuki">段拔き</button></div>
     <p class="note">「段の數」は、此の段から先を幾段に組むか（押す度に一段・二段・三段・外す）。「段拔き」は、見出し・表・插繪を上の段から下の段まで通して置く。表と插繪は紙の端に寄り、文は飛び越して續く。どちらも刷る頁に出る。</p>
   </section>
@@ -98,8 +109,8 @@
   </section>
   <section data-na="suikou" hidden>
     <h2>推敲</h2>
-    <div class="gyou"><button type="button" data-mite="seikana" aria-pressed="true">正字正かなへ</button><button type="button" data-mite="bungo" aria-pressed="false">文語へ</button><button type="button" data-mite="yure" aria-pressed="false">表記の搖れ</button><button type="button" data-mite="ato" aria-pressed="false">直した跡</button><button type="button" class="tojiru">閉ぢる</button></div>
-    <div class="gyou"><button type="button" class="omo" id="toru-subete">全て採る</button><button type="button" id="moto-ni" hidden>今の姿を元にする</button><button type="button" id="mama-wasureru" hidden>殘した物も見る</button></div>
+    <div class="gyou"><button type="button" data-mite="seikana" aria-pressed="true">正字正かなへ</button><button type="button" data-mite="bungo" aria-pressed="false">文語へ</button><button type="button" data-mite="yure" aria-pressed="false">表記の搖れ</button><button type="button" data-mite="yakumono" aria-pressed="false">約物と字下げ</button><button type="button" data-mite="hinshutsu" aria-pressed="false">頻出語</button><button type="button" data-mite="ato" aria-pressed="false">直した跡</button><button type="button" class="tojiru">閉ぢる</button></div>
+    <div class="gyou"><button type="button" class="omo" id="toru-subete">全て採る</button><button type="button" id="moto-ni" hidden>今の姿を元にする</button><button type="button" id="mama-wasureru" hidden>殘した物も見る</button><button type="button" id="yomiage" aria-pressed="false" hidden>讀み上げる</button></div>
     <p class="note" id="suikou-note"></p>
     <div id="suikou-retsu"></div>
   </section>
@@ -115,6 +126,7 @@
     <div class="gyou" data-han="rubi"><span class="mei">ふりがな</span></div>
     <div class="gyou" data-han="shiki"><span class="mei">式の組み方</span></div>
     <div class="gyou" data-han="midashi"><span class="mei">見出しの番號</span></div>
+    <div class="gyou" data-han="gyoudori"><span class="mei">見出しの行取り</span></div>
     <div class="gyou"><span class="mei">訓點</span><button type="button" id="kunten" aria-pressed="true">見せる</button></div>
     <p class="note">段組は刷る頁に出る。字詰と行數は一段の分で、上の段から下の段へ續く。</p>
   </section>
@@ -144,6 +156,7 @@
     <div class="gyou" data-han="hashira"><span class="mei">柱</span></div>
     <div class="gyou" data-han="chou"><span class="mei">丁付</span></div>
     <div class="gyou" data-han="tobira"><span class="mei">扉</span></div>
+    <div class="gyou" data-han="nyuukou"><span class="mei">トンボと塗り足し</span></div>
     <div class="gyou" data-han="mokuji"><span class="mei">目次</span></div>
     <p class="note" id="suru-note"></p>
     <p class="note">字詰・行數・罫・ふりがなは「版面」のとほりに刷る。PDF にするには、刷る窓で「PDF に保存」を選ぶ。餘白は紙の中に取つてあるので、刷る窓の餘白は「無し」、倍率は百のまま。</p>

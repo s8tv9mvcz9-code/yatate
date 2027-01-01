@@ -95,7 +95,7 @@ export async function nokosu(id, rev, genkou) {
   // 前の姿は、十分より間の空いた書き換への前に一つ殘す
   let ato = mae ? mae.ato || [] : [], suteru = [];
   if (mae) {
-    const sugata = { rev: mae.rev, toki: mae.toki, tane: mae.tane, hen: mae.hen };
+    const sugata = { rev: mae.rev, toki: mae.toki, tane: mae.tane, hen: mae.hen, ji: mae.ji };
     if (!ato.length || Date.now() - (ato.at(-1).toru || 0) >= ATO_AKI) ato = [...ato, { ...sugata, toru: Date.now() }];
     else suteru.push(sugata);
     suteru.push(...ato.slice(0, Math.max(0, ato.length - ATO_MAX)));
@@ -110,6 +110,18 @@ export async function nokosu(id, rev, genkou) {
 }
 export const suteru = async (id) => { await kagiru((await db()).collection("tana").doc(id).update({ sute: true })); };
 export const hirou = async (id) => { await kagiru((await db()).collection("tana").doc(id).update({ sute: false })); };
+
+/** 前の姿の一覽（新しい順） [{ na, toki, ji }] と、其の一つ */
+export async function atoRetsu(id) {
+  const s = await toru((await db()).collection("tana").doc(id));
+  return (s.exists ? s.data().ato || [] : []).toReversed().map((x) => ({ na: x.tane, toki: x.toki, ji: x.ji }));
+}
+export async function atoYomu(id, na) {
+  const d = await db(), s = await toru(d.collection("tana").doc(id)), x = s.exists && (s.data().ato || []).find((y) => y.tane === na);
+  const kata = x ? await Promise.all(Array.from({ length: x.hen }, (_, i) => toru(hen(d, id, na, i)))) : [];
+  if (!kata.length || !kata.every((y) => y.exists)) throw new Error("其の姿は無い");
+  return JSON.parse(kata.map((y) => y.data().t).join(""));
+}
 
 /** ファイルに出す。出したら true、斷られたら false、此の畫面で出せなければ投げる */
 export async function dasu(filename, data) {

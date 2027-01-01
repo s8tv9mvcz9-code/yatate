@@ -28,6 +28,8 @@ threading.Thread(target=srv.serve_forever, daemon=True).start()
 warui = 0
 with sync_playwright() as pw:
     for kind, na, w, h in (("webkit", "iphone", 390, 844), ("chromium", "tsukue", 1280, 800)):
+        if len(sys.argv) > 3 and kind not in sys.argv[3].split(","):
+            continue
         b = getattr(pw, kind).launch()
         page = b.new_page(viewport={"width": w, "height": h}, locale="ja-JP", timezone_id="Asia/Tokyo")
         page.goto(f"http://127.0.0.1:{srv.server_port}/shiken.html")
