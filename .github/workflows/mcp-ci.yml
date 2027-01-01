@@ -94,6 +94,7 @@ jobs:
           node agent/genkou/test_genkou.mjs
           node agent/genkou/test_shiki.mjs
           node agent/genkou/test_kakikudashi.mjs
+          node agent/genkou/test_shou.mjs
           node agent/genkou/test_wa.mjs
           node agent/genkou/test_word.mjs > /tmp/mihon.docx
           python3 scripts/check_word.py /tmp/mihon.docx 祇園精舎 ぎをんしやうじや 定理一（小さい定理） '$\frac{a}{b}<1$' '一 & 二' '表一　數の表'

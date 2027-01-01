@@ -677,6 +677,13 @@ class TestServe(Base):
         d = Path(TMP) / "genkou"
         mae = list((d / "ato" / a["id"]).glob("*.json"))
         self.assertEqual([json.loads(p.read_text("utf-8"))["genkou"]["dai"] for p in mae], ["春"])
+        # 前の姿を見る・讀む（書き換へはしない）
+        xs = json.loads(self.get("/genkou/ato/" + a["id"])[2])["ato"]
+        self.assertEqual([(x["na"], x["ji"]) for x in xs], [(p.stem, 4) for p in mae])
+        self.assertEqual(json.loads(self.get(f"/genkou/ato/{a['id']}/{xs[0]['na']}")[2])["genkou"]["dai"], "春")
+        self.assertEqual(json.loads(self.get("/genkou/ato/" + "0" * 16)[2]), {"ato": []})
+        for ng in ("x", a["id"] + "/x", a["id"] + "/../" + a["id"], "..%2f" + a["id"], a["id"] + "/" + "0" * 8 + "T" + "0" * 12):
+            self.assertEqual(self.get("/genkou/ato/" + ng)[0], 404, ng)
         self.assertEqual((d / (a["id"] + ".json")).stat().st_mode & 0o777, 0o600)
         t = json.loads(self.get("/genkou/tana")[2])
         self.assertIn(("夏", 4), [(x["dai"], x["ji"]) for x in t["genkou"]])

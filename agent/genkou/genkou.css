@@ -197,6 +197,10 @@ body[data-kunten="0"] .kt.tate { background: none; padding: 0; }
 #tana-retsu button.gen { border-radius: .5em; padding: .5em .45em; text-align: start; font: 15px/1.5 var(--mincho); }
 #tana-retsu button.gen small { display: inline; margin-inline-start: .9em; font: 11px var(--gothic); opacity: .75; }
 #tana-retsu .gyou { flex-wrap: nowrap; }
+#ato-retsu:not([hidden]) { display: flex; flex-direction: column; gap: .4em; } #ato-retsu .gyou { flex-wrap: nowrap; } #ato-retsu .toki { flex: none; min-inline-size: 9.5em; font: 15px/1.5 var(--mincho); } #ato-retsu small { flex: none; min-inline-size: 6em; font: 11px var(--gothic); opacity: .75; }
+/* 章立て — 節は章より下げる */
+#shou-retsu { display: flex; flex-direction: column; gap: .4em; align-items: flex-start; }
+#shou-retsu .gen { flex: none; margin-inline-start: calc(var(--fukasa, 0) * 1.6em); max-inline-size: 26em; } #shou-retsu .gen small { margin-inline-start: .9em; font: 11px var(--gothic); opacity: .75; }
 
 /* 話す */
 #hikidashi #hanasu { font: 600 20px/1.2 var(--mincho); letter-spacing: .3em; padding: 1em .7em; min-inline-size: 6em; }

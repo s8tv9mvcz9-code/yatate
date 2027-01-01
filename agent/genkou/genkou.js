@@ -19,6 +19,7 @@ import { odt } from "./odt.js";
 import { yomiOdt } from "./yomiodt.js";
 import { egaku, epub } from "./epub.js";
 import { kakikudashi } from "./kakikudashi.js";
+import { doko as shouDoko, kaidan, shoudate, ugokasu } from "./shou.js";
 
 const $ = (s) => document.getElementById(s);
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.map(String)); return e; };
@@ -107,6 +108,7 @@ function kawatta() {
   sagasuTori();
   if (dete === "shiki") sanshouRetsu();
   if (dete === "chuu") chuuRetsu();
+  if (dete === "shou") shouRetsu();
   if (dete === "suikou") { clearTimeout(suiMachi); suiMachi = setTimeout(suikou, 250); }
   miseruShirase();
 }
@@ -204,6 +206,7 @@ function hiku(na) {
   if (dete === "sagasu") $("h-nani").focus();
   if (dete === "shiki") shikiHiku();
   if (dete === "chuu") chuuHiku();
+  if (dete === "shou") shouRetsu();
   if (dete === "hyou") hyouErabi();
   if (dete === "suikou") suikou(); else kesuHikari("suikou");
   if (!dete) kesuHikari("sagasu");
@@ -238,8 +241,74 @@ async function tana() {
   };
   box.replaceChildren(...t.genkou.map((x) => gyou(x, false)));
   if (t.sute.length) box.append(el("span", "mei", "消した原稿"), ...t.sute.map((x) => gyou(x, true)));
+  atoNarabe();
   $("tana-note").textContent = "原稿は此の書記の走る Mac の中だけに在る。消しても Mac の「消した原稿」に移るだけで、何時でも戻せる。";
 }
+
+/** 二〇二七年一月一日の 十時五分 */
+const jikoku = (t) => `${kansuu(+t.slice(5, 7))}月${kansuu(+t.slice(8, 10))}日${kansuu(+t.slice(11, 13))}時${+t.slice(14, 16) ? kansuu(+t.slice(14, 16)) + "分" : ""}`;
+/** 開いてゐる原稿の前の姿。今と比べて一つづつ戻すか、別の原稿として開く（今の原稿は書き換へない） */
+async function atoNarabe() {
+  const box = $("ato-retsu"), kore = id;
+  let xs = [];
+  try { if (id) xs = await O.atoRetsu(id); } catch { /* 棚に屆かなければ出さない */ }
+  if (kore !== id || dete !== "tana") return;
+  box.hidden = !xs.length;
+  box.replaceChildren(el("span", "mei", "「" + (g.dai || "無題") + "」の前の姿"), ...xs.map((x) => {
+    const r = el("div", "gyou"), k = el("button", "", "比べる"), b = el("button", "", "別に開く"), na = jikoku(x.toki);
+    k.type = b.type = "button";
+    k.hidden = !fude;
+    const toru = async (f) => { try { f(K.kiyomeru(await O.atoYomu(kore, x.na))); } catch (e) { shiraseru(e.message); } };
+    k.onclick = () => toru((m) => { if (id !== kore) return; moto = { id, ms: m.dan, na }; mite = "ato"; hiku("suikou"); });
+    b.onclick = async () => { await nokosu(); await toru((m) => { noseru({ ...m, dai: (m.dai || "無題") + `（${na}の姿）` }, null, 0, true); hiku("tana"); }); };
+    r.append(el("span", "toki", na), ...(x.ji >= 0 ? [el("small", "", kansuu(x.ji) + "字")] : []), k, b);
+    return r;
+  }));
+}
+
+// ── 章立て ── 見出しの一覽（shou.js）。押せば其處へ飛び、章を丸ごと動かせる
+function shouRetsu() {
+  const xs = shoudate(g.dan), ban = T.banme(g.dan, g.han).dan;
+  $("shou-retsu").replaceChildren(...xs.map((x) => {
+    const b = el("button", "gen", (ban[x.p].mei ? ban[x.p].mei + "　" : "") + (x.bun || "（空の見出し）"));
+    b.type = "button";
+    b.dataset.p = x.p;
+    b.style.setProperty("--fukasa", String(x.h - 1));
+    b.append(el("small", "", kansuu(x.ji) + "字"));
+    b.addEventListener("mousedown", (e) => e.preventDefault());
+    b.onclick = () => shouTobu(x.p);
+    return b;
+  }));
+  $("shou-note").textContent = xs.length ? "押すと其の章へ飛ぶ。「前へ」「後へ」は、今居る章を中の節や註ごと動かす。番號・目次・參照は附いて替はる。"
+    : "見出しを付けると、章と節が此處に竝ぶ。見出しは「讀み・訓點」の「段」で付ける。";
+  shouErabi();
+}
+function shouErabi() {
+  const p = shouDoko(g.dan, kami.sel.a.p), D = g.han.dangumi;
+  for (const b of $("shou-retsu").children) b.setAttribute("aria-pressed", String(+b.dataset.p === p));
+  $("shou-mae").disabled = !ugokasu(g.dan, p, -1, D); $("shou-ato").disabled = !ugokasu(g.dan, p, 1, D);
+  $("shou-ageru").disabled = !kaidan(g.dan, p, -1); $("shou-sageru").disabled = !kaidan(g.dan, p, 1);
+}
+/** 見出しを紙の右の端（讀み始め）へ */
+function shouTobu(p) {
+  kami.erabu({ p, o: 0 });
+  const t = $("tsukue"), e = $("kami").children[p];
+  if (e) t.scrollLeft += e.getBoundingClientRect().right - t.getBoundingClientRect().right + 24;
+}
+function shouUgokasu(muki) {
+  kimeru();
+  const { a } = kami.sel, p = shouDoko(g.dan, a.p), r = ugokasu(g.dan, p, muki, g.han.dangumi);
+  if (!r) return;
+  kaeru(r.dan, { p: a.p - p + r.p, o: a.o });
+  shouTobu(r.p);
+}
+$("shou-mae").onclick = () => shouUgokasu(-1);
+$("shou-ato").onclick = () => shouUgokasu(1);
+for (const [i, m] of [["shou-ageru", -1], ["shou-sageru", 1]]) $(i).onclick = () => {
+  kimeru();
+  const { a, b } = kami.sel, r = kaidan(g.dan, shouDoko(g.dan, a.p), m);
+  if (r) kaeru(r, { a, b });
+};
 
 // ── 讀み・訓點 ──
 const hikari = (na, ranges) => { if (window.CSS && CSS.highlights && window.Highlight) CSS.highlights.set(na, new Highlight(...ranges)); };
@@ -248,6 +317,7 @@ function miseruErabi() {
   koeErabi();
   if (dete === "shiki") shikiErabi();
   if (dete === "chuu") chuuErabi();
+  if (dete === "shou") shouErabi();
   if (dete === "hyou") hyouErabi();
   if (dete !== "tsukeru") { kesuHikari("eranda"); return; }
   const { a, b } = kami.sel;
@@ -679,8 +749,8 @@ function suikou() {
   });
   hikari("suikou", nao.slice(0, 1000).filter((h) => h.e > h.s).map((h) => kami.han({ p: h.p, o: h.s }, { p: h.p, o: h.e })));
   for (const b of document.querySelectorAll("[data-mite]")) b.setAttribute("aria-pressed", String(b.dataset.mite === mite));
-  $("suikou-note").textContent = nao.length ? kansuu(nao.length) + "箇所" + (nao.length > SUI_NARABI ? "（初めの" + kansuu(SUI_NARABI) + "箇所を竝べる）" : "") + (mite === "ato" ? "　線で消した物が元、赤い物が今" : mite === "yure" ? "　數の多い書き方へ揃へる" : mite === "bungo" ? "　文ごとに書き直す" : "　文體は變へず、字と假名遣ひだけ")
-    : mite === "ato" ? "元の姿から變はつた所は無い。此の後に直した所が、ふりがなや式・註の中身も此處に竝ぶ" : mite === "yure" ? "表記の搖れは見當たらない" : mite === "bungo" ? "文語に直す所は無い" : "字も假名遣ひも整つてゐる";
+  $("suikou-note").textContent = nao.length ? kansuu(nao.length) + "箇所" + (nao.length > SUI_NARABI ? "（初めの" + kansuu(SUI_NARABI) + "箇所を竝べる）" : "") + (mite === "ato" ? (moto.na ? "　" + moto.na + "の姿と比べてゐる。" : "　") + "線で消した物が元、赤い物が今" : mite === "yure" ? "　數の多い書き方へ揃へる" : mite === "bungo" ? "　文ごとに書き直す" : "　文體は變へず、字と假名遣ひだけ")
+    : mite === "ato" ? (moto.na ? moto.na + "の姿" : "元の姿") + "から變はつた所は無い。此の後に直した所が、ふりがなや式・註の中身も此處に竝ぶ" : mite === "yure" ? "表記の搖れは見當たらない" : mite === "bungo" ? "文語に直す所は無い" : "字も假名遣ひも整つてゐる";
   $("toru-subete").disabled = !nao.length;
   $("toru-subete").hidden = mite === "ato";
   $("moto-ni").hidden = mite !== "ato";
