@@ -2622,6 +2622,7 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
     shuujoshi(&mut out);
     han(&mut out);
     ishi_shuushi(&mut out);
+    ishi_imayou_kana(&mut out);
     de_setsuzoku(&mut out);
     // 同じ読みの語を、係り先・係り元の語で選ぶ規則（國語の規則表の「語の組」）
     let kimari = crate::bunmyaku::kumi(&mut out);
@@ -2630,6 +2631,7 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
     mae_de_kimaru(&mut out);
     // 一番目が決まつた後に、文節の中を組み直した形を足して竝べる
     naka::tasu(yomi, &mut out, false, &mut hiki, &mut ten);
+    out.iter_mut().for_each(ishi_imayou_otosu);
     out
 }
 
@@ -3268,6 +3270,81 @@ fn ishi_shuushi(segs: &mut [Bunsetsu]) {
     }
 }
 
+/// 文節の讀みが現代の綴りの意志・推量の形（よもう｜と・いこう｜か）なら、後ろの助詞を返す。
+/// 助詞まで一語の名詞（妹 いもうと・妹も）は、意志の形と見ない。
+fn ishi_karada(yomi: &str) -> Option<&'static str> {
+    const JOSHI: [&str; 8] = ["", "と", "か", "よ", "ね", "ぜ", "ぞ", "とも"];
+    let joshi = JOSHI.into_iter().find(|j| {
+        yomi.strip_suffix(j)
+            .is_some_and(crate::jisho::ishi_imayou_yomi)
+    })?;
+    let nagai = |y: &str| {
+        y.len() > yomi.len() - joshi.len()
+            && crate::jisho::lookup(y)
+                .iter()
+                .any(|w| w.surface.chars().all(is_kanji_char))
+    };
+    let ichigo = !joshi.is_empty() && (nagai(yomi) || yomi.strip_suffix('も').is_some_and(nagai));
+    (!ichigo).then_some(joshi)
+}
+
+/// ふさいだ意志の形を、別の語の切れ端で組み立て直した候補（世もう・騰ろう・四方う）を外す。
+fn ishi_imayou_otosu(seg: &mut Bunsetsu) {
+    let Some(joshi) = ishi_karada(&seg.yomi) else {
+        return;
+    };
+    let moto = seg.surface().to_string();
+    seg.candidates.retain(|c| {
+        c.surface == moto
+            || !c.surface.chars().any(is_kanji_char)
+            || !c
+                .surface
+                .strip_suffix(joshi)
+                .is_some_and(|k| k.ends_with(['う', 'ウ']))
+    });
+    seg.chosen = seg
+        .candidates
+        .iter()
+        .position(|c| c.surface == moto)
+        .unwrap_or(0);
+}
+
+/// 現代の綴りの意志・推量の形（いそごう・かへろう・よかろう）は、假名のまま立てる。漢字の形は辞書の引きで止めて
+/// あるので（正しい綴りは代案に出る）、放つて置くと別の語の切れ端（磯子う・返楼・海へ｜伊興）が一番目に来る。
+/// - 連用修飾（駅へ・本を・早く・家で）の後では、同じ読みの名詞（加工・以降）があつても假名にする。
+/// - 外では、選ばれた形が一語の漢語（移行）なら触らない。
+fn ishi_imayou_kana(segs: &mut [Bunsetsu]) {
+    for i in 0..segs.len() {
+        let y = segs[i].yomi.as_str();
+        if segs[i].surface() == y || ishi_karada(y).is_none() {
+            continue;
+        }
+        let end = segs.get(i + 1).map_or(true, |s| {
+            s.surface()
+                .starts_with(['。', '！', '？', '!', '?', '」', '』', '、', 'と', 'か'])
+        });
+        let renyou = i > 0
+            && segs[i - 1]
+                .surface()
+                .chars()
+                .last()
+                .is_some_and(|c| "にへくをとで".contains(c));
+        let c = &segs[i].candidates[segs[i].chosen];
+        let onaji = |s: &str| crate::kyuji::to_kyuji(s) == crate::kyuji::to_kyuji(&c.surface);
+        // 一語の普通の名詞（加工）。人名・地名（伊興）は数へない
+        let meishi = crate::jisho::lookup(y)
+            .iter()
+            .any(|w| !(1288..=1295).contains(&w.lcid) && onaji(w.surface));
+        if meishi && !(renyou && end) {
+            continue;
+        }
+        let y = segs[i].yomi.clone();
+        if let Some(j) = segs[i].candidates.iter().position(|c| c.surface == y) {
+            segs[i].chosen = j;
+        }
+    }
+}
+
 /// 「で」の前の形（文法）— 「…で」の文節が、命令形（言え｜で）か、新仮名のワ行の未然形（買わ｜で）に「で」を付けた形に
 /// なつてゐて、同じ文節に名詞＋「で」の候補（家で・川で）があればそちらを選ぶ。格助詞・接続助詞の「で」は命令形には
 /// 付かず、打消の接続の「で」（文語）はハ行四段の未然形「は」に付く（買はで）——新仮名の「わ」には付かない。
@@ -3477,6 +3554,8 @@ pub fn one(yomi: &str) -> Option<Bunsetsu> {
             &mut crate::mitsugumi::Oboe::default(),
         );
     }
+    ishi_imayou_kana(std::slice::from_mut(&mut seg));
+    ishi_imayou_otosu(&mut seg);
     fugou_saki(&mut seg, false);
     Some(seg)
 }
@@ -4286,7 +4365,7 @@ mod tests {
         );
         // 連用修飾の後で文が終はれば、漢語の名詞より動詞の意志の形
         assert_eq!(compose(&segment("いつしよにいかう")), "一緒に行かう");
-        assert_eq!(compose(&segment("いつしよにいこう")), "一緒に行こう");
+        assert_eq!(compose(&segment("いつしよにいこう")), "一緒にいこう");
         assert_eq!(compose(&segment("いしやをよばう")), "医者を呼ばう");
     }
 
@@ -4329,19 +4408,66 @@ mod tests {
     fn 名詞の後の格助詞を漢語や動詞に呑ませない() {
         // 探り文は tests/data/joshi_doushi_cases.tsv（examples/henkan_eval.rs で測る）
         assert_eq!(compose(&segment("うみへいかう")), "海へ行かう");
-        assert_eq!(compose(&segment("うみへいこう")), "海へ行こう");
-        assert_eq!(compose(&segment("えきへいそごう")), "駅へ急ごう");
+        assert_eq!(compose(&segment("えきへいそがう")), "駅へ急がう");
         assert_eq!(compose(&segment("ひとにあはう")), "人に会はう");
-        // 相手の と の後の仮名のままの意志の形、命令形・新仮名の未然形に付いた で
-        assert_eq!(compose(&segment("ともとあそぼう")), "友と遊ぼう");
-        assert_eq!(compose(&segment("いへでやすもう")), "家で休もう");
-        assert_eq!(compose(&segment("かはでおよごう")), "川で泳ごう");
+        // 相手の と の後の意志の形
+        assert_eq!(compose(&segment("ともとあそばう")), "友と遊ばう");
+        assert_eq!(compose(&segment("いへでやすまう")), "家で休まう");
+        assert_eq!(compose(&segment("かはでおよがう")), "川で泳がう");
         // 残りが用言にならなければ触らない
         assert_eq!(compose(&segment("けふはへいてむする")), "今日は閉店する"); // 店 は -m（てむ）
         assert_eq!(
             compose(&segment("きのふともだちとあそんだ")),
             "昨日友達と遊んだ"
         );
+    }
+
+    /// 現代の綴りの意志・推量の形は、候補にも漢字を出さず假名のまま立てる（正しい綴りは代案に出る）。
+    #[test]
+    #[cfg(feature = "gendai")]
+    fn 現代の綴りの意志の形は漢字に届かない() {
+        for (y, want) in [
+            ("うみへいこう", "海へいこう"),
+            ("えきへいそごう", "駅へいそごう"),
+            ("ともとあそぼう", "友とあそぼう"),
+            ("いへでやすもう", "家でやすもう"),
+            ("かはでおよごう", "川でおよごう"),
+            ("ほんをよもう", "本をよもう"),
+            ("ほんをよもうとおもふ", "本をよもうと思ふ"),
+            ("はやくかへろう", "早くかへろう"),
+            ("てがみをかこう", "手紙をかこう"),
+            ("それでよかろう", "それでよかろう"),
+        ] {
+            let segs = segment(y);
+            assert_eq!(compose(&segs), want, "{y}");
+            for (seg, imayou) in segs
+                .iter()
+                .filter_map(|s| ishi_karada(&s.yomi).map(|j| (s, j)))
+            {
+                for c in &seg.candidates {
+                    let k = c.surface.strip_suffix(imayou).unwrap_or(&c.surface);
+                    assert!(
+                        !(k.ends_with('う') && k.chars().any(is_kanji_char)),
+                        "{y}: {}",
+                        c.surface
+                    );
+                }
+            }
+        }
+        // 同じ讀みの名詞は、名詞の所では立つ
+        assert_eq!(compose(&segment("きかいのかこう")), "機械の加工");
+        // 正しい綴りは代案に出る
+        for (y, want) in [
+            ("いそごう", "いそがう"),
+            ("かえろう", "かへらう"),
+            ("よかろう", "よからう"),
+            ("やすもう", "やすまう"),
+        ] {
+            assert!(
+                crate::jisho::tsuzuri_daian(y).iter().any(|d| d == want),
+                "{y}"
+            );
+        }
     }
 
     #[test]

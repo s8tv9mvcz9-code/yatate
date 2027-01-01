@@ -34,6 +34,8 @@ fn sorohe(s: &str) -> Vec<char> {
         yatate_core::odoriji::hiraku_bun(s)
     };
     s.chars()
+        // 印刷標準字体（嚙・繫・麵）も、略した形との違ひを消す
+        .map(|c| yatate_core::seiji::insatsu(c).map_or(c, |(_, to)| to))
         .map(|c| match shinji_of(c) {
             'っ' => 'つ',
             'ゃ' => 'や',
