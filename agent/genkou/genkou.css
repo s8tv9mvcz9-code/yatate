@@ -97,6 +97,11 @@ body[data-gyoudori="aru"] :is(#kami, #suri) p.m1 { padding-block: var(--okuri); 
 .kt.hida[data-k]::after { margin-block-start: var(--hida); margin-inline-start: calc(0px - var(--jikan)); }
 .kt.tate { padding-inline-end: max(0px, .42em - var(--jikan)); background: linear-gradient(currentColor, currentColor) no-repeat center bottom / 1px .34em; }
 .kt.boten { text-emphasis: filled sesame; -webkit-text-emphasis: filled sesame; text-emphasis-position: over right; -webkit-text-emphasis-position: over right; }
+.kt.b-shirogoma { text-emphasis: open sesame; -webkit-text-emphasis: open sesame; } .kt.b-maru { text-emphasis: filled circle; -webkit-text-emphasis: filled circle; } .kt.b-shiromaru { text-emphasis: open circle; -webkit-text-emphasis: open circle; }
+.kt.b-sankaku { text-emphasis: filled triangle; -webkit-text-emphasis: filled triangle; } .kt.b-shirosankaku { text-emphasis: open triangle; -webkit-text-emphasis: open triangle; } .kt.b-nijuumaru { text-emphasis: open double-circle; -webkit-text-emphasis: open double-circle; }
+.kt.b-janome { text-emphasis: filled double-circle; -webkit-text-emphasis: filled double-circle; } .kt.b-batsu { text-emphasis: "×"; -webkit-text-emphasis: "×"; }
+/* 傍線 — 縱書きでは上の線が字の右に成る。脇の字（::before・::after）は場所を外してあるので、線は掛からない */
+.kt.bousen { text-decoration: overline; } .kt.n-nijuu { text-decoration-style: double; } .kt.n-sa { text-decoration-style: dotted; } .kt.n-ha { text-decoration-style: dashed; } .kt.n-nami { text-decoration-style: wavy; }
 /* 式 — 中身は本物の字で、添字と總和の範圍（右）・返り點（左）だけを脇に描く */
 .shiki { white-space: normal; }
 .sj { margin-inline-end: calc(var(--aki, 0) * 1em); }

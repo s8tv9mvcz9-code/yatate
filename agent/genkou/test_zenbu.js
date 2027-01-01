@@ -17,7 +17,10 @@ export const zenbu = (kae = true) => {      // kae が偽なら、途中で段�
     K.dan("學而時習之", [{ t: "okuri", s: 0, y: "ビテ" }, { t: "kaeri", s: 3, k: "レ" }]), K.dan("岩澤健吉、代數函數論。", [], { r: "bunken", i: "b1" }), K.dan("終り。", [], { c: true }), K.dan("次の頁。", [], { k: true }));
   // 左の讀み・竪點・縱中橫と傍點の重なり・字下げ・節と其の參照・表と註の中の印
   g.dan.push(K.dan("未來と二〇二六年12月", [{ t: "rubi", s: 0, e: 1, y: "いまダ" }, { t: "hidari", s: 0, e: 1, y: "ザル" }, { t: "okuri", s: 0, y: "ダ" }, { t: "kaeri", s: 0, k: "レ" }, { t: "hidari", s: 3, e: 5, y: "ふたつ" }, { t: "tcy", s: 8, e: 10 }, { t: "boten", s: 7, e: 11 }]),
-    K.dan("五十音圖", [{ t: "tate", s: 0 }, { t: "tate", s: 1 }, { t: "kaeri", s: 2, k: "一レ" }], { j: 1 }), K.dan("三字下げ  空白 ", [], { j: 3 }), K.dan("核と像", [], { h: 2, i: "kaku" }), K.dan("像", [], { h: 3 }),
+    K.dan("五十音圖", [{ t: "tate", s: 0 }, { t: "tate", s: 1 }, { t: "kaeri", s: 2, k: "一レ" }], { j: 1 }), K.dan("三字下げ  空白 ", [], { j: 3 }),
+    // 傍點と傍線の種類。重なる所と、隣り合ふ別の種類も
+    K.dan("白胡麻と丸と白丸と三角と白三角と二重丸と蛇の目とばつ。", [["shirogoma", 0, 3], ["maru", 4, 5], ["shiromaru", 6, 8], ["sankaku", 9, 11], ["shirosankaku", 12, 15], ["nijuumaru", 16, 19], ["janome", 20, 23], ["batsu", 24, 26]].map(([k, s, e]) => ({ t: "boten", s, e, k }))),
+    K.dan("一本二重鎖線破線波線、線と點。", [{ t: "bousen", s: 0, e: 2 }, { t: "bousen", s: 2, e: 4, k: "nijuu" }, { t: "bousen", s: 4, e: 6, k: "sa" }, { t: "bousen", s: 6, e: 8, k: "ha" }, { t: "bousen", s: 8, e: 10, k: "nami" }, { t: "bousen", s: 11, e: 14 }, { t: "boten", s: 11, e: 12 }, { t: "boten", s: 13, e: 14, k: "maru" }]), K.dan("核と像", [], { h: 2, i: "kaku" }), K.dan("像", [], { h: 3 }),
     K.dan("證す。", [], { r: "shoumei", i: "s2", y: "補題の" }), K.dan(K.SHIKI, [{ t: "hyou", s: 0, a: false, x: [["鐘《かね》", String.raw`［＃数式「\ker f」］`], ["", "［＃参照「kaku」］"]] }], { z: true }), K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: "イ=ロ" }], { z: true }), K.dan("", []),
     K.dan(K.SHIKI + "と" + K.SHIKI, [{ t: "sanshou", s: 0, k: "kaku" }, { t: "chuu", s: 2, y: String.raw`式［＃数式「\frac{1}{2}」］と［＃参照「t1」］` }]), K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: MIHON.zu }], { i: "zu1", j: 4 }),
     // 矢の圖と、枠の無い行列

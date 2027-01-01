@@ -352,6 +352,14 @@ for (const b of document.querySelectorAll("[data-in]")) b.onclick = () => {
   const t = b.dataset.in;
   eranda((d, s, e) => { const aru = d.s.some((x) => x.t === t && x.s >= s && x.s < e); return K.tsukeru(d, s, e, aru ? { t, nashi: true } : { t }); });
 };
+// 傍點と傍線 — 種類ごとに一つの釦。同じ物が在れば外し、違ふ物が在れば替へる
+for (const [t, ks] of Object.entries(K.KAZARI)) for (const [k, na] of Object.entries(ks)) {
+  const b = el("button", "", na);
+  b.type = "button"; b.dataset.kazari = t + "-" + k;
+  b.setAttribute("aria-label", na + (t === "boten" ? "の傍點" : "の傍線"));
+  b.onclick = () => eranda((d, s, e) => { const aru = d.s.some((x) => x.t === t && (x.k || "") === k && x.s < e && x.e > s); return K.tsukeru(d, s, e, aru ? { t, nashi: true } : { t, ...(k ? { k } : {}) }); });
+  $(t + "-retsu").append(b);
+}
 $("hazusu").onclick = () => eranda(K.hazusu);
 for (const b of document.querySelectorAll("[data-dan]")) b.onclick = () => {
   const o = { sageru: (d) => ({ j: (d.j || 0) + 1 }), ageru: (d) => ({ j: Math.max(0, (d.j || 0) - 1) }), chi: (d) => ({ c: !d.c, j: 0 }),

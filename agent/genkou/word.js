@@ -3,7 +3,7 @@
 // .docx は XML の檔を zip に納めた物（ECMA-376）。壓縮せずに納める。
 // ふりがな・傍點・縱中橫・註・見出し・表・插繪は Word の物に成る。式は書いた TeX を $…$ で殘す。
 // 番號と參照は出した時の値を字で書く（Word の側で段を動かしても付いて替はらない）。目次と索引は Word が組む欄にする。
-import { FUSHI, SHIKI, daiDan, danWari, hyouDan, jichou, sashieDan } from "./katachi.js";
+import { FUSHI, SHIKI, daiDan, danWari, hyouDan, jichou, kazariAt, sashieDan } from "./katachi.js";
 import { banme } from "./teiri.js";
 import { chuuBun } from "./aozora.js";
 
@@ -46,7 +46,9 @@ const ranji = (s) => s.replace(/["\\:]/g, "");
 function bun(d, q) {
   const han = (t) => d.s.filter((x) => x.t === t);
   const rubi = [...han("rubi"), ...(q.yomi ? han("yomi").filter((y) => !han("rubi").some((r) => r.s < y.e && y.s < r.e)) : [])].sort((a, b) => a.s - b.s);
-  const kazari = (i) => (han("boten").some((x) => x.s <= i && i < x.e) ? '<w:em w:val="comma"/>' : "");
+  // Word の圈點は四種しか無いので、形の近い物に
+  const kazari = (i) => { const n = kazariAt(d, "bousen", i), b = kazariAt(d, "boten", i);
+    return (n === null ? "" : `<w:u w:val="${{ "": "single", nijuu: "double", sa: "dotted", ha: "dash", nami: "wave" }[n]}"/>`) + (b === null ? "" : `<w:em w:val="${{ maru: "dot", sankaku: "dot", janome: "dot", shiromaru: "circle", shirosankaku: "circle", nijuumaru: "circle" }[b] || "comma"}"/>`); };
   /** s〜e を、飾りの同じ所ごとに一連に */
   const jun = (s, e, uchi = false) => {
     let out = "", t = "", p = "";

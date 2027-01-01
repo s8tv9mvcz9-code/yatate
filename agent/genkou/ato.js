@@ -5,10 +5,10 @@
 // 元の姿の段が文字列なら（古い控へ）、字だけを見る。
 import { chigai } from "./suikou.js";
 import { RUI } from "./teiri.js";
-import { daiDan, dan as tsukuru, dangoto, FUSHI, HANI, jichou, kaeru, naosu, shikinashi } from "./katachi.js";
+import { KAZARI, daiDan, dan as tsukuru, dangoto, FUSHI, HANI, jichou, kaeru, naosu, shikinashi } from "./katachi.js";
 
 /** 印の名。跡の札に出す */
-export const MEI = { rubi: "ふりがな", hidari: "左のふりがな", okuri: "送り假名", kaeri: "返り點", tate: "竪點", boten: "傍點", tcy: "縱中橫", shiki: "式", chuu: "註", sakuin: "索引", sanshou: "參照", hyou: "表", sashie: "插繪" };
+export const MEI = { rubi: "ふりがな", hidari: "左のふりがな", okuri: "送り假名", kaeri: "返り點", tate: "竪點", boten: "傍點", bousen: "傍線", tcy: "縱中橫", shiki: "式", chuu: "註", sakuin: "索引", sanshou: "參照", hyou: "表", sashie: "插繪" };
 const nami = (x) => (typeof x === "string" ? { m: x, s: [], moji: true } : x);
 /** 繪の中身の控へ。畫素の字は長いので、端末に仕舞ふ時は短い印に替へる */
 const shirushi = (e) => { if (e[0] === "#") return e; let a = 7, b = 11; for (let i = 0; i < e.length; i++) { const c = e.charCodeAt(i); a = (Math.imul(a, 31) + c) | 0; b = (Math.imul(b, 131) + c) | 0; } return "#" + e.length + "." + (a >>> 0) + "." + (b >>> 0); };
@@ -124,7 +124,7 @@ export function mieruShirushi({ moto: a, ima: b }, ran = (y) => y, na = (k) => k
   }
   if (a && b && a.t === "sashie" && b.t === "sashie") return shirushi(a.e) !== shirushi(b.e) ? ["元の繪", "今の繪"] : [`${a.g}行分`, `${b.g}行分`];
   const f = (x) => !x ? "" : ({ rubi: () => x.y, hidari: () => x.y, okuri: () => x.y, kaeri: () => x.k, shiki: () => x.x, chuu: () => ran(x.y), sakuin: () => `${x.g}（${x.y}）`, sanshou: () => na(x.k),
-    hyou: () => x.x.map((r) => r.map(ran).join("｜")).join("／"), sashie: () => "插繪" })[x.t]?.() ?? MEI[x.t];
+    hyou: () => x.x.map((r) => r.map(ran).join("｜")).join("／"), sashie: () => "插繪", boten: () => "傍點（" + KAZARI.boten[x.k || ""] + "）", bousen: () => "傍線（" + KAZARI.bousen[x.k || ""] + "）" })[x.t]?.() ?? MEI[x.t];
   return chidimeru(f(a), f(b));
 }
 

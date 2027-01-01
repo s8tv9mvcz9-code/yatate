@@ -9,7 +9,8 @@
 //   { t: "okuri",  s, y }      訓點の送り假名（右下）。ふりがなとは別の物
 //   { t: "kaeri",  s, k }      返り點（左下）。k は レ・一・二・上・一レ …
 //   { t: "tate",   s }         竪點 — s の字と次の字を繋ぐ
-//   { t: "boten",  s, e }      傍點
+//   { t: "boten",  s, e, k }   傍點。k は種類（KAZARI の鍵。無ければゴマ）
+//   { t: "bousen", s, e, k }   傍線。k は種類（無ければ一本線）
 //   { t: "tcy",    s, e }      縱中橫
 //   { t: "shiki",  s, x }      式。文の中では一字（SHIKI）で、中身は TeX を一字も變へずに持つ
 //   { t: "sanshou", s, k }     參照。同じく一字で、k は指す段の id（番號は持たない）
@@ -23,7 +24,7 @@
 //
 // 段は書き換へずに作り直す（同じ段は同じ物のまま殘る）ので、紙は變はつた段だけを描き直せば濟む。
 
-export const HANI = new Set(["rubi", "yomi", "hidari", "boten", "tcy"]);   // 範圍に付く印
+export const HANI = new Set(["rubi", "yomi", "hidari", "boten", "bousen", "tcy"]);   // 範圍に付く印
 export const JI = new Set(["okuri", "kaeri", "tate", "shiki", "sanshou", "chuu", "sakuin", "hyou", "sashie"]);  // 一字に付く印
 /** 文の中で一字に立つ物 */
 export const FUSHI = new Set(["shiki", "sanshou", "chuu", "sakuin", "hyou", "sashie"]);
@@ -71,6 +72,14 @@ export const dan = (m = "", s = [], o = {}) => {
 };
 /** 段ごとの、組む段の數。moto は版面の段組。段を拔く物は、其の段だけ一段 */
 export function danSuu(dans, moto = 1) { let D = moto; return dans.map((d) => { if (d.dk) D = d.dk; return d.nu ? 1 : D; }); }
+/** 傍點と傍線の種類と、畫面の名（青空の注記の名は aozora.js）。空の鍵が並の物で、印には k を持たない */
+export const KAZARI = {
+  boten: { "": "ゴマ", shirogoma: "白ゴマ", maru: "丸", shiromaru: "白丸", sankaku: "三角", shirosankaku: "白三角", nijuumaru: "二重丸", janome: "蛇の目", batsu: "ばつ" },
+  bousen: { "": "一本", nijuu: "二重", sa: "鎖", ha: "破", nami: "波" },
+};
+/** 範圍の、i の字に掛かる飾りの種類。無ければ null */
+export const kazariAt = (d, t, i) => { const x = d.s.find((y) => y.t === t && y.s <= i && i < y.e); return x ? x.k || "" : null; };
+
 /** 段の數の同じ續き [{ D, p: 始めの段, n: 段の數, k: 改丁で始まるか }]。書き出す時の組の割り */
 export function danWari(dans, moto = 1) {
   const out = [];
@@ -107,11 +116,12 @@ const FUSHI_OK = {
 /** 印を整へる — 文の外の物・空の物・重なる物を落とし、位置の順に並べる */
 export function totonoheru(m, s) {
   const out = [];
-  const JUN = ["rubi", "yomi", "hidari", "boten", "tcy", "okuri", "kaeri", "tate", ...FUSHI];
+  const JUN = ["rubi", "yomi", "hidari", "boten", "bousen", "tcy", "okuri", "kaeri", "tate", ...FUSHI];
   for (const x of [...s].sort((a, b) => a.s - b.s || JUN.indexOf(a.t) - JUN.indexOf(b.t))) {
     if (!x || !Number.isInteger(x.s) || x.s < 0 || x.s >= m.length) continue;
     if (HANI.has(x.t)) {
       if (!Number.isInteger(x.e) || x.e <= x.s || x.e > m.length) continue;
+      if (x.t in KAZARI && "k" in x && !(x.k in KAZARI[x.t])) continue;
       if ("y" in x && !x.y) continue;
       if (["rubi", "yomi", "hidari"].includes(x.t) && !x.y) continue;
       if (out.some((o) => o.t === x.t && o.s < x.e && x.s < o.e)) continue;
@@ -138,8 +148,8 @@ export function kaeru(d, s, e, ins = "", insS = []) {
     const xe = HANI.has(x.t) ? x.e : x.s + jichou(d.m, x.s);
     if (xe <= s) out.push(x);
     else if (x.s >= e) out.push(HANI.has(x.t) ? { ...x, s: x.s + n, e: x.e + n } : { ...x, s: x.s + n });
-    else if ((x.t === "boten") && ins.length === 0 && (xe - x.s) > (e - s)) {
-      // 傍點は字の讀みに拘らないので、縮めて殘す
+    else if ((x.t in KAZARI) && ins.length === 0 && (xe - x.s) > (e - s)) {
+      // 傍點と傍線は字の讀みに拘らないので、縮めて殘す
       out.push({ ...x, s: Math.min(x.s, s), e: Math.max(x.s, xe - (Math.min(e, xe) - Math.max(s, x.s))) });
     }
   }

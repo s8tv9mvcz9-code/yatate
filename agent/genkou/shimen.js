@@ -24,7 +24,7 @@ const YA = { ArrowLeft: ["forward", "line"], ArrowRight: ["backward", "line"], A
 const nagasa = (x) => [...(x || "")].length;
 const data = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v).map(([k, v]) => ["data-" + k, String(v)]));
 
-// 印は二つに束ねて持つ。rb は範圍に付く物（ふりがな・左・打つた讀み・縱中橫）、kt は一字に付く物（送り假名・返り點・竪點・傍點）。
+// 印は二つに束ねて持つ。rb は範圍に付く物（ふりがな・左・打つた讀み・縱中橫）、kt は一字に付く物（送り假名・返り點・竪點・傍點・傍線）。
 // b は印の付いた時の字、i は隣の印と混ざらない爲の番號、mie は見せ方（段から割り出した空きと組）。
 const katagi = new Schema({
   nodes: {
@@ -54,9 +54,9 @@ const katagi = new Schema({
       toDOM: ({ attrs: a }) => ["span", { class: a.tcy ? "tcy" : "rb", ...data({ f: a.mie.f, l: a.l }), ...(a.mie.s ? { style: a.mie.s } : {}) }, 0],
     },
     kt: {
-      attrs: { b: {}, i: {}, o: { default: "" }, k: { default: "" }, t: { default: false }, d: { default: false }, mie: { default: null } },
+      attrs: { b: {}, i: {}, o: { default: "" }, k: { default: "" }, t: { default: false }, d: { default: "" }, n: { default: "" }, mie: { default: null } },
       inclusive: false,
-      toDOM: ({ attrs: a }) => ["span", { class: "kt" + (a.t ? " tate" : "") + (a.d ? " boten" : "") + a.mie.c, ...data({ o: a.o, k: a.k }), ...(a.mie.s ? { style: a.mie.s } : {}) }, 0],
+      toDOM: ({ attrs: a }) => ["span", { class: "kt" + (a.t ? " tate" : "") + (a.d ? " boten b-" + a.d : "") + (a.n ? " bousen n-" + a.n : "") + a.mie.c, ...data({ o: a.o, k: a.k }), ...(a.mie.s ? { style: a.mie.s } : {}) }, 0],
     },
     // 筆（web/fude.js）の打ちかけ。文節ごとに一つ。原稿の形には入らない
     uchi: {
@@ -94,7 +94,8 @@ export function danNode(d, rubi) {
     else if (x.t === "kaeri") at(x.s).k = x.k;
     else if (x.t === "tate") at(x.s).t = true;
     else if (FUSHI.has(x.t)) { const { t, s, ...a } = x; at(s).fushi = katagi.nodes[t].create(a); }
-    else if (x.t === "boten") for (let i = x.s; i < x.e; i += jichou(d.m, i)) at(i).d = true;
+    else if (x.t === "boten") for (let i = x.s; i < x.e; i += jichou(d.m, i)) at(i).d = x.k || "goma";
+    else if (x.t === "bousen") for (let i = x.s; i < x.e; i += jichou(d.m, i)) at(i).n = x.k || "ichi";
   }
   const out = [];
   let saigoAki = 0;
@@ -111,8 +112,8 @@ export function danNode(d, rubi) {
       // 送り假名は字の右下から（ふりがなが在れば其の下から）、返り點は左下。次の字に掛かる分だけ字の後を空ける
       const aki = Math.max(0, x.o ? nagasa(x.o) * 0.5 - (furi ? 0 : 0.5) : 0, x.k ? nagasa(x.k) * 0.5 - (hida ? 0 : 0.3) : 0);
       saigoAki = aki;
-      if (x.fushi && !(x.o || x.k || x.t || x.d)) { out.push([x.fushi, soto, null]); continue; }
-      out.push([x.fushi || c, soto, kt.create({ b: c, i: ++bangou, o: x.o || "", k: x.k || "", t: !!x.t, d: !!x.d,
+      if (x.fushi && !(x.o || x.k || x.t || x.d || x.n)) { out.push([x.fushi, soto, null]); continue; }
+      out.push([x.fushi || c, soto, kt.create({ b: c, i: ++bangou, o: x.o || "", k: x.k || "", t: !!x.t, d: x.d || "", n: x.n || "",
         mie: { c: (furi ? " furi" : "") + (hida ? " hida" : ""), s: aki ? `--aki: ${aki.toFixed(2)}` : "" } })]);
     }
     dasu();
@@ -162,9 +163,9 @@ export function nodeDan(node) {
       if (a.o) s.push({ t: "okuri", s: x.s, y: a.o });
       if (a.k) s.push({ t: "kaeri", s: x.s, k: a.k });
       if (a.t) s.push({ t: "tate", s: x.s });
-      if (a.d) {
-        const mae = s.find((y) => y.t === "boten" && y.e === x.s);
-        if (mae) mae.e = e; else s.push({ t: "boten", ...r });
+      for (const [t, v, nami] of [["boten", a.d, "goma"], ["bousen", a.n, "ichi"]]) if (v) {
+        const k = v === nami ? undefined : v, mae = s.find((y) => y.t === t && y.e === x.s && y.k === k);
+        if (mae) mae.e = e; else s.push({ t, ...r, ...(k ? { k } : {}) });
       }
     }
   };

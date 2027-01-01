@@ -26,7 +26,7 @@ for (const [n, t] of men) {
 for (const x of ['<ruby>祇園精舎<rp>（</rp><rt>ぎをんしやうじや</rt><rp>）</rp></ruby>', '<ruby class="hidari"><ruby>未<rp>（</rp><rt>いまダ</rt><rp>）</rp></ruby><rp>（</rp><rt>ザル</rt><rp>）</rp></ruby><sup>ダ</sup><sub>レ</sub>', '<span class="boten">花は</span>',
   '<span class="tcy boten">12</span>', '<span class="mei">定理一（小さい定理）</span>', ">第一章第一節</a>", "五<span class=\"tate\">‐</span>十", '<th>名</th>', "平家物語 &lt;一&gt; &amp; 二", '<span class="owari">證畢</span>']) tashika(zentai.includes(x), `無い: ${x}`);
 tashika(!/<code/.test(zentai.replace(/<code class="tex">\\begin\{CD\}/, "")), "組めなかつた式が在る");      // 文の中の圖式は、紙と同じく TeX の儘
-tashika(!/shiro|xmlns:NS|undefined|NaN/.test(zentai), "餘計な物が殘る");
+tashika(!/"shiro"|xmlns:NS|undefined|NaN/.test(zentai), "餘計な物が殘る");
 tashika(xml(z.get("OEBPS/hon.opf")).c.length && z.get("OEBPS/hon.opf").includes('page-progression-direction="rtl"') && z.get("OEBPS/hon.css").includes("writing-mode: vertical-rl"), "縱書き・右綴ぢでない");
 tashika(/<svg [^>]*class="zu"[^>]*aria-label="\\begin\{tikzcd\}[^]*?stroke-dasharray/.test(zentai), "矢の圖が描けてゐない");
 // 註の番號は章ごと、索引は同じ語を一つに

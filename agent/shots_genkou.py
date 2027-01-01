@@ -967,6 +967,33 @@ def tamesu(page, base, kind, tag, out, bad):
         page.locator("#modosu").click()
         must(page.evaluate("() => window.genkou.g.dan.length") == 8, "約物の直しは一手で戻る")
         page.locator('#hikidashi section:not([hidden]) .tojiru').click()
+        # 傍點と傍線 — 種類ごとに付けて、替へて、外す。線は字の右に出て、行の送りも字の竝びも動かさない
+        page.evaluate(NORU, ["胡麻白胡麻丸白丸三角白三角二重丸蛇目罰", "一本二重鎖線破線波線", "春《はる》は曙《あけぼの》なり"])
+        page.locator('[data-hiku="tsukeru"]').click()
+        haba = page.evaluate("() => [...document.querySelectorAll('#kami > p')].map((p) => { const r = p.getBoundingClientRect(); return [r.width, r.height]; })")
+        at = 0
+        for k, n in [("", 2), ("shirogoma", 3), ("maru", 1), ("shiromaru", 2), ("sankaku", 2), ("shirosankaku", 3), ("nijuumaru", 3), ("janome", 2), ("batsu", 1)]:
+            page.evaluate("([a, b]) => window.genkou.kami.erabu({ p: 0, o: a }, { p: 0, o: b })", [at, at + n])
+            page.locator(f'[data-kazari="boten-{k}"]').click()
+            at += n
+        for i, k in enumerate(["", "nijuu", "sa", "ha", "nami"]):
+            page.evaluate("([a, b]) => window.genkou.kami.erabu({ p: 1, o: a }, { p: 1, o: b })", [i * 2, i * 2 + 2])
+            page.locator(f'[data-kazari="bousen-{k}"]').click()
+        page.evaluate("() => window.genkou.kami.erabu({ p: 2, o: 0 }, { p: 2, o: 3 })")
+        page.locator('[data-kazari="bousen-"]').click()
+        r = page.evaluate("() => window.genkou.g.dan.map((d) => d.s.filter((x) => x.t[0] === 'b').map((x) => x.t + x.s + '-' + x.e + (x.k || '')).join())")
+        must(r == ["boten0-2,boten2-5shirogoma,boten5-6maru,boten6-8shiromaru,boten8-10sankaku,boten10-13shirosankaku,boten13-16nijuumaru,boten16-18janome,boten18-19batsu",
+                   "bousen0-2,bousen2-4nijuu,bousen4-6sa,bousen6-8ha,bousen8-10nami", "bousen0-3"], f"傍點と傍線 {r}")
+        must(page.evaluate("() => [...document.querySelectorAll('#kami > p')].map((p) => { const r = p.getBoundingClientRect(); return [r.width, r.height]; })") == haba, "傍點と傍線で行が動く")
+        page.evaluate("() => window.genkou.kami.erabu({ p: 0, o: 0 }, { p: 0, o: 0 })")
+        page.wait_for_timeout(150)
+        toru(page, out / f"{tag}-g23-boten.png")
+        page.evaluate("() => window.genkou.kami.erabu({ p: 1, o: 0 }, { p: 1, o: 2 })")
+        page.locator('[data-kazari="bousen-nami"]').click()
+        must(page.evaluate("() => window.genkou.g.dan[1].s[0].k") == "nami", "傍線を替へる")
+        page.locator('[data-kazari="bousen-nami"]').click()
+        must(page.evaluate("() => window.genkou.g.dan[1].s.every((x) => x.s >= 2)"), "傍線を外す")
+        page.locator('#hikidashi section:not([hidden]) .tojiru').click()
         # 章立て — 見出しが竝び、押せば飛び、章を中の節や註ごと動かせる
         page.evaluate(NORU, ["春［＃「春」は大見出し］", "曙［＃「曙」は中見出し］", *(["山際が少し明りて、紫だちたる雲の細くたなびきたる。"] * 9), "夏［＃「夏」は大見出し］", "夜［＃「夜」は中見出し］", "月の頃は更なり［＃註「闇も猶」］。", "秋［＃「秋」は大見出し］", "夕暮。"])
         page.locator('[data-hiku="shou"]').click()

@@ -87,7 +87,7 @@ export async function yomiWord(b) {
     const kesu = () => ran.some((r) => !r.kekka || /^\s*(TOC|INDEX|PAGE|XE)\b/i.test(r.shirei));
     const fushi = (x) => { s.push({ ...x, s: m.length }); m += K.SHIKI; };
     const ren = (r) => {
-      const q = ko(r, "w:rPr"), a = m.length, em = aru(q, "w:em"), tate = ko(q, "w:eastAsianLayout");
+      const q = ko(r, "w:rPr"), a = m.length, em = aru(q, "w:em") && atai(q, "w:em"), ul = aru(q, "w:u") && atai(q, "w:u"), tate = ko(q, "w:eastAsianLayout");
       if (aru(q, "w:vanish")) return;
       for (const x of r.c) {
         if (x.n === "w:fldChar") {
@@ -109,7 +109,8 @@ export async function yomiWord(b) {
         } else if (x.n === "w:drawing" || x.n === "w:pict" || x.n === "w:object" || x.n === "mc:AlternateContent") nakatta.e++;
       }
       if (hako.length && a > m.length) return;
-      if (em && m.length > a) s.push({ t: "boten", s: a, e: m.length });
+      const KA = { boten: [em, { dot: "maru", underDot: "maru", circle: "shiromaru" }], bousen: [ul, { double: "nijuu", dotted: "sa", dottedHeavy: "sa", dash: "ha", dashLong: "ha", dashedHeavy: "ha", wave: "nami", wavyHeavy: "nami", wavyDouble: "nami" }] };
+      for (const [t, [v, na]] of Object.entries(KA)) if (v && m.length > a) s.push({ t, s: a, e: m.length, ...(na[v] ? { k: na[v] } : {}) });
       if (tate && ["1", "true", "on"].includes(tate.a["w:vert"]) && m.length > a) s.push({ t: "tcy", s: a, e: m.length });
     };
     const aruku = (x) => { for (const y of x.c) {
