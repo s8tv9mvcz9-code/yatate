@@ -252,6 +252,7 @@ jobs:
         if: always()
         env:
           YATATE_SHOTS_FUDE: "1"
+          YATATE_SHOTS_LOG: "(webkit-iphone-tate-light|chromium-tsukue-light)-g1[67]"
         run: python agent/shots_genkou.py --out shots
 
       # 獨りで使ふ頁（claude.ai の artifact）— 保存場所の代はりの上で通しに試す
