@@ -34,6 +34,9 @@ tashika((zentai.match(/class="chuu"[^>]*>（註一）/g) || []).length === 2, "�
 tashika(/鐘　<a[^>]*>一<\/a>・<a[^>]*>二<\/a>/.test(z.get("OEBPS/sakuin.xhtml")), "索引");
 // 版面の決まり: 目次・ふりがな・返り點の組み
 tashika(z.get("OEBPS/hon.opf").includes('idref="nav-xhtml"') && !(await hiraku({ mokuji: "nashi" })).get("OEBPS/hon.opf").includes('idref="nav-xhtml"'), "目次の在り無し");
+{ const n = (await hiraku({ mokuji: "teiri" })).get("OEBPS/nav.xhtml"), m = (await hiraku({ mokuji: "aru" })).get("OEBPS/nav.xhtml");
+  tashika(/epub:type="loi"><h2>圖の目次<\/h2><ol><li><a href="h\d\.xhtml#d-e1">圖一　點/.test(n) && /epub:type="lot"><h2>表の目次.*?數の表/.test(n) && /定理の目次.*?定理一（小さい定理）/.test(n) && !/證明/.test(n) && !m.includes("圖の目次"), "圖・表・定理の目次");
+  for (const x of n.matchAll(/href="(h\d\.xhtml)#([^"]+)"/g)) tashika((await hiraku({ mokuji: "teiri" })).get("OEBPS/" + x[1]).includes(`id="${x[2]}"`), "目次の先が無い " + x[0]); }
 tashika(!(await hiraku({ rubi: "nashi" })).get("OEBPS/h1.xhtml").includes("<rt>ぎをん"), "ふりがな無し");
 tashika((await hiraku({ shiki: "kaeri" })).get("OEBPS/h1.xhtml").includes("<sub>"), "返り點の式");
 // 何も無い原稿

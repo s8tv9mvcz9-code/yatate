@@ -170,7 +170,7 @@ export async function yomiOdt(b) {
     else if (y.n === "table:table") hyou(y);
     else if (y.n === "text:section") { daiDasu(); const mae = D; D = danKazu.get(y.a["text:style-name"]) || 1; aruku(y); daiDasu(); D = mae; }
     else if (y.n === "text:list-item") { nakatta.kajou++; aruku(y); }
-    else if (y.n && !["text:table-of-content", "text:alphabetical-index", "text:tracked-changes", "text:sequence-decls", "office:forms", "text:variable-decls", "text:user-field-decls"].includes(y.n)) aruku(y);
+    else if (y.n && !["text:table-of-content", "text:alphabetical-index", "text:illustration-index", "text:table-index", "text:tracked-changes", "text:sequence-decls", "office:forms", "text:variable-decls", "text:user-field-decls"].includes(y.n)) aruku(y);
   } };
   aruku(karada);
   daiDasu();

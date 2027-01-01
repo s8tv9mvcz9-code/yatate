@@ -373,6 +373,34 @@ KOE = r"""async () => {
 }"""
 
 
+# 圖・表・定理の目次と、見出しの行取り。丁付は其の物の在る頁と同じ、見出しは大が三行・中が二行の眞中
+ZUHYOU = r"""(hiraku) => {
+  const G = window.genkou, o = [], su = document.getElementById('suri'), F = '\ufffc', bun = { m: '春は曙。やうやう白くなりゆく山際、少し明りて、紫だちたる雲の細く棚引きたる。'.repeat(5), s: [] };
+  const e = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const zu = (i, y) => ({ m: F, s: [{ t: 'sashie', s: 0, w: 1, h: 1, g: 4, e }], i, y }), hyou = (i, y) => ({ m: F, s: [{ t: 'hyou', s: 0, a: true, x: [['名', '數'], ['甲', '二']] }], i, y });
+  const tei = (r, i, y, m) => ({ m, s: [], r, i, y });
+  const dan = [{ m: '加群', s: [], h: 1 }, bun, zu('e1', '山の姿'), { m: '核と像', s: [], h: 2 }, bun, tei('teiri', 'a1', '五項補題', '甲は乙に等しい。'), tei('shoumei', 'a2', '', '明らか。'), bun, hyou('h1', '數の表'), bun, { m: '完全列', s: [], h: 1 }, bun, zu('e2', ''), tei('teigi', 'a3', '', '丙を丁と呼ぶ。'), bun, hyou('h2', '語の表')];
+  if (!hiraku) { G.shitami(false); return o; }
+  for (const taisai of ['wasou', 'hira']) {
+    G.shitami(false);
+    G.noseru({ dai: '圖表の目次', saku: '', dan, han: { ...G.g.han, taisai, tobira: 'nashi', dangumi: 1, yoshi: 'a5', jizume: 20, gyou: 10, mokuji: 'teiri', midashi: 'nashi', gyoudori: 'aru', chou: 'aru' } }, null, 0, true); G.shitami(true);
+    const mk = [...su.querySelectorAll('p')].filter((p) => p.matches('.moku') || (p.closest('.han') && /目次$/.test(p.textContent) && p.matches('.midashi')));
+    const kou = mk.map((p) => (p.matches('.moku') ? p.querySelector('.na').textContent : '【' + p.textContent + '】')).join('／');
+    if (kou !== '【目次】／加群／核と像／完全列／【圖の目次】／圖一　山の姿／圖二／【表の目次】／表一　數の表／表二　語の表／【定理の目次】／定理一（五項補題）／定義二') o.push(taisai + ' ' + kou);
+    const chou = (p) => { const m = p.closest('.mai'), c = m.querySelector('.chou').textContent; return taisai === 'wasou' ? c + ([...m.querySelectorAll('.uchi > :not(.hanshin)')].indexOf(p.closest('.han')) ? 'ウ' : 'オ') : c; };
+    const q = (sel) => [...su.querySelectorAll(sel)].filter((p) => !p.matches('.tsuzuki') && !p.closest('.han').querySelector('.moku')).map(chou);
+    const aru = [...q('p.midashi'), ...q('p.sashiedan'), ...q('p.hyoudan'), ...q('p[data-mei^="定"]')], kaita = [...su.querySelectorAll('.moku .ban')].map((x) => x.textContent);
+    if (String(aru) !== String(kaita)) o.push(taisai + ' 丁付 ' + kaita + ' ≠ ' + aru);
+    const okuri = parseFloat(getComputedStyle(su).getPropertyValue('--okuri'));
+    for (const p of su.querySelectorAll('p.midashi')) {
+      const n = p.getBoundingClientRect().width / okuri * (p.offsetWidth ? p.offsetWidth / p.getBoundingClientRect().width : 1), iru = p.matches('.m1') ? 3 : 2;
+      if (Math.abs(n - iru) > .1) o.push(taisai + ' 行取り ' + p.textContent + ' ' + n);
+    }
+  }
+  return o;
+}"""
+
+
 # 目次 — 見出しごとに、書いてある丁付が見出しの在る頁の丁付と同じ事。長い見出しは折り返し、目次は頁に收まる
 MOKUJI = r"""() => {
   const G = window.genkou, o = [], su = document.getElementById('suri'), mae = JSON.stringify([G.g.dan, G.g.han]);
@@ -923,6 +951,21 @@ def tamesu(page, base, kind, tag, out, bad):
         page.locator("#ato-retsu .gyou button", has_text="別に開く").click()
         page.wait_for_function("() => window.genkou.g.dai.startsWith('四季（') && window.genkou.g.dai.endsWith('の姿）')", timeout=8000)
         must(page.evaluate("() => window.genkou.g.dan.map((d) => d.m)") == ["春は曙。", "夏は夜。"], "前の姿を別に開く")
+        # 約物と字下げ — 合はない所が竝び、全て採つて一手で戻る。閉ぢてゐない括弧は知らせるだけ
+        page.evaluate(NORU, ["　春は曙…。山際が少し明りて。", "　夏は夜！月の頃は更なり。", "　闇も猶、螢の多く飛び違ひたる。", "秋は(夕暮)。", "「何處へ。", "", "", "　12月。"])
+        page.locator('[data-hiku="suikou"]').click()
+        page.locator('[data-mite="yakumono"]').click()
+        page.wait_for_selector("#suikou-retsu .nao", timeout=8000)
+        w = page.locator("#suikou-retsu .nao small").all_inner_texts()
+        must(len(w) == 8 and "閉ぢる括弧が無い" in w and "續く空き" in w, f"約物の點檢 {w}")
+        page.wait_for_timeout(150)
+        toru(page, out / f"{tag}-g21-yakumono.png")
+        page.locator("#toru-subete").click()
+        r = page.evaluate("() => window.genkou.g.dan.map((d) => d.m)")
+        must(r == ["　春は曙……。山際が少し明りて。", "　夏は夜！　月の頃は更なり。", "　闇も猶、螢の多く飛び違ひたる。", "　秋は（夕暮）。", "「何處へ。", "", "　十二月。"], f"約物を直す {r}")
+        must(page.locator("#suikou-retsu .nao").count() == 1 and page.locator("#toru-subete").is_disabled(), "知らせだけが殘る")
+        page.locator("#modosu").click()
+        must(page.evaluate("() => window.genkou.g.dan.length") == 8, "約物の直しは一手で戻る")
         page.locator('#hikidashi section:not([hidden]) .tojiru').click()
         # 章立て — 見出しが竝び、押せば飛び、章を中の節や註ごと動かせる
         page.evaluate(NORU, ["春［＃「春」は大見出し］", "曙［＃「曙」は中見出し］", *(["山際が少し明りて、紫だちたる雲の細くたなびきたる。"] * 9), "夏［＃「夏」は大見出し］", "夜［＃「夜」は中見出し］", "月の頃は更なり［＃註「闇も猶」］。", "秋［＃「秋」は大見出し］", "夕暮。"])
@@ -1166,6 +1209,12 @@ def tamesu(page, base, kind, tag, out, bad):
     toru(page, out / f"{tag}-g6-shitami.png")
     page.evaluate("() => window.genkou.shitami(false)")
     bad += [f"{tag} 目次: {b}" for b in page.evaluate(MOKUJI)]
+    hikae = page.evaluate("() => JSON.stringify(window.genkou.g)")
+    bad += [f"{tag} 圖表の目次: {b}" for b in page.evaluate(ZUHYOU, True)]
+    page.wait_for_timeout(150)
+    toru(page, out / f"{tag}-g22-zuhyou.png")
+    page.evaluate(ZUHYOU, False)
+    page.evaluate("(s) => window.genkou.noseru(JSON.parse(s), null, 0, true)", hikae)
     if kind == "chromium":   # 本物の PDF にして、頁の數と紙の寸法を照らす
         page.emulate_media(color_scheme="light")
         pdf = page.pdf(prefer_css_page_size=True, print_background=True)

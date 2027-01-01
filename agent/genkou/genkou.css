@@ -69,6 +69,8 @@ body[data-kei="masu"] :is(#kami, #suri .han) { --masu: color-mix(in srgb, var(--
 :is(#kami, #suri) p.d[style*="--jizume"] { inline-size: calc(var(--jizume) * (var(--ji) + var(--jikan))); }
 :is(#kami, #suri) p.chitsuki { text-align: end; }
 :is(#kami, #suri) p.midashi { font-weight: 600; }
+/* 行取り — 行の送りの整數倍の幅の眞中に置く（大は三行、中は二行） */
+body[data-gyoudori="aru"] :is(#kami, #suri) p.m1 { padding-block: var(--okuri); } body[data-gyoudori="aru"] :is(#kami, #suri) p.m2 { padding-block: calc(var(--okuri) / 2); }
 /* 插繪の題と 證畢 も ::after なので、其の段では印を ::before に描く */
 #kami p[data-shirushi]:not(.sashiedan, .owari:not([data-mei]))::after, #kami p[data-shirushi]:is(.sashiedan, .owari:not([data-mei]))::before { content: attr(data-shirushi); position: absolute; inset-block-start: 0; inset-inline-start: calc(100% + 2px); font: 10px/1 var(--gothic); color: var(--shu); white-space: nowrap; }
 #kami.kara p:first-child::after { content: attr(data-hint); color: var(--usu); position: absolute; inset-inline-start: 0; inset-block-start: 0; pointer-events: none; }
@@ -197,7 +199,7 @@ body[data-kunten="0"] .kt.tate { background: none; padding: 0; }
 #tana-retsu button.gen { border-radius: .5em; padding: .5em .45em; text-align: start; font: 15px/1.5 var(--mincho); }
 #tana-retsu button.gen small { display: inline; margin-inline-start: .9em; font: 11px var(--gothic); opacity: .75; }
 #tana-retsu .gyou { flex-wrap: nowrap; }
-#ato-retsu:not([hidden]) { display: flex; flex-direction: column; gap: .4em; } #ato-retsu .gyou { flex-wrap: nowrap; } #ato-retsu .toki { flex: none; min-inline-size: 9.5em; font: 15px/1.5 var(--mincho); } #ato-retsu small { flex: none; min-inline-size: 6em; font: 11px var(--gothic); opacity: .75; }
+#ato-retsu:not([hidden]) { display: flex; flex-direction: column; gap: .4em; } #ato-retsu .gyou { flex-wrap: nowrap; } #ato-retsu button { flex: none; white-space: nowrap; } #ato-retsu .toki { flex: none; min-inline-size: 9.5em; font: 15px/1.5 var(--mincho); } #ato-retsu small { flex: none; min-inline-size: 6em; font: 11px var(--gothic); opacity: .75; }
 /* 章立て — 節は章より下げる */
 #shou-retsu { display: flex; flex-direction: column; gap: .4em; align-items: flex-start; }
 #shou-retsu .gen { flex: none; margin-inline-start: calc(var(--fukasa, 0) * 1.6em); max-inline-size: 26em; } #shou-retsu .gen small { margin-inline-start: .9em; font: 11px var(--gothic); opacity: .75; }
@@ -223,6 +225,7 @@ body[data-kunten="0"] .kt.tate { background: none; padding: 0; }
 #hikidashi button.gen { border-radius: .5em; padding: .5em .45em; text-align: start; font: 16px/1.5 var(--mincho); }
 #suikou-retsu small { margin-inline-start: .9em; font: 11px var(--gothic); color: var(--usu); }
 #suikou-retsu del { color: var(--usu); text-decoration: line-through; } #suikou-retsu ins { color: var(--shu); text-decoration: none; font-weight: 600; margin-inline: .15em; }
+#suikou-retsu del.shirase { color: var(--shu); text-decoration: none; font-weight: 600; }
 
 /* 幅の狹い畫面の縱置き — 引出しは下に出し、上の紙を隱さない */
 @media (max-width: 520px) and (orientation: portrait) {

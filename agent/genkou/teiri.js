@@ -11,6 +11,8 @@ export const RUI = {
   teiri: { na: "定理", kazu: true }, hodai: { na: "補題", kazu: true }, meidai: { na: "命題", kazu: true }, kei: { na: "系", kazu: true },
   teigi: { na: "定義", kazu: true }, rei: { na: "例", kazu: true }, shoumei: { na: "證明" }, bunken: { na: "文獻" },
 };
+/** 番號の付く定理の類の見出しか（「定理三（名）」。證明と文獻は違ふ） */
+export const teiriMei = (mei) => Object.values(RUI).some((r) => r.kazu && mei.startsWith(r.na) && "〇一二三四五六七八九十百千".includes(mei[r.na.length] || "無"));
 export const ID = /^[a-z0-9]{1,12}$/;
 export const atarashiiId = (aru = new Set()) => { let i; do i = "t" + Math.random().toString(36).slice(2, 7); while (aru.has(i) || !ID.test(i)); return i; };
 

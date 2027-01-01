@@ -7,7 +7,7 @@ import { MIHON } from "./test_mihon.js";
 export const zenbu = (kae = true) => {      // kae が偽なら、途中で段の數を替へない
   const g = K.atarashii("平家物語 <一> & 二");
   g.saku = "無名氏";
-  g.han = { ...g.han, mokuji: "aru", midashi: "ban", gyou: 14, jizume: 30 };
+  g.han = { ...g.han, mokuji: "teiri", gyoudori: "aru", midashi: "ban", gyou: 14, jizume: 30 };
   g.dan = ["祇園精舎［＃「祇園精舎」は大見出し］", "｜祇園精舎《ぎをんしやうじや》の鐘の聲、諸行無常の響あり。沙羅雙樹の花の色、盛者必衰の理を顯す。", "　又𠮷野の花は［＃「花は」に傍点］散る。"].map((x) => A.yomuDan(x));
   g.dan.push(K.dan("式は" + K.SHIKI + "である。", [{ t: "shiki", s: 2, x: "\\frac{a}{b}<1" }], { r: "teiri", i: "t1", y: "小さい定理" }), K.dan("續きの段。", [], { z: true }), K.dan("明らか。", [], { r: "shoumei", i: "s1" }),
     K.dan(K.SHIKI + "と" + K.SHIKI + "と" + K.SHIKI + "と" + K.SHIKI + "を見よ。", [{ t: "sanshou", s: 0, k: "t1" }, { t: "sanshou", s: 2, k: "q1" }, { t: "sanshou", s: 4, k: "h1" }, { t: "sanshou", s: 6, k: "b1" }]),

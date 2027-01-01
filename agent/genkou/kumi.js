@@ -21,7 +21,7 @@ export const YOSHI = {
   b6: { na: "Ｂ六", w: 128, h: 182, ten: 15, chi: 15, soba: 14, ori: "Ｂ五橫" },
 };
 import { danSuu } from "./katachi.js";
-import { banme, sakuinRetsu } from "./teiri.js";
+import { banme, sakuinRetsu, teiriMei } from "./teiri.js";
 
 const MM = 96 / 25.4;
 export const OKURI = 2.1;         // 行の送り（字の何倍か）。紙と同じ
@@ -343,28 +343,32 @@ function hyoushi(g, s) {
  */
 function mokuji(su, mais, g, s, kansuu) {
   const wasou = g.han.taisai === "wasou", D = g.han.dangumi || 1, nagare = el("han nagare"), kou = [];
-  mais.forEach((h, i) => {
-    for (const p of h.querySelectorAll("p.midashi:not(.tsuzuki)")) {
-      if (!p.textContent.trim()) continue;
+  const gun = [["目次", "p.midashi:not(.tsuzuki)", (p) => p.textContent.trim()],
+    ...(["zuhyou", "teiri"].includes(g.han.mokuji) ? [["圖の目次", "p.sashiedan[data-mei]:not(.tsuzuki)"], ["表の目次", "p.hyoudan[data-mei]:not(.tsuzuki)"]] : []),
+    ...(g.han.mokuji === "teiri" ? [["定理の目次", "p[data-mei]:not(.tsuzuki, .midashi, .sashiedan, .hyoudan, .bunken)", (p) => teiriMei(p.dataset.mei)]] : [])];
+  const atama = new Set();                // 組の題。頁の終りに題だけを殘さない
+  for (const [dai, sagasu, yoi] of gun) mais.forEach((h, i) => {
+    for (const p of h.querySelectorAll(sagasu)) {
+      if (yoi && !yoi(p)) continue;
+      if (dai !== kou.at(-1)?.dai) { const t = document.createElement("p"); t.className = "d midashi " + (kou.length ? "m2" : "m1"); t.textContent = dai; hirogeru(t, s); nagare.append(t); atama.add(t); }
+      const fukai = p.classList.contains("midashi");
       const e = document.createElement("p"), na = document.createElement("span"), sen = document.createElement("span"), ban = document.createElement("span");
       e.className = "d moku"; na.className = "na"; sen.className = "sen"; ban.className = "ban";
-      e.style.setProperty("--fukasa", String([1, 2, 3].find((k) => p.classList.contains("m" + k)) - 1));
-      if (p.dataset.mei) { const b = document.createElement("b"); b.textContent = p.dataset.mei; na.append(b); }
-      na.append(...[...p.childNodes].map((n) => n.cloneNode(true)));
+      e.style.setProperty("--fukasa", String(fukai ? [1, 2, 3].find((k) => p.classList.contains("m" + k)) - 1 : 0));
+      if (!fukai) na.textContent = p.dataset.mei;
+      else if (p.dataset.mei) { const b = document.createElement("b"); b.textContent = p.dataset.mei; na.append(b); }
+      if (fukai) na.append(...[...p.childNodes].map((n) => n.cloneNode(true)));
       for (const x of na.querySelectorAll(".chuu, .sakuin")) x.remove();
-      e.append(na, sen, ban); nagare.append(e); kou.push({ i, ban });
+      e.append(na, sen, ban); nagare.append(e); kou.push({ i, ban, dai });
     }
   });
   if (!kou.length) return [];
   let haba = 2;
   for (let n = mais.length + kou.length + 8; n; n--) haba = Math.max(haba, kansuu(wasou ? (n >> 1) + 1 : n).length + (wasou ? 1 : 0));
   for (const { ban } of kou) ban.style.inlineSize = haba + "em";
-  const dai = document.createElement("p"); dai.className = "d midashi m1"; dai.textContent = "目次";
-  hirogeru(dai, s);
-  nagare.prepend(dai);
   su.replaceChildren(nagare);
   const ps = [...nagare.children];
-  const wari = kumiwari(ps.map((p, i) => ({ n: Math.max(1, Math.round(p.getBoundingClientRect().width / s.okuri)), h: !i, w: true, D })), g.han.gyou);
+  const wari = kumiwari(ps.map((p, i) => ({ n: Math.max(1, Math.round(p.getBoundingClientRect().width / s.okuri)), h: atama.has(p), w: true, D })), g.han.gyou);
   if (wari.length % 2) wari.push([]);
   const mae = wari.length + (g.han.tobira === "aru" && !wasou ? 2 : 0);
   for (const { i, ban } of kou) ban.textContent = wasou ? kansuu(((mae + i) >> 1) + 1) + ((mae + i) % 2 ? "ウ" : "オ") : kansuu(mae + i + 1);
@@ -438,7 +442,7 @@ export function kumu(su, moto, g, kansuu, chuuKaku) {
   su.replaceChildren(nagare);
   const ps = [...nagare.children];
   ps.forEach((p, i) => p.classList.toggle("uku", !!dans[i].f));
-  const hakaru = (p, i) => ({ n: Math.max(1, Math.round(p.getBoundingClientRect().width / s.okuri)), h: !!dans[i].h, k: !!dans[i].k, w: p.classList.contains("zushiki") || p.classList.contains("hyoudan"), D: dans[i].D, f: !!dans[i].f });
+  const hakaru = (p, i) => ({ n: Math.max(1, Math.round(p.getBoundingClientRect().width / s.okuri)), h: !!dans[i].h, k: !!dans[i].k, w: p.classList.contains("zushiki") || p.classList.contains("hyoudan") || (!!dans[i].h && g.han.gyoudori === "aru"), D: dans[i].D, f: !!dans[i].f });
   for (let i = 0; i < ps.length; i++) if (ps[i].classList.contains("hyoudan") && !ps[i].classList.contains("tsuzuki")) {
     // 表の始まる所の、段の殘りの行
     const k = !dans[i].f && kumiwari([...ps.slice(0, i).map(hakaru), { ...hakaru(ps[i], i), n: 1, w: false }], gyou).at(-1).findLast((x) => !x.f), mae = k && k.dan.findLast((x) => x.length).slice(0, -1).reduce((n, x) => n + x.b - x.a, 0);
@@ -476,7 +480,7 @@ export function kumu(su, moto, g, kansuu, chuuKaku) {
   }
 
   const mais = menRetsu(wari, (xs) => xs.map((x) => hen[x.p].shift()), g, s);
-  if (g.han.mokuji === "aru") mais.unshift(...mokuji(su, mais, g, s, kansuu));
+  if (g.han.mokuji !== "nashi") mais.unshift(...mokuji(su, mais, g, s, kansuu));
   mais.push(...sakuin(su, mais, g, s, kansuu, g.han.tobira === "aru" && !wasou ? 2 : 0));
   let tobira = null, kazu = mais.length;
   if (g.han.tobira === "aru") {

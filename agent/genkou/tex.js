@@ -130,6 +130,9 @@ export function texni(g) {
   });
   tojiru();
   if (dansuu > 1) out.push("\\end{multicols}");
+  const mokuji = [...(g.han.mokuji !== "nashi" && g.dan.some((d) => d.h && d.m) ? ["\\tableofcontents"] : []),
+    ...(["zuhyou", "teiri"].includes(g.han.mokuji) ? [...(g.dan.some(sashieDan) ? ["\\listoffigures"] : []), ...(g.dan.some(hyouDan) ? ["\\listoftables"] : [])] : [])];
+  if (mokuji.length) mokuji.push("\\clearpage");
   const rui = Object.keys(RUI).filter((r) => RUI[r].kazu && g.dan.some((d) => d.r === r)), hajime = rui[0];
   const aru = (f) => g.dan.some((d) => d.s.some((x) => (x.t === "shiki" ? [x] : x.t === "chuu" ? chuuBun(x.y).s.filter((y) => y.t === "shiki") : x.t === "hyou" ? x.x.flat().flatMap((c) => chuuBun(c).s.filter((y) => y.t === "shiki")) : []).some((y) => f(y.x)))), kankyou = (na) => aru((x) => x.includes(`\\begin{${na}}`));
   return ["% 矢立の書き出し。lualatex で組む（番號と參照が落ち着くまで二度）",
@@ -138,10 +141,11 @@ export function texni(g) {
     "\\setlength{\\parindent}{0pt}", "\\theoremstyle{definition}",
     ...rui.map((r) => (r === hajime ? `\\newtheorem{${r}}{${RUI[r].na}}` : `\\newtheorem{${r}}[${hajime}]{${RUI[r].na}}`)),
     "\\renewcommand{\\proofname}{證明}",
+    ...(mokuji.length ? ["\\renewcommand{\\contentsname}{目次}\\renewcommand{\\listfigurename}{圖の目次}\\renewcommand{\\listtablename}{表の目次}"] : []),
     // 見出しの番號。參照は上の見出しから續けて書く
     ...(furu ? ["\\renewcommand{\\thesection}{第\\arabic{section}章}", "\\renewcommand{\\thesubsection}{第\\arabic{subsection}節}", "\\renewcommand{\\thesubsubsection}{第\\arabic{subsubsection}項}",
       "\\makeatletter\\renewcommand{\\p@subsection}{\\ifnum\\value{section}>0 \\thesection\\fi}\\renewcommand{\\p@subsubsection}{\\p@subsection\\ifnum\\value{subsection}>0 \\thesubsection\\fi}\\makeatother"]
       : ["\\setcounter{secnumdepth}{0}"]),
     ...(g.dai ? [`\\title{${nigasu(g.dai)}}`, `\\author{${nigasu(g.saku)}}`, "\\date{}"] : []),
-    "\\begin{document}", ...(g.dai ? ["\\maketitle"] : []), ...(g.han.mokuji === "aru" && g.dan.some((d) => d.h && d.m) ? ["\\tableofcontents", "\\clearpage"] : []), "", ...out, ...(tsukau.has("sakuin") ? ["\\printindex"] : []), "\\end{document}", ""].join("\n");
+    "\\begin{document}", ...(g.dai ? ["\\maketitle"] : []), ...mokuji, "", ...out, ...(tsukau.has("sakuin") ? ["\\printindex"] : []), "\\end{document}", ""].join("\n");
 }
