@@ -141,6 +141,9 @@ export class Core {
     return table(this._ask(this.x.yatate_seikana_kaki, text))
       .map(([, from, to, note, n]) => ({ from, to, note, count: Number(n) }));
   }
+  /** 今の綴りへ（文体はそのまま）。機械の聲に讀ませる時だけに使ふ。前の版の核には無い */
+  get shinkanaAru() { return !!this.x.yatate_shinkana; }
+  shinkana(text) { return this._ask(this.x.yatate_shinkana, text); }
   /** 口語・新字体の残り [{rule, found, note}] */
   kenten(text) {
     return table(this._ask(this.x.yatate_kenten, text)).map((r) => ({ rule: r[0], found: r[4], note: r[5] }));

@@ -153,6 +153,14 @@ web.ari = "agent/genkou/genkou.js: core.seikana("
 web.chu = "書記の原稿の頁だけ。鍵盤の頁には出してゐない"
 
 [[kinou]]
+na = "書いた文を端末の聲で讀み上げる（今の綴りに直して讀ませる）"
+kuchi = ["yatate_shinkana"]
+iphone.hoka = "書記の頁で使ふ。鍵盤は他所のアプリの文を讀まない"
+android.hoka = "書記の頁で使ふ。鍵盤は他所のアプリの文を讀まない"
+web.ari = "agent/genkou/genkou.js: core.shinkana("
+web.chu = "書記の原稿の頁だけ。端末に日本語の聲が在る時"
+
+[[kinou]]
 na = "直した所と、残つた口語を見せる"
 kuchi = ["yatate_bungoka_kaki", "yatate_kenten"]
 iphone.ari = "ios/Sources/View/SakubunView.swift: kenten("

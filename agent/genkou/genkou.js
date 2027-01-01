@@ -9,6 +9,7 @@ import { FudeKami } from "./fudegami.js";
 import { miru, kagi } from "./suikou.js";
 import { yure } from "./yure.js";
 import { yakumono, sewa } from "./yakumono.js";
+import { Yomiage } from "./yomiage.js";
 import { bunmatsu, hinshutsu } from "./hinshutsu.js";
 import { ato, karuku, mieruShirushi, modosu as modosuAto, yomeru } from "./ato.js";
 import * as V from "./koe.js";
@@ -21,7 +22,7 @@ import { odt } from "./odt.js";
 import { yomiOdt } from "./yomiodt.js";
 import { egaku, epub } from "./epub.js";
 import { kakikudashi } from "./kakikudashi.js";
-import { doko as shouDoko, kaidan, shoudate, ugokasu } from "./shou.js";
+import { doko as shouDoko, kaidan, shoudate, tsunaguShou, ugokasu, wakeru as shouWakeru } from "./shou.js";
 
 const $ = (s) => document.getElementById(s);
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.map(String)); return e; };
@@ -210,7 +211,7 @@ function hiku(na) {
   if (dete === "chuu") chuuHiku();
   if (dete === "shou") shouRetsu();
   if (dete === "hyou") hyouErabi();
-  if (dete === "suikou") suikou(); else kesuHikari("suikou");
+  if (dete === "suikou") suikou(); else { kesuHikari("suikou"); yomiage.tomeru(); }
   if (!dete) kesuHikari("sagasu");
   if (mae === "koe" || dete === "koe") koeHiku(dete === "koe");
   miseruErabi();
@@ -239,6 +240,18 @@ async function tana() {
     }
     const r = el("div", "gyou");
     r.append(b, z);
+    if (!sute && x.id !== id) {             // 別に書いた章を、此の原稿の末へ（元の原稿は其の儘）
+      const t = el("button", "", "末に繫ぐ");
+      t.type = "button";
+      t.onclick = async () => {
+        try {
+          const y = K.kiyomeru((await O.yomu(x.id)).genkou), r = tsunaguShou(g.dan, y.dan, y.dai);
+          kaeru(r.dan, { p: r.p, o: 0 });
+          shiraseru("「" + (y.dai || "無題") + "」を末に繫いだ（「戻す」一つで元に）");
+        } catch (e) { shiraseru(e.message); }
+      };
+      r.append(t);
+    }
     return r;
   };
   box.replaceChildren(...t.genkou.map((x) => gyou(x, false)));
@@ -288,6 +301,7 @@ function shouRetsu() {
 function shouErabi() {
   const p = shouDoko(g.dan, kami.sel.a.p), D = g.han.dangumi;
   for (const b of $("shou-retsu").children) b.setAttribute("aria-pressed", String(+b.dataset.p === p));
+  $("shou-wakeru").disabled = p < 0;
   $("shou-mae").disabled = !ugokasu(g.dan, p, -1, D); $("shou-ato").disabled = !ugokasu(g.dan, p, 1, D);
   $("shou-ageru").disabled = !kaidan(g.dan, p, -1); $("shou-sageru").disabled = !kaidan(g.dan, p, 1);
 }
@@ -310,6 +324,18 @@ for (const [i, m] of [["shou-ageru", -1], ["shou-sageru", 1]]) $(i).onclick = ()
   kimeru();
   const { a, b } = kami.sel, r = kaidan(g.dan, shouDoko(g.dan, a.p), m);
   if (r) kaeru(r, { a, b });
+};
+
+/** 今居る章を別の原稿にする。棚に置けてから、此の原稿から拔く（「戻す」で此方にも戻る） */
+$("shou-wakeru").onclick = async () => {
+  kimeru();
+  const p = shouDoko(g.dan, kami.sel.a.p), kore = g, koId = id;
+  if (p < 0) return;
+  const { naka, nokori, kireta } = shouWakeru(g.dan, p, g.han.dangumi), dai = naka[0].m.replace(/\ufffc/g, "").trim() || "無題";
+  try { await O.nokosu(null, 0, { ...K.atarashii(dai), saku: g.saku, han: g.han, dan: naka }); } catch (e) { shiraseru(e.message); return; }
+  if (g !== kore || id !== koId) { shiraseru("棚に置く間に書き換へられたので、此の原稿からは拔いてゐない"); return; }
+  kaeru(nokori, { p: Math.min(p, nokori.length - 1), o: 0 });
+  shiraseru("「" + dai + "」を別の原稿にした" + (kireta ? "。互ひを指す參照が" + kansuu(kireta) + "箇所切れた" : ""));
 };
 
 // ── 讀み・訓點 ──
@@ -771,6 +797,7 @@ function hinshutsuRetsu() {
 }
 function suikou() {
   if (!fude || dete !== "suikou") return;
+  yomiageMiseru();
   if (mite === "hinshutsu") return hinshutsuRetsu();
   const mama = new Set(g.mama), oboe = mita[mite];
   let nokoshi = 0;
@@ -819,6 +846,26 @@ function toru(hs) {
   kaeru(dans, { p, o: Math.min(o, dans[p].m.length) });
   suikou();
 }
+// 讀み上げ — 居る所の文から、端末の中の聲で（yomiage.js）。讀んでゐる文に色を敷き、止めれば其處に居る
+const yomiage = new Yomiage(window.speechSynthesis, window.SpeechSynthesisUtterance);
+function yomiageMiseru() {
+  $("yomiage").hidden = !(fude && fude.core.shinkanaAru && yomiage.koe);
+  $("yomiage").textContent = yomiage.yonderu ? "聲を止める" : "讀み上げる";
+  $("yomiage").setAttribute("aria-pressed", String(yomiage.yonderu));
+  if (!yomiage.yonderu) hikari("yomiage", []);
+}
+if (window.speechSynthesis && speechSynthesis.addEventListener) speechSynthesis.addEventListener("voiceschanged", yomiageMiseru);
+$("yomiage").addEventListener("mousedown", (e) => e.preventDefault());
+$("yomiage").onclick = () => {
+  if (yomiage.yonderu) { yomiage.tomeru(); return yomiageMiseru(); }
+  const { p, o } = kami.sel.a, na = T.banme(g.dan, g.han).na;
+  // 文の途中に居れば、其の文の頭から
+  const mae = (g.dan[p] || { m: "" }).m.slice(0, o).search(/[^。！？]*$/);
+  yomiage.hajimeru(() => g.dan, { p, o: mae }, { naosu: (x) => fude.core.shinkana(x), na: (k) => na.get(k) || "", onOwari: yomiageMiseru,
+    onBun: (p, s, e) => { kami.erabu({ p, o: s }, { p, o: s }); hikari("yomiage", [kami.han({ p, o: s }, { p, o: e })]); } });
+  yomiageMiseru();
+};
+addEventListener("pagehide", () => yomiage.tomeru());
 for (const b of document.querySelectorAll("[data-mite]")) b.onclick = () => { mite = b.dataset.mite; suikou(); };
 $("toru-subete").onclick = () => { const hs = nao.filter((h) => !h.shirase), n = hs.length; if (n) { toru(hs); shiraseru(kansuu(n) + "箇所を直した（「戻す」一つで元に）"); } };
 $("moto-ni").onclick = () => { motoOku(g.dan); suikou(); };
@@ -1078,7 +1125,7 @@ addEventListener("resize", awaseru);
 if (window.visualViewport) window.visualViewport.addEventListener("resize", awaseru);
 
 // 試験（shots.py）が紙と形を見る口
-window.genkou = { koeTsunagu, get hajimatta() { return hajimatta; }, get g() { return g; }, get id() { return id; }, get jotai() { return jotai; }, kami, kaeru, noseru, kumiageru, shitami, nokosu, texni: () => texni(g), docx: () => docx(g), honbun, kiyomeru: K.kiyomeru, yomuDan: A.yomuDan, get fude() { return fuderu ? fude : null; } };
+window.genkou = { koeTsunagu, yomiage, get hajimatta() { return hajimatta; }, get g() { return g; }, get id() { return id; }, get jotai() { return jotai; }, kami, kaeru, noseru, kumiageru, shitami, nokosu, texni: () => texni(g), docx: () => docx(g), honbun, kiyomeru: K.kiyomeru, yomuDan: A.yomuDan, get fude() { return fuderu ? fude : null; } };
 // 前の原稿が屆くまでは紙に書かせない。先に打つた字は、後から屆いた原稿に消されてしまふ
 $("tsukue").inert = $("obi").inert = true;
 const hajimatta = hajime().finally(() => { $("tsukue").inert = $("obi").inert = false; });

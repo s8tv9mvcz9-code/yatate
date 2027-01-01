@@ -523,6 +523,12 @@ deguchi_str! {
         s.put(t)
     }
 
+    /// 新字新かなへ（文體は其の儘）。機械の聲に讀ませる時の、讀みの支度に使ふ。
+    yatate_shinkana(s, text) -> usize {
+        use sakubun::{Buntai, Hyouki};
+        s.put(sakubun::kaku(text, Buntai::Mama, Hyouki::Shinji, false).text)
+    }
+
     /// 口語・新字体・現代仮名遣ひの残り（検点）。一行一つ `規則\t重さ\t始まり\t長さ\t形\t説明`。
     yatate_kenten(s, text) -> usize {
         let t = rows(sakubun::kenten(text).iter().map(|k| {
@@ -1008,6 +1014,10 @@ mod tests {
         assert_eq!(
             p.ask(yatate_seikana, "学校へ行っていたと思います。"),
             "學校へ行つてゐたと思ひます。"
+        );
+        assert_eq!(
+            p.ask(yatate_shinkana, "けふは學校へ行つてゐたと思ひます。"),
+            "きょうは学校へ行っていたと思います。"
         );
         let kaki = p.ask(yatate_seikana_kaki, "学校へ行っていたと思います。");
         assert!(kaki.contains("思い\t思ひ"), "{kaki}");

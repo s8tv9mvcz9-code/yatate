@@ -20,7 +20,7 @@
 | 層 | 場所 | 中身 |
 |---|---|---|
 | 核（Rust） | `core/src/sakubun.rs` | `bungoka`（文語化と直した箇所の一覧）・`kenten`（口語・新字体・現代仮名遣ひの残りを位置つきで） |
-| C の入口 | `apple/src/lib.rs` | `yatate_bungoka` / `yatate_bungoka_kaki` / `yatate_kenten`（web 版 `web/src/lib.rs` は他に `yatate_seikana` / `yatate_seikana_kaki`） |
+| C の入口 | `apple/src/lib.rs` | `yatate_bungoka` / `yatate_bungoka_kaki` / `yatate_kenten`（web 版 `web/src/lib.rs` は他に `yatate_seikana` / `yatate_seikana_kaki` / `yatate_shinkana`） |
 | Swift | `ios/YatateCore/Sources/YatateCore/Sakubun.swift` | 核を呼ぶだけ（規則を持たない） |
 | アプリ | `ios/Sources/View/SakubunView.swift` | 「作文」の頁 — 書いて「文語にする」、直した所と残つた口語を見せる |
 | 鍵盤 | `KeyboardState.bungokaBeforeCursor` | 作業帯の「文語」 — **矢立が書いた今の段落だけ**を書き直す。直後なら「取消」で戻る |

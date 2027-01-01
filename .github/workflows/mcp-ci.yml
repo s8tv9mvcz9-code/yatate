@@ -97,6 +97,7 @@ jobs:
           node agent/genkou/test_shou.mjs
           node agent/genkou/test_yakumono.mjs
           node agent/genkou/test_hinshutsu.mjs
+          node agent/genkou/test_yomiage.mjs
           node agent/genkou/test_wa.mjs
           node agent/genkou/test_word.mjs > /tmp/mihon.docx
           python3 scripts/check_word.py /tmp/mihon.docx 祇園精舎 ぎをんしやうじや 定理一（小さい定理） '$\frac{a}{b}<1$' '一 & 二' '表一　數の表'
@@ -255,7 +256,7 @@ jobs:
         if: always()
         env:
           YATATE_SHOTS_FUDE: "1"
-          YATATE_SHOTS_LOG: "(webkit-iphone-tate-light|chromium-tsukue-light)-g(19|20|21|22|23|24|25)"
+          YATATE_SHOTS_LOG: "(webkit-iphone-tate-light|chromium-tsukue-light)-g(19|20|21|22|23|24|25|26|27)"
         run: python agent/shots_genkou.py --out shots
 
       # 獨りで使ふ頁（claude.ai の artifact）— 保存場所の代はりの上で通しに試す

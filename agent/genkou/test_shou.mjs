@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as A from "./aozora.js";
 import * as K from "./katachi.js";
 import { banme } from "./teiri.js";
-import { doko, kaidan, owari, shoudate, ugokasu } from "./shou.js";
+import { tsunaguShou, wakeru, doko, kaidan, owari, shoudate, ugokasu } from "./shou.js";
 
 const H = (m, h, o = {}) => K.dan(m, [], { h, ...o }), D = (m, o = {}) => K.dan(m, [], o);
 const ji = (ds) => ds.map((d) => d.m).join("/");
@@ -42,4 +42,21 @@ for (let k = 0; k < 3000; k++) {
     if (ds.slice(0, p).some((d) => d.h) && z) assert.ok(z.dan.length === ds.length);
   }
 }
+// 章を別の原稿へ分け、又末に繫ぐ
+{
+  const ds = [K.dan("序"), K.dan("甲", [], { h: 1, i: "ka" }), K.dan("い" + K.SHIKI, [{ t: "sanshou", s: 1, k: "ot" }]), K.dan("乙", [], { h: 1, i: "ot" }), K.dan("ろ" + K.SHIKI, [{ t: "sanshou", s: 1, k: "ot" }])];
+  const r = wakeru(ds, 3);
+  assert.deepEqual([r.naka.map((d) => d.m), r.nokori.map((d) => d.m), r.kireta], [["乙", "ろ\ufffc"], ["序", "甲", "い\ufffc"], 1]);
+  const z = tsunaguShou(r.nokori, r.naka, "題");
+  assert.deepEqual([z.dan, z.p], [ds, 3], "分けて繫げば元の通り");
+  // 同じ id が在れば付け替へ、中の參照も追ふ。大見出しの無い原稿は題が見出しに成る
+  const w = tsunaguShou(ds, r.naka);
+  assert.ok(w.dan[5].i !== "ot" && w.dan[6].s[0].k === w.dan[5].i && w.dan[4].s[0].k === "ot");
+  assert.deepEqual(tsunaguShou([K.dan("甲"), K.dan("")], [K.dan("文")], "餘談").dan.map((d) => [d.m, d.h]), [["甲", undefined], ["餘談", 1], ["文", undefined]]);
+  assert.deepEqual(tsunaguShou([K.dan("")], [K.dan("文")]).dan.map((d) => d.m), ["文"]);
+  assert.deepEqual(wakeru([K.dan("甲", [], { h: 1 })], 0).nokori.map((d) => d.m), [""]);
+  const dk = [K.dan("甲", [], { h: 1, dk: 2 }), K.dan("乙", [], { h: 1 }), K.dan("い")];
+  assert.deepEqual([wakeru(dk, 1).naka[0].dk, wakeru(dk, 0).nokori[0].dk], [2, 2], "段の數は其の儘");
+}
+
 console.log("章立ての試驗 通つた");

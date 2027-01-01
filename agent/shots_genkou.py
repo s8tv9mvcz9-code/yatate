@@ -1037,6 +1037,22 @@ def tamesu(page, base, kind, tag, out, bad):
         page.locator('[data-mite="seikana"]').click()
         must(page.locator("#toru-subete").is_visible(), "頻出語から戻ると釦が消えた儘")
         page.locator('#hikidashi section:not([hidden]) .tojiru').click()
+        # 讀み上げ — 聲は僞物。今の綴りで讀ませ、讀んでゐる文に居て、引出しを閉ぢれば止まる
+        page.evaluate("""() => { const Y = window.genkou.yomiage; window.itta = []; Y.synth = { getVoices: () => [{ lang: 'ja-JP', localService: true }], speak(u) { window.itta.push(u.text); window.u = u; }, cancel() { window.itta.push('止'); } }; Y.Hatsuwa = class { constructor(t) { this.text = t; } }; }""")
+        page.evaluate(NORU, ["　今日《けふ》は學校へ行つてゐた。さうかと思ふ。", "　終り。"])
+        page.evaluate("() => window.genkou.kami.erabu({ p: 0, o: 4 }, { p: 0, o: 4 })")
+        page.locator('[data-hiku="suikou"]').click()
+        if page.evaluate("() => window.genkou.fude.core.shinkanaAru"):
+            page.locator("#yomiage").click()
+            page.evaluate("() => window.u.onend()")
+            r = page.evaluate("() => [window.itta, window.genkou.kami.sel.a, document.getElementById('yomiage').textContent]")
+            must(r == [["きょうは学校へ行っていた。", "そうかと思う。"], {"p": 0, "o": 13}, "聲を止める"], f"讀み上げ {r}")
+            page.wait_for_timeout(100)
+            toru(page, out / f"{tag}-g26-yomiage.png")
+        else:
+            must(page.locator("#yomiage").is_hidden(), "前の核で讀み上げの釦が出る")
+        page.locator('#hikidashi section:not([hidden]) .tojiru').click()
+        must(not page.evaluate("() => window.genkou.yomiage.yonderu"), "引出しを閉ぢても讀み續ける")
         # 傍點と傍線 — 種類ごとに付けて、替へて、外す。線は字の右に出て、行の送りも字の竝びも動かさない
         page.evaluate(NORU, ["胡麻白胡麻丸白丸三角白三角二重丸蛇目罰", "一本二重鎖線破線波線", "春《はる》は曙《あけぼの》なり"])
         page.locator('[data-hiku="tsukeru"]').click()
@@ -1084,6 +1100,18 @@ def tamesu(page, base, kind, tag, out, bad):
         must(page.evaluate(SHOU)[1] == ["夏2", "夜3", "春1", "曙2", "秋1"], "段階を下げる")
         page.locator("#modosu").click(); page.locator("#modosu").click()
         must(page.evaluate(SHOU)[1] == ["春1", "曙2", "夏1", "夜2", "秋1"], "章立ては一手づつ戻る")
+        # 章を別の原稿へ分け、棚から末に繫ぐ
+        page.locator("#shou-retsu .gen").nth(2).click()
+        page.locator("#shou-wakeru").click()
+        page.wait_for_function("() => window.genkou.g.dan.filter((d) => d.h === 1).length === 2", timeout=8000)
+        must(page.evaluate(SHOU)[1] == ["春1", "曙2", "秋1"], "章を抜く")
+        page.locator('[data-hiku="tana"]').click()
+        page.wait_for_selector("#tana-retsu .gyou button:has-text('末に繫ぐ')", timeout=8000)
+        page.locator("#tana-retsu .gyou", has=page.locator(".gen", has_text="夏")).first.locator("button", has_text="末に繫ぐ").click()
+        page.wait_for_function("() => window.genkou.g.dan.filter((d) => d.h === 1).length === 3", timeout=8000)
+        must(page.evaluate("() => { const ds = window.genkou.g.dan; return [ds.filter((d) => d.h).map((d) => d.m + d.h), ds.at(-1).s[0].y]; }") == [["春1", "曙2", "秋1", "夏1", "夜2"], "闇も猶"], "章を繫ぐ")
+        page.wait_for_timeout(150)
+        toru(page, out / f"{tag}-g27-tsunagu.png")
         page.locator('#hikidashi section:not([hidden]) .tojiru').click()
     elif os.environ.get("YATATE_SHOTS_FUDE"):
         bad.append("web/dist が無い（./web/build.sh を先に）")

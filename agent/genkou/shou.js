@@ -3,6 +3,7 @@
 // 一つの章（節・項）は、見出しの段から、同じか上の段階の次の見出しの前まで。中の節も註も式も一緖に動く。
 // 番號・目次・參照は段の竝びから起こすので（teiri.js）、動かせば皆附いて替はる。
 import { dan, danSuu, kazu } from "./katachi.js";
+import { kasanaranai } from "./teiri.js";
 
 /** 見出しの段階。定理の類の段は見出しに數へない */
 const kai = (d) => (d && d.h && !d.r ? d.h : 0);
@@ -72,4 +73,19 @@ export function kaidan(dans, p, muki) {
   const e = owari(dans, p), hs = dans.slice(p, e).map(kai).filter(Boolean);
   if (Math.min(...hs) + muki < 1 || Math.max(...hs) + muki > 3) return null;
   return dans.map((d, i) => (i >= p && i < e && kai(d) ? dan(d.m, d.s, { ...d, h: d.h + muki }) : d));
+}
+
+/** p の章を抜き出す。{ naka: 抜いた段, nokori: 殘る段, kireta: 二つに分かれて指す先の無くなる參照の數 } */
+export function wakeru(dans, p, moto = 1) {
+  const e = owari(dans, p), D = danSuu(dans, moto)[p], atama = dans[p], naka = [D !== moto && !atama.dk ? dan(atama.m, atama.s, { ...atama, dk: D }) : atama, ...dans.slice(p + 1, e)];
+  const nokori = dansuuTamotsu(dans, [...dans.slice(0, p), ...dans.slice(e)], moto), id = (ds) => new Set(ds.map((d) => d.i).filter(Boolean)), A = id(naka), B = id(nokori);
+  const sasu = (ds, x) => ds.reduce((n, d) => n + d.s.filter((y) => y.t === "sanshou" && x.has(y.k)).length, 0);
+  return { naka, nokori: nokori.length ? nokori : [dan("")], kireta: sasu(nokori, A) + sasu(naka, B) };
+}
+/** 別の原稿の段を末に繫ぐ。大見出しの無い原稿は、題を大見出しにして一章に。{ dan, p: 繫いだ所 } */
+export function tsunaguShou(dans, ato, dai = "") {
+  let n = dans.length;
+  while (n > 1 && !dans[n - 1].m && !dans[n - 1].k && !dans[n - 1].dk) n--;
+  const mae = n === 1 && !dans[0].m ? [] : dans.slice(0, n), naka = kasanaranai(ato, mae);
+  return { dan: [...mae, ...(dai && !naka.some((d) => kai(d) === 1) ? [dan(dai, [], { h: 1 })] : []), ...naka], p: mae.length };
 }
