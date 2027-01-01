@@ -9,6 +9,7 @@ import { FudeKami } from "./fudegami.js";
 import { miru, kagi } from "./suikou.js";
 import { yure } from "./yure.js";
 import { yakumono, sewa } from "./yakumono.js";
+import { bunmatsu, hinshutsu } from "./hinshutsu.js";
 import { ato, karuku, mieruShirushi, modosu as modosuAto, yomeru } from "./ato.js";
 import * as V from "./koe.js";
 import * as T from "./teiri.js";
@@ -47,7 +48,7 @@ const NA = {
   yoshi: Object.fromEntries(Object.entries(YOSHI).map(([k, y]) => [k, y.na])), hashira: { dai: "題", nashi: "無し" },
   chou: { aru: "付ける", nashi: "無し" }, tobira: { nashi: "無し", aru: "付ける" },
   taisai: { hira: "洋綴ぢ", wasou: "和裝（袋綴ぢ）" }, kyoukaku: { sohen: "雙邊", tanpen: "單邊", nashi: "無し" }, shiki: { wa: "和の記法", kaeri: "返り點" }, gyobi: { sou: "雙魚尾", tan: "單魚尾", nashi: "無し" }, hyoushi: { nashi: "無し", tomogami: "共紙", kuri: "栗皮", ni: "丹" },
-  midashi: { nashi: "無し", ban: "章・節・項" }, mokuji: { nashi: "無し", aru: "見出し", zuhyou: "見出しと圖・表", teiri: "見出しと圖・表・定理" }, gyoudori: { nashi: "無し", aru: "大は三行・中は二行" },
+  midashi: { nashi: "無し", ban: "章・節・項" }, mokuji: { nashi: "無し", aru: "見出し", zuhyou: "見出しと圖・表", teiri: "見出しと圖・表・定理" }, gyoudori: { nashi: "無し", aru: "大は三行・中は二行" }, nyuukou: { nashi: "無し", aru: "付ける（印刷所へ渡す紙）" },
 };
 const SUU = { dangumi: [1, 2, 3], jizume: [14, 17, 20, 23, 25, 30, 40], gyou: [7, 8, 9, 10, 11, 12, 14, 16, 18, 20], ji: [16, 18, 20, 22, 26, 32] };
 
@@ -623,6 +624,7 @@ function hanmen() {
   document.body.dataset.gyoudori = h.gyoudori;
   document.body.dataset.kyoukaku = h.kyoukaku;
   for (const na of ["kyoukaku", "gyobi", "hyoushi"]) document.querySelector(`[data-han="${na}"]`).hidden = h.taisai !== "wasou";
+  document.querySelector('[data-han="nyuukou"]').hidden = h.taisai === "wasou";
   kami.mikata(h.rubi);
   kami.shikiMuki(h.shiki, h.jizume, h.midashi, h.dangumi, danJizume());
   if (dete === "shiki") shikiHiku();
@@ -652,13 +654,14 @@ function kumiageru() {
   const n = kumu($("suri"), $("kami").children, g, kansuu, (y, jizume) => danKaku(A.chuuBun(y), { rubi: g.han.rubi, hou: g.han.shiki, nagasa: jizume - 1, na: kami.banme.na }));
   $("suru-note").textContent = g.han.taisai === "wasou"
     ? kansuu(n) + "丁。" + YOSHI[g.han.yoshi].ori + "の紙に片面で刷り、字を外にして版心で二つに折り、折り目でない方を綴ぢる" + (g.han.hyoushi === "nashi" ? "" : "。初めと終りの一枚づつは表紙（題簽の在る方が表）")
+    : g.han.nyuukou === "aru" ? kansuu(n) + "頁。仕上がり" + kansuu(YOSHI[g.han.yoshi].w) + "粍に" + kansuu(YOSHI[g.han.yoshi].h) + "粍の外に、塗り足し三粍とトンボを取つた。丁付の無い頁には、喉の際に頁の數を小さく入れてある"
     : kansuu(n) + "頁（紙の表と裏に刷れば" + kansuu(Math.ceil(n / 2)) + "枚）";
   chijimeru();
   return n;
 }
 /** 下見の頁を畫面の高さに收める。組みは變へず、出來た頁を縮めて見せるだけ */
 function chijimeru() {
-  const s = $("suri"), m = s.querySelector(".men");
+  const s = $("suri"), m = s.querySelector(".tombo") || s.querySelector(".men");
   if (!m || s.hidden) return;
   s.style.setProperty("--shuku", String(Math.min(1, (s.clientHeight - 36) / m.offsetHeight, (s.clientWidth - 24) / m.offsetWidth)));
 }
@@ -746,8 +749,29 @@ function atoModosu(h) {
   kaeru(dans, { p: Math.min(h.p, dans.length - 1), o: h.dan ? 0 : h.wake ? h.s : h.s + h.ins.length });
   suikou();
 }
+let hinEra = null;                     // 頻出語で選んだ語と、今居る囘 { go, k }
+/** 幾度も出る語と、續けて同じに終はる文。押すと、順に其處へ移る */
+function hinshutsuRetsu() {
+  const ms = g.dan.map((d) => d.m), xs = [...bunmatsu(ms), ...hinshutsu(ms)].slice(0, SUI_NARABI), ima = hinEra && xs.find((x) => x.go === hinEra.go);
+  if (!ima) hinEra = null;
+  nao = [];
+  hikari("suikou", ima ? ima.doko.map((h) => kami.han({ p: h.p, o: h.s }, { p: h.p, o: h.e })) : []);
+  for (const b of document.querySelectorAll("[data-mite]")) b.setAttribute("aria-pressed", String(b.dataset.mite === mite));
+  for (const i of ["toru-subete", "moto-ni", "mama-wasureru"]) $(i).hidden = true;
+  $("suikou-note").textContent = xs.length ? "三度より多く出る語と、三つ續けて同じに終はる文。押すと順に其處へ移る" : "三度より多く出る語は無い";
+  $("suikou-retsu").replaceChildren(...xs.map((x) => {
+    const r = el("div", "gyou nao"), b = el("button", "gen", x.go), era = ima === x;
+    b.type = "button"; b.append(el("small", "", (era ? kansuu(hinEra.k + 1) + "／" : "") + kansuu(x.n) + (x.go[0] === "…" ? "つ續く" : "囘")));
+    b.setAttribute("aria-pressed", String(era));
+    b.addEventListener("mousedown", nomi);
+    b.onclick = () => { const k = hinEra && hinEra.go === x.go ? (hinEra.k + 1) % x.n : 0, h = x.doko[k]; hinEra = { go: x.go, k }; kami.erabu({ p: h.p, o: h.s }, { p: h.p, o: h.e }); hinshutsuRetsu(); };
+    r.append(b);
+    return r;
+  }));
+}
 function suikou() {
   if (!fude || dete !== "suikou") return;
+  if (mite === "hinshutsu") return hinshutsuRetsu();
   const mama = new Set(g.mama), oboe = mita[mite];
   let nokoshi = 0;
   nao = [];

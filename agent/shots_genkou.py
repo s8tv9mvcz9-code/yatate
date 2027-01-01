@@ -401,6 +401,33 @@ ZUHYOU = r"""(hiraku) => {
 }"""
 
 
+NYUUKOU = r"""(hiraku) => {
+  const G = window.genkou, o = [], su = document.getElementById('suri');
+  if (!hiraku) { G.shitami(false); return o; }
+  const bun = G.yomuDan('春は曙。やうやう白くなりゆく山際、少し明りて。'.repeat(8));
+  G.noseru({ dai: '入稿', saku: '無名氏', dan: [bun, { ...bun, k: true }, bun], han: { ...G.g.han, taisai: 'hira', tobira: 'aru', mokuji: 'nashi', dangumi: 1, yoshi: 'a5', jizume: 20, gyou: 10, chou: 'aru', nyuukou: 'nashi' } }, null, 0, true);
+  G.shitami(true);
+  const ms = [...su.querySelectorAll('.mai')], a = ms[1].getBoundingClientRect(), b = ms[2].getBoundingClientRect();
+  if (!ms[1].matches('.ura') || Math.abs(a.left - b.right) > 1) o.push('見開きが離れてゐる ' + [a.left, b.right]);
+  if (ms[0].getBoundingClientRect().left - a.right < 10) o.push('別の見開きが離れてゐない');
+  G.g.han.nyuukou = 'aru'; G.shitami(true);
+  const shuku = parseFloat(getComputedStyle(su).getPropertyValue('--shuku')), mm = 96 / 25.4 * shuku;
+  const kakure = [];
+  su.querySelectorAll('.mai').forEach((m, i) => {
+    const M = m.getBoundingClientRect(), t = m.querySelector('.men').getBoundingClientRect(), q = (s) => m.querySelector('.tombo ' + s).getBoundingClientRect(), chikai = (x, y, na) => { if (Math.abs(x - y) > .6) o.push(`${i + 1}頁 ${na} ${x} ≠ ${y}`); };
+    chikai(M.width, 174 * mm, '紙の幅'); chikai(M.height, 236 * mm, '紙の丈'); chikai(t.left - M.left, 13 * mm, '左の外'); chikai(t.top - M.top, 13 * mm, '上の外'); chikai(t.width, 148 * mm, '仕上がり');
+    chikai(q('.soto.hidariue').right, t.left, '仕上がりの縱'); chikai(q('.soto.hidariue').bottom, t.top - 3 * mm, '塗り足しの橫'); chikai(q('.uchi.migishita').left, t.right + 3 * mm, '塗り足しの縱'); chikai(q('.uchi.migishita').top, t.bottom, '仕上がりの橫');
+    chikai(q('.naka.ue').left + q('.naka.ue').width / 2, t.left + t.width / 2, '眞中');
+    const k = m.querySelector('.kakushi');
+    if (!!k === !!m.querySelector('.chou')) o.push(`${i + 1}頁 丁付が無いか、二つ在る`);
+    if (k) { kakure.push(k.textContent); const r = k.getBoundingClientRect(), nodo = m.matches('.omote') ? t.right - r.right : r.left - t.left; if (nodo < 0 || nodo > 3 * mm) o.push(`${i + 1}頁 隱しの丁付の場所 ${nodo}`); }
+  });
+  if (kakure.join() !== '一,二,四') o.push('隱しの丁付 ' + kakure);
+  if (!document.getElementById('suru-note').textContent.includes('トンボ')) o.push('刷り方の知らせ');
+  return o;
+}"""
+
+
 # 目次 — 見出しごとに、書いてある丁付が見出しの在る頁の丁付と同じ事。長い見出しは折り返し、目次は頁に收まる
 MOKUJI = r"""() => {
   const G = window.genkou, o = [], su = document.getElementById('suri'), mae = JSON.stringify([G.g.dan, G.g.han]);
@@ -967,6 +994,23 @@ def tamesu(page, base, kind, tag, out, bad):
         page.locator("#modosu").click()
         must(page.evaluate("() => window.genkou.g.dan.length") == 8, "約物の直しは一手で戻る")
         page.locator('#hikidashi section:not([hidden]) .tojiru').click()
+        # 頻出語 — 多い順に竝び、押すと一囘づつ其處へ移る
+        page.evaluate(NORU, ["　山際が明りて、山際の雲。", "　春は曙である。夏は夜である。秋は夕暮である。", "　山際は紫。"])
+        page.locator('[data-hiku="suikou"]').click()
+        page.locator('[data-mite="hinshutsu"]').click()
+        page.wait_for_selector("#suikou-retsu .nao", timeout=8000)
+        w = page.locator("#suikou-retsu .gen").all_inner_texts()
+        must(len(w) == 2 and w[0].startswith("…ある。") and w[1].startswith("山際"), f"頻出語 {w}")
+        doko = []
+        for _ in range(4):
+            page.locator("#suikou-retsu .gen").nth(1).click()
+            doko.append(page.evaluate("() => { const s = window.genkou.kami.sel; return [s.a.p, s.a.o, s.b.o]; }"))
+        must(doko == [[0, 1, 3], [0, 8, 10], [2, 1, 3], [0, 1, 3]], f"頻出語を巡る {doko}")
+        page.wait_for_timeout(150)
+        toru(page, out / f"{tag}-g25-hinshutsu.png")
+        page.locator('[data-mite="seikana"]').click()
+        must(page.locator("#toru-subete").is_visible(), "頻出語から戻ると釦が消えた儘")
+        page.locator('#hikidashi section:not([hidden]) .tojiru').click()
         # 傍點と傍線 — 種類ごとに付けて、替へて、外す。線は字の右に出て、行の送りも字の竝びも動かさない
         page.evaluate(NORU, ["胡麻白胡麻丸白丸三角白三角二重丸蛇目罰", "一本二重鎖線破線波線", "春《はる》は曙《あけぼの》なり"])
         page.locator('[data-hiku="tsukeru"]').click()
@@ -1241,6 +1285,16 @@ def tamesu(page, base, kind, tag, out, bad):
     page.wait_for_timeout(150)
     toru(page, out / f"{tag}-g22-zuhyou.png")
     page.evaluate(ZUHYOU, False)
+    # 入稿の紙 — 仕上がりの外に十三粍、角の鉤は仕上がりの線と塗り足し（三粍）の線に當たり、丁付の無い頁は喉に隱しの丁付
+    bad += [f"{tag} 入稿: {b}" for b in page.evaluate(NYUUKOU, True)]
+    page.wait_for_timeout(150)
+    toru(page, out / f"{tag}-g24-nyuukou.png")
+    if kind == "chromium":
+        pdf = page.pdf(prefer_css_page_size=True, print_background=True)
+        hako = {tuple(round(float(x) * 25.4 / 72) for x in b.split()[2:]) for b in re.findall(rb"/MediaBox\s*\[([^\]]*)\]", pdf)}
+        mai = len(re.findall(rb"/Type\s*/Page\b", pdf))
+        must(hako == {(174, 236)} and mai == page.evaluate("() => document.querySelectorAll('#suri .mai').length"), f"入稿の PDF {hako} {mai}頁")
+    page.evaluate(NYUUKOU, False)
     page.evaluate("(s) => window.genkou.noseru(JSON.parse(s), null, 0, true)", hikae)
     if kind == "chromium":   # 本物の PDF にして、頁の數と紙の寸法を照らす
         page.emulate_media(color_scheme="light")

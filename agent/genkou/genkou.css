@@ -342,6 +342,20 @@ body[data-kyoukaku="nashi"] #suri .kyou .dangumi > .han::before { border-color: 
 #suri .daisen .waku { position: relative; box-sizing: border-box; width: 100%; height: 100%; border: 1.2pt solid var(--sumi); padding: .6mm; }
 #suri .daisen .gedai { box-sizing: border-box; width: 100%; height: 100%; border: .5pt solid var(--sumi); padding-block-start: 0; padding-inline-start: 3.5%; display: flex; flex-direction: column; justify-content: center; overflow-wrap: anywhere; }
 body[data-kyoukaku="tanpen"] #suri .daisen .gedai { border-color: transparent; } body[data-kyoukaku="nashi"] #suri .daisen :is(.waku, .gedai) { border-color: transparent; }
+/* 見開き — 裏（右）と次の表（左）を、開いた本の通りに寄せる */
+@media screen { #suri .mai.ura + .mai.omote:not(.nyuukou) { margin-right: -18px; } #suri .mai.ura + .mai.omote:not(.nyuukou) .men { box-shadow: inset -1px 0 0 rgba(0, 0, 0, .14); } }
+/* 入稿の紙 — 仕上がりの外に塗り足し（三粍）とトンボを取る。角は塗り足しの鉤と仕上がりの鉤を互ひ違ひに */
+#suri .nyuukou { position: relative; overflow: hidden; background: #fff; width: calc((var(--w) + var(--soto) * 2) * var(--shuku, 1)); height: calc((var(--h) + var(--soto) * 2) * var(--shuku, 1)); }
+#suri .nyuukou .men { transform: translate(calc(var(--soto) * var(--shuku, 1)), calc(var(--soto) * var(--shuku, 1))) scale(var(--shuku, 1)); }
+#suri .tombo { position: absolute; top: 0; left: 0; width: calc(var(--w) + var(--soto) * 2); height: calc(var(--h) + var(--soto) * 2); transform: scale(var(--shuku, 1)); transform-origin: 0 0; pointer-events: none; }
+#suri .tombo div { position: absolute; box-sizing: border-box; border: 0 solid #000; }
+#suri .kado.soto { width: var(--soto); height: calc(var(--soto) - 3mm); } #suri .kado.uchi { width: calc(var(--soto) - 3mm); height: var(--soto); }
+#suri .kado:is(.migiue, .hidariue) { top: 0; border-bottom-width: .3pt; } #suri .kado:is(.migishita, .hidarishita) { bottom: 0; border-top-width: .3pt; }
+#suri .kado:is(.migiue, .migishita) { right: 0; border-left-width: .3pt; } #suri .kado:is(.hidariue, .hidarishita) { left: 0; border-right-width: .3pt; }
+#suri .tombo .naka { width: 20mm; height: calc(var(--soto) - 3mm); background: linear-gradient(#000, #000) center / .3pt 100% no-repeat, linear-gradient(#000, #000) center / 100% .3pt no-repeat; }
+#suri .tombo .naka:is(.ue, .shita) { left: calc(50% - 10mm); } #suri .tombo .ue { top: 0; } #suri .tombo .shita { bottom: 0; }
+#suri .tombo .naka:is(.migi, .hidari) { height: 20mm; width: calc(var(--soto) - 3mm); top: calc(50% - 10mm); } #suri .tombo .migi { right: 0; } #suri .tombo .hidari { left: 0; }
+#suri .kakushi { position: absolute; bottom: 6mm; writing-mode: vertical-rl; font: 5pt/1 var(--mincho); } #suri .omote .kakushi { right: 1.5mm; } #suri .ura .kakushi { left: 1.5mm; }
 /* 刷る直前に組む時、下見が閉ぢてゐても寸法を量れるやうにする */
 body.suru #suri[hidden] { display: block !important; visibility: hidden; }
 @media print {
@@ -353,4 +367,5 @@ body.suru #suri[hidden] { display: block !important; visibility: hidden; }
   #suri .mai { width: var(--w); height: var(--h); box-shadow: none; break-inside: avoid; }
   #suri .mai:not(:last-child) { break-after: page; }
   #suri .men { transform: none; }
+  #suri .nyuukou { width: calc(var(--w) + var(--soto) * 2); height: calc(var(--h) + var(--soto) * 2); } #suri .nyuukou .men { transform: translate(var(--soto), var(--soto)); } #suri .tombo { transform: none; }
 }

@@ -24,6 +24,7 @@ import { danSuu } from "./katachi.js";
 import { banme, sakuinRetsu, teiriMei } from "./teiri.js";
 
 const MM = 96 / 25.4;
+export const SOTO = 13;           // 入稿の紙で、仕上がりの外に取る幅（mm）。内の三粍が塗り足し、外の十粍がトンボ
 export const OKURI = 2.1;         // 行の送り（字の何倍か）。紙と同じ
 const WAKU = 2;                   // 匡郭の太さと隙間（mm、片側）
 const DANKAN = 2;                 // 段と段の間（字の何倍か）
@@ -407,6 +408,14 @@ function sakuin(su, mais, g, s, kansuu, mae) {
   return menRetsu(wari, (ys) => ys.map((x) => ps[x.p]), g, s);
 }
 
+/** トンボ — 四隅に二重の鉤（仕上がりの線と塗り足しの線）、四邊の眞中に十字。線の場所は genkou.css */
+function tombo() {
+  const t = el("tombo");
+  for (const k of ["migiue", "migishita", "hidariue", "hidarishita"]) t.append(el("kado soto " + k), el("kado uchi " + k));
+  for (const k of ["ue", "shita", "migi", "hidari"]) t.append(el("naka " + k));
+  return t;
+}
+
 /**
  * moto（紙の段の要素の並び）を頁に組んで、su（置き場）の中に並べる。頁の數を返す。
  * kansuu は丁付の數の書き方。chuuKaku は註の文を段の要素に描く手。
@@ -422,7 +431,8 @@ export function kumu(su, moto, g, kansuu, chuuKaku) {
   su.style.setProperty("--w", s.w + "mm");
   su.style.setProperty("--h", s.h + "mm");
   su.style.setProperty("--hanshin", s.hanshin + "mm");
-  const wasou = g.han.taisai === "wasou";
+  const wasou = g.han.taisai === "wasou", nyuukou = !wasou && g.han.nyuukou === "aru", soto = nyuukou ? SOTO * 2 : 0;
+  su.style.setProperty("--soto", SOTO + "mm");
 
   // 一度流して、行を數へる
   const nagare = el("han nagare");
@@ -510,11 +520,15 @@ export function kumu(su, moto, g, kansuu, chuuKaku) {
       men.append(w);
     } else if (h.matches(".han, .dangumi, .kumi")) men.classList.add("shiro");
     m.append(men);
+    if (nyuukou) {
+      if (!men.querySelector(".chou")) men.append(el("kakushi", kansuu(i + 1)));      // 丁付の出ない頁は、喉の際に小さく
+      m.classList.add("nyuukou"); m.append(tombo());
+    }
     return m;
   }));
   // 紙の寸法はブラウザの刷る仕組みへ渡す
   let st = document.getElementById("yoshi-sunpou");
   if (!st) { st = document.createElement("style"); st.id = "yoshi-sunpou"; document.head.append(st); }
-  st.textContent = `@page { size: ${s.w}mm ${s.h}mm; margin: 0; }`;
+  st.textContent = `@page { size: ${s.w + soto}mm ${s.h + soto}mm; margin: 0; }`;
   return wasou ? kazu : mais.length;
 }
