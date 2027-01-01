@@ -141,6 +141,8 @@ mod tests {
         assert!(bunsetsu_daian("こんごうの").contains(&"こむがうの".to_string()));
         assert!(bunsetsu_daian("こんごうには").contains(&"こむがうには".to_string()));
         assert!(bunsetsu_daian("がっこうへ").contains(&"がくかうへ".to_string()));
+        // 足した稀な語（点鬼 てむき）の為に、普段の語の立つ綴りへ代案を出さない
+        assert!(bunsetsu_daian("てんきなり").is_empty());
         assert!(
             bunsetsu_daian("ちから").is_empty(),
             "後ろが助詞でなければ切らない"

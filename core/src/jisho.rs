@@ -1324,8 +1324,15 @@ pub fn tsuzuri_daian(yomi: &str) -> Vec<String> {
                 .into_iter()
                 .map(move |w| (y.clone(), w))
         });
+    // 其の儘の綴りで普段の語が立つ読み（てんき 天気）には、足した稀な語（点鬼 てむき）の為の代案を出さない
+    let tatsu = lookup(yomi)
+        .iter()
+        .any(|w| w.cost < gendai::GOI_COST && w.surface.chars().any(is_kanji));
     for (y, w) in go.collect::<Vec<_>>() {
-        if rekishi_ok(&w, &y) || y != yomi && !jion_kuichigai(w.surface, yomi) {
+        if rekishi_ok(&w, &y)
+            || y != yomi && !jion_kuichigai(w.surface, yomi)
+            || tatsu && w.cost >= gendai::GOI_COST
+        {
             continue;
         }
         let mut hs: Vec<String> = Vec::new();
@@ -3973,7 +3980,7 @@ pub mod gendai {
     #[cfg(not(feature = "gendai"))]
     const SUDACHI_KYU: &str = "";
     /// [`GOI`] の語の費用。普段の辭書のどの語よりも重く、在る語の前には立たない。
-    const GOI_COST: i32 = 8600;
+    pub const GOI_COST: i32 = 8600;
 
     /// 品詞の連接の費用 — `[前の語の右ID][後の語の左ID]` の u16（リトルエンディアン・行優先）。
     #[cfg(feature = "gendai")]
