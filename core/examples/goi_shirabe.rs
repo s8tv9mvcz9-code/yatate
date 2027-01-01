@@ -339,8 +339,11 @@ fn main() {
         let na = if kanji && jion::judge(hyouki, &nami_y) == jion::Judge::Fit {
             "字音・同じ綴り"
         } else if kanji && !jion::tsuzuri(hyouki, yomi).is_empty() {
-            // 現代の綴りを關門が塞ぐ物だけ
-            if [yomi, &nami_y].iter().any(|y| rekishi_ok(&word, y)) {
+            // 現代の綴りを關門が塞ぐ物だけ。字の境の促音を「つ」と打つだけの違ひ（卓見 たつけん）は現代の綴りではない
+            let sokuon = jion::tsuzuri(hyouki, yomi)
+                .iter()
+                .any(|h| jisho::sokuon_onaji(&nami(h), &nami_y));
+            if rekishi_ok(&word, yomi) || !sokuon && rekishi_ok(&word, &nami_y) {
                 "×違ふ綴りだが塞がらない"
             } else {
                 "字音・違ふ綴り"

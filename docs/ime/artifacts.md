@@ -38,6 +38,7 @@ issue #4 はこの形を辞書と RAG へ広げるだけの話に落ちる。
 | 日本語版ウィキペディアの控へ 2026-12-01（CC BY-SA 4.0）と、枝 `data/aozora-arpa` | `kenkyu/jitsuyou/ima/tsukuru.sh`（通信あり・手で回す・四十分ほど） | `core/data/ima/mitsugumi_ima.bin`（約 7 MB。**此の一枚だけ CC BY-SA 4.0**）。機能 `ima` で焼き、Apple の殼は束の中の檔のまま渡す（`core/data/ima/README.md`） |
 | 語のベクトル chiVe（PyPI の `ja-ginza` 5.3.0・Apache-2.0） | `scripts/gen_imi.py`（手で回す・通信なし） | `core/data/imi.bin` → `core/src/imi.rs` がそのまま読む（1.7 MB。同じ読みの語を、近くの語との意味の近さで選ぶ） |
 | IPADIC（PyPI の `ipadic` 1.0.0・NAIST の許諾） | `scripts/import_ipadic.py` → `core/examples/goi_shirabe.rs`（手で回す・通信なし） | `core/data/ipadic/goi.tsv`・`goi_kyu.tsv` → `core/src/jisho.rs` がそのまま読む（1.1 MB。普段の辞書に無く、歴史的仮名遣ひの綴りが典據で決まる語だけ） |
+| SudachiDict（PyPI の `sudachidict-core` 20261015・Apache-2.0。UniDic は BSD） | `scripts/import_sudachi.py` → `core/examples/goi_shirabe.rs`（手で回す・通信なし） | `core/data/sudachi/goi.tsv`・`goi_kyu.tsv` → `core/src/jisho.rs` がそのまま読む（1.5 MB。上の二つに無い名詞で、歴史的仮名遣ひの綴りが典據で決まる語だけ） |
 | 手で書く（漢和辞典の慣用音・常用漢字表の音。綴りは字音假名遣ひの決まりで定める） | （無し） | `core/data/jion_kanyou.tsv` → `core/src/jisho.rs` がそのまま読む（規則でもルビでも起きない慣用音。擴 くわく・症 しやう） |
 | （別リポ・未着手） | （未着手） | 埋め込み・索引 — §4 |
 
