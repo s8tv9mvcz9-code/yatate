@@ -313,10 +313,9 @@ function icchou(g, omote, ura, chou, kansuu) {
  */
 const IRO = { tomogami: "", kuri: "#6a4028", ni: "#e2603a" };
 function hyoushi(g, s) {
-  const SVG = "http://www.w3.org/2000/svg", nuru = (iro) => {      // 背景は刷る窓の設定で落ちるので、塗りは SVG で
-    const v = document.createElementNS(SVG, "svg"), r = document.createElementNS(SVG, "rect");
-    v.setAttribute("class", "nuri"); r.setAttribute("width", "100%"); r.setAttribute("height", "100%"); r.setAttribute("fill", iro);
-    v.append(r);
+  const nuru = (iro) => {      // 背景は刷る窓の設定で落ちるので、塗りは SVG で（形は index.html の template）
+    const v = document.getElementById("nuri").content.cloneNode(true);
+    v.querySelector("rect").setAttribute("fill", iro);
     return v;
   };
   return ["omote", "ura"].map((na) => {
