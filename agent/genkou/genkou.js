@@ -211,7 +211,7 @@ function hiku(na) {
   if (dete === "chuu") chuuHiku();
   if (dete === "shou") shouRetsu();
   if (dete === "hyou") hyouErabi();
-  if (dete === "suikou") suikou(); else { kesuHikari("suikou"); yomiage.tomeru(); }
+  if (dete === "suikou") { suiMieta = -1; suikou(); } else { kesuHikari("suikou"); yomiage.tomeru(); }
   if (!dete) kesuHikari("sagasu");
   if (mae === "koe" || dete === "koe") koeHiku(dete === "koe");
   miseruErabi();
@@ -775,6 +775,7 @@ function atoModosu(h) {
   kaeru(dans, { p: Math.min(h.p, dans.length - 1), o: h.dan ? 0 : h.wake ? h.s : h.s + h.ins.length });
   suikou();
 }
+let suiMieta = -1;                     // 見てゐる途中に竝べてある數
 let hinEra = null;                     // 頻出語で選んだ語と、今居る囘 { go, k }
 /** 幾度も出る語と、續けて同じに終はる文。押すと、順に其處へ移る */
 function hinshutsuRetsu() {
@@ -804,15 +805,27 @@ function suikou() {
   nao = [];
   if (mite === "yure" || mite === "yakumono") for (const h of mite === "yure" ? yure(g.dan.map((d) => d.m)) : yakumono(g.dan)) if (mama.has(kagi(h))) nokoshi++; else nao.push(h);
   if (mite === "ato") nao = ato(motoToru(), g.dan);
+  // 長い原稿の一囘目は重い（本一冊で十數秒）ので、少しづつ見て、間に手を返す
+  const hajime = performance.now();
+  let mada = 0;
   if (oboe) g.dan.forEach((d, p) => {
+    if (!oboe.has(d) && (mada || performance.now() - hajime > 80)) { mada++; return; }
     if (!oboe.has(d)) oboe.set(d, miru(d.m, KAKU[mite], mite === "bungo"));
     for (const h of oboe.get(d)) if (mama.has(kagi(h))) nokoshi++; else nao.push({ ...h, p });
   });
+  clearTimeout(suiMachi);
+  const miteiru = mada ? "見てゐる　殘り" + kansuu(mada) + "段" + (nao.length ? "　今の所" + kansuu(nao.length) + "箇所" : "") : "";
+  if (mada) {
+    suiMachi = setTimeout(suikou, 20);
+    $("suikou-note").textContent = miteiru;
+    if (suiMieta === nao.length || suiMieta >= SUI_NARABI) return;       // 一覽が變はらなければ描き直さない
+  }
+  suiMieta = mada ? nao.length : -1;
   hikari("suikou", nao.slice(0, 1000).filter((h) => h.e > h.s).map((h) => kami.han({ p: h.p, o: h.s }, { p: h.p, o: h.e })));
   for (const b of document.querySelectorAll("[data-mite]")) b.setAttribute("aria-pressed", String(b.dataset.mite === mite));
-  $("suikou-note").textContent = nao.length ? kansuu(nao.length) + "箇所" + (nao.length > SUI_NARABI ? "（初めの" + kansuu(SUI_NARABI) + "箇所を竝べる）" : "") + (mite === "ato" ? (moto.na ? "　" + moto.na + "の姿と比べてゐる。" : "　") + "線で消した物が元、赤い物が今" : mite === "yure" ? "　數の多い書き方へ揃へる" : mite === "yakumono" ? "　流儀の分かれる所は、數の多い方へ揃へる" : mite === "bungo" ? "　文ごとに書き直す" : "　文體は變へず、字と假名遣ひだけ")
-    : mite === "ato" ? (moto.na ? moto.na + "の姿" : "元の姿") + "から變はつた所は無い。此の後に直した所が、ふりがなや式・註の中身も此處に竝ぶ" : mite === "yure" ? "表記の搖れは見當たらない" : mite === "yakumono" ? "段の頭も括弧も點も揃つてゐる" : mite === "bungo" ? "文語に直す所は無い" : "字も假名遣ひも整つてゐる";
-  $("toru-subete").disabled = !nao.some((h) => !h.shirase);
+  $("suikou-note").textContent = miteiru || (nao.length ? kansuu(nao.length) + "箇所" + (nao.length > SUI_NARABI ? "（初めの" + kansuu(SUI_NARABI) + "箇所を竝べる）" : "") + (mite === "ato" ? (moto.na ? "　" + moto.na + "の姿と比べてゐる。" : "　") + "線で消した物が元、赤い物が今" : mite === "yure" ? "　數の多い書き方へ揃へる" : mite === "yakumono" ? "　流儀の分かれる所は、數の多い方へ揃へる" : mite === "bungo" ? "　文ごとに書き直す" : "　文體は變へず、字と假名遣ひだけ")
+    : mite === "ato" ? (moto.na ? moto.na + "の姿" : "元の姿") + "から變はつた所は無い。此の後に直した所が、ふりがなや式・註の中身も此處に竝ぶ" : mite === "yure" ? "表記の搖れは見當たらない" : mite === "yakumono" ? "段の頭も括弧も點も揃つてゐる" : mite === "bungo" ? "文語に直す所は無い" : "字も假名遣ひも整つてゐる");
+  $("toru-subete").disabled = !!mada || !nao.some((h) => !h.shirase);
   $("toru-subete").hidden = mite === "ato";
   $("moto-ni").hidden = mite !== "ato";
   $("mama-wasureru").hidden = !nokoshi;
@@ -866,7 +879,7 @@ $("yomiage").onclick = () => {
   yomiageMiseru();
 };
 addEventListener("pagehide", () => yomiage.tomeru());
-for (const b of document.querySelectorAll("[data-mite]")) b.onclick = () => { mite = b.dataset.mite; suikou(); };
+for (const b of document.querySelectorAll("[data-mite]")) b.onclick = () => { mite = b.dataset.mite; suiMieta = -1; suikou(); };
 $("toru-subete").onclick = () => { const hs = nao.filter((h) => !h.shirase), n = hs.length; if (n) { toru(hs); shiraseru(kansuu(n) + "箇所を直した（「戻す」一つで元に）"); } };
 $("moto-ni").onclick = () => { motoOku(g.dan); suikou(); };
 $("mama-wasureru").onclick = () => { g = { ...g, mama: [] }; kawatta(); suikou(); };

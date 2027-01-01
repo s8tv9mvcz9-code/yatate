@@ -416,8 +416,13 @@ HAYASA = r"""async () => {
     o['打つ（' + na + '）'] = Math.round(ts.sort((a, b) => a - b)[2]);
   }
   await hakaru('章立て', () => document.querySelector('[data-hiku="shou"]').click());
-  await hakaru('推敲', async () => { document.querySelector('[data-hiku="suikou"]').click(); document.querySelector('[data-mite="yakumono"]').click(); });
-  await hakaru('正字正かな', () => document.querySelector('[data-mite="seikana"]').click());
+  await hakaru('推敲を開く', () => document.querySelector('[data-hiku="suikou"]').click());
+  // 正字正かなは少しづつ見る。間に手が止まる長さも量る
+  const t0 = performance.now(); let tomari = 0, mae = t0;
+  while (document.getElementById('suikou-note').textContent.startsWith('見てゐる') && performance.now() - t0 < 60000) { await new Promise((r) => setTimeout(r, 0)); const t = performance.now(); tomari = Math.max(tomari, t - mae); mae = t; }
+  o['正字正かなを見終はる'] = Math.round(performance.now() - t0); o['間の止まり'] = Math.round(tomari);
+  await hakaru('約物', () => document.querySelector('[data-mite="yakumono"]').click());
+  await hakaru('頻出語', () => document.querySelector('[data-mite="hinshutsu"]').click());
   document.querySelector('#hikidashi section:not([hidden]) .tojiru').click();
   await hakaru('下見', () => G.shitami(true));
   o.頁 = document.querySelectorAll('#suri .mai').length;
@@ -1352,6 +1357,7 @@ def tamesu(page, base, kind, tag, out, bad):
     if tag in ("chromium-tsukue-light", "webkit-iphone-tate-light"):
         h = page.evaluate(HAYASA)
         print(f"{tag} 長い原稿: " + "・".join(f"{k} {v}" for k, v in h.items()))
+        must(h["打つ（中）"] < 400 and h["推敲を開く"] < 1500 and h["間の止まり"] < 1500 and h["下見"] < 30000, f"長い原稿が重い {h}")
     page.evaluate("(s) => window.genkou.noseru(JSON.parse(s), null, 0, true)", hikae)
     if kind == "chromium":   # 本物の PDF にして、頁の數と紙の寸法を照らす
         page.emulate_media(color_scheme="light")

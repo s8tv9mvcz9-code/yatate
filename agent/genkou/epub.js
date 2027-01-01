@@ -33,7 +33,7 @@ rt { font-size: .5em; font-weight: normal; }
 ruby.hidari { -webkit-ruby-position: after; ruby-position: under; } ruby.hidari ruby { -webkit-ruby-position: before; ruby-position: over; }
 .boten { -epub-text-emphasis-style: filled sesame; -webkit-text-emphasis-style: filled sesame; text-emphasis-style: filled sesame; }
 ${[["shirogoma", "open sesame"], ["maru", "filled circle"], ["shiromaru", "open circle"], ["sankaku", "filled triangle"], ["shirosankaku", "open triangle"], ["nijuumaru", "open double-circle"], ["janome", "filled double-circle"], ["batsu", '"×"']].map(([k, v]) => `.b-${k} { -epub-text-emphasis-style: ${v}; -webkit-text-emphasis-style: ${v}; text-emphasis-style: ${v}; }`).join("\n")}
-.bousen { text-decoration: overline; } .n-nijuu { text-decoration-style: double; } .n-sa { text-decoration-style: dotted; } .n-ha { text-decoration-style: dashed; } .n-nami { text-decoration-style: wavy; }
+.bousen { text-decoration: overline; } @supports (text-underline-position: right) { .bousen { text-decoration: underline; text-underline-position: right; } } .n-nijuu { text-decoration-style: double; } .n-sa { text-decoration-style: dotted; } .n-ha { text-decoration-style: dashed; } .n-nami { text-decoration-style: wavy; }
 .tcy { -epub-text-combine: horizontal; -webkit-text-combine: horizontal; text-combine-upright: all; }
 sup, sub { font-size: .5em; font-weight: normal; line-height: 1; } sup { vertical-align: super; } sub { vertical-align: sub; } .tate { font-size: .5em; }
 .chuu { font-size: .55em; vertical-align: super; line-height: 1; }
