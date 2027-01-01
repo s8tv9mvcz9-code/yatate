@@ -102,8 +102,8 @@ body[data-gyoudori="aru"]:is([data-kei="gyou"], [data-kei="masu"]) :is(#kami, #s
 .kt.b-shirogoma { text-emphasis: open sesame; -webkit-text-emphasis: open sesame; } .kt.b-maru { text-emphasis: filled circle; -webkit-text-emphasis: filled circle; } .kt.b-shiromaru { text-emphasis: open circle; -webkit-text-emphasis: open circle; }
 .kt.b-sankaku { text-emphasis: filled triangle; -webkit-text-emphasis: filled triangle; } .kt.b-shirosankaku { text-emphasis: open triangle; -webkit-text-emphasis: open triangle; } .kt.b-nijuumaru { text-emphasis: open double-circle; -webkit-text-emphasis: open double-circle; }
 .kt.b-janome { text-emphasis: filled double-circle; -webkit-text-emphasis: filled double-circle; } .kt.b-batsu { text-emphasis: "×"; -webkit-text-emphasis: "×"; }
-/* 傍線 — 字の右に。脇の字（::before・::after）は場所を外してあるので、線は掛からない。下の線を右へ置けるブラウザでは其れで、置けなければ上の線（縱では右に成る）で */
-.kt.bousen { text-decoration: overline; } @supports (text-underline-position: right) { .kt.bousen { text-decoration: underline; text-underline-position: right; } } .kt.n-nijuu { text-decoration-style: double; } .kt.n-sa { text-decoration-style: dotted; } .kt.n-ha { text-decoration-style: dashed; } .kt.n-nami { text-decoration-style: wavy; }
+/* 傍線 — 字の右に。脇の字（::before・::after）は場所を外してあるので、線は掛からない。下の線が右に出るか左に出るかはブラウザで違ふので、右と決める（決められない WebKit では元から右） */
+.kt.bousen { text-decoration: underline; text-underline-position: right; } .kt.n-nijuu { text-decoration-style: double; } .kt.n-sa { text-decoration-style: dotted; } .kt.n-ha { text-decoration-style: dashed; } .kt.n-nami { text-decoration-style: wavy; }
 /* 式 — 中身は本物の字で、添字と總和の範圍（右）・返り點（左）だけを脇に描く */
 .shiki { white-space: normal; }
 .sj { margin-inline-end: calc(var(--aki, 0) * 1em); }
