@@ -172,6 +172,9 @@ body[data-kunten="0"] .kt[data-o]::before, body[data-kunten="0"] .kt[data-k]::af
 body[data-kunten="0"] .kt { --aki: 0 !important; }
 body[data-kunten="0"] .kt.tate { background: none; padding: 0; }
 ::highlight(eranda) { background: light-dark(rgba(22, 94, 131, .26), rgba(127, 178, 214, .36)); }
+/* 塗つた所でも、形の下の透明な字は透明の儘に（Chromium は塗る所で字の塗りの色を忘れる） */
+.wh::highlight(eranda), .wh::highlight(suikou), .wh::highlight(sagasu) { color: transparent; -webkit-text-fill-color: transparent; }
+.wh svg::highlight(eranda), .wh svg::highlight(suikou), .wh svg::highlight(sagasu) { color: var(--sumi); -webkit-text-fill-color: var(--sumi); }
 ::highlight(suikou) { text-decoration: underline 2px light-dark(rgba(183, 40, 46, .75), rgba(224, 106, 106, .85)); background: light-dark(rgba(183, 40, 46, .1), rgba(224, 106, 106, .18)); }
 ::highlight(sagasu) { background: light-dark(rgba(230, 180, 34, .45), rgba(200, 150, 20, .5)); }
 
