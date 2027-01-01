@@ -123,6 +123,51 @@
 
   </details>
 
+- **SudachiDict（core 20261015）** — https://github.com/WorksApplications/SudachiDict （PyPI の `sudachidict-core` から取つた）
+  Copyright (c) 2017-2023 Works Applications Co., Ltd. Licensed under the **Apache License, Version 2.0**
+  （全文は [`core/data/azookey/LICENSE`](./core/data/azookey/LICENSE) と同じ）。国立国語研究所の **UniDic**（三つの許諾の内の BSD を採る。全文は下と
+  [`core/data/sudachi/COPYING`](./core/data/sudachi/COPYING)）と、**mecab-ipadic-NEologd** の一部（Apache License 2.0）を含む。**改変して**
+  `core/data/sudachi/goi.tsv` と `goi_kyu.tsv`（読み・表記・品詞 ID、合はせて約五万三千語）を起こした。改変の中身: azooKey の辞書と IPADIC に無い名詞の
+  うち、歴史的仮名遣ひの綴りが字音の表・ルビ・送り仮名の規則で決まる語だけを残し、固有名詞・別の書き方・用言を除き、読みをひらがなへ直した
+  （手順は [`scripts/import_sudachi.py`](./scripts/import_sudachi.py) と `core/examples/goi_shirabe.rs`）。
+
+  <details><summary>UniDic の許諾の全文（BSD License）</summary>
+
+  ```text
+  Copyright (c) 2011-2017, The UniDic Consortium
+  All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions are
+  met:
+
+   * Redistributions of source code must retain the above copyright
+     notice, this list of conditions and the following disclaimer.
+
+   * Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the
+     distribution.
+
+   * Neither the name of the UniDic Consortium nor the names of its
+     contributors may be used to endorse or promote products derived
+     from this software without specific prior written permission.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+  "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+  LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+  A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+  OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+  SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+  LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+  DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+  THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+  OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+  ```
+
+  </details>
+
 - **TshetUinh.js（『廣韻』の音韻地位の資料）** — https://github.com/nk2028/tshet-uinh-js
   Copyright (c) nk2028. Licensed under the **MIT License**。字ごとの『廣韻』の音韻地位
   （母・呼・等・類・韻・聲）を `core/data/kouin.tsv` に焼いた（核の辞書に出る字とその舊字體だけ。
@@ -150,6 +195,7 @@
 | AzooKeyKanaKanjiConverter | MIT | 使はない（変換は矢立の核 `core/` が辞書を直に引く） |
 | azooKey 既定辞書データ | Apache-2.0 | **同梱**（上記。改変再配布・表示義務を果たす） |
 | IPADIC（mecab-ipadic 2.7.0-20070801） | NAIST の許諾（配布・改変は自由、著作権表示と無保証の文を添へる） | **同梱**（上記。改変して再配布） |
+| SudachiDict core 20261015（UniDic・NEologd の一部を含む） | Apache License 2.0（UniDic は BSD） | **同梱**（上記。改変して再配布） |
 | 日本語版ウィキペディアから數へた語の續き方の表 | CC-BY-SA-4.0 | **同梱**（上記。`core/data/ima/` に分け、其の表だけを同じ許諾で配る） |
 | zenz モデル重み | CC-BY-SA-4.0 | **同梱しない**（表示＋継承義務があるため実験枠に隔離） |
 | serde_json（MCP サーバ `mcp/` のみ） | MIT / Apache-2.0 | JSON の読み書き。`yatate-mcp` の実行ファイルに組み込む（核と配布物の IME には入らない） |

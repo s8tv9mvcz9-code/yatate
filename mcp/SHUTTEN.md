@@ -36,6 +36,11 @@
   普段の言葉の辞書に無い語（平仄・神嘗祭・熟柿）。歴史的仮名遣ひの綴りが決まる語だけを、改変して同梱してゐる
   （Copyright 2000, 2001, 2002, 2003 Nara Institute of Science and Technology。許諾の全文と改変の中身は
   リポジトリの `NOTICE.md`）。
+- **SudachiDict**（Works Applications Co., Ltd.、Apache License 2.0。国立国語研究所の **UniDic**（BSD）と NEologd の一部を含む） —
+  https://github.com/WorksApplications/SudachiDict
+  上の二つに無い名詞（加齢・瞬殺・誤変換）。歴史的仮名遣ひの綴りが決まる語だけを、改変して同梱してゐる
+  （Copyright (c) 2017-2023 Works Applications Co., Ltd. ／ Copyright (c) 2011-2017, The UniDic Consortium。許諾の全文と
+  改変の中身はリポジトリの `NOTICE.md`）。
 
 ## 規則
 

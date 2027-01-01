@@ -782,7 +782,7 @@ pub fn jion_kuichigai(surface: &str, hist: &str) -> bool {
 
 /// 字の境の入聲を、打ち手が促音で書いただけの違ひか（學校 がくかう と がつかう・法度 はふと と はつと）。
 /// 「く・き」は か行の前だけ、「つ・ち・ふ」は か・さ・た・は行の前で「つ」に成り、後の は行は ぱ行に成る。
-fn sokuon_onaji(h: &str, hist: &str) -> bool {
+pub fn sokuon_onaji(h: &str, hist: &str) -> bool {
     let (a, b): (Vec<char>, Vec<char>) = (h.chars().collect(), hist.chars().collect());
     let tsumaru = |i: usize| {
         b[i] == 'つ'
@@ -3962,6 +3962,16 @@ pub mod gendai {
     const KYU: &str = include_str!("../data/ipadic/goi_kyu.tsv");
     #[cfg(not(feature = "gendai"))]
     const KYU: &str = "";
+    /// 上の二つのどちらにも無い名詞（加齡・瞬殺・誤變換）。`scripts/import_sudachi.py` が SudachiDict（UniDic を含む）から起こす。
+    #[cfg(feature = "gendai")]
+    const SUDACHI: &str = include_str!("../data/sudachi/goi.tsv");
+    #[cfg(not(feature = "gendai"))]
+    const SUDACHI: &str = "";
+    /// 同じく、部分から歴史的假名遣ひの綴りを起こした語（空き時間・朝顏市）。[`KYU`] と同じに引く。
+    #[cfg(feature = "gendai")]
+    const SUDACHI_KYU: &str = include_str!("../data/sudachi/goi_kyu.tsv");
+    #[cfg(not(feature = "gendai"))]
+    const SUDACHI_KYU: &str = "";
     /// [`GOI`] の語の費用。普段の辭書のどの語よりも重く、在る語の前には立たない。
     const GOI_COST: i32 = 8600;
 
@@ -4058,8 +4068,15 @@ pub mod gendai {
 
     const START: usize = body_start(DATA.as_bytes());
     /// 普段の辭書と、それに無い語の表。どちらも讀みのバイト順で、本體の始まりを添へる。
-    const HYOU: [(&str, usize); 2] = [(DATA, START), (GOI, body_start(GOI.as_bytes()))];
-    const KYU_HYOU: (&str, usize) = (KYU, body_start(KYU.as_bytes()));
+    const HYOU: [(&str, usize); 3] = [
+        (DATA, START),
+        (GOI, body_start(GOI.as_bytes())),
+        (SUDACHI, body_start(SUDACHI.as_bytes())),
+    ];
+    const KYU_HYOU: [(&str, usize); 2] = [
+        (KYU, body_start(KYU.as_bytes())),
+        (SUDACHI_KYU, body_start(SUDACHI_KYU.as_bytes())),
+    ];
 
     /// 辞書が埋め込まれてゐるか（機能 `gendai` の有無）。
     pub const fn enabled() -> bool {
@@ -4170,7 +4187,7 @@ pub mod gendai {
 
     /// 舊い綴りの讀みで持つ語（[`KYU`]）を引く。
     pub fn lookup_kyu(yomi: &str) -> Vec<Word> {
-        hiku(yomi, &[KYU_HYOU])
+        hiku(yomi, &KYU_HYOU)
     }
 
     fn hiku(yomi: &str, hyou: &[(&'static str, usize)]) -> Vec<Word> {
@@ -4242,7 +4259,7 @@ pub mod gendai {
     /// 讀みが `key` 以上である最初の行が、どちらかの表で `au` に適ふか。
     fn aru(key: &str, au: impl Fn(&[u8]) -> bool) -> bool {
         enabled()
-            && HYOU.iter().chain([&KYU_HYOU]).any(|&hyou| {
+            && HYOU.iter().chain(&KYU_HYOU).any(|&hyou| {
                 let at = lower_bound(hyou, key.as_bytes());
                 at < hyou.0.len() && au(key_at(hyou.0.as_bytes(), at))
             })
@@ -4251,13 +4268,17 @@ pub mod gendai {
     /// 部分から綴りを起こした語（[`KYU`]）を順に渡す（綴りの檢査に使ふ）。
     #[cfg(test)]
     pub fn okoshita_go() -> impl Iterator<Item = Word> {
-        KYU[KYU_HYOU.1..].lines().filter_map(parse_line)
+        KYU_HYOU
+            .into_iter()
+            .flat_map(|(d, s)| d[s..].lines().filter_map(parse_line))
     }
 
     /// 普段の辭書に無い、足した語（[`GOI`]）だけを順に渡す（綴りの檢査に使ふ）。
     #[cfg(test)]
     pub fn tashita_go() -> impl Iterator<Item = Word> {
-        GOI[HYOU[1].1..].lines().filter_map(parse_line)
+        HYOU[1..]
+            .iter()
+            .flat_map(|&(d, s)| d[s..].lines().filter_map(parse_line))
     }
 
     /// 埋め込んだ表の語数（行数）。
@@ -4410,6 +4431,32 @@ mod tests {
         }
     }
 
+    /// SudachiDict から足した今の語は、歴史的假名遣ひの綴りで立ち、現代の綴りでは立たない。
+    #[test]
+    #[cfg(feature = "gendai")]
+    fn 今の語を足した() {
+        for (gendai, rekishi, hyouki) in [
+            ("ごへんかん", "ごへんくわん", "誤変換"),
+            ("あきじようきよう", "あきじやうきやう", "空き状況"),
+            ("かいつぶし", "かひつぶし", "飼ひ潰し"),
+        ] {
+            let tatsu = |y: &str| lookup(y).iter().any(|w| w.surface == hyouki);
+            assert!(tatsu(rekishi) && !tatsu(gendai), "{hyouki}");
+        }
+        for (y, hyouki) in [
+            ("かれい", "加齢"),
+            ("しゆんさつ", "瞬殺"),
+            ("りつきさい", "利付債"),
+            ("こうごき", "小動き"),
+            ("さむたい", "三態"),
+        ] {
+            assert!(
+                lookup(y).iter().any(|w| w.surface == hyouki),
+                "{y} {hyouki}"
+            );
+        }
+    }
+
     /// 部分から起こした語（岐阜提燈 ぎふぢやうちん）は、舊い綴りで立ち、現代の綴りでは立たない。普段は 7 語に一語、
     /// `ZENBU=1` で全部を見る。
     #[test]
@@ -4438,25 +4485,25 @@ mod tests {
         assert!(n * ma > 3000, "{n}");
     }
 
-    /// 足した語（IPADIC）は、現代の綴りが歴史的假名遣ひと違ふなら、現代の綴りでは立たない。
-    /// 普段は 37 語に一語を見る。`ZENBU=1` なら全部を見る（一分ほど）。
+    /// 足した語（IPADIC・SudachiDict）は、現代の綴りが歴史的假名遣ひと違ふなら、現代の綴りでは立たない。
+    /// 普段は 61 語に一語を見る。`ZENBU=1` なら全部を、四つに分けて竝べて見る。
     #[test]
     #[cfg(feature = "gendai")]
     fn 足した語は現代の綴りで立たない() {
-        let (mut chigafu, mut tatsu) = (0, 0);
-        let ma = if std::env::var_os("ZENBU").is_some() {
-            1
+        let (ma, wake) = if std::env::var_os("ZENBU").is_some() {
+            (1, 4)
         } else {
-            37
+            (61, 1)
         };
-        for w in gendai::tashita_go().step_by(ma) {
+        // 一語を見る。綴りの違ふ語なら、正しい綴りで立つか
+        let miru = |w: Word| -> Option<bool> {
             let y = narabi(w.yomi);
             let kanji = w
                 .surface
                 .chars()
                 .all(|c| matches!(c, '\u{4E00}'..='\u{9FFF}' | '々'));
             if !kanji || jion::judge(w.surface, &y) == jion::Judge::Fit {
-                continue;
+                return None;
             }
             let tadashii = jion::tsuzuri(w.surface, w.yomi);
             // 藹々（あいあい）の樣に、開けば同じ綴りの物と、入聲を促音で打つただけの物（執達吏 しつたつり）は數へない
@@ -4464,9 +4511,8 @@ mod tests {
                 || tadashii.iter().any(|h| sokuon_onaji(&narabi(h), &y))
                 || lookup_bungo(w.yomi).iter().any(|b| b.surface == w.surface)
             {
-                continue;
+                return None;
             }
-            chigafu += 1;
             for t in [w.yomi, &y] {
                 assert!(
                     !lookup(t).iter().any(|x| x.surface == w.surface),
@@ -4474,14 +4520,30 @@ mod tests {
                     w.surface
                 );
             }
-            // 正しい綴りでは立つ
-            tatsu += usize::from(
+            Some(
                 tadashii
                     .iter()
                     .any(|h| lookup(h).iter().any(|x| x.surface == w.surface)),
-            );
-        }
-        assert!(chigafu * ma > 5000, "{chigafu}");
+            )
+        };
+        let kazu: Vec<(usize, usize)> = std::thread::scope(|s| {
+            let hito: Vec<_> = (0..wake)
+                .map(|k| {
+                    s.spawn(move || {
+                        gendai::tashita_go()
+                            .step_by(ma)
+                            .skip(k)
+                            .step_by(wake)
+                            .filter_map(miru)
+                            .fold((0, 0), |(c, t), a| (c + 1, t + usize::from(a)))
+                    })
+                })
+                .collect();
+            hito.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        let chigafu: usize = kazu.iter().map(|x| x.0).sum();
+        let tatsu: usize = kazu.iter().map(|x| x.1).sum();
+        assert!(chigafu * ma > 15000, "{chigafu}");
         assert!(
             tatsu * 100 >= chigafu * 99,
             "正しい綴りで立つ {tatsu}/{chigafu}"

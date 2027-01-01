@@ -3143,7 +3143,8 @@ fn ichiji_meishi(segs: &mut [Bunsetsu]) {
 
 /// 前の文節の形で決まる同音の語 — 前の語に付く「つき」は 付き（制限付き・合唱付きの曲）、「を」を取るのは 使用する
 /// （稱する は「と」を取る）、「な」の後の「きが」は 氣が（やうな氣が）。三つ組の表は戰前の本文なので、放つておくと
-/// 月・稱する・飢餓 へ戻す。
+/// 月・稱する・飢餓 へ戻す。「もとの・もとは」は、「を」の後（資料を基に）でなければ 元の・元は（しかも元の水）
+/// — 出典 文化審議會「「異字同訓」の漢字の使ひ分け例」（平成二十六年）の もと。
 fn mae_de_kimaru(segs: &mut [Bunsetsu]) {
     /// 前の形の條件、讀みの頭、換へる字、選ぶ字
     type Kimari = (fn(&str) -> bool, &'static str, &'static str, &'static str);
@@ -3162,7 +3163,9 @@ fn mae_de_kimaru(segs: &mut [Bunsetsu]) {
             s.ends_with(|c| HITO.contains(c)) || s.ends_with("さん") || s.ends_with("ぶり")
         })
     }
-    const KIMARI: [Kimari; 5] = [
+    const KIMARI: [Kimari; 7] = [
+        (|s| !s.ends_with('を'), "もとの", "基の", "元の"),
+        (|s| !s.ends_with('を'), "もとは", "基は", "元は"),
         (meishi, "つき", "月", "付き"),
         (|s| s.ends_with('を'), "しよう", "称", "使用"),
         (|s| s.ends_with('な'), "きが", "飢餓", "気が"),
@@ -3180,6 +3183,19 @@ fn mae_de_kimaru(segs: &mut [Bunsetsu]) {
             if let Some(k) = seg.candidates.iter().position(|c| c.surface == "来た") {
                 seg.chosen = k;
             }
+        }
+    }
+    // 資料を基に（判斷する）。元に戾す・元に直す は其の儘
+    for i in 1..segs.len() {
+        const MODOSU: [&str; 4] = ["もど", "なほ", "をさ", "かへ"];
+        let ato = segs
+            .get(i + 1)
+            .is_some_and(|s| !MODOSU.iter().any(|m| s.yomi.starts_with(m)));
+        if segs[i].yomi != "もとに" || !segs[i - 1].surface().ends_with('を') || !ato {
+            continue;
+        }
+        if let Some(k) = segs[i].candidates.iter().position(|c| c.surface == "基に") {
+            segs[i].chosen = k;
         }
     }
     for i in 1..segs.len() {
@@ -4420,6 +4436,20 @@ mod tests {
             compose(&segment("きのふともだちとあそんだ")),
             "昨日友達と遊んだ"
         );
+    }
+
+    /// 「もとの・もとは」は、「を」の後でなければ 元の・元は（基の・基は は候補に殘る）。
+    #[test]
+    #[cfg(feature = "gendai")]
+    fn 元の水と資料を基に() {
+        for (y, want) in [
+            ("しかももとのみづに", "しかも元の水に"),
+            ("しれうをもとにはんだんする", "資料を基に判断する"),
+            ("いすをもとにもどす", "椅子を元に戻す"),
+        ] {
+            let got: String = segment(y).iter().map(|s| to_kyuji(s.surface())).collect();
+            assert_eq!(got, to_kyuji(want), "{y}");
+        }
     }
 
     /// 現代の綴りの意志・推量の形は、候補にも漢字を出さず假名のまま立てる（正しい綴りは代案に出る）。
