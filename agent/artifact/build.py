@@ -11,7 +11,7 @@ from pathlib import Path
 R, D, KOKO = Path(sys.argv[1]), Path(sys.argv[2]), Path(__file__).parent
 shutil.rmtree(D, ignore_errors=True); (D / "oss").mkdir(parents=True)
 G, W = R / "agent/genkou", R / "web/dist"
-for n in "genkou.js shimen.js katachi.js aozora.js kumi.js fudegami.js suikou.js koe.js teiri.js shiki.js yazu.js wa.js shikikami.js tex.js word.js yure.js yomiword.js ato.js odt.js yomiodt.js mathtex.js epub.js genkou.css index.html oss/prosemirror.js oss/temml.js oss/LICENSES.txt".split(): shutil.copyfile(G / n, D / n)
+for n in "genkou.js shimen.js katachi.js aozora.js kumi.js fudegami.js suikou.js koe.js teiri.js shiki.js yazu.js wa.js shikikami.js tex.js word.js yure.js yomiword.js ato.js odt.js yomiodt.js mathtex.js epub.js kakikudashi.js genkou.css index.html oss/prosemirror.js oss/temml.js oss/LICENSES.txt".split(): shutil.copyfile(G / n, D / n)
 for n in "core.js fude.js kami.js kenban.js ran.js fude.css kami.css yatate.wasm".split(): shutil.copyfile(W / n, D / n)
 for n in ("oku.js", "soudan.js"): shutil.copyfile(KOKO / n, D / n)
 # 出典と許諾 — 語の續き方の表は CC BY-SA 4.0、azooKey 既定辭書は Apache-2.0

@@ -18,6 +18,7 @@ import { yomiWord } from "./yomiword.js";
 import { odt } from "./odt.js";
 import { yomiOdt } from "./yomiodt.js";
 import { egaku, epub } from "./epub.js";
+import { kakikudashi } from "./kakikudashi.js";
 
 const $ = (s) => document.getElementById(s);
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.map(String)); return e; };
@@ -908,6 +909,16 @@ $("file").onchange = async () => {
   noseru({ ...K.atarashii(y.dai || f.name.replace(/\.[^.]*$/, "")), saku: y.saku || "", dan: y.dan, han: g.han }, null, 0, true);
   $("yonda-note").textContent = x.length ? "此の檔から入らなかつた物 — " + x.join("・") : "";
   if (!x.length) hiku("dasu");
+};
+// 書き下し文は別の原稿にする（元の訓點は其の儘）
+$("kakikudasu").onclick = async () => {
+  kimeru();
+  const r = kakikudashi(g.dan), x = r.shirase.map((y) => `「${y.ji.length > 12 ? y.ji.slice(0, 12) + "…" : y.ji}」（${kansuu(y.p + 1)}段目の${y.wake}）`);
+  const bun = x.length ? "決まらない所は漢字の儘殘した — " + x.slice(0, 12).join("・") + (x.length > 12 ? ` 他に${kansuu(x.length - 12)}箇所` : "") : "";
+  if (!r.kazu) { $("yonda-note").textContent = bun || "訓點の在る所が無い。「讀み・訓點」で送り假名と返り點を付けて下さい"; return; }
+  await nokosu();
+  noseru({ ...K.atarashii((g.dai || "無題") + "（書き下し）"), saku: g.saku, dan: r.dan, han: g.han }, null, 0, true);
+  $("yonda-note").textContent = "書き下し文を別の原稿にした。元の原稿は棚に在る。" + bun;
 };
 /** 段の s〜e の文。式は TeX、參照は今の名に開く */
 const hirakuBun = (d, na = T.banme(g.dan, g.han).na, s = 0, e = d.m.length) => d.m.slice(s, e).replace(/\ufffc/g, (_, o) => {

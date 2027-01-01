@@ -1080,6 +1080,21 @@ def tamesu(page, base, kind, tag, out, bad):
     page.wait_for_timeout(300)
     toru(page, out / f"{tag}-g5-tana.png")
 
+    # 訓點から書き下し文を作る — 別の原稿に成り、元の原稿は棚に殘る
+    page.locator('[data-hiku="dasu"]').click()
+    page.locator("#kakikudasu").click()
+    page.wait_for_function("() => window.genkou.g.dai.endsWith('（書き下し）')", timeout=10000)
+    k = page.evaluate("() => window.genkou.g.dan.slice(0, 4).map((d) => d.m)")
+    must(k == ["學びて時に之を習ふ、亦た說ばしからずや。", "朋の遠方より來たる有り、亦た樂しからずや。", "人知らずして慍らず、亦君子ならずや。", "未だ知らざる。天神地祇を敬祭す。"], f"書き下し文 {k}")
+    must(page.evaluate("() => window.genkou.g.dan.every((d) => !d.s.some((x) => ['okuri', 'kaeri', 'tate'].includes(x.t)))"), "書き下し文に訓點が殘る")
+    page.evaluate("() => { document.getElementById('tsukue').scrollLeft = 0; getSelection().removeAllRanges(); }")
+    page.wait_for_timeout(200)
+    toru(page, out / f"{tag}-g16-kakikudashi.png")
+    page.evaluate("() => window.genkou.nokosu()")
+    page.locator('[data-hiku="tana"]').click()
+    page.wait_for_timeout(300)
+    must(page.locator("#hikidashi section:not([hidden])").inner_text().count("五項補題") >= 2, "元の原稿が棚に無い")
+
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
