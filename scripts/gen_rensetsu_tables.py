@@ -66,18 +66,21 @@ def with_kanyou(rows, path: str = KANYOU):
 
     本文から數へた組の強さは其の儘に殘す（補完が使ふ）。無かつた組は強さ 0 で足し、核が KANYOU_TSUYOSA まで上げて讀む。"""
     best = {(a, b): (c, v) for a, b, c, v in rows}
-    kanyou = []
+    kanyou, kata = [], []
     with open(path, encoding="utf-8") as f:
         for line in f:
             if line.startswith("#") or not line.strip():
                 continue
             a, b, _, _, n = line.rstrip("\n").split("\t")
+            if "ァ" <= a[0] <= "ヺ":
+                kata.append((a, b))
+                continue
             kanyou.append((a, b))
             best.setdefault((a, b), (int(n), 0))
-    return [(a, b, c, v) for (a, b), (c, v) in sorted(best.items())], kanyou
+    return [(a, b, c, v) for (a, b), (c, v) in sorted(best.items())], kanyou, kata
 
 
-def emit_rust(rows, meta, kanyou=()) -> str:
+def emit_rust(rows, meta, kanyou=(), kata=()) -> str:
     words = sorted({a for a, *_ in rows} | {b for _, b, *_ in rows})
     index = {w: i for i, w in enumerate(words)}
     lines = [
@@ -115,16 +118,26 @@ def emit_rust(rows, meta, kanyou=()) -> str:
     kan = [(index[a], index[b]) for a, b in sorted(kanyou)]
     for i in range(0, len(kan), 10):
         lines.append("    " + " ".join("(%d, %d)," % k for k in kan[i:i + 10]))
+    lines += [
+        "];",
+        "",
+        "/// 片假名の語で始まる句の組（ネクタイを締める）。昇順。",
+        "#[rustfmt::skip]",
+        "pub static KANYOU_KATA: [(&str, &str); %d] = [" % len(kata),
+    ]
+    kata = sorted(kata)
+    for i in range(0, len(kata), 8):
+        lines.append("    " + " ".join('("%s", "%s"),' % k for k in kata[i:i + 8]))
     lines += ["];", ""]
     return "\n".join(lines)
 
 
 def main() -> None:
     rows, meta = load()
-    rows, kanyou = with_kanyou(rows)
+    rows, kanyou, kata = with_kanyou(rows)
     os.makedirs(os.path.dirname(OUT_RUST), exist_ok=True)
     with open(OUT_RUST, "w", encoding="utf-8") as f:
-        f.write(emit_rust(rows, meta, kanyou))
+        f.write(emit_rust(rows, meta, kanyou, kata))
     print("wrote %s（%d 組）" % (os.path.relpath(OUT_RUST, ROOT), len(rows)))
 
 

@@ -32,6 +32,8 @@ OUT = os.path.join(ROOT, "core", "data", "kanyou.tsv")
 # 核の語の鍵（core/src/rensetsu.rs の key_chars）と同じ範圍
 KANJI = "一-龥々〆ヶ"
 RUN = re.compile(f"[{KANJI}]+")
+# 片假名の語で始まる句（ネクタイを締める）は、片假名の語と次の漢字の組にする
+KATA = re.compile(f"([ァ-ヺー]{{2,}})[ぁ-ん]*([{KANJI}]+)")
 KESU = re.compile(r"《[^》]*》|［＃[^］]*］|｜")
 HEAD = """# 慣用の言ひ囘しの二つ組 — scripts/harvest_kanyou.py が ssot/kanyou.tsv から起こす。手で直さない。
 # 形式: A<TAB>B<TAB>元の句<TAB>用例の作品（青空文庫）と數。A・B は語の鍵（舊字體の漢字の竝び）。昇順。
@@ -53,6 +55,8 @@ def niji(path: str = MOTO) -> set[str]:
 
 
 def kumi(phrase: str) -> list[tuple[str, str]]:
+    if m := KATA.match(phrase):
+        return [(m[1], to_kyuji(m[2]))]
     r = [to_kyuji(m) for m in RUN.findall(phrase)]
     return list(zip(r, r[1:]))
 
@@ -90,6 +94,7 @@ def main() -> None:
     if args.selftest:
         assert kumi("肩の荷が下りる") == [("肩", "荷"), ("荷", "下")]
         assert kumi("聲を潛める") == [("聲", "潛")]
+        assert kumi("ネクタイを締める") == [("ネクタイ", "締")]
         print(f"[ok] 句 {len(ku())}・組 {len(moto)}")
         return
     if not args.cache:

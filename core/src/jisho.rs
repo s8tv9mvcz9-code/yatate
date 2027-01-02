@@ -777,22 +777,94 @@ pub fn jion_kuichigai(surface: &str, hist: &str) -> bool {
     let (full, hist) = (odori_hiraku(surface), narabi(hist));
     match jion::judge(&full, &hist) {
         jion::Judge::Fit => false,
+        // 字の境の促音を「つ」と打つた綴り（學級 がつきふ・特急 とつきふ）は、綴りの食ひ違ひではない
+        _ if sokuon_utsu(&full, &hist) => false,
         jion::Judge::Misfit => true,
         jion::Judge::Unknown => {
             let hs = jion::tsuzuri(&full, &hist);
+            if hs.is_empty()
+                && hist.chars().count() >= 2
+                && !bungo_readings(surface).iter().any(|r| narabi(r) == hist)
+            {
+                // 字音に「ひ・へ・ほ」で終はる物は無い。語中の は行を わ行に讀めば字音の表に適ふ漢語（當該 たうがい を
+                // とうがひ・雨害 うがい を うがひ）は、別の語の綴りである（具合 ぐあひ は 合 に「あい」の音が無いので殘る）
+                return to_modern(&hist, true)
+                    .iter()
+                    .any(|m| *m != hist && !jion::tsuzuri(&full, m).is_empty());
+            }
             !hs.is_empty() && !hs.iter().any(|h| sokuon_onaji(&narabi(h), &hist))
         }
     }
 }
 
+/// `hist` が、字音の表に適ふ綴りの、字の境の入聲を「つ」と打つただけの物か（學級 がくきふ を がつきふ）。
+fn sokuon_utsu(surface: &str, hist: &str) -> bool {
+    let ks: Vec<char> = odori_hiraku(surface).chars().collect();
+    let hs: Vec<char> = hist.chars().collect();
+    if ks.len() < 2 || !(1..hs.len()).any(|i| hs[i] == 'つ' && i + 1 < hs.len()) {
+        return false;
+    }
+    let Some(rs): Option<Vec<_>> = ks.iter().map(|&c| jion::readings(c)).collect() else {
+        return false;
+    };
+    // (字の番, 綴りの位置, 前の字の尻を「つ」と打つたなら元の尻, 一度でも打つたか)
+    let mut stack = vec![(0usize, 0usize, None::<char>, false)];
+    while let Some((i, j, mae, utsu)) = stack.pop() {
+        if i == ks.len() {
+            if j == hs.len() && mae.is_none() && utsu {
+                return true;
+            }
+            continue;
+        }
+        for r in rs[i] {
+            let r: Vec<char> = narabi(r).chars().collect();
+            let n = r.len();
+            if n == 0 || j + n > hs.len() {
+                continue;
+            }
+            // 頭: 前が促音なら、後の は行は ぱ行に成る。「く・き」の後は か行か、ぱ行に成つた は行だけ
+            let pa = HA_PA.iter().any(|&(h, p)| h == r[0] && p == hs[j]);
+            let atama = match mae {
+                None => hs[j] == r[0],
+                Some('く' | 'き') => hs[j] == r[0] && "かきくけこ".contains(r[0]) || pa,
+                Some(_) => hs[j] == r[0] && "かきくけこさしすせそたちつてと".contains(r[0]) || pa,
+            };
+            if !atama || n > 1 && hs[j + 1..j + n - 1] != r[1..n - 1] {
+                continue;
+            }
+            if n == 1 || hs[j + n - 1] == r[n - 1] {
+                stack.push((i + 1, j + n, None, utsu));
+            }
+            if n > 1 && hs[j + n - 1] == 'つ' && "くきつちふ".contains(r[n - 1]) {
+                stack.push((i + 1, j + n, Some(r[n - 1]), utsu || r[n - 1] != 'つ'));
+            }
+        }
+    }
+    false
+}
+
+/// は行と、促音の後の ぱ行。
+const HA_PA: [(char, char); 5] = [
+    ('は', 'ぱ'),
+    ('ひ', 'ぴ'),
+    ('ふ', 'ぷ'),
+    ('へ', 'ぺ'),
+    ('ほ', 'ぽ'),
+];
+
 /// 字の境の入聲を、打ち手が促音で書いただけの違ひか（學校 がくかう と がつかう・法度 はふと と はつと）。
-/// 「く・き」は か行の前だけ、「つ・ち・ふ」は か・さ・た・は行の前で「つ」に成り、後の は行は ぱ行に成る。
+/// 「く・き」は か行と、ぱ行に成る は行の前だけ、「つ・ち・ふ」は か・さ・た・は行の前で「つ」に成り、後の は行は ぱ行に成る。
 pub fn sokuon_onaji(h: &str, hist: &str) -> bool {
     let (a, b): (Vec<char>, Vec<char>) = (h.chars().collect(), hist.chars().collect());
     let tsumaru = |i: usize| {
         b[i] == 'つ'
             && a.get(i + 1).is_some_and(|&c| match a[i] {
-                'く' | 'き' => "かきくけこ".contains(c),
+                // 六本 ろつぽん・百發 ひやつぱつ は、後の は行が ぱ行に成つてゐる時だけ
+                'く' | 'き' => {
+                    "かきくけこ".contains(c)
+                        || "はひふへほぱぴぷぺぽ".contains(c)
+                            && b.get(i + 1).is_some_and(|d| "ぱぴぷぺぽ".contains(*d))
+                }
                 'つ' | 'ち' | 'ふ' => {
                     "かきくけこさしすせそたちつてとはひふへほぱぴぷぺぽ".contains(c)
                 }
@@ -2103,13 +2175,31 @@ fn katakana_narabi(rest: &str, f: &mut dyn FnMut(usize, Word)) {
                 });
             for mut w in gendai::lookup(&y) {
                 // 掛け聲（キャッ 彼奴）と、漢字音の片假名書き（ショウ 使用・リュウ 理由）は除く
-                if !w.surface.chars().all(|c| matches!(c, 'ァ'..='ヺ' | 'ー'))
-                    || ["ッ", "ョウ", "ュウ"]
-                        .iter()
-                        .any(|o| w.surface.ends_with(o))
-                    || w.surface.chars().count() < 3
+                let kata: String = w
+                    .surface
+                    .chars()
+                    .take_while(|c| matches!(c, 'ァ'..='ヺ' | 'ー'))
+                    .collect();
+                if kata.chars().count() < 3
+                    || ["ッ", "ョウ", "ュウ"].iter().any(|o| kata.ends_with(o))
                 {
                     continue;
+                }
+                // 漢字の附く語（シャボン玉・シャワー室）は、片假名の部分だけを小書きにして、漢字の部分の綴りが
+                // 歴史的假名遣である時だけ
+                if kata.len() < w.surface.len() {
+                    let n = kata.chars().count();
+                    let nokori: String = rest[..end].chars().skip(n).collect();
+                    let moto: String = y.chars().skip(n).collect();
+                    let mut w2 = w;
+                    w2.surface = intern(w.surface[kata.len()..].to_string());
+                    if nokori != moto
+                        || !w2.surface.chars().all(is_kanji_ji)
+                        || !rekishi_ok(&w2, &nokori)
+                        || jion_kuichigai(w2.surface, &nokori)
+                    {
+                        continue;
+                    }
                 }
                 let s: String = w
                     .surface
@@ -2154,7 +2244,7 @@ const KATAKANA_NARABI: i32 = 300;
 const KATAKANA_NARABIJI: i32 = 600;
 
 /// 片假名の小書きを竝の字へ（ャ → ヤ）。
-fn narabi_katakana(c: char) -> char {
+pub fn narabi_katakana(c: char) -> char {
     match c {
         'ァ' => 'ア',
         'ィ' => 'イ',
@@ -2625,6 +2715,18 @@ fn kata_jion(surface: &str, hist: &str) -> bool {
     n > 0 && onaji && jion::fit(&ato(surface), &ato(hist))
 }
 
+/// 訓で讀む人名・地名（鳥取 とつとり・岡部 をかべ）を、打つた綴りで立ててよいか。
+///
+/// 字ごとの典據から起こした綴り（[`rekishi_yomi`]）が、打つた綴りと同じ時だけ。語中の わ・い・う・え・お と
+/// じ・ず が殘る物は、典據の無い字を現代の綴りの儘にした疑ひが在るので採らない（藤澤 ふぢさわ）。
+fn kun_no_na(w: &Word, hist: &str) -> bool {
+    if !w.surface.chars().all(is_kanji_ji) || hist.chars().count() < 3 {
+        return false;
+    }
+    !hist.chars().skip(1).any(|c| "わいうえおじず".contains(c))
+        && rekishi_yomi(w).is_some_and(|h| h == hist)
+}
+
 /// 読みを直して引いた語を、打ち手の仮名遣ひで書き直して返す（採らない語は `None`）。
 /// `hist` は打ち手の書いた読み、`modern` はそれを現代仮名遣ひへ直したもの。
 ///
@@ -2649,7 +2751,10 @@ pub(crate) fn respell(mut w: Word, hist: &str, modern: &str, before_u: bool) -> 
     // 人名・地名は、綴りが字ごとの読み（規則で起こした字音・例外の表）にちやうど適ふ二字以上の
     // 漢字の語に限る（「をかだ」岡田・「ふくをか」福岡）。「やまのうへ」が「山の上」に化けるやうな語は採らない。
     if (1288..=1293).contains(&w.lcid)
-        && !(w.surface.chars().count() >= 2 && jion::judge(w.surface, hist) == jion::Judge::Fit)
+        && !(w.surface.chars().count() >= 2
+            && (jion::judge(w.surface, hist) == jion::Judge::Fit
+                || w.surface.chars().all(is_kanji_ji) && sokuon_utsu(w.surface, &narabi(hist))
+                || kun_no_na(&w, hist)))
     {
         return None;
     }
@@ -3138,10 +3243,12 @@ fn misspelt(surface: &str, hist: &str, modern: &str) -> bool {
         return false;
     }
     // 入聲を促音で打つただけの綴り（厄介 やつかい——ルビは やくかい）も誤りではない
+    // 字音の規則に適ふ綴りの促音（學級 がつきふ——ルビは がくきう の事も在る）も同じ
     if hist.contains('つ')
-        && readings
+        && (readings
             .iter()
             .any(|r| sokuon_onaji(&narabi(r), &narabi(hist)))
+            || surface.chars().all(is_kanji_ji) && sokuon_utsu(surface, &narabi(hist)))
     {
         return false;
     }
@@ -3292,7 +3399,8 @@ fn gobi_fu_ok(w: &Word, hist: &str, modern: &str) -> bool {
     }
     if w.surface.chars().all(|c| !is_kana(c)) {
         // 漢字だけの語: 字音の韻尾に適ふときだけ（法 ほふ）
-        return jion::judge(w.surface, hist) == jion::Judge::Fit;
+        return jion::judge(w.surface, hist) == jion::Judge::Fit
+            || sokuon_utsu(w.surface, &narabi(hist));
     }
     // 仮名だけの語: 仮名の動詞でワ行五段のもの（しまふ・もらふ）か、尻がワ行五段の動詞で終はる
     // 付属語（といふ・つていふ の「いふ」）。副詞・助動詞の「そう」（さう）は採らない。
@@ -3892,7 +4000,8 @@ fn kana_steps(cs: &[char], head: bool, out: &mut Vec<(usize, String)>) {
     let one = match c {
         'ゐ' => Some("い"),
         'ゑ' => Some("え"),
-        'を' => Some("お"),
+        // 「をお」で始まる語は無い（をおく を 多く にしない。多く は おほく）
+        'を' if !(head && n1 == Some('お')) => Some("お"),
         'ぢ' => Some("じ"),
         'づ' => Some("ず"),
         // 促音の「つ」は、か・さ・た・ぱ行の前にしか立たない（「いつの」を「いっの」にしない）
@@ -4581,6 +4690,52 @@ mod tests {
             ("りゆう", "リュウ"),
         ] {
             assert!(!hiku(y).iter().any(|s| s == sute), "{y}: {:?}", hiku(y));
+        }
+    }
+
+    /// 字の境の促音を「つ」と打つた漢語（特急 とつきふ・國會議員 こつくわいぎゐん）が屆き、現代の綴りでは屆かない。
+    #[test]
+    #[cfg(feature = "gendai")]
+    fn 促音で打つた漢語() {
+        let tatsu = |y: &str, s: &str| lookup(y).iter().any(|w| w.surface == s);
+        for (y, gendai, s) in [
+            ("とつきふ", "とつきゆう", "特急"),
+            ("がつきふ", "がつきゆう", "学級"),
+            ("こつくわいぎゐん", "こつかいぎいん", "国会議員"),
+            ("せつきよくてき", "", "積極的"),
+            ("ろつぽん", "", "六本"),
+            ("かうとうがつかう", "こうとうがつこう", "高等学校"),
+        ] {
+            assert!(tatsu(y, s), "{y} {s}");
+            assert!(gendai.is_empty() || !tatsu(gendai, s), "{gendai} {s}");
+        }
+    }
+
+    /// 片假名に漢字の附く語・訓で讀む人名と地名も、正しい綴りで立つ。語中の ひ を い の代りに打つた綴りでは立たない。
+    #[test]
+    #[cfg(feature = "gendai")]
+    fn 片假名と漢字の語や訓の地名() {
+        let tatsu = |y: &str, s: &str| lookup(y).iter().any(|w| w.surface == s);
+        for (y, s) in [
+            ("しやぼんだま", "シャボン玉"),
+            ("しやわーしつ", "シャワー室"),
+            ("とつとり", "鳥取"),
+            ("はつとり", "服部"),
+            ("をかべ", "岡部"),
+            ("うがひ", "うがひ"),
+            ("かひ", "甲斐"),
+            ("ぐあひ", "具合"),
+            ("たうがい", "当該"),
+        ] {
+            assert!(tatsu(y, s), "{y} {s}");
+        }
+        for (y, s) in [
+            ("おかべ", "岡部"),
+            ("とうがひ", "当該"),
+            ("うがひ", "雨害"),
+            ("ふぢさわ", "藤沢"),
+        ] {
+            assert!(!tatsu(y, s), "{y} {s}");
         }
     }
 
