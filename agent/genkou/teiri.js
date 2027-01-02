@@ -14,7 +14,7 @@ export const RUI = {
   shoumei: { na: "證明" }, kai: { na: "解" }, bunken: { na: "文獻" },
 };
 /** 番號の付く定理の類の見出しか（「定理三（名）」。證明と文獻は違ふ） */
-export const teiriMei = (mei) => Object.values(RUI).some((r) => r.kazu && mei.startsWith(r.na) && "〇一二三四五六七八九十百千".includes(mei[r.na.length] || "無"));
+export const teiriMei = (mei) => Object.values(RUI).some((r) => r.kazu && mei.startsWith(r.na) && "附〇一二三四五六七八九十百千".includes(mei[r.na.length] || "無"));
 export const ID = /^[a-z0-9]{1,12}$/;
 export const atarashiiId = (aru = new Set()) => { let i; do i = "t" + Math.random().toString(36).slice(2, 7); while (aru.has(i) || !ID.test(i)); return i; };
 
@@ -32,8 +32,8 @@ export function banme(dans, han) {
   const na0 = new Map(), retsu = [], out = [], chuu = [], sakuin = [];
   const furu = !!han && han.midashi === "ban", goto = !!han && han.renban === "shou", shou = [0, 0, 0, 0];
   let n = 0, sn = 0, cn = 0, hn = 0, en = 0, bn = 0, hajime = 0, ima = "";
-  let sh = 0;                              // 大見出しの數
-  const kansuu = (k) => (goto && sh ? suuji(String(sh)) + "・" : "") + suuji(String(k));
+  let sh = 0, fu = false;                  // 大見出しの數と、附錄に入つたか
+  const kansuu = (k) => (goto && sh ? (fu ? "附" : "") + suuji(String(sh)) + "・" : "") + suuji(String(k)), mei = (h) => (h === 1 && fu ? "附錄" + suuji(String(shou[1])) : `第${suuji(String(shou[h]))}${SHOU[h]}`);
   const shimeru = (p) => { for (; hajime < chuu.length; hajime++) chuu[hajime].ato = p; };
   dans.forEach((d, p) => {
     const x = { mei: "", naka: false, owari: false, ban: "" };
@@ -51,11 +51,12 @@ export function banme(dans, han) {
     } else if (!d.z) ima = "";
     if (!d.r && d.h && d.m) {
       const dai = d.m.replace(/\ufffc/g, "");
+      if (d.fu && !fu) { fu = true; sh = shou[1] = 0; }
       if (goto && d.h === 1) { sh++; n = sn = hn = en = 0; }
       if (furu) {
         shou[d.h]++; shou.fill(0, d.h + 1);
-        x.mei = `第${suuji(String(shou[d.h]))}${SHOU[d.h]}`;
-        sasu(shou.map((k, i) => (k && i <= d.h ? `第${suuji(String(k))}${SHOU[i]}` : "")).join(""), x.mei + "　" + dai);
+        x.mei = mei(d.h);
+        sasu(shou.map((k, i) => (k && i <= d.h ? mei(i) : "")).join(""), x.mei + "　" + dai);
       } else if (dai) sasu(`「${dai}」`, dai);
     } else if (!d.r && d.i && betsugyou(d)) {
       x.ban = `（${kansuu(++sn)}）`;

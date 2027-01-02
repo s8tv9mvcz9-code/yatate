@@ -180,6 +180,7 @@ function noseru(genkou, i, r, k = false) {
   yogore = k ? 1 : 0; nokoshita = 0; toki = 0;
   $("dai").textContent = g.dai;
   $("h-saku").textContent = g.saku;
+  $("h-oku").textContent = g.oku || "";
   hanmen();
   kami.noseru(g.dan);
   $("tsukue").scrollLeft = 0;
@@ -419,7 +420,7 @@ for (const [t, ks] of Object.entries(K.KAZARI)) for (const [k, na] of Object.ent
 $("hazusu").onclick = () => eranda(K.hazusu);
 for (const b of document.querySelectorAll("[data-dan]")) b.onclick = () => {
   const o = { sageru: (d) => ({ j: (d.j || 0) + 1 }), ageru: (d) => ({ j: Math.max(0, (d.j || 0) - 1) }), chi: (d) => ({ c: !d.c, j: 0 }),
-    midashi: (d) => ({ h: d.h ? (d.h + 1) % 4 : 1 }), kai: (d) => ({ k: !d.k }), dansuu: (d) => ({ dk: ((d.dk || 0) + 1) % 4 }), nuki: (d) => ({ nu: !d.nu, ...(K.daiDan(d) ? {} : { h: d.h || 1 }) }) }[b.dataset.dan];
+    midashi: (d) => ({ h: d.h ? (d.h + 1) % 4 : 1 }), kai: (d) => ({ k: !d.k }), dansuu: (d) => ({ dk: ((d.dk || 0) + 1) % 4 }), nuki: (d) => ({ nu: !d.nu, ...(K.daiDan(d) ? {} : { h: d.h || 1 }) }), fu: (d) => ({ fu: !d.fu, h: d.fu ? d.h : 1 }) }[b.dataset.dan];
   eranda((d) => K.dangoto(d, o(d)), true);
 };
 
@@ -761,7 +762,7 @@ $("suru").onclick = suru;
 // ── 筆 ── 矢立の變換と硝子の鍵盤（web 版の部品）。書記の Mac で web 版を組んで在れば載る
 let fude = null, fuderu = false;
 const HIKAE_FUDE = "yatate/genkou/fude";
-const ENTER = { dai: () => $("kami").focus(), "h-nani": () => susumu(1), "h-to": () => $("kaeru").click(), "h-saku": () => $("h-saku").blur(), "h-mei": () => $("h-mei").blur(), "h-hyou": undefined, "h-edai": () => $("h-edai").blur(), "h-hyoudai": () => $("hyou-ireru").click(), "h-goyomi": () => $("saku-ireru").click(), "h-chuu": () => $("chuu-ireru").click(), "h-go": () => $("h-goyomi").focus(),
+const ENTER = { dai: () => $("kami").focus(), "h-nani": () => susumu(1), "h-to": () => $("kaeru").click(), "h-saku": () => $("h-saku").blur(), "h-mei": () => $("h-mei").blur(), "h-hyou": undefined, "h-oku": undefined, "h-edai": () => $("h-edai").blur(), "h-hyoudai": () => $("hyou-ireru").click(), "h-goyomi": () => $("saku-ireru").click(), "h-chuu": () => $("chuu-ireru").click(), "h-go": () => $("h-goyomi").focus(),
   "h-rubi": () => document.querySelector('[data-tsuke="rubi"]').click(), "h-hidari": () => document.querySelector('[data-tsuke="hidari"]').click() };
 /** 打ちかけを確定してから、頁の働きをする（紙の打ちかけは原稿の形に入つてゐないため） */
 const kimeru = () => { if (fude && fuderu) fude.commit(); };
@@ -1131,7 +1132,7 @@ $("file").onchange = async () => {
     const n = y.nakatta, h = n.hoka;
     x = [n.e && "插繪 " + kansuu(n.e) + "（檔の名を文に殘した）", n.shiki && "長過ぎる式 " + kansuu(n.shiki), h.length && "知らない命令 " + h.slice(0, 12).join(" ") + (h.length > 12 ? ` 他に${kansuu(h.length - 12)}` : "") + "（中の字は殘した）"].filter(Boolean);
   } else y = A.yomu(A.hodoku(await f.arrayBuffer()));
-  noseru({ ...K.atarashii(y.dai || f.name.replace(/\.[^.]*$/, "")), saku: y.saku || "", dan: y.dan, han: { ...g.han, ...y.han } }, null, 0, true);
+  noseru({ ...K.atarashii(y.dai || f.name.replace(/\.[^.]*$/, "")), saku: y.saku || "", ...(y.oku ? { oku: y.oku } : {}), dan: y.dan, han: { ...g.han, ...y.han } }, null, 0, true);
   $("yonda-note").textContent = x.length ? "此の檔から入らなかつた物 — " + x.join("・") : "";
   if (!x.length) hiku("dasu");
 };
@@ -1169,6 +1170,7 @@ for (const b of document.querySelectorAll("[data-dasu]")) b.onclick = () => {
 $("dai").addEventListener("input", () => { g = { ...g, dai: $("dai").textContent.trim() }; kawatta(); });
 $("dai").addEventListener("keydown", (e) => { if (kakutei(e)) { e.preventDefault(); $("kami").focus(); } });
 $("h-saku").addEventListener("input", () => { g = { ...g, saku: $("h-saku").textContent.trim() }; kawatta(); });
+$("h-oku").addEventListener("input", () => { const { oku: _, ...o } = g, oku = $("h-oku").innerText.trim(); g = oku ? { ...o, oku } : o; kawatta(); });
 for (const b of document.querySelectorAll("[data-hiku]")) b.onclick = () => (b.dataset.hiku === "koe" && dete === "koe" && koe ? $("hanasu").click() : hiku(b.dataset.hiku));   // 話す引出しが出てゐれば、直ぐ話し始める
 for (const b of document.querySelectorAll(".tojiru")) b.onclick = () => hiku(dete);
 $("atarashii").onclick = async () => { await nokosu(); noseru({ ...K.atarashii(), han: g.han }, null, 0); hiku("tana"); $("kami").focus(); };

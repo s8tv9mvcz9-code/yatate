@@ -47,7 +47,7 @@ const chuuNuki = (s) => s.replace(/\r\n?/g, "\n").replace(/\\begin\{comment\}[^]
 const haji = (x) => { const t = x.trim(); return /(?:^|[^\\])(?:\\\\)*\\$/.test(t) ? t + " " : t; };
 
 /** 此の讀み手が意味を知つてゐる命令。原稿が（TeX の姿の爲に）決め直してゐても開かない */
-const SHITTERU = new Set(("ruby kana furigana okurigana kaeriten hidarigana bouten bousen kenten underline underLine uline uwave emph textbf textit footnote index label ref eqref cite cref Cref autoref pageref nameref "
+const SHITTERU = new Set(("okuduke ruby kana furigana okurigana kaeriten hidarigana bouten bousen kenten underline underLine uline uwave emph textbf textit footnote index label ref eqref cite cref Cref autoref pageref nameref "
   + "section subsection subsubsection chapter part paragraph caption item title author date and thanks includegraphics yatatezu bibitem maketitle tableofcontents printindex qedsymbol qed proofname refname bibname figurename tablename contentsname listfigurename listtablename abstractname today "
   + "thesection thesubsection thesubsubsection theequation thefootnote arraystretch baselinestretch baselineskip").split(" "));
 const KIRINUKI = 2_000_000;                // 開いた文の長さの限り（己を呼ぶ命令で止まらなくなるのを防ぐ）
@@ -147,7 +147,7 @@ const ruiKimeru = (kan, dai) => { for (const t of [dai, kan.replace(/\*$/, "")])
 
 const BETSU = /^(?:equation|align|alignat|flalign|gather|multline|eqnarray|displaymath|math|dmath)\*?$/;
 const SUTERU = new Set(("maketitle tableofcontents listoffigures listoftables printindex centering raggedright raggedleft noindent indent par newline linebreak pagebreak smallskip medskip bigskip vspace hspace vfill hfill setlength addtolength setcounter addtocounter stepcounter refstepcounter thispagestyle pagestyle pagenumbering markboth markright "
-  + "usepackage documentclass hypersetup geometry graphicspath theoremstyle numberwithin allowdisplaybreaks bibliographystyle nocite makeindex makeatletter makeatother appendix frontmatter mainmatter backmatter tiny scriptsize footnotesize small normalsize large Large LARGE huge Huge "
+  + "usepackage documentclass hypersetup geometry graphicspath theoremstyle numberwithin allowdisplaybreaks bibliographystyle nocite makeindex makeatletter makeatother frontmatter mainmatter backmatter tiny scriptsize footnotesize small normalsize large Large LARGE huge Huge "
   + "protect relax selectfont fontsize linespread onehalfspacing doublespacing singlespacing phantomsection addcontentsline leavevmode null strut smash rule qedhere qed hline toprule midrule bottomrule cline cmidrule sloppy fussy frenchspacing nonfrenchspacing ignorespaces unskip penalty columnbreak FloatBarrier balance mbox hbox "
   + "xspace nobreak allowbreak break goodbreak filbreak samepage begingroup endgroup bgroup egroup date thanks renewcommand newcommand lineskip lineskiplimit tolerance hbadness vbadness emergencystretch hyphenation nolinebreak nopagebreak").split(" "));
 const NAKAMI = new Set("mbox hbox text textrm textsf texttt textsc textmd textup textnormal textsuperscript textsubscript url path nolinkurl title centerline leftline rightline lowercase uppercase MakeUppercase fbox framebox makebox smash".split(" "));
@@ -158,7 +158,7 @@ const AKUSENTO = { "'": "\u0301", "`": "\u0300", "^": "\u0302", '"': "\u0308", "
 const IMI = { emph: "boten", textbf: "boten", textit: "boten", textsl: "boten", textgt: "boten", bouten: "boten", kenten: "boten", underline: "bousen", underLine: "bousen", uline: "bousen", bousen: "bousen", uwave: "bousen" };
 const SASU = new Set(["ref", "eqref", "cref", "Cref", "autoref", "pageref", "nameref", "vref", "thmref"]);
 // 引數の數を教へないと、讀み手が後の字と分けられない命令
-const SHIRUSHI = { ruby: "m m", kana: "m m", furigana: "m m", hidarigana: "m m", okurigana: "m", kaeriten: "m", bouten: "m", bousen: "m", kenten: "o m", underLine: "m", uline: "m", uwave: "m", textgt: "m", textmc: "m", yatatezu: "m m", cref: "m", Cref: "m", autoref: "m", pageref: "m", nameref: "m", vref: "m", thmref: "m",
+const SHIRUSHI = { okuduke: "m", ruby: "m m", kana: "m m", furigana: "m m", hidarigana: "m m", okurigana: "m", kaeriten: "m", bouten: "m", bousen: "m", kenten: "o m", underLine: "m", uline: "m", uwave: "m", textgt: "m", textmc: "m", yatatezu: "m m", cref: "m", Cref: "m", autoref: "m", pageref: "m", nameref: "m", vref: "m", thmref: "m",
   tcy: "m", rensuji: "s o m", tatechuyoko: "m", citep: "o o m", citet: "o o m", textcite: "o o m", parencite: "o o m", url: "m", href: "o m m", nolinkurl: "m", multirow: "o m o m o m", chapter: "s o m", part: "s o m", paragraph: "s o m", subparagraph: "s o m", addcontentsline: "m m m", cmidrule: "o m", textcolor: "o m m", color: "o m", colorbox: "m m", resizebox: "s m m m", scalebox: "m o m", input: "m", include: "m", bibliography: "m", addbibresource: "o m" };
 
 const WAJI = /[\u2e80-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]|[\ud840-\udfff]/;
@@ -183,7 +183,7 @@ function ayumu(root, bun, { rui, e, jibunE, biblio, jisage = true }, shirushi) {
   const atarashii = () => { const i = atarashiiId(tsukatta); tsukatta.add(i); return i; };
 
   // 書いてゐる段。uchi なら註・升・題の中（段を分けない）
-  let ima = null, kyou = { j: 0, c: false, r: null, z: false, uchi: false, aki: jisage }, kaidan = false, sumi = true, dk = 0, dansuu = 1;
+  let ima = null, kyou = { j: 0, c: false, r: null, z: false, uchi: false, aki: jisage }, kaidan = false, sumi = true, dk = 0, dansuu = 1, furoku = false;
   const ireru = (d) => { if (kaidan && !kyou.uchi) { d.k = true; kaidan = false; } if (dk && !kyou.uchi) { if (dk !== dansuu) d.dk = dansuu = dk; dk = 0; } out.push(d); return d; };
   /** 定理の類の頭を、今の段に載せる */
   const atama = () => { const r = kyou.r; if (!r) return kyou.z ? { z: true } : {}; kyou.r = null; kyou.z = true; return { r: r.r, i: r.i, ...(r.y ? { y: r.y } : {}) }; };
@@ -347,6 +347,7 @@ function ayumu(root, bun, { rui, e, jibunE, biblio, jisage = true }, shirushi) {
   function meirei(x, ns, at) {
     const n = x.content;
     if (n === "par") return toji();
+    if (n === "appendix") { furoku = true; return; }
     if (n === "\\" || n === "newline") { if (kyou.uchi) { const h = hirakeru(); h.aki = true; } else { toji(false); sumi = false; } return; }
     if (KUBUN.includes(n)) {
       toji();
@@ -357,7 +358,8 @@ function ayumu(root, bun, { rui, e, jibunE, biblio, jisage = true }, shirushi) {
       kyou.z = false;
       const i = fuda.length ? idOf(fuda[0]) : "";
       for (const f of fuda) { shirushi.id.set(f.trim(), i); shirushi.rui.set(f.trim(), "h"); }
-      ireru(K.dan(t.m, t.s, { h, ...(i ? { i } : {}) })); sumi = true;
+      const fu = h === 1 && furoku; if (fu) furoku = false;
+      ireru(K.dan(t.m, t.s, { h, fu, ...(i ? { i } : {}) })); sumi = true;
       return;
     }
     if (n === "paragraph" || n === "subparagraph") { toji(); sumi = false; kazari("boten", arg(x, -1)); moji("　"); return; }
@@ -387,6 +389,7 @@ function ayumu(root, bun, { rui, e, jibunE, biblio, jisage = true }, shirushi) {
     if (n in IMI && (x.args || []).length) { const t = IMI[n]; return kyou.midashi ? aruku(arg(x, -1)) : kazari(t, arg(x, -1), n === "uwave" ? { k: "nami" } : {}); }
     if (n === "includegraphics") { const v = ePng(x); if (kyou.uchi) { if (!v) nakatta.e++; return; } toji(false); if (v) ireru(K.dan(K.SHIKI, [{ t: "sashie", s: 0, ...v }], { z: kyou.z })); else { nakatta.e++; ireru(K.dan(`（插繪 ${nama(arg(x, -1)).trim()}）`, [], { z: kyou.z })); } return; }
     if (n === "yatatezu") return;
+    if (n === "okuduke") { nakatta.oku = uchi(arg(x, 0)).map((d) => d.m.replace(/\ufffc/g, "")).join("\n"); return; }
     if (n === "clearpage" || n === "newpage" || n === "cleardoublepage" || n === "pagebreak") { if (!kyou.uchi) { toji(); if (out.length) kaidan = true; } return; }
     if (n === "bigskip" && !kyou.uchi && !ima) { ireru(K.dan("")); return; }
     if (n === "href") return aruku(arg(x, 1));
@@ -449,6 +452,7 @@ function ayumu(root, bun, { rui, e, jibunE, biblio, jisage = true }, shirushi) {
     if (moto === "flushright") { toji(); kyou = { ...kyou, c: true }; aruku(x.content); return ato(); }
     if (moto === "multicols") { toji(); const n = Math.min(3, +nama(arg(x, 0)) || 2); dk = n; aruku(x.content); toji(); dk = 1; return; }
     if (!/^(?:center|flushleft|minipage|adjustbox|spacing|small|footnotesize|large|appendices|subequations|titlepage|landscape|frame|block|otherlanguage|CJK|comment)$/.test(moto)) shiranai(na);
+    if (moto === "appendices") furoku = true;
     toji(); aruku(x.content); toji();
   };
   function aruku(ns0) {
@@ -525,7 +529,8 @@ export async function yomiTex(moto, { e = () => null, yomikomu = () => null } = 
   const midashi = new RegExp(`\\\\(?:${KUBUN.join("|")})\\s*[\\[{]`).test(honbun) && !/\\setcounter\s*\{secnumdepth\}\s*\{(?:0|-\d+)\}/.test(mae);
   const shouGoto = goto || /\\numberwithin/.test(mae) || /\\chapter\s*\{/.test(honbun);
   const han = { renban: shouGoto ? "shou" : "tooshi", midashi: midashi ? "ban" : "nashi", mokuji: /\\listof(?:figures|tables)/.test(honbun) ? "zuhyou" : /\\tableofcontents/.test(honbun) ? "aru" : "nashi", dangumi: /\\documentclass\s*\[[^\]]*twocolumn/.test(bun) ? 2 : 1 };
-  return { dai: dai("title").slice(0, 200), saku: dai("author").slice(0, 200), han, dan: dan.length ? dan : [K.dan("")], nakatta: { ...r.nakatta, hoka: [...r.nakatta.hoka.keys()] } };
+  const { oku, ...nakatta } = r.nakatta;
+  return { dai: dai("title").slice(0, 200), saku: dai("author").slice(0, 200), ...(oku ? { oku } : {}), han, dan: dan.length ? dan : [K.dan("")], nakatta: { ...nakatta, hoka: [...nakatta.hoka.keys()] } };
 }
 const eByte = (d) => { const s = sunpou(d); if (!s) return null; const e = eji(d, s[0]); return e.length <= K.SASHIE.nagasa ? { e, w: s[1], h: s[2] } : null; };
 

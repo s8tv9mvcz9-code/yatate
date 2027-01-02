@@ -1,6 +1,6 @@
 // 原稿の形 — 文と、文字に付く印（ふりがな・送り仮名・返り点…）の持ち方。畫面も通信も知らない。
 //
-// 原稿は段落（段）の並びで、一段は { m: 文, s: [印], j: 字下げ, c: 地付き, h: 見出しの段, k: 改丁, dk: 此處から幾段に組むか, nu: 段を拔く見出し・表・插繪, r・i・y・z: 定理の類 }。
+// 原稿は段落（段）の並びで、一段は { m: 文, s: [印], j: 字下げ, c: 地付き, h: 見出しの段, k: 改丁, dk: 此處から幾段に組むか, nu: 段を拔く見出し・表・插繪, fu: 此の大見出しから先は附錄, r・i・y・z: 定理の類 }。
 // 印は飾りでなく、段の中の字の位置に付く（位置は UTF-16 の單位。s は頭、e は終りの次）:
 //
 //   { t: "rubi",   s, e, y }   ふりがな（右）。書き手が付けると決めた物
@@ -59,6 +59,7 @@ export const dan = (m = "", s = [], o = {}) => {
   if (o.k) d.k = true;
   if ([1, 2, 3].includes(o.dk)) d.dk = o.dk;
   if (o.nu && (d.h || daiDan(d))) d.nu = true;
+  if (o.fu && d.h === 1) d.fu = true;
   const id = /^[a-z0-9]{1,12}$/.test(o.i || "");
   if (RUI.includes(o.r) && id) {
     d.r = o.r; d.i = o.i;
@@ -279,6 +280,8 @@ export function kiyomeru(o) {
   const str = (x, n) => (typeof x === "string" ? x.slice(0, n) : "");
   const g = atarashii(str(o && o.dai, 200));
   g.saku = str(o && o.saku, 200);
+  const oku = str(o && o.oku, 1000).trim();          // 奧付（一行に一つ）
+  if (oku) g.oku = oku;
   const han = (o && typeof o.han === "object" && o.han) || {};
   for (const [k, vs] of Object.entries(ERABU)) if (vs.includes(han[k])) g.han[k] = han[k];
   const suu = (x, a, b, z) => (Number.isFinite(+x) && x !== null && x !== "" ? Math.min(b, Math.max(a, Math.round(+x))) : z);

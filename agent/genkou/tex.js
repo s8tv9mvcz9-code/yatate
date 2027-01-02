@@ -75,7 +75,7 @@ export function texni(g) {
     const d = g.dan[x.p];
     na.set(x.i, d.r === "bunken" ? `\\cite{${x.i}}` : d.r ? `${RUI[d.r].na}\\ref{${x.i}}` : hyouDan(d) || sashieDan(d) ? `${hyouDan(d) ? "表" : "圖"}\\ref{${x.i}}` : d.h ? (furu ? `\\ref{${x.i}}` : nigasu(x.na)) : `式\\eqref{${x.i}}`);
   }
-  let ima = "", en = 0;
+  let ima = "", en = 0, fu = false;
   const uku = (d, p, na) => (d.nu && Ds[p] > 1 ? [na + "*", "t"] : [na, oku]);
   const tojiru = () => { if (ima) out.push(`\\end{${ima}}`, ""); ima = ""; };
   g.dan.forEach((d, p) => {
@@ -123,6 +123,7 @@ export function texni(g) {
     }
     const t = bun(d, na, g.han.rubi === "sou", tsukau);
     const soe = d.h && d.s.some((x) => x.t === "chuu" || x.t === "sakuin") ? `[{${bun(d, na, g.han.rubi === "sou", tsukau, true)}}]` : "";
+    if (d.fu && !fu) { fu = true; out.push("\\appendix" + (furu ? "\\renewcommand{\\thesection}{附錄\\arabic{section}}" : "") + (goto ? "\\renewcommand{\\shouban}{附\\arabic{section}.}" : "")); }
     if (d.h === 1 && goto && !furu) out.push("\\stepcounter{section}");
     if (d.h) out.push(`\\${["", "section", "subsection", "subsubsection"][d.h]}${soe}{${t}}${d.i && furu ? `\\label{${d.i}}` : ""}`, "");
     else if (d.c) out.push(`\\begin{flushright}${t}\\end{flushright}`, "");
@@ -142,6 +143,7 @@ export function texni(g) {
     "\\setlength{\\parindent}{0pt}", "\\theoremstyle{definition}",
     ...rui.map((r) => (r === hajime ? `\\newtheorem{${r}}{${RUI[r].na}}${goto ? "[section]" : ""}` : `\\newtheorem{${r}}[${hajime}]{${RUI[r].na}}`)), ...(g.dan.some((d) => d.r === "kai") ? ["\\newtheorem*{kai}{解}"] : []),
     "\\renewcommand{\\proofname}{證明}",
+    ...(g.oku ? [`\\newcommand{\\okuduke}[1]{\\clearpage\\thispagestyle{empty}\\vspace*{\\fill}\\noindent\\fbox{\\begin{minipage}{0.7\\linewidth}{\\large ${nigasu(g.dai || "無題")}}\\par ${g.saku ? "著者　" + nigasu(g.saku) + "\\par " : ""}#1\\end{minipage}}}`] : []),
     // 章ごとの番號。見出しに番號を振らない時は、章の數だけを進める（下の \\stepcounter）。章に入る前の物には冠さない
     ...(goto ? ["\\newcommand{\\shouban}{\\ifnum\\value{section}>0 \\arabic{section}.\\fi}", "\\numberwithin{equation}{section}\\renewcommand{\\theequation}{\\shouban\\arabic{equation}}",
       ...["figure", "table", ...(hajime ? [hajime] : [])].map((c) => `${c === hajime ? "" : `\\numberwithin{${c}}{section}`}\\renewcommand{\\the${c}}{\\shouban\\arabic{${c}}}`)] : []),
@@ -151,5 +153,5 @@ export function texni(g) {
       "\\makeatletter\\renewcommand{\\p@subsection}{\\ifnum\\value{section}>0 \\thesection\\fi}\\renewcommand{\\p@subsubsection}{\\p@subsection\\ifnum\\value{subsection}>0 \\thesubsection\\fi}\\makeatother"]
       : ["\\setcounter{secnumdepth}{0}"]),
     ...(g.dai ? [`\\title{${nigasu(g.dai)}}`, `\\author{${nigasu(g.saku)}}`, "\\date{}"] : []),
-    "\\begin{document}", ...(g.dai ? ["\\maketitle"] : []), ...mokuji, "", ...out, ...(tsukau.has("sakuin") ? ["\\printindex"] : []), "\\end{document}", ""].join("\n");
+    "\\begin{document}", ...(g.dai ? ["\\maketitle"] : []), ...mokuji, "", ...out, ...(tsukau.has("sakuin") ? ["\\printindex"] : []), ...(g.oku ? [`\\okuduke{${g.oku.split("\n").filter((t) => t.trim()).map((t) => nigasu(t.trim())).join("\\par ")}}`] : []), "\\end{document}", ""].join("\n");
 }

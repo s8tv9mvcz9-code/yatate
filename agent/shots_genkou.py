@@ -1502,6 +1502,16 @@ def tamesu(page, base, kind, tag, out, bad):
       return { hira, wa }; }""")
     hira = [x for x in h["hira"] if x[1]]
     must(hira[0][1] == "目次" and hira[1][1] == "加群の初歩" and {"第一章　群", "第一節　部分群", "第二章　環"} <= {x[1] for x in hira} and all(x[0] == "左" for x in hira if x[1].startswith("第一節")), f"柱 {h['hira']}")
+    # 奧付は終りの左の頁に、題と作者を添へて
+    o = page.evaluate("""() => { const G = window.genkou, e = document.getElementById('h-oku'), moto = { ...G.g.han }; Object.assign(G.g.han, { taisai: 'hira', tobira: 'nashi' });
+      e.textContent = '二〇二七年一月二日　初版發行\\n發行所　矢立書房'; e.dispatchEvent(new Event('input')); G.shitami(true);
+      const ms = [...document.querySelectorAll('#suri .mai')], m = ms.at(-1), b = m.getBoundingClientRect(), w = m.querySelector('.okuduke > div'), v = w && w.getBoundingClientRect();
+      const r = [ms.length % 2, m.classList.contains('omote'), w ? [...w.children].map((p) => p.textContent) : [], !!v && v.left > b.left && v.right < b.right && v.top > b.top && v.bottom < b.bottom && w.scrollWidth <= w.clientWidth + 1];
+      G.g.han.taisai = 'wasou'; G.shitami(true); r.push(document.querySelectorAll('#suri .okuduke').length); Object.assign(G.g.han, moto, { taisai: 'hira' }); G.shitami(true); m.scrollIntoView(); document.querySelector('#suri .okuduke').scrollIntoView(); return r; }""")
+    must(o == [1, True, ["加群の初歩", "著者　矢立", "二〇二七年一月二日　初版發行", "發行所　矢立書房"], True, 1], f"奧付 {o}")
+    page.wait_for_timeout(200)
+    toru(page, out / f"{tag}-g31-oku.png")
+    page.evaluate("() => { window.genkou.shitami(false); }")
     must(h["wa"][-1][1] == "第二章　環" and not any("節" in x[1] for x in h["wa"]), f"版心の柱 {h['wa']}")
     page.evaluate("() => window.genkou.nokosu()")
 

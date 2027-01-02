@@ -31,11 +31,11 @@ const katagi = new Schema({
     doc: { content: "dan+" },
     dan: {
       content: "(text | shiki | sanshou | chuu | sakuin | hyou | sashie)*",
-      attrs: { j: { default: 0 }, c: { default: false }, h: { default: 0 }, k: { default: false }, r: { default: "" }, i: { default: "" }, y: { default: "" }, z: { default: false }, dk: { default: 0 }, nu: { default: false } },
+      attrs: { j: { default: 0 }, c: { default: false }, h: { default: 0 }, k: { default: false }, r: { default: "" }, i: { default: "" }, y: { default: "" }, z: { default: false }, dk: { default: 0 }, nu: { default: false }, fu: { default: false } },
       parseDOM: [{ tag: "p" }],
       toDOM: ({ attrs: a }) => ["p", {
         class: "d" + (a.c ? " chitsuki" : "") + (a.h ? " midashi m" + a.h : "") + (a.nu ? " nuki" : "") + (a.k ? " kaichou" : ""),
-        ...(a.k || a.dk || a.nu ? { "data-shirushi": [a.k && "改丁", a.dk && ["一", "二", "三"][a.dk - 1] + "段", a.nu && "段拔"].filter(Boolean).join("・") } : {}),
+        ...(a.k || a.dk || a.nu || a.fu ? { "data-shirushi": [a.k && "改丁", a.dk && ["一", "二", "三"][a.dk - 1] + "段", a.nu && "段拔", a.fu && "附錄"].filter(Boolean).join("・") } : {}),
         ...(a.j ? { style: `--jisage: ${a.j}` } : {}),
       }, 0],
     },
@@ -138,7 +138,7 @@ export function danNode(d, rubi) {
     i = k.e;
   }
   nagasu(i, d.m.length, null, false, false);
-  return katagi.nodes.dan.create({ j: d.j || 0, c: !!d.c, h: d.h || 0, k: !!d.k, r: d.r || "", i: d.i || "", y: d.y || "", z: !!d.z, dk: d.dk || 0, nu: !!d.nu },
+  return katagi.nodes.dan.create({ j: d.j || 0, c: !!d.c, h: d.h || 0, k: !!d.k, r: d.r || "", i: d.i || "", y: d.y || "", z: !!d.z, dk: d.dk || 0, nu: !!d.nu, fu: !!d.fu },
     out.map(([t, a, b]) => { const ms = [a, b].filter(Boolean); return typeof t === "string" ? katagi.text(t, ms) : t.mark(ms); }));
 }
 

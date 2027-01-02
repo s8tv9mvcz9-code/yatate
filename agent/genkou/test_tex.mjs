@@ -30,5 +30,7 @@ g.dan.push(K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: "\\begin{aligned}(a+b)^2&=(a+b
 g.dan.push(K.dan("二段に替へる。".repeat(9), [], { dk: 2 }), K.dan("段を拔く見出し", [], { h: 1, nu: true }), K.dan("二段の續き。"), ...[K.hyouDan, K.sashieDan].map((f, i) => { const d = g.dan.find(f); return K.dan(d.m, d.s, { i: "nuki" + i, y: "段を拔く物", nu: true }); }), K.dan("浮いた物の後の文。"), K.dan("一段に戻る。", [], { dk: 1, k: true }));
 for (const [r, m] of [["kouri", "公理"], ["yosou", "豫想"], ["toi", "問"], ["chuui", "注意"], ["kai", "解"]]) g.dan.push(K.dan(m + "の文。", [], { r, i: "rui" + r.slice(0, 4), ...(r === "toi" ? { y: "名" } : {}) }));
 g.dan.push(K.sanshouji("ruitoi"));
+g.dan.push(K.dan("附錄の題", [], { h: 1, fu: true, i: "furoku" }), K.dan("附錄の定理。", [], { r: "teiri", i: "futei" }), K.dan(K.SHIKI.repeat(2), ["furoku", "futei"].map((k, s) => ({ t: "sanshou", s, k }))));
+g.oku = "二〇二七年一月二日 初版發行 100%\n發行所　矢立書房";
 g.han.dangumi = 3;       // 段組の道（multicols）も通す
 process.stdout.write(texni(g));

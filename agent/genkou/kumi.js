@@ -516,6 +516,16 @@ export function kumu(su, moto, g, kansuu, chuuKaku) {
   mais.unshift(...moku);
   mais.push(...sakuin(su, mais, g, s, kansuu, g.han.tobira === "aru" && !wasou ? 2 : 0));
   const hashiras = hashiraRetsu(g, mais, moku.length);
+  // 奧付 — 終りの左の頁（丁の表）に。題と作者は原稿の物を使ふ
+  let okuduke = null;
+  if (g.oku) {
+    const w = document.createElement("div"), gyou = (t, c = "") => { const p = document.createElement("p"); p.className = c; p.textContent = t; w.append(p); };
+    gyou(g.dai || "無題", "dai");
+    if (g.saku) gyou("著者　" + g.saku);
+    for (const t of g.oku.split("\n")) if (t.trim()) gyou(t.trim());
+    okuduke = el("okuduke"); okuduke.append(w);
+    if (!wasou) { if (mais.length % 2) { mais.push(el("han")); hashiras.push(null); } mais.push(okuduke); hashiras.push(null); }
+  }
   let tobira = null, kazu = mais.length;
   if (g.han.tobira === "aru") {
     tobira = el("tobira");
@@ -531,6 +541,7 @@ export function kumu(su, moto, g, kansuu, chuuKaku) {
       const ura = mais[i + 1] || menRetsu([[]], (x) => x, g, s)[0];
       chou.push(tsutsumu(icchou(g, mais[i], ura, i / 2 + 1, kansuu, hashiras[i])));
     }
+    if (okuduke) { const o = el("omotemen"); o.append(okuduke); chou.push(tsutsumu(o)); }
     kazu = chou.length;                     // 返す數は丁の數。表紙は數へない
     const [omote, ura] = g.han.hyoushi === "nashi" ? [] : hyoushi(g, s);
     su.replaceChildren(...(omote ? [omote, ...chou, ura] : chou));

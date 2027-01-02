@@ -129,6 +129,8 @@ assert.equal(T.banme(g.dan.filter((x) => x.i !== "gokou")).na.has("gokou"), fals
 // 章ごとの番號 — 大見出しで數へ直し、章の數を冠する。章に入る前の物には冠さない
 b = T.banme([K.dan("前", [], { r: "teigi", i: "a0" }), ...[1, 2].flatMap((n) => [K.dan("章", [], { h: 1 }), K.dan("甲", [], { r: "teiri", i: "a" + n }), K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: "a" }], { i: "e" + n }), K.dan(K.hyouji([["い"]]).m, K.hyouji([["い"]]).s, { i: "h" + n })])], { ...K.HANMEN, renban: "shou" });
 assert.deepEqual([...b.na.values()], ["定義一", "定理一・一", "式（一・一）", "表一・一", "定理二・一", "式（二・一）", "表二・一"]);
+b = T.banme([K.dan("章", [], { h: 1, i: "s1" }), K.dan("甲", [], { h: 1, fu: true, i: "f1" }), K.dan("節", [], { h: 2, i: "n1" }), K.dan("乙", [], { r: "teiri", i: "a1" }), K.dan("丙", [], { h: 1, i: "f2" })], { ...K.HANMEN, midashi: "ban", renban: "shou" });
+assert.deepEqual([...b.na.values()], ["第一章", "附錄一", "附錄一第一節", "定理附一・一", "附錄二"]);
 b = T.banme(g.dan);
 const hari = T.kasanaranai([K.dan("寫し" + K.SHIKI, [{ t: "sanshou", s: 2, k: "gokou" }], { r: "hodai", i: "gokou" })], g.dan);
 assert.ok(hari[0].i !== "gokou" && hari[0].s[0].k === hari[0].i, "貼つた補題は別の id になり、中の參照も追ふ");

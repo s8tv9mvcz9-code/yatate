@@ -109,12 +109,12 @@ await naka("\\newcommand{\\aa}{\\bb x}\\newcommand{\\bb}{\\aa\\aa}\\aa と {閉�
 
 // 書記の出した TeX は、元の原稿に戻る
 const g = yomu(MIHON.bun);
-g.dai = "五項補題の見本"; g.saku = "矢立"; g.han = { ...K.HANMEN, midashi: "ban", renban: "shou" };
+g.dai = "五項補題の見本"; g.saku = "矢立"; g.oku = "二〇二七年 初版\n發行所　矢立書房"; g.han = { ...K.HANMEN, midashi: "ban", renban: "shou" };
 g.dan.push(K.dan("核と像", [], { h: 1, i: "kaku" }), ...[...Object.values(HON).flat(), ...HONBUN].map((x) => K.shikiji(x)), K.dan("公理の文。", [], { r: "kouri", i: "ko1", y: "選擇" }), K.dan("解く。", [], { r: "kai", i: "ka1" }),
-  K.dan("字下げ", [], { j: 2 }), K.dan("地付き", [], { c: true }), K.dan("改丁の後", [], { k: true }),
+  K.dan("字下げ", [], { j: 2 }), K.dan("地付き", [], { c: true }), K.dan("補ひ", [], { h: 1, fu: true }), K.dan("改丁の後", [], { k: true }),
   K.dan("金剛石、學而時習之。", [{ t: "rubi", s: 0, e: 2, y: "こむがう" }, { t: "boten", s: 0, e: 3 }, { t: "okuri", s: 4, y: "ビテ" }, { t: "kaeri", s: 7, k: "レ" }, { t: "hidari", s: 8, e: 9, y: "コレ" }]));
 const nara = (ds) => ds.map((d) => kakuDan(d).replace(/(\\[A-Za-z]+) (?=[^\x00-\x7f])/g, "$1").replace(/［＃(證明|解)((?:「.*?」)?)（[a-z0-9]+）］/g, "［＃$1$2］"));
 const y = await yomiTex(texni(g));
 onaji(nara(y.dan), nara(g.dan));
-onaji([y.nakatta, y.han.midashi, y.han.renban, y.dai], [{ e: 0, shiki: 0, kajou: 0, hoka: [] }, "ban", "shou", "五項補題の見本"]);
+onaji([y.nakatta, y.han.midashi, y.han.renban, y.dai, y.oku], [{ e: 0, shiki: 0, kajou: 0, hoka: [] }, "ban", "shou", "五項補題の見本", "二〇二七年初版\n發行所　矢立書房"]);
 console.log("yomitex ok");
