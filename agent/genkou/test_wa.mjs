@@ -50,7 +50,7 @@ for (const x of Object.values(HON).flat()) {
   if (hon.has(e) && !ONAJI.has(x)) assert.fail(`${x} と ${hon.get(e)} が同じ紙面`);
   hon.set(e, x);
 }
-assert.deepEqual(kumenai, ["{}_2F_1(a,b;c;z)"]);
+assert.deepEqual(kumenai, []);
 assert.deepEqual(kumuWa("イ|ロ").wa, kumuWa("イ\\mid ロ").wa, "組にならない線は、割り切る");
 assert.deepEqual(kumuWa("||イ||+|ロ||ハ|").wa, kumuWa("\\|イ\\|+|ロ|\\,|ハ|").wa, "二本竝べて打つたノルム");
 for (const x of HONBUN) assert.ok((kumuWa(x).wa || {}).bun, `${x}: ${kumuWa(x).mama}`);
