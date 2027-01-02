@@ -62,7 +62,7 @@ function kaku(x) {
       const y = k[0] && na(k[0]) === "mo" && YA[ji(k[0])];
       if (y) return `${y}${shita ? `[${shita}]` : ""}{${ue}}`;
       if (b === "\\lim" && !ue && (shita === "\\leftarrow" || shita === "\\to")) return shita === "\\to" ? "\\varinjlim" : "\\varprojlim";
-      if (TATE.test(b)) return b + (shita ? `_{${shita}}` : "") + (ue ? `^{${ue}}` : "");
+      if (TATE.test(b) || (ue ? /^\\overbrace\{/ : /^\\underbrace\{/).test(b)) return b + (shita ? `_{${shita}}` : "") + (ue ? `^{${ue}}` : "");
       const kasa = m !== "munderover" && k[1] && KASA[ji(k[1])];
       if (kasa && (m === "mover") === !/^under/.test(kasa)) return `\\${[...ji(k[0])].length > 1 && kasa === "bar" ? "overline" : kasa}{${b}}`;
       if (kasa && m === "munder") return `\\underline{${b}}`;
@@ -70,7 +70,7 @@ function kaku(x) {
       return ue ? `\\overset{${ue}}{${s}}` : s;
     }
     case "mfenced": { const s = [...(x.a.separators ?? ",").replace(/\s/g, "")]; return bun(x.a.open ?? "(") + k.map((y, i) => (i ? bun(s[Math.min(i, s.length) - 1] || "") : "") + kaku(y)).join("") + bun(x.a.close ?? ")"); }
-    case "mtable": return `\\begin{matrix}${k.map((r) => ko(r).map(kaku).join(" & ")).join(" \\\\ ")}\\end{matrix}`;
+    case "mtable": return x.a.soroe ? `\\begin{aligned}${k.map((r) => ko(r).map(kaku).join(" & ")).join(" \\\\ ")}\\end{aligned}` : `\\begin{matrix}${k.map((r) => ko(r).map(kaku).join(" & ")).join(" \\\\ ")}\\end{matrix}`;
     default: throw YAMI;
   }
 }
@@ -80,6 +80,7 @@ function gyouretsu(ss) {
   const out = ss.filter(Boolean);
   for (let i = 1; i < out.length; i++) {
     if (out[i - 1] === "(" && out[i + 1] === ")" && out[i].startsWith("\\genfrac{}{}{0pt}{}")) { out.splice(i - 1, 3, "\\binom" + out[i].slice(19)); continue; }
+    if (out[i - 1] === "\\{" && out[i + 1] !== "\\}" && out[i].startsWith("\\begin{aligned}")) { out.splice(i - 1, 2, out[i].replace(/\{aligned\}/g, "{cases}")); i--; continue; }
     const m = /^\\begin\{matrix\}([^]*)\\end\{matrix\}$/.exec(out[i]), a = KAKKO[out[i - 1]];
     if (!m || !a) continue;
     const na = out[i + 1] === a[0] ? a[1] + "matrix" : out[i - 1] === "\\{" ? "cases" : "";

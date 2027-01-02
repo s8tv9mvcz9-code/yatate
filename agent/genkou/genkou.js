@@ -101,7 +101,11 @@ function eranda(f, danGoto = false) {
 }
 
 // ── 殘す — 書く手が止まつたら Mac の棚へ。屆かなければ端末に控へて、又試す ──
-let machi = 0, nokoshichu = false;
+let machi = 0, nokoshichu = null;
+/** 出したが、殘つたとの答へを未だ聞いてゐない姿の印。答へだけが失はれた時に「別の端末で書き換へられた」と見誤らない */
+let okutta = [];
+const sugatajirushi = (x) => { const s = JSON.stringify(x); let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } return s.length + ":" + (a >>> 0) + ":" + (b >>> 0); };
+const hikaeru = () => O.hikae.oku(id || "atarashii", { rev, toki: Date.now(), genkou: g, okutta });
 function kawatta() {
   yogore++;
   $("kami").classList.toggle("kara", g.dan.length === 1 && !g.dan[0].m);
@@ -119,15 +123,25 @@ function kawatta() {
 const kara = () => !g.dai && !g.saku && g.dan.every((d) => !d.m);
 async function nokosu() {
   clearTimeout(machi);
-  if (nokoshichu || yogore === nokoshita || (!id && kara())) return;
-  nokoshichu = true;
+  // 出してゐる最中なら、其れを待つてから。待たずに別の原稿へ移ると、古い版の番號を摑む
+  while (nokoshichu) await nokoshichu;
+  if (yogore === nokoshita || (!id && kara())) return;
+  await (nokoshichu = nokosu1().finally(() => { nokoshichu = null; }));
+}
+async function nokosu1() {
   const made = yogore, kore = id, sugata = g;
   try {
+    okutta.push(sugatajirushi(sugata));
     const r = await O.nokosu(kore, rev, sugata);
-    if (id === kore) { id = r.id; rev = r.rev; nokoshita = made; toki = Date.now(); jotai = ""; O.saigo.set(id); }
+    if (id === kore) { id = r.id; rev = r.rev; nokoshita = made; toki = Date.now(); jotai = ""; okutta = []; O.saigo.set(id); }
     O.hikae.sute(kore || "atarashii");
   } catch (e) {
-    const oketa = O.hikae.oku(kore || "atarashii", { rev, toki: Date.now(), genkou: sugata });
+    // 棚に在るのが自分の出した姿なら、答へが屆かなかつただけ。版を合はせて續ける
+    if (e instanceof O.Kuichigai && kore && id === kore) {
+      const r = await O.yomu(kore).catch(() => null);
+      if (r && okutta.includes(sugatajirushi(r.genkou))) { rev = r.rev; okutta = []; machi = setTimeout(nokosu, 50); return; }
+    }
+    const oketa = O.hikae.oku(kore || "atarashii", { rev, toki: Date.now(), genkou: sugata, okutta });
     if (e instanceof O.Yurusarenai) { jotai = "Mac に殘せてゐない（書記の頁で合言葉を入れる）"; }
     else if (e instanceof O.Kuichigai) {
       // 別の端末の直しを消さない — 今の姿は別の原稿として殘す
@@ -137,13 +151,12 @@ async function nokosu() {
     } else jotai = oketa ? "Mac に屆かない。此の端末に控へた" : "Mac に屆かず、端末にも控へられない。「開く・出す」で書き出して下さい";
     machi = setTimeout(nokosu, e instanceof O.Kuichigai ? 50 : 8000);
   } finally {
-    nokoshichu = false;
     if (yogore !== nokoshita && !jotai) machi = setTimeout(nokosu, 900);
     miseruShirase();
   }
 }
 addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") nokosu(); });
-addEventListener("pagehide", () => { if (yogore !== nokoshita && !kara()) O.hikae.oku(id || "atarashii", { rev, toki: Date.now(), genkou: g }); });
+addEventListener("pagehide", () => { if (yogore !== nokoshita && !kara()) hikaeru(); });
 
 function miseruShirase() {
   const { ji, mai } = K.kazu(g.dan);
@@ -162,7 +175,7 @@ function noseru(genkou, i, r, k = false) {
   moto = null;                         // 直した跡の元の姿は、原稿ごとに持つ
   if (koe && sama !== "tomari") { koeSute = true; koe.yameru(); }
   g = K.kiyomeru(genkou);
-  id = i; rev = r;
+  id = i; rev = r; okutta = [];
   yogore = k ? 1 : 0; nokoshita = 0; toki = 0;
   $("dai").textContent = g.dai;
   $("h-saku").textContent = g.saku;
@@ -181,7 +194,7 @@ async function hiraku(i) {
   const h = O.hikae.toru(i);
   O.saigo.set(i);
   // 前に Mac へ屆かなかつた控へが在れば、其の方を載せる（版が違へば別の原稿として殘る）
-  if (h && h.genkou) noseru(h.genkou, i, h.rev, true); else noseru(r.genkou, i, r.rev);
+  if (h && h.genkou) noseru(h.genkou, i, h.okutta && h.okutta.includes(sugatajirushi(r.genkou)) ? r.rev : h.rev, true); else noseru(r.genkou, i, r.rev);
 }
 async function hajime() {
   const h = O.hikae.toru("atarashii");
@@ -1048,7 +1061,7 @@ function koeErabi() {
 $("hanasu").onclick = () => {
   if (sama !== "tomari") { koe.yameru(); return; }
   // 初めて許すと頁が開き直る所が在るので、書きかけを先に控へる
-  if (yogore !== nokoshita && !kara()) O.hikae.oku(id || "atarashii", { rev, toki: Date.now(), genkou: g });
+  if (yogore !== nokoshita && !kara()) hikaeru();
   koeGuchi = kami.sel; koeSute = false;
   koe.hajime();
 };

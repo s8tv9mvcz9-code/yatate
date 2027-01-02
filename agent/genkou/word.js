@@ -1,11 +1,12 @@
 // Word への書き出し（.docx）。縱書きの文書にする。畫面も通信も知らず、外の部品も使はない。
 //
 // .docx は XML の檔を zip に納めた物（ECMA-376）。壓縮せずに納める。
-// ふりがな・傍點・縱中橫・註・見出し・表・插繪は Word の物に成る。式は書いた TeX を $…$ で殘す。
+// ふりがな・傍點・縱中橫・註・見出し・表・插繪・式は Word の物に成る。元の TeX は settings.xml に控へ、見えない栞で式と結ぶ。矢の圖は TeX の字を $…$ で殘す。
 // 番號と參照は出した時の値を字で書く（Word の側で段を動かしても付いて替はらない）。目次と索引は Word が組む欄にする。
-import { FUSHI, SHIKI, daiDan, danWari, hyouDan, jichou, kazariAt, sashieDan } from "./katachi.js";
+import { FUSHI, SHIKI, betsugyou, daiDan, danWari, hyouDan, jichou, kazariAt, sashieDan } from "./katachi.js";
 import { banme } from "./teiri.js";
 import { chuuBun } from "./aozora.js";
+import { ommlDasu } from "./omml.js";
 
 // ── zip ──
 const CRC = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
@@ -71,7 +72,12 @@ function bun(d, q) {
     const x = d.s.find((y) => y.s === i && FUSHI.has(y.t));
     if (!x) return "";
     if (x.t === "sanshou") return ren(q.na.get(x.k) || "？");
-    if (x.t === "shiki") return ren(`$${x.x}$`);
+    if (x.t === "shiki") {
+      const betsu = betsugyou(d), o = /\\begin\{(?:CD|tikzcd)\}/.test(x.x) ? "" : ommlDasu(x.x, betsu);
+      if (!o) return ren(`$${x.x}$`);
+      const k = q.kumi.shiki.push(x.x);
+      return `<w:bookmarkStart w:id="${k}" w:name="_yatate${k}"/>${betsu && !d.i && !d.r ? `<m:oMathPara>${o}</m:oMathPara>` : o}<w:bookmarkEnd w:id="${k}"/>`;
+    }
     if (x.t === "chuu") return q.chuu ? q.chuu(x.y) : "";
     if (x.t === "sakuin") { q.kumi.sakuin = true; return ran(`XE "${ranji(x.g)}"${x.y ? ` \\y "${ranji(x.y)}"` : ""}`); }
     return "";
@@ -91,7 +97,7 @@ function bun(d, q) {
 
 // ── 版面 ──
 export const YOSHI = { a4yoko: [16838, 11906], a4: [11906, 16838], b5: [10319, 14571], a5: [8391, 11906], b6: [7257, 10319] };   // 二十分の一ポイント
-const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
+const NS = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
 const ATAMA = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
 
@@ -101,7 +107,7 @@ export function docx(g) {
   // 行送りは紙の橫を行の數で、字送りは縱を字詰めで割る。字はどちらにも收まる大きさ
   // 段組なら、段の間は字の二倍
   const D = g.han.dangumi || 1, gyouO = (W - 2 * yohaku) / g.han.gyou / 20, jiO = (H - 2 * yohaku) / (D * g.han.jizume + (D - 1) * 2) / 20, kumiD = danWari(g.dan, D), mazaru = kumiD.some((x) => x.D !== D), takeD = (n) => (n > 1 ? (H - 2 * yohaku - (n - 1) * jiO * 40) / n : H - 2 * yohaku), ji = Math.max(6, Math.min(20, Math.floor(Math.min(jiO, gyouO * 0.62) * 2) / 2));
-  const chuu = [], e = [], kumi = { n: 0, sakuin: false }, out = [];
+  const chuu = [], e = [], kumi = { n: 0, sakuin: false, shiki: [] }, out = [];
   const moto = { na: b.na, yomi: g.han.rubi === "sou", ji, kumi };
   const q = { ...moto, chuu: (y) => { chuu.push(`<w:footnote w:id="${chuu.length + 1}"><w:p><w:pPr><w:pStyle w:val="Chuu"/></w:pPr><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteRef/></w:r>${ren("　")}${bun(chuuBun(y), { ...moto, ji: ji * 0.8, chuu: null })}</w:p></w:footnote>`); return `<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="${chuu.length}"/></w:r>`; } };
   const dan = (naka, p = "") => `<w:p>${p ? `<w:pPr>${p}</w:pPr>` : ""}${naka}</w:p>`;
@@ -153,7 +159,7 @@ export function docx(g) {
     ["word/document.xml", ATAMA + `<w:document ${NS}><w:body>${out.join("")}${setsu}</w:body></w:document>`],
     ["word/_rels/document.xml.rels", ATAMA + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${["styles", "settings", "footnotes"].map((n, i) => `<Relationship Id="r${i + 1}" Type="${REL}${n}" Target="${n}.xml"/>`).join("")}<Relationship Id="rF" Type="${REL}footer" Target="footer1.xml"/>${e.map(([na], i) => `<Relationship Id="rE${i + 1}" Type="${REL}image" Target="media/${na}"/>`).join("")}</Relationships>`],
     ["word/styles.xml", ATAMA + styles],
-    ["word/settings.xml", ATAMA + `<w:settings ${NS}>${kumi.sakuin || g.han.mokuji !== "nashi" ? '<w:updateFields w:val="true"/>' : ""}<w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/></w:footnotePr></w:settings>`],
+    ["word/settings.xml", ATAMA + `<w:settings ${NS}>${kumi.sakuin || g.han.mokuji !== "nashi" ? '<w:updateFields w:val="true"/>' : ""}<w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/></w:footnotePr>${kumi.shiki.length ? `<w:docVars>${kumi.shiki.map((x, i) => `<w:docVar w:name="yatate${i + 1}" w:val="${nige(x)}"/>`).join("")}</w:docVars>` : ""}<m:mathPr><m:mathFont m:val="Cambria Math"/></m:mathPr></w:settings>`],
     ["word/footnotes.xml", ATAMA + `<w:footnotes ${NS}>${wake(0)}${wake(1)}${chuu.join("")}</w:footnotes>`],
     ["word/footer1.xml", ATAMA + `<w:ftr ${NS}>${dan(g.han.chou === "aru" ? ran("PAGE", "1") : "", '<w:jc w:val="center"/>')}</w:ftr>`],
     ...e.map(([na, x]) => ["word/media/" + na, x]),

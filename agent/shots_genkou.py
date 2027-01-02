@@ -1418,6 +1418,24 @@ def tamesu(page, base, kind, tag, out, bad):
     page.wait_for_function("() => !!window.genkou")
     page.evaluate("() => window.genkou.hajimatta")
     must(page.evaluate(GENKOU) == mae, "開き直すと違ふ")
+    # 棚には殘つたが、答へだけが屆かない — 自分の直しを「別の端末」の物と見誤つて、控への原稿を殖やさない
+    n, kazu0 = len(bad), page.evaluate("async () => (await (await fetch('/genkou/tana')).json()).genkou.length")
+    for tojiru in (False, True):
+        okutta = []
+        page.route("**/genkou/nokosu", lambda r: (okutta.append(r.fetch().status), r.abort()), times=1)
+        page.evaluate("async () => { const G = window.genkou; G.kaeru([...G.g.dan, G.yomuDan('答へが屆かない。')], { p: 0, o: 0 }); await G.nokosu(); G.kaeru([...G.g.dan, G.yomuDan('其の後の直し。')], { p: 0, o: 0 }); }")
+        mae2 = page.evaluate(GENKOU)
+        if tojiru:
+            page.goto(base + "/genkou")
+            page.wait_for_function("() => !!window.genkou")
+            page.evaluate("() => window.genkou.hajimatta")
+        page.evaluate("async () => { const neru = (ms) => new Promise((r) => setTimeout(r, ms)); for (let i = 0; i < 20; i++) { await window.genkou.nokosu(); await neru(100); if (!window.genkou.jotai) break; } }")
+        must(okutta == [200], f"答へを落とす試驗が效かない {okutta}")
+        must(page.evaluate(GENKOU) == mae2 and "食ひ違" not in page.evaluate("() => window.genkou.g.dai + window.genkou.jotai"), "屆かなかつた答へを、別の端末の直しと見誤る")
+    must(page.evaluate("async () => (await (await fetch('/genkou/tana')).json()).genkou.length") == kazu0, "控への原稿が殖える")
+    bad[n:] = [b for b in bad[n:] if ": console" not in b]      # 落とした答への分の console は數へない
+    page.evaluate("() => window.genkou.kaeru(window.genkou.g.dan.slice(0, -4), { p: 0, o: 0 })")
+    page.evaluate("() => window.genkou.nokosu()")
     page.locator('[data-hiku="tana"]').click()
     page.wait_for_timeout(300)
     toru(page, out / f"{tag}-g5-tana.png")
