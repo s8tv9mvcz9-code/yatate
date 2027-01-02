@@ -2,7 +2,7 @@
 //
 // 出す: TeX ─(Temml)→ MathML ─(ommlDasu)→ OMML。Word で其の儘直せる式に成る。
 // 入れる: OMML ─(ommlYomu)→ MathML の木 ─(mathTex)→ TeX。讀めない物は空を返し、當て推量で入れない。
-import { mathTex, shikiOdf } from "./mathtex.js";
+import { kakomi, mathTex, shikiOdf } from "./mathtex.js";
 import { xml } from "./yomiword.js";
 
 const na = (x) => (x.n || "").replace(/^.*:/, "");
@@ -23,7 +23,7 @@ const kara = (x) => ["mspace", "annotation"].includes(x.n) || (x.n === "mrow" &&
 const ren = (t, sty = "", nor = false) => (t ? `<m:r>${nor ? "<m:rPr><m:nor/></m:rPr>" : sty ? `<m:rPr><m:sty m:val="${sty}"/></m:rPr>` : ""}<w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/></w:rPr><m:t xml:space="preserve">${nige(t)}</m:t></m:r>` : "");
 const e = (x) => `<m:e>${x}</m:e>`, pr = (n, v) => `<m:${n} m:val="${v}"/>`;
 /** 組を解いて、平らな竝びに */
-const hiraku = (x) => (kara(x) ? [] : ["mrow", "mstyle", "mpadded", "math", "semantics"].includes(x.n) ? ko(x).flatMap(hiraku) : [x]);
+const hiraku = (x) => (kara(x) ? [] : kakomi(x) ? [x] : ["mrow", "mstyle", "mpadded", "math", "semantics"].includes(x.n) ? ko(x).flatMap(hiraku) : [x]);
 function narabi(x) {
   const xs = Array.isArray(x) ? x : hiraku(x), fuda = (y) => (y.n === "mo" && y.a.fence ? y.a.form || "" : "");
   let out = "";
@@ -79,7 +79,7 @@ function hitotsu(x) {
       const g = k.map((r) => ko(r)), n = Math.max(...g.map((r) => r.length)), jc = (i) => { const c = g.map((r) => r[i]).find(Boolean); return /tml-(left|right)/.exec((c && c.a.class) || "")?.[1] || "center"; };
       return `<m:m><m:mPr><m:mcs>${Array.from({ length: n }, (_, i) => `<m:mc><m:mcPr>${pr("count", 1)}${pr("mcJc", jc(i))}</m:mcPr></m:mc>`).join("")}</m:mcs></m:mPr>${g.map((r) => `<m:mr>${Array.from({ length: n }, (_, i) => e(r[i] ? narabi(r[i]) : "")).join("")}</m:mr>`).join("")}</m:m>`;
     }
-    case "menclose": case "merror": return narabi(k);
+    case "mrow": case "menclose": case "merror": return kakomi(x) ? `<m:borderBox>${e(narabi(k))}</m:borderBox>` : narabi(k);
     default: return k.length ? narabi(k) : ren(t);
   }
 }
@@ -149,7 +149,8 @@ function yomu(x) {
       if (/[→←⇒⇐↔⇔]/.test(c)) return [yoso(ue ? "munder" : "mover", [mo(c), E()])];      // 矢の下・上に書いた字
       return [yoso(ue ? "mover" : "munder", [E(), mo(c)])];
     }
-    case "phant": case "box": case "borderBox": case "e": case "oMath": case "oMathPara": case "ins": case "smartTag": return naka(x);
+    case "borderBox": return [yoso("menclose", naka(ko(x).find((v) => na(v) === "e") || yoso("")), { notation: "box" })];
+    case "phant": case "box": case "e": case "oMath": case "oMathPara": case "ins": case "smartTag": return naka(x);
     default: return [];
   }
 }

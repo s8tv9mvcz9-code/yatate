@@ -4,7 +4,7 @@
 // ふりがな・傍點・縱中橫は HTML と CSS の物。式は紙と同じ形の SVG で、TeX を讀み上げの名に添へる（返り點の組みなら字の儘）。
 import { FUSHI, SHIKI, betsugyou, hyouDan, jichou, kazariAt, sashieDan } from "./katachi.js";
 import { banme, sakuinRetsu, teiriMei } from "./teiri.js";
-import { chuuBun } from "./aozora.js";
+import { chuuBun, wariBun } from "./aozora.js";
 import { kumu, suuji } from "./shiki.js";
 import { kakuShiki } from "./shikikami.js";
 import { crc32, nige, zip } from "./word.js";
@@ -34,6 +34,7 @@ ruby.hidari { -webkit-ruby-position: after; ruby-position: under; } ruby.hidari 
 .boten { -epub-text-emphasis-style: filled sesame; -webkit-text-emphasis-style: filled sesame; text-emphasis-style: filled sesame; }
 ${[["shirogoma", "open sesame"], ["maru", "filled circle"], ["shiromaru", "open circle"], ["sankaku", "filled triangle"], ["shirosankaku", "open triangle"], ["nijuumaru", "open double-circle"], ["janome", "filled double-circle"], ["batsu", '"×"']].map(([k, v]) => `.b-${k} { -epub-text-emphasis-style: ${v}; -webkit-text-emphasis-style: ${v}; text-emphasis-style: ${v}; }`).join("\n")}
 .bousen { text-decoration: underline; text-underline-position: right; } .n-nijuu { text-decoration-style: double; } .n-sa { text-decoration-style: dotted; } .n-ha { text-decoration-style: dashed; } .n-nami { text-decoration-style: wavy; }
+.wari { font-size: .7em; }
 .tcy { -epub-text-combine: horizontal; -webkit-text-combine: horizontal; text-combine-upright: all; }
 sup, sub { font-size: .5em; font-weight: normal; line-height: 1; } sup { vertical-align: super; } sub { vertical-align: sub; } .tate { font-size: .5em; }
 .chuu { font-size: .55em; vertical-align: super; line-height: 1; }
@@ -121,6 +122,7 @@ export function epub(g, o = {}) {
     if (!x) return "";
     if (x.t === "shiki") return shiki(x.x, false);
     if (x.t === "sanshou") { const mei = b.na.get(x.k); return mei ? `<a href="${na(doko[idDan.get(x.k)])}#d-${x.k}">${nige(mei)}</a>` : "（參照先無し）"; }
+    if (x.w === true) return `<span class="wari">（${nige(wariBun(x.y))}）</span>`;
     if (!chuu) return "";
     if (x.t === "chuu") { const k = chuuN++, c = b.chuu[k]; return `<a epub:type="noteref" role="doc-noteref" class="chuu" id="m-${k}" href="${na(doko[c.ato])}#c-${k}">${c.ban}</a>`; }
     if (x.t === "sakuin") { const k = sakuN++; saku.push(`${na(n)}#s-${k}`); return `<span id="s-${k}"></span>`; }

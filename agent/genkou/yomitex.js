@@ -47,7 +47,7 @@ const chuuNuki = (s) => s.replace(/\r\n?/g, "\n").replace(/\\begin\{comment\}[^]
 const haji = (x) => { const t = x.trim(); return /(?:^|[^\\])(?:\\\\)*\\$/.test(t) ? t + " " : t; };
 
 /** 此の讀み手が意味を知つてゐる命令。原稿が（TeX の姿の爲に）決め直してゐても開かない */
-const SHITTERU = new Set(("okuduke ruby kana furigana okurigana kaeriten hidarigana bouten bousen kenten underline underLine uline uwave emph textbf textit footnote index label ref eqref cite cref Cref autoref pageref nameref "
+const SHITTERU = new Set(("yatatewari warichu okuduke ruby kana furigana okurigana kaeriten hidarigana bouten bousen kenten underline underLine uline uwave emph textbf textit footnote index label ref eqref cite cref Cref autoref pageref nameref "
   + "section subsection subsubsection chapter part paragraph caption item title author date and thanks includegraphics yatatezu bibitem maketitle tableofcontents printindex qedsymbol qed proofname refname bibname figurename tablename contentsname listfigurename listtablename abstractname today "
   + "thesection thesubsection thesubsubsection theequation thefootnote arraystretch baselinestretch baselineskip").split(" "));
 const KIRINUKI = 2_000_000;                // 開いた文の長さの限り（己を呼ぶ命令で止まらなくなるのを防ぐ）
@@ -158,7 +158,7 @@ const AKUSENTO = { "'": "\u0301", "`": "\u0300", "^": "\u0302", '"': "\u0308", "
 const IMI = { emph: "boten", textbf: "boten", textit: "boten", textsl: "boten", textgt: "boten", bouten: "boten", kenten: "boten", underline: "bousen", underLine: "bousen", uline: "bousen", bousen: "bousen", uwave: "bousen" };
 const SASU = new Set(["ref", "eqref", "cref", "Cref", "autoref", "pageref", "nameref", "vref", "thmref"]);
 // 引數の數を教へないと、讀み手が後の字と分けられない命令
-const SHIRUSHI = { okuduke: "m", ruby: "m m", kana: "m m", furigana: "m m", hidarigana: "m m", okurigana: "m", kaeriten: "m", bouten: "m", bousen: "m", kenten: "o m", underLine: "m", uline: "m", uwave: "m", textgt: "m", textmc: "m", yatatezu: "m m", cref: "m", Cref: "m", autoref: "m", pageref: "m", nameref: "m", vref: "m", thmref: "m",
+const SHIRUSHI = { okuduke: "m", warichu: "m", yatatewari: "m m m", ruby: "m m", kana: "m m", furigana: "m m", hidarigana: "m m", okurigana: "m", kaeriten: "m", bouten: "m", bousen: "m", kenten: "o m", underLine: "m", uline: "m", uwave: "m", textgt: "m", textmc: "m", yatatezu: "m m", cref: "m", Cref: "m", autoref: "m", pageref: "m", nameref: "m", vref: "m", thmref: "m",
   tcy: "m", rensuji: "s o m", tatechuyoko: "m", citep: "o o m", citet: "o o m", textcite: "o o m", parencite: "o o m", url: "m", href: "o m m", nolinkurl: "m", multirow: "o m o m o m", chapter: "s o m", part: "s o m", paragraph: "s o m", subparagraph: "s o m", addcontentsline: "m m m", cmidrule: "o m", textcolor: "o m m", color: "o m", colorbox: "m m", resizebox: "s m m m", scalebox: "m o m", input: "m", include: "m", bibliography: "m", addbibresource: "o m" };
 
 const WAJI = /[\u2e80-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]|[\ud840-\udfff]/;
@@ -369,6 +369,7 @@ function ayumu(root, bun, { rui, e, jibunE, jisage = true }, shirushi) {
     if (SASU.has(n)) { nama(arg(x, -1)).split(",").forEach((f, i) => { if (i) moji("、"); fushi({ t: "sanshou", k: kari(f.trim()) }); }); return; }
     if (/^(?:no)?cite|^(?:text|paren|foot|auto)cite/.test(n)) { if (n === "nocite") return; nama(arg(x, -1)).split(",").forEach((f) => { shirushi.rui.set(f.trim(), "bunken"); fushi({ t: "sanshou", k: idOf(f) }); }); const o = kakko(x); if (o && o.length) { moji("（"); aruku(o); moji("）"); } return; }
     if (n === "footnote") { const y = uchiChuu(arg(x, -1)); if (y) { if (kyou.uchi && !kyou.midashi) moji("（" + y + "）"); else { const h = hirakeru(); h.aki = false; fushi({ t: "chuu", y }); } } return; }
+    if (n === "warichu" || n === "yatatewari") { const y = uchiChuu(arg(x, 0)); if (y) { if (kyou.uchi && !kyou.midashi) moji("（" + y + "）"); else fushi({ t: "chuu", y, w: true }); } return; }
     if (n === "index") {
       if (kyou.uchi && !kyou.midashi) return;
       // makeindex の印（! で上下の語、@ で讀みと字、| で書き方）。" の後は唯の字

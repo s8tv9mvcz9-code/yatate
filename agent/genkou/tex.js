@@ -5,7 +5,8 @@
 import { mageNaosu } from "./yazu.js";
 import { FUSHI, KAZARI, SHIKI, betsugyou, danSuu, hyouDan, sashieDan } from "./katachi.js";
 import { RUI, banme } from "./teiri.js";
-import { chuuBun } from "./aozora.js";
+import { waru } from "./warichu.js";
+import { chuuBun, wariBun } from "./aozora.js";
 
 const NIGE = { "\\": "\\textbackslash{}", "{": "\\{", "}": "\\}", "$": "\\$", "&": "\\&", "#": "\\#", "%": "\\%", "_": "\\_",
   "^": "\\textasciicircum{}", "~": "\\textasciitilde{}", '"': "\\textquotedbl{}", "-": "-{}", "'": "'{}", "`": "`{}", "<": "<{}", ">": ">{}" };
@@ -30,6 +31,7 @@ function bun(d, na, yomi, tsukau, hashira = false) {
     if (c === SHIKI) {
       const x = d.s.find((y) => y.s === i && FUSHI.has(y.t));
       if (!x || (hashira && (x.t === "chuu" || x.t === "sakuin"))) return "";
+      if (x.w === true) { tsukau.add("warichu"); const t = wariBun(x.y), [r] = t.length > 16 ? [["", ""]] : waru(t, 99, 99); return `\\yatatewari{${nigasu(t)}}{${nigasu(r[0])}}{${nigasu(r[1])}}`; }
       if (x.t === "chuu") return `\\footnote{${bun(chuuBun(x.y), na, yomi, tsukau)}}`;
       if (x.t === "sakuin") { tsukau.add("sakuin"); return `\\index{${midashigo(x.y)}@${midashigo(x.g)}}`; }
       if (x.t === "sanshou") return na.get(x.k) || "\\textbf{??}";
@@ -63,6 +65,8 @@ const MACRO = {
   sashie: "\\usepackage{graphicx}\\renewcommand{\\figurename}{圖}\n\\newcommand{\\yatatezu}[2]{\\directlua{local f=assert(io.open(\"\\luaescapestring{#1}\",\"wb\")) f:write((require(\"mime\").unb64(\"\\luaescapestring{#2}\"))) f:close()}}",
   ruby: "\\usepackage{luatexja-ruby}", okurigana: "\\newcommand{\\okurigana}[1]{\\textsuperscript{#1}}", kaeriten: "\\newcommand{\\kaeriten}[1]{\\textsubscript{#1}}",
   hidarigana: "\\newcommand{\\hidarigana}[2]{#1\\textsubscript{（#2）}}", bouten: "\\newcommand{\\bouten}[1]{\\emph{#1}}", bousen: "\\usepackage{lua-ul}\\newcommand{\\bousen}[1]{\\underLine{#1}}",
+  // 割註。短ければ二行の箱、長ければ折れるやうに小さい字の一行で
+  warichu: "\\newcommand{\\yatatewari}[3]{\\ifx\\relax#2\\relax{\\scriptsize （#1）}\\else$\\vcenter{\\hbox{\\vbox{\\baselineskip=0pt\\lineskip=1pt\\hbox{\\tiny #2}\\hbox{\\tiny #3}}}}$\\fi}",
   sakuin: "\\usepackage{makeidx}\\makeindex % 索引は upmendex（無ければ makeindex）を挾んで、もう一度組む",
 };
 export function texni(g) {

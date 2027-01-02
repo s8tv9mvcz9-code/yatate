@@ -16,7 +16,8 @@ import { Schema, Slice, Fragment, EditorState, TextSelection, Plugin, EditorView
 import { FUSHI, dan, danSuu, jichou, yomiwari, HANI, SHIKI } from "./katachi.js";
 import { kakuShiki } from "./shikikami.js";
 import { banme } from "./teiri.js";
-import { chuuBun, shikiChuuki } from "./aozora.js";
+import { chuuBun, shikiChuuki, wariBun } from "./aozora.js";
+import { wariKumu } from "./warichu.js";
 
 /** 字の竝びの丈（全角の幾つ分か）。英數字は凡そ半分に寢る */
 const take = (x) => [...(x || "")].reduce((n, c) => n + (/[ -~]/.test(c) ? 0.5 : 1), 0);
@@ -42,7 +43,7 @@ const katagi = new Schema({
     text: {},
     shiki: { inline: true, atom: true, attrs: { x: {} }, leafText: () => SHIKI, toDOM: () => ["span", { class: "shiki" }] },
     sanshou: { inline: true, atom: true, attrs: { k: {} }, leafText: () => SHIKI, toDOM: () => ["span", { class: "sanshou" }] },
-    chuu: { inline: true, atom: true, attrs: { y: {} }, leafText: () => SHIKI, toDOM: () => ["span", { class: "chuu" }] },
+    chuu: { inline: true, atom: true, attrs: { y: {}, w: { default: false } }, leafText: () => SHIKI, toDOM: ({ attrs: a }) => ["span", { class: a.w ? "wari" : "chuu" }] },
     sakuin: { inline: true, atom: true, attrs: { g: {}, y: {} }, leafText: () => SHIKI, toDOM: () => ["span", { class: "sakuin" }] },
     hyou: { inline: true, atom: true, attrs: { x: {}, a: { default: true } }, leafText: () => SHIKI, toDOM: () => ["span", { class: "hyou" }] },
     sashie: { inline: true, atom: true, attrs: { e: {}, w: {}, h: {}, g: {} }, leafText: () => SHIKI, toDOM: () => ["span", { class: "sashie" }] },
@@ -68,6 +69,8 @@ const katagi = new Schema({
 });
 
 let bangou = 0;
+/** 一字の物の持つ値。割註でない註には w を持たせない */
+const atai = (n) => { const { w, ...a } = n.attrs; return n.type.name === "chuu" && !w ? a : n.attrs; };
 /** 寫し取る文。式と參照は注記にするので、貼れば式に戻る */
 function shikiBun(n) {
   let m = "";
@@ -178,7 +181,7 @@ export function nodeDan(node) {
       const k = t.marks.find((y) => y.type.name === na);
       if (k && !hiraku[na]) hiraku[na] = { a: k.attrs, s: m.length };
     }
-    if (FUSHI.has(t.type.name)) s.push({ t: t.type.name, s: m.length, ...t.attrs });
+    if (FUSHI.has(t.type.name)) s.push({ t: t.type.name, s: m.length, ...atai(t) });
     m += t.isText ? t.text : SHIKI;
   });
   tojiru("kt"); tojiru("rb");
@@ -236,7 +239,7 @@ class DanView {
 }
 /** 式と參照の要素。中身は _banme が書く */
 class FushiView {
-  constructor(node) { this.node = node; this.dom = document.createElement("span"); this.dom.className = node.type.name; this.dom.contentEditable = "false"; }
+  constructor(node) { this.node = node; this.dom = document.createElement("span"); this.dom.className = node.type.name === "chuu" && node.attrs.w ? "wari" : node.type.name; this.dom.contentEditable = "false"; }
   update(node) { return node.eq(this.node) ? true : false; }
   ignoreMutation(m) { return m.type !== "selection"; }
 }
@@ -326,13 +329,14 @@ export class Shimen {
       p.classList.toggle("bunken", n.attrs.r === "bunken");
       p.classList.toggle("owari", x.owari);
       p.classList.toggle("betsu", betsu);
-      const es = n.childCount && p.querySelectorAll(":scope .shiki, :scope .sanshou, :scope .chuu, :scope .sakuin, :scope .hyou, :scope .sashie");
-      let k = 0;
+      const es = n.childCount && p.querySelectorAll(":scope .shiki, :scope .sanshou, :scope .chuu, :scope .wari, :scope .sakuin, :scope .hyou, :scope .sashie");
+      let k = 0, wari = false;
       n.forEach((t) => {
         if (t.isText) return;
-        const e = es[k++], ban = t.type.name === "chuu" ? b.chuu[cn++].ban : "";
+        const e = es[k++], ban = t.type.name === "chuu" && !t.attrs.w ? b.chuu[cn++].ban : "";
         if (!e) return;
         if (ban) { if (e.textContent !== ban) e.textContent = ban; oku(e, "title", t.attrs.y); return; }
+        if (t.attrs.w === true) { const bun = wariBun(t.attrs.y); if (e.dataset.bun !== bun) { e.dataset.bun = bun; e.title = "割註"; } wari = true; return; }
         if (t.type.name === "sashie") {
           const { e: moto, w, h, g } = t.attrs, hitori = n.childCount === 1;
           p.classList.toggle("zushiki", hitori); p.classList.toggle("sashiedan", hitori);
@@ -364,6 +368,8 @@ export class Shimen {
           e.textContent = na || "（參照先無し）";
         }
       });
+      // 割註は、行の何處から始まるかで割り方が替はる。段の文・字詰・參照の名が變はつた時だけ量り直す
+      if (wari) { const kagi = [jizume, this.rubi, this.shikiKumi, n.attrs.j, p.dataset.mei || "", ...[...p.querySelectorAll(".sanshou, .chuu")].map((e) => e.textContent)].join("｜"); if (p.wariMoto !== n || p.wariKagi !== kagi) { wariKumu(p); p.wariMoto = n; p.wariKagi = kagi; } }
       const hyou = n.childCount === 1 && n.firstChild.type.name === "hyou", sashie = n.childCount === 1 && n.firstChild.type.name === "sashie";
       if (!sashie) p.classList.remove("sashiedan");
       if (!betsu && !hyou && !sashie) p.classList.remove("zushiki", "washiki");

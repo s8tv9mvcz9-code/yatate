@@ -123,7 +123,7 @@ export function mieruShirushi({ moto: a, ima: b }, ran = (y) => y, na = (k) => k
     return x.length ? chidimeru(x.join("｜"), y.join("｜")) : [a.a ? "見出しの行" : "", b.a ? "見出しの行" : ""];
   }
   if (a && b && a.t === "sashie" && b.t === "sashie") return shirushi(a.e) !== shirushi(b.e) ? ["元の繪", "今の繪"] : [`${a.g}行分`, `${b.g}行分`];
-  const f = (x) => !x ? "" : ({ rubi: () => x.y, hidari: () => x.y, okuri: () => x.y, kaeri: () => x.k, shiki: () => x.x, chuu: () => ran(x.y), sakuin: () => `${x.g}（${x.y}）`, sanshou: () => na(x.k),
+  const f = (x) => !x ? "" : ({ rubi: () => x.y, hidari: () => x.y, okuri: () => x.y, kaeri: () => x.k, shiki: () => x.x, chuu: () => (x.w ? "割註 " : "") + ran(x.y), sakuin: () => `${x.g}（${x.y}）`, sanshou: () => na(x.k),
     hyou: () => x.x.map((r) => r.map(ran).join("｜")).join("／"), sashie: () => "插繪", boten: () => "傍點（" + KAZARI.boten[x.k || ""] + "）", bousen: () => "傍線（" + KAZARI.bousen[x.k || ""] + "）" })[x.t]?.() ?? MEI[x.t];
   return chidimeru(f(a), f(b));
 }

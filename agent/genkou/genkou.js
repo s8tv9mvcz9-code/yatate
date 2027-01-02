@@ -51,7 +51,7 @@ const NA = {
   yoshi: Object.fromEntries(Object.entries(YOSHI).map(([k, y]) => [k, y.na])), hashira: { dai: "題", shou: "章と節", nashi: "無し" },
   chou: { aru: "付ける", nashi: "無し" }, tobira: { nashi: "無し", aru: "付ける" },
   taisai: { hira: "洋綴ぢ", wasou: "和裝（袋綴ぢ）" }, kyoukaku: { sohen: "雙邊", tanpen: "單邊", nashi: "無し" }, shiki: { wa: "和の記法", kaeri: "返り點" }, gyobi: { sou: "雙魚尾", tan: "單魚尾", nashi: "無し" }, hyoushi: { nashi: "無し", tomogami: "共紙", kuri: "栗皮", ni: "丹" },
-  midashi: { nashi: "無し", ban: "章・節・項" }, renban: { tooshi: "通し", shou: "章ごと" }, mokuji: { nashi: "無し", aru: "見出し", zuhyou: "見出しと圖・表", teiri: "見出しと圖・表・定理" }, gyoudori: { nashi: "無し", aru: "大は三行・中は二行" }, nyuukou: { nashi: "無し", aru: "付ける（印刷所へ渡す紙）" },
+  midashi: { nashi: "無し", ban: "章・節・項" }, renban: { tooshi: "通し", shou: "章ごと" }, chuu: { shou: "章の終り", hashi: "見開きの左の端" }, mokuji: { nashi: "無し", aru: "見出し", zuhyou: "見出しと圖・表", teiri: "見出しと圖・表・定理" }, gyoudori: { nashi: "無し", aru: "大は三行・中は二行" }, nyuukou: { nashi: "無し", aru: "付ける（印刷所へ渡す紙）" },
 };
 const SUU = { dangumi: [1, 2, 3], jizume: [14, 17, 20, 23, 25, 30, 40], gyou: [7, 8, 9, 10, 11, 12, 14, 16, 18, 20], ji: [16, 18, 20, 22, 26, 32] };
 
@@ -484,7 +484,7 @@ function chuuErabi() {
   const { a, b } = kami.sel, d = g.dan[a.p];
   const x = d && a.p === b.p && b.o === a.o + 1 && d.s.find((y) => (y.t === "chuu" || y.t === "sakuin") && y.s === a.o);
   const kaku = (i, t) => { if (document.activeElement !== $(i)) $(i).textContent = t; };
-  if (x && x.t === "chuu") kaku("h-chuu", A.chuuRan(x.y));
+  if (x && x.t === "chuu") kaku("h-chuu", x.w ? x.y : A.chuuRan(x.y));
   else if (x) { kaku("h-go", x.g); kaku("h-goyomi", x.y); }
   else if (d && a.p === b.p && b.o > a.o) {
     const go = d.m.slice(a.o, b.o).replace(/\ufffc/g, "");
@@ -493,7 +493,8 @@ function chuuErabi() {
     kaku("h-go", go); kaku("h-goyomi", K.KANJI.test(y) ? "" : y);
   } else if (chuuEra) { kaku("h-chuu", ""); kaku("h-go", ""); kaku("h-goyomi", ""); }
   chuuEra = x || null;
-  $("chuu-ireru").textContent = x && x.t === "chuu" ? "直す" : "入れる";
+  $("chuu-ireru").textContent = x && x.t === "chuu" && !x.w ? "直す" : "入れる";
+  $("wari-ireru").textContent = x && x.w === true ? "割註を直す" : "割註に";
   $("saku-ireru").textContent = x && x.t === "sakuin" ? "直す" : "載せる";
 }
 function chuuRetsu() {
@@ -515,6 +516,7 @@ function chuuIreru(ji) {
   chuuHiku();
 }
 $("chuu-ireru").onclick = () => chuuIreru(K.chuuji(A.ranChuu(ran("h-chuu"))));
+$("wari-ireru").onclick = () => chuuIreru(K.chuuji(ran("h-chuu"), true));
 $("saku-ireru").onclick = () => chuuIreru(K.sakuinji(ran("h-go"), ran("h-goyomi")));
 
 // ── 表 ──
@@ -1149,7 +1151,7 @@ $("kakikudasu").onclick = async () => {
 /** 段の s〜e の文。式は TeX、參照は今の名に開く */
 const hirakuBun = (d, na = T.banme(g.dan, g.han).na, s = 0, e = d.m.length) => d.m.slice(s, e).replace(/\ufffc/g, (_, o) => {
   const x = d.s.find((y) => y.s === s + o && K.FUSHI.has(y.t));
-  return !x || x.t === "sakuin" ? "" : x.t === "sashie" ? "［插繪］" : x.t === "hyou" ? x.x.map((r) => r.map((c) => hirakuBun(A.chuuBun(c), na)).join("\t")).join("\n") : x.t === "chuu" ? `（註: ${hirakuBun(A.chuuBun(x.y), na)}）` : x.t === "shiki" ? "$" + x.x + "$" : na.get(x.k) || "（參照先無し）";
+  return !x || x.t === "sakuin" ? "" : x.t === "sashie" ? "［插繪］" : x.t === "hyou" ? x.x.map((r) => r.map((c) => hirakuBun(A.chuuBun(c), na)).join("\t")).join("\n") : x.t === "chuu" && x.w ? `（${A.wariBun(x.y)}）` : x.t === "chuu" ? `（註: ${hirakuBun(A.chuuBun(x.y), na)}）` : x.t === "shiki" ? "$" + x.x + "$" : na.get(x.k) || "（參照先無し）";
 });
 /** 印を除いた文。定理の頭には今の番號を書く */
 function honbun() {

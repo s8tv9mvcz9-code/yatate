@@ -72,8 +72,9 @@ export async function yomiOdt(b) {
         case "text:note": if (!uchi) { const t = [...subete(ko(y, "text:note-body") || { c: [] }, "text:p", "text:h")].map((v) => { const q = bun(v, true); return kakuDan(K.dan(q.m, q.s)); }).filter(Boolean).join("　").trim(); if (t) fushi({ t: "chuu", y: t }); } break;
         case "draw:frame": waku(y, fushi); break;
         case "text:span": {
-          const na = tadoru("text", k, (n) => (/^Y(Mei|Tex|Tcy|Okuri|Kaeri|Tate|Hidari-\d+|San-[a-z0-9]+|Ka-\w+-\w+)$/.test(n) ? n : undefined));
+          const na = tadoru("text", k, (n) => (/^Y(Mei|Tex|Tcy|Wari|Okuri|Kaeri|Tate|Hidari-\d+|San-[a-z0-9]+|Ka-\w+-\w+)$/.test(n) ? n : undefined));
           if (na === "YMei") { for (const v of subete(y, "text:bookmark", "text:bookmark-start")) shiori(v); const m = /（([^]*)）　$/.exec(ji(y)); if (m && !o.m) o.y = m[1]; break; }
+          if ((na === "YWari" || tadoru("text", k, (_, a) => a["style:text-combine"]) === "lines") && !uchi) { if (ji(y).trim()) fushi({ t: "chuu", y: ji(y).trim(), w: true }); break; }
           if (na === "YTex") { fushi({ t: "shiki", x: ji(y) }); break; }
           if (na && na.startsWith("YSan-")) { fushi({ t: "sanshou", k: idOf("yatate-" + na.slice(5)) }); break; }
           if ((na === "YOkuri" || na === "YKaeri") && a) { const c = a - (/[\udc00-\udfff]/.test(o.m[a - 1]) ? 2 : 1); o.s.push(na === "YOkuri" ? { t: "okuri", s: c, y: ji(y) } : { t: "kaeri", s: c, k: ji(y) }); break; }
