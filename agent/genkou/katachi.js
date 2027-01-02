@@ -102,12 +102,13 @@ export const hyouji = (x, a = true) => dan(SHIKI, [{ t: "hyou", s: 0, x, a }]);
 /** 式・參照の一字 */
 export const shikiji = (x) => dan(SHIKI, [{ t: "shiki", s: 0, x }]);
 export const sanshouji = (k) => dan(SHIKI, [{ t: "sanshou", s: 0, k }]);
-export const chuuji = (y) => dan(SHIKI, [{ t: "chuu", s: 0, y }]);
+/** 註の一字。w なら割註（番號を振らず、其の場に小さく二行で書く） */
+export const chuuji = (y, w = false) => dan(SHIKI, [{ t: "chuu", s: 0, y, ...(w ? { w } : {}) }]);
 export const sakuinji = (g, y) => dan(SHIKI, [{ t: "sakuin", s: 0, g, y }]);
 const mojiKa = (x, n) => typeof x === "string" && !!x.trim() && x.length <= n && !/[\n\r\ufffc]/.test(x);
 const FUSHI_OK = {
   shiki: (x) => typeof x.x === "string" && x.x.trim() && x.x.length <= NAGASA && !/[\n\r]/.test(x.x), sanshou: (x) => typeof x.k === "string" && x.k,
-  chuu: (x) => mojiKa(x.y, NAGASA), sakuin: (x) => mojiKa(x.g, 100) && mojiKa(x.y, 100),
+  chuu: (x) => mojiKa(x.y, NAGASA) && (!("w" in x) || x.w === true), sakuin: (x) => mojiKa(x.g, 100) && mojiKa(x.y, 100),
   sashie: (x) => [x.w, x.h].every((n) => Number.isInteger(n) && n > 0 && n <= 10000) && Number.isInteger(x.g) && x.g > 0 && x.g <= SASHIE.gyou
     && typeof x.e === "string" && x.e.length <= SASHIE.nagasa && /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(x.e),
   hyou: (x) => Array.isArray(x.x) && x.x.length > 0 && x.x.length <= HYOU.gyou && Array.isArray(x.x[0]) && x.x[0].length > 0 && x.x[0].length <= HYOU.retsu && typeof x.a === "boolean"

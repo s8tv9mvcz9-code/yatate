@@ -13,7 +13,7 @@ export const mihon = () => {
   g.han = { ...g.han, mokuji: "teiri", gyoudori: "aru", midashi: "ban", dangumi: 2 };
   g.dan = ["祇園精舎［＃「祇園精舎」は大見出し］", "｜祇園精舎《ぎをんしやうじや》の鐘の聲、諸行無常の響あり。", "　又𠮷野の花は［＃「花は」に傍点］散る。［＃「12」は縦中横］".replace("［＃「12」は縦中横］", ""),
     "［＃定理「小さい定理」（t1）］式は［＃数式「\\frac{a}{b}<1」］である。", "［＃参照「t1」］を見よ。"].map((x) => A.yomuDan(x));
-  g.dan.push(K.dan("鐘" + K.SHIKI + "の聲" + K.SHIKI + "。", [{ t: "chuu", s: 1, y: "寺の｜鐘《かね》。" }, { t: "sakuin", s: 4, g: "鐘", y: "かね" }]), K.shikiji("x^2=1"),
+  g.dan.push(K.dan("論語" + K.SHIKI + "を", [{ t: "chuu", s: 2, y: "四書の一つ", w: true }]), K.dan("鐘" + K.SHIKI + "の聲" + K.SHIKI + "。", [{ t: "chuu", s: 1, y: "寺の｜鐘《かね》。" }, { t: "sakuin", s: 4, g: "鐘", y: "かね" }]), K.shikiji("x^2=1"),
     K.dan(K.SHIKI, [{ t: "hyou", s: 0, a: true, x: [["名", "數"], ["甲", "一 & 二"]] }], { i: "h1", y: "數の表" }),
     K.dan(K.SHIKI, [{ t: "sashie", s: 0, w: 1, h: 1, g: 4, e: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" }], { i: "e1", y: "點" }), K.dan("終り。", [], { c: true }));
   return docx(g);
@@ -29,6 +29,7 @@ export async function yomimodosu(z) {
   onaji(h && h.m, "第一章　祇園精舎", "見出し");
   onaji(r && r.s, [{ t: "rubi", s: 0, e: 4, y: "ぎをんしやうじや" }], "ふりがな");
   onaji(o && [o.m, o.s], ["　又𠮷野の花は散る。", [{ t: "boten", s: 6, e: 8 }]], "傍點");
+  onaji((ds.find((d) => d.m.startsWith("論語")) || { s: [] }).s.map((x) => [x.t, x.s, x.y, x.w]), [["chuu", 2, "四書の一つ", true]], "割註");
   onaji(c && [c.m, c.s[0].y, c.s[1].g, c.s[1].y], ["鐘\ufffcの聲\ufffc。", "寺の鐘《かね》。", "鐘", "かね"], "註と索引");
   onaji(t && [t.s[0].x, t.s[0].a], [[["名", "數"], ["甲", "一 & 二"]], true], "表");
   onaji(ds.filter((d) => na(d) === "shiki").map((d) => d.s[0].x), ["\\frac{a}{b}<1", "x^2=1"], "式");

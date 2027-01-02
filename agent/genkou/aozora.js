@@ -41,12 +41,14 @@ function hyouYomu(bun) {
   return out.map((g) => [...g, ...Array(n - g.length).fill("")]);
 }
 export const shikiChuuki = (x) => ({ shiki: () => `［＃数式「${x.x.replace(/」(＼*)］/g, "」$1＼］")}」］`, sanshou: () => `［＃参照「${x.k}」］`,
-  chuu: () => `［＃註「${kakusu(x.y)}」］`, sakuin: () => `［＃索引「${kakusu(x.g)}」「${kakusu(x.y)}」］`,
+  chuu: () => (x.w ? `［＃割り注］${x.y}［＃割り注終わり］` : `［＃註「${kakusu(x.y)}」］`), sakuin: () => `［＃索引「${kakusu(x.g)}」「${kakusu(x.y)}」］`,
   hyou: () => `［＃${x.a ? "見出し付きの" : ""}表${x.x.map((r) => r.map(masu).join("")).join("／")}］`,
   sashie: () => `［＃挿絵「${x.w}」「${x.h}」「${x.g}」「${x.e}」］` })[x.t]();
 const K_OK = (x) => hyouji(x).s.length > 0;
 /** 註の文の段。註の中の註と索引の印は組まない */
-export const chuuBun = (y) => { const d = yomuDan(y.replace(/［＃(?:註「.*?」|索引「.*?」「.*?」)］/g, "")); return dan(d.m, d.s); };
+/** 割註の字。小さく組むので、ふりがなや式の形は持たない */
+export const wariBun = (y) => { const d = chuuBun(y); return d.m.replace(/\ufffc/g, (_, i) => (d.s.find((x) => x.s === i && x.t === "shiki") || { x: "" }).x).trim(); };
+export const chuuBun = (y) => { const d = yomuDan(y.replace(/［＃割り注］(.*?)［＃割り注終わり］/g, "（$1）").replace(/［＃(?:註「.*?」|索引「.*?」「.*?」)］/g, "")); return dan(d.m, d.s); };
 /** 表の欄 — 一行が表の一行、升は ｜ で分ける。升の中の ｜ は ＼｜ */
 export const hyouRan = (x) => x.map((r) => r.map((c) => chuuRan(c).replace(/｜/g, "＼｜")).join("｜")).join("\n");
 export function ranHyou(t) {
@@ -168,6 +170,7 @@ export function yomuDan(gyou, k = false, dk = 0) {
     if ((r = /^［＃参照「([a-z0-9]{1,12})」］/.exec(rest))) { s.push({ t: "sanshou", s: m.length, k: r[1] }); m += SHIKI; i += r[0].length; kugiri = m.length; continue; }
     const fushi = (x) => { s.push({ ...x, s: m.length }); m += SHIKI; i += r[0].length; kugiri = m.length; };
     if ((r = /^［＃註「(.*?)」］/.exec(rest)) && r[1].trim()) { fushi({ t: "chuu", y: modosu(r[1]) }); continue; }
+    if ((r = /^［＃割り注］(.*?)［＃割り注終わり］/.exec(rest)) && r[1].replace(/［＃改行］/g, "").trim()) { fushi({ t: "chuu", y: r[1].replace(/［＃改行］/g, ""), w: true }); continue; }
     if ((r = /^［＃索引「(.*?)」「(.*?)」］/.exec(rest)) && r[1].trim() && r[2].trim()) { fushi({ t: "sakuin", g: modosu(r[1]), y: modosu(r[2]) }); continue; }
     if ((r = /^［＃挿絵「(\d+)」「(\d+)」「(\d+)」「(data:[^」]*)」］/.exec(rest))) { const x = { e: r[4], w: +r[1], h: +r[2], g: +r[3] }; if (sashieji(x).s.length) { fushi({ t: "sashie", ...x }); continue; } }
     if ((r = HYOU_RE.exec(rest)) && K_OK(hyouYomu(r[2]))) { fushi({ t: "hyou", x: hyouYomu(r[2]), a: !!r[1] }); continue; }

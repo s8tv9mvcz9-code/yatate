@@ -6,7 +6,7 @@
 // 書記が振つた字（「定理一」など）は YMei の印で包み、讀み戻す時に本文と分ける（yomiodt.js）。
 import { FUSHI, KAZARI, SHIKI, betsugyou, daiDan, danWari, hyouDan, jichou, kazariAt, sashieDan } from "./katachi.js";
 import { RUI, banme, sakuinRetsu } from "./teiri.js";
-import { chuuBun } from "./aozora.js";
+import { chuuBun, wariBun } from "./aozora.js";
 import { shikiOdf } from "./mathtex.js";
 import { YOSHI, zip } from "./word.js";
 
@@ -95,6 +95,7 @@ export function odt(g, o = {}) {
           if (x && x.t === "shiki") r += obj(x.x, false);
           else if (x && x.t === "sanshou") { const q = dan.get(x.k); if (q && q.h && !q.r) midashiSan.add(x.k); r += sanshou(x.k); }
           else if (x && x.t === "sakuin") r += `<text:alphabetical-index-mark text:string-value="${nige(x.g)}"${x.y ? ` text:string-value-phonetic="${nige(x.y)}"` : ""}/>`;
+          else if (x && x.w === true) r += span("YWari", ji(wariBun(x.y)));
           else if (x && x.t === "chuu" && !uchi) { const k = ++chuuN; r += `<text:note text:id="ftn${k}" text:note-class="footnote"><text:note-citation>${/註(.+)）/.exec(b.chuu[k - 1].ban)[1]}</text:note-citation><text:note-body><text:p text:style-name="Footnote">${bun(chuuBun(x.y), true)}</text:p></text:note-body></text:note>`; }
           i += n; continue;
         }
@@ -189,7 +190,7 @@ export function odt(g, o = {}) {
     + F("Table_20_Contents", "Standard", "", "", ' style:display-name="Table Contents"') + F("Contents_20_Heading", "Standard", "", FUTO + " " + fz(1.2), ' style:display-name="Contents Heading"') + F("YBetsu", "Standard", `style:line-height-at-least="${gyouO.toFixed(2)}pt" fo:margin-left="${(2 * jiO).toFixed(1)}pt"`, "")
     + [1, 2, 3].map((n) => F("Heading_20_" + n, "Standard", 'fo:keep-with-next="always"' + (g.han.gyoudori === "aru" && n < 3 ? ` fo:margin-top="${(gyouO / n).toFixed(2)}pt" fo:margin-bottom="${(gyouO / n).toFixed(2)}pt"` : ""), FUTO + " " + fz([1.2, 1.1, 1][n - 1]), ` style:display-name="Heading ${n}" style:default-outline-level="${n}"`) + F("Y_nuki" + n, "Heading_20_" + n, "", "", ` style:display-name="段拔きの見出し${KETA[n - 1]}" style:default-outline-level="${n}"`) + F("Contents_20_" + n, "Standard", `fo:margin-left="${((n - 1) * jiO).toFixed(1)}pt"`, "", ` style:display-name="Contents ${n}"`)).join("")
     + Object.entries(RUI).map(([k, v]) => F("Y_" + k, "Standard", "", "", ` style:display-name="${v.na}"`)).join("") + F("Y_tsuzuki", "Standard", "", "", ' style:display-name="定理の續き"')
-    + T("YMei", FUTO) + T("YBoten", 'style:text-emphasize="accent above"') + T("YTcy", 'style:text-rotation-angle="90" style:text-rotation-scale="line-height"') + T("YOkuri", 'style:text-position="super 50%"') + T("YKaeri", 'style:text-position="sub 50%"') + T("YTex", 'fo:background-color="transparent"') + T("YYomi", 'fo:background-color="transparent"') + T("YTate", 'fo:font-size="50%" style:font-size-asian="50%"')
+    + T("YMei", FUTO) + T("YBoten", 'style:text-emphasize="accent above"') + T("YWari", 'style:text-combine="lines"') + T("YTcy", 'style:text-rotation-angle="90" style:text-rotation-scale="line-height"') + T("YOkuri", 'style:text-position="super 50%"') + T("YKaeri", 'style:text-position="sub 50%"') + T("YTex", 'fo:background-color="transparent"') + T("YYomi", 'fo:background-color="transparent"') + T("YTate", 'fo:font-size="50%" style:font-size-asian="50%"')
     + [...new Set(hidariN)].map((n) => T("YHidari-" + n, 'style:text-position="sub 50%"')).join("")
     + [...kazariSan].map((na) => T(na, kazariKata(na))).join("")
     + [...midashiSan].map((k) => T("YSan-" + k, 'fo:background-color="transparent"')).join("")

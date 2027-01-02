@@ -5,7 +5,7 @@
 // 番號と參照は出した時の値を字で書く（Word の側で段を動かしても付いて替はらない）。目次と索引は Word が組む欄にする。
 import { FUSHI, SHIKI, betsugyou, daiDan, danWari, hyouDan, jichou, kazariAt, sashieDan } from "./katachi.js";
 import { banme } from "./teiri.js";
-import { chuuBun } from "./aozora.js";
+import { chuuBun, wariBun } from "./aozora.js";
 import { ommlDasu } from "./omml.js";
 
 // ── zip ──
@@ -78,6 +78,7 @@ function bun(d, q) {
       const k = q.kumi.shiki.push(x.x);
       return `<w:bookmarkStart w:id="${k}" w:name="_yatate${k}"/>${betsu && !d.i && !d.r ? `<m:oMathPara>${o}</m:oMathPara>` : o}<w:bookmarkEnd w:id="${k}"/>`;
     }
+    if (x.w === true) return ren(wariBun(x.y), `<w:eastAsianLayout w:id="${++q.kumi.n}" w:combine="1"/>`);
     if (x.t === "chuu") return q.chuu ? q.chuu(x.y) : "";
     if (x.t === "sakuin") { q.kumi.sakuin = true; return ran(`XE "${ranji(x.g)}"${x.y ? ` \\y "${ranji(x.y)}"` : ""}`); }
     return "";

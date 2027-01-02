@@ -21,6 +21,7 @@ export const YOSHI = {
   b6: { na: "Ｂ六", w: 128, h: 182, ten: 15, chi: 15, soba: 14, ori: "Ｂ五橫" },
 };
 import { danSuu } from "./katachi.js";
+import { wariKumu } from "./warichu.js";
 import { banme, sakuinRetsu, teiriMei } from "./teiri.js";
 
 const MM = 96 / 25.4;
@@ -294,7 +295,7 @@ function hashiraRetsu(g, mais, hajime) {
     if (!p) return g.dai ? dai() : null;
     const x = el("hashira", p.dataset.mei ? p.dataset.mei + "　" : "");
     x.append(...[...p.childNodes].map((n) => n.cloneNode(true)));
-    for (const y of x.querySelectorAll(".chuu, .sakuin")) y.remove();
+    for (const y of x.querySelectorAll(".chuu, .wari, .sakuin")) y.remove();
     return x;
   });
 }
@@ -381,7 +382,7 @@ function mokuji(su, mais, g, s, kansuu) {
       if (!fukai) na.textContent = p.dataset.mei;
       else if (p.dataset.mei) { const b = document.createElement("b"); b.textContent = p.dataset.mei; na.append(b); }
       if (fukai) na.append(...[...p.childNodes].map((n) => n.cloneNode(true)));
-      for (const x of na.querySelectorAll(".chuu, .sakuin")) x.remove();
+      for (const x of na.querySelectorAll(".chuu, .wari, .sakuin")) x.remove();
       e.append(na, sen, ban); nagare.append(e); kou.push({ i, ban, dai });
     }
   });
@@ -474,6 +475,7 @@ export function kumu(su, moto, g, kansuu, chuuKaku) {
   su.replaceChildren(nagare);
   const ps = [...nagare.children];
   ps.forEach((p, i) => p.classList.toggle("uku", !!dans[i].f));
+  for (const p of ps) if (p.querySelector(".wari")) wariKumu(p, s.jikan);
   const hakaru = (p, i) => ({ n: Math.max(1, Math.round(p.getBoundingClientRect().width / s.okuri)), h: !!dans[i].h, k: !!dans[i].k, w: p.classList.contains("zushiki") || p.classList.contains("hyoudan") || (!!dans[i].h && g.han.gyoudori === "aru"), D: dans[i].D, f: !!dans[i].f });
   for (let i = 0; i < ps.length; i++) if (ps[i].classList.contains("hyoudan") && !ps[i].classList.contains("tsuzuki")) {
     // 表の始まる所の、段の殘りの行

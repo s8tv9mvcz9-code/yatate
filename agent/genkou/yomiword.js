@@ -176,6 +176,7 @@ export async function yomiWord(b) {
       }
       if (hako.length && a > m.length) return;
       const KA = { boten: [em, { dot: "maru", underDot: "maru", circle: "shiromaru" }], bousen: [ul, { double: "nijuu", dotted: "sa", dottedHeavy: "sa", dash: "ha", dashLong: "ha", dashedHeavy: "ha", wave: "nami", wavyHeavy: "nami", wavyDouble: "nami" }] };
+      if (tate && ["1", "true", "on"].includes(tate.a["w:combine"]) && m.slice(a).trim() && !uchi && !/\ufffc/.test(m.slice(a))) { const y = m.slice(a).trim(); m = m.slice(0, a); for (let i = s.length; i--;) if (s[i].s >= a) s.splice(i, 1); fushi({ t: "chuu", y, w: true }); return; }
       for (const [t, [v, na]] of Object.entries(KA)) if (v && m.length > a) s.push({ t, s: a, e: m.length, ...(na[v] ? { k: na[v] } : {}) });
       if (tate && ["1", "true", "on"].includes(tate.a["w:vert"]) && m.length > a) s.push({ t: "tcy", s: a, e: m.length });
     };

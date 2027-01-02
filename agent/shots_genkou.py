@@ -1515,6 +1515,29 @@ def tamesu(page, base, kind, tag, out, bad):
     must(h["wa"][-1][1] == "第二章　環" and not any("節" in x[1] for x in h["wa"]), f"版心の柱 {h['wa']}")
     page.evaluate("() => window.genkou.nokosu()")
 
+    # 割註 — 行の殘りで割り、右の行・左の行の順に讀める。紙でも刷る頁でも、字が段から餘らず、地の文と重ならない
+    w = page.evaluate("""async () => { const G = window.genkou, $ = (i) => document.getElementById(i), moto = [G.g.dan, { ...G.g.han }], neru = (ms) => new Promise((r) => setTimeout(r, ms));
+      const bun = '魯の人、孔子と其の弟子との問答を記した書。全て二十篇から成る。四書の一つで、漢の世から讀み繼がれて來た。';
+      G.kaeru([G.yomuDan('學而時習之、不亦說乎'), G.yomuDan('論語は朱子の註を以て世に行はれ、本邦でも久しく讀まれて來た。')], { p: 0, o: 0 });
+      document.querySelector('[data-hiku="chuu"]').click(); G.kami.erabu({ p: 1, o: 2 }); await neru(60);
+      $('h-chuu').textContent = bun; $('wari-ireru').click(); await neru(60);
+      document.querySelector('#hikidashi section:not([hidden]) .tojiru').click();
+      const miru = (p) => { const r = p.getBoundingClientRect(), es = [...p.querySelectorAll('.futa')], b = es.map((e) => e.getBoundingClientRect()), t = document.createTreeWalker(p, 4, (n) => (n.parentElement.closest('.wari') ? 2 : 1)), ji = [];
+        for (let n; (n = t.nextNode());) for (let i = 0; i < n.length; i++) { const q = document.createRange(); q.setStart(n, i); q.setEnd(n, i + 1); ji.push(q.getBoundingClientRect()); }
+        return { kazu: es.length, bun: es.map((e) => [...e.children].map((x) => x.textContent).join('')).join(''), deru: b.filter((x) => x.bottom > r.bottom + 1 || x.top < r.top - 1 || x.left < r.left - 1 || x.right > r.right + 1).length,
+          kasanaru: b.filter((x) => ji.some((q) => q.left + 2 < x.right && x.left + 2 < q.right && q.top + 2 < x.bottom && x.top + 2 < q.bottom)).length, gyaku: es.filter((e) => e.children[0].getBoundingClientRect().left <= e.children[1].getBoundingClientRect().left).length }; };
+      const kami = miru($('kami').children[1]); G.kami.erabu({ p: 0, o: 0 });
+      const suru = (t) => { G.g.han.taisai = t; G.shitami(true); const p = [...document.querySelectorAll('#suri p.d')].find((x) => x.querySelector('.wari')); return { ...miru(p), jikan: getComputedStyle($('suri')).getPropertyValue('--jikan') }; };
+      const hira = suru('hira'), wa = suru('wasou'), e = G.g.dan[1].s; G.shitami(false); Object.assign(G.g.han, moto[1]);
+      return { kami, hira, wa, e, bun }; }""")
+    must(w["e"] == [{"t": "chuu", "s": 2, "y": w["bun"], "w": True}] and all(w[k]["bun"] == w["bun"] and w[k]["kazu"] >= 2 and not w[k]["deru"] and not w[k]["kasanaru"] and not w[k]["gyaku"] for k in ("kami", "hira", "wa")), f"割註 {w}")
+    page.wait_for_timeout(200)
+    toru(page, out / f"{tag}-g32-wari.png")
+    page.evaluate("() => { window.genkou.g.han.taisai = 'wasou'; window.genkou.shitami(true); }")
+    page.wait_for_timeout(200)
+    toru(page, out / f"{tag}-g33-wari.png")
+    page.evaluate("() => { window.genkou.shitami(false); window.genkou.nokosu(); }")
+
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])

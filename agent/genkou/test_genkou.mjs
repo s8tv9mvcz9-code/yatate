@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import * as K from "./katachi.js";
 import * as T from "./teiri.js";
 import * as A from "./aozora.js";
+import { waru } from "./warichu.js";
 import { danKata, kumiwari, sunpou, YOSHI } from "./kumi.js";
 import { kakikaheru } from "./fudegami.js";
 import { kiru, chigai, miru, kagi } from "./suikou.js";
@@ -226,6 +227,23 @@ assert.equal(K.kiyomeru(null).dan.length, 1);
   assert.deepEqual(b.chuu.map((x) => [x.p, x.ban, x.ato]), [[0, "（註一）", 0], [2, "（註一）", 4], [4, "（註二）", 4]]);
   const r = T.sakuinRetsu([["核", "かく", 1], ["ガロア", "ガロア", 2], ["核", "かく", 3], ["像", "ざう", 1], ["核", "かく", 3], ["居る", "ゐる", 4], ["圈", "けん", 5]].map(([g, y, basho]) => ({ g, y, basho })));
   assert.deepEqual(r.map((x) => [x.gyou, x.go.map((v) => v.g + v.basho)]), [["か", ["核1,3", "ガロア2", "圈5"]], ["さ", ["像1"]], ["わ", ["居る4"]]]);
+}
+
+// 割註 — 書式の往復、番號を振らない事、行の殘りに合はせた割り方
+{
+  const mo = "論語［＃割り注］四書の一つ［＃割り注終わり］を讀む［＃註「孔子［＃割り注］名は丘［＃割り注終わり］」］", d = A.yomuDan(mo);
+  assert.deepEqual(d.s, [{ t: "chuu", s: 2, y: "四書の一つ", w: true }, { t: "chuu", s: 6, y: "孔子［＃割り注］名は丘［＃割り注終わり］" }]);
+  assert.equal(A.kakuDan(d), mo); assert.deepEqual(T.banme([d], K.HANMEN).chuu.map((x) => x.ban), ["（註一）"]);
+  assert.equal(A.chuuBun(d.s[1].y).m, "孔子（名は丘）"); assert.equal(A.wariBun("式《しき》［＃数式「a」］の"), "式aの");
+  assert.deepEqual(K.chuuji("甲", true).s, [{ t: "chuu", s: 0, y: "甲", w: true }]);
+  assert.deepEqual(waru("寺の鐘。", 20, 40), [["寺の", "鐘。", 2]]);
+  assert.deepEqual(waru("四書の一つ、孔子と其の弟子との問答を記す。二十篇。", 8, 20), [["四書の一つ、孔子", "と其の弟子との問", 8], ["答を記す。", "二十篇。", 5]]);
+
+  for (const s of [0, 3, 5, 8, 13]) for (const z of [6, 11, 40]) {      // 字を落とさず、行に餘らず、約物が行の頭に來ない
+    const t = "「孔子」と、其の弟子との問答を記す。全て二十篇、Analects と言ふ（四書の一つ）。", r = waru(t, s, z);
+    assert.equal(r.flatMap((x) => x.slice(0, 2)).join(""), t); assert.ok(r.every((x, i) => x[2] <= (i || s < 2 ? z : Math.max(s, 2))));
+    if (z > 6) assert.ok(!r.slice(1).some((x) => /^[、。」）]/.test(x[0])), t + s + z);
+  }
 }
 
 // 表 — 書式の往復・題と番號・欄

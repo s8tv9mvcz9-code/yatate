@@ -68,6 +68,7 @@ export function banme(dans, han) {
     }
     if (d.h === 1 && !d.r) { shimeru(p - 1); cn = 0; }
     for (const y of d.s) {
+      if (y.t === "chuu" && y.w) continue;
       if (y.t === "chuu") chuu.push({ p, s: y.s, ban: `（註${suuji(String(++cn))}）`, y: y.y, ato: 0 });
       else if (y.t === "sakuin") sakuin.push({ p, s: y.s, g: y.g, y: y.y });
     }
