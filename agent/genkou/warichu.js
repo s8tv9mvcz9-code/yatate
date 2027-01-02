@@ -37,7 +37,7 @@ export function wariKumu(p, kankaku = 0) {
     const kata = (m, h, w) => {
       const t = document.createElement("span"), f = document.createElement("span");
       t.className = "wh"; t.textContent = "註"; t.style.setProperty("--aki", String((w / 2 - 1).toFixed(2)));
-      f.className = "futa"; for (const x of [m, h]) { const g = document.createElement("span"); g.textContent = x; f.append(g); }
+      f.className = "futa"; f.dataset.w = w; for (const x of [m, h]) { const g = document.createElement("span"); g.textContent = x; f.append(g); }
       t.append(f);
       return t;
     };
@@ -47,4 +47,7 @@ export function wariKumu(p, kankaku = 0) {
     const nokori = ue + take - at.getBoundingClientRect().top, kazu = (x) => Math.floor(((x + kankaku) / ji) * 2 + 0.1);
     e.replaceChildren(...waru(e.dataset.bun, kazu(nokori), Math.max(2, kazu(take))).map((x) => kata(...x)));
   }
+  // 送りを點の整數に丸めるブラウザでは、置いた字が數へた幅より延びるので、幅に合はせて縮める
+  const ji = parseFloat(getComputedStyle(p).fontSize), fs = [...p.querySelectorAll(".wari .futa")].map((f) => [f, f.offsetHeight, f.dataset.w * ji]);
+  for (const [f, aru, hazu] of fs) if (aru > hazu + 1) f.style.transform = `scale(.5, ${(hazu / aru / 2).toFixed(4)})`;
 }
