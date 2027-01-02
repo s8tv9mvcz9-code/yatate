@@ -56,7 +56,7 @@ KOTOBA.delete("等"); FUDAGO.delete("等");
 const KAKKO = { ...KAKKO0, "\\langle": "〈", "\\rangle": "〉", "\\lbrack": "［", "\\rbrack": "］" };
 /** 床と天井。上下の線の左の端・右の端を折る */
 const YUKATEN = { "\\lfloor\\rfloor": "床", "\\lceil\\rceil": "天" };
-const KIGOU = { "\\nabla": "∇", "\\aleph": "ℵ", "\\hbar": "ℏ", "\\square": "□", "\\Box": "□", "\\blacksquare": "■", "\\top": "⊤", "\\bot": "⊥", "\\angle": "∠", "\\triangle": "△", "\\star": "☆", "\\bullet": "●", "\\dagger": "†", "\\#": "＃", "\\%": "％",
+const KIGOU = { "\\nabla": "∇", "\\aleph": "ℵ", "\\hbar": "ℏ", "\\square": "□", "\\Box": "□", "\\blacksquare": "■", "\\top": "⊤", "\\bot": "⊥", "\\angle": "∠", "\\triangle": "△", "\\star": "☆", "\\bullet": "●", "\\dagger": "†", "\\#": "＃", "\\%": "％", "\\complement": "補",
   "\\dotsc": "…", "\\dotsb": "…", "\\dotsm": "…", "\\dotsi": "…", "\\dotso": "…" };
 /** 右肩に小さく置く印 */
 const KATASOE = { "\\prime": "′", "\\dprime": "′′", "\\trprime": "′′′", "\\qprime": "′′′′", "*": "＊", "\\ast": "＊", "\\times": "×", "\\dagger": "†", "\\vee": "∨", "\\wedge": "∧", "\\perp": "⊥", "\\bot": "⊥", "\\circ": "○", "\\bullet": "●", "+": "＋", "-": "－", "\\sharp": "♯", "\\flat": "♭", "\\natural": "♮", "!": "！" };
@@ -69,6 +69,26 @@ const KASANA = new Set(Object.values(KASA));
 const YAMA = { "\\sum": "山", "\\prod": "鳥居", "\\coprod": "逆鳥居", "\\int": "丸山", "\\oint": "輪丸山", "\\bigcup": "桶", "\\bigsqcup": "二重桶", "\\bigcap": "門", "\\bigoplus": "山十", "\\bigotimes": "山違", "\\bigwedge": "入山", "\\bigvee": "逆山" };
 const YAMANA = new Set(Object.values(YAMA)), MARUYAMA = new Set(["丸山", "輪丸山"]);
 const SEKIBUN = { "\\int": 1, "\\oint": 1, "\\iint": 2, "\\iiint": 3 };
+/** 書き方だけの違ひを均す: 大きさを決めた縱線（\bigl|）・\mathop に入れた名・\pmb・色・見えない物・文の中の式（\text{$x$ は…}） */
+function narasu(x) {
+  if (Array.isArray(x)) return x.flatMap((y) => { const z = narasu(y); return z === null ? [] : Array.isArray(z) ? z : [z]; });
+  if (!x || typeof x !== "object") return x;
+  if (x.type === "phantom" || x.type === "hphantom" || x.type === "vphantom") return null;
+  if (x.type === "color") return narasu(x.body);
+  if (x.type === "ordgroup" && x.body.length && x.body.every((y) => y.type === "kern")) return null;
+  if (x.type === "delimsizing" && HASAMI[x.delim] && x.mclass !== "mord") { const n = HASAMI[x.delim] === 1 ? "vert" : "Vert"; return { type: "atom", family: x.mclass === "mopen" ? "open" : x.mclass === "mclose" ? "close" : "rel", text: x.mclass === "mopen" ? "\\l" + n : x.mclass === "mclose" ? "\\r" + n : "\\" + n }; }
+  if (x.type === "text" && x.body.some((y) => y.type === "ordgroup")) {
+    const out = [];
+    for (const y of x.body) { const mae = out[out.length - 1]; if (y.type === "ordgroup") out.push(...y.body); else if (/^[（）()]$/.test(y.text || "")) out.push(/[（(]/.test(y.text) ? { type: "atom", family: "open", text: "(" } : { type: "atom", family: "close", text: ")" }); else if (mae && mae.type === "text") mae.body.push(y); else out.push({ ...x, body: [y] }); }
+    return narasu(out.filter((y) => y.type !== "text" || y.body.some((z) => z.type !== "spacing" && (z.text || "").trim())));
+  }
+  if (x.type === "array") return { ...x, body: x.body.map((r) => r.map((c) => narasu(c) || { type: "ordgroup", body: [] })) };
+  const z = { ...x };
+  for (const k of ["body", "base", "sub", "sup", "numer", "denom", "index", "below"]) if (z[k] && typeof z[k] === "object") { const v = narasu(z[k]); z[k] = v === null || (Array.isArray(v) && !Array.isArray(z[k])) ? { type: "ordgroup", body: v || [] } : v; }
+  if (z.type === "pmb") return { type: "font", font: "boldsymbol", body: { type: "ordgroup", body: z.body } };
+  if (z.type === "op" && !z.name && Array.isArray(z.body) && z.body.length === 1 && z.body[0].type === "font" && z.body[0].font === "mathrm") { const b = nakami(z.body[0].body); if (b.length > 1 && b.every((y) => /^[A-Za-z]$/.test(y.text || ""))) return { type: "operatorname", body: b, alwaysHandleSupSub: true }; }
+  return z;
+}
 /** 名の字數。「書:」は書體の附いた一字、「太:」は太い字 */
 const jisuu = (c) => (c.startsWith("書:") ? 1 : [...c.replace(/^太:/, "")].length);
 const hitoji = (x) => (x.type === "mathord" || x.type === "textord" || x.type === "atom" ? KIGOU[x.text] : "") || hitoji0(x);
@@ -139,7 +159,7 @@ function yomitoru(moto, tsukatta) {
     oboeru(c, t);
     return ["字", c];
   }
-  const retsu = (x) => { const xs = narabi(nakami(x)); return xs.length ? kimeru(xs) : dame("空の所"); };
+  const retsu = (x, tokoro) => { const xs = narabi(nakami(x), tokoro); return xs.length ? kimeru(xs) : dame("空の所"); };
   const toji = (q) => (q.length === 1 && tandoku(q[0]) ? q[0] : ["鎹", q]);
   /** 印の語か形 */
   const shirushiGo = (k, t, ue, shita) => {
@@ -182,7 +202,7 @@ function yomitoru(moto, tsukatta) {
       else if (xs.length === 1 && (xs[0].text === "\\top" || (xs[0].type === "font" && ["mathsf", "mathrm"].includes(xs[0].font) && /^[Tt]$/.test((kiyo(nakami(xs[0].body))[0] || {}).text || "")))) hoka = (y) => ["轉", y];
       else { const e = retsu(sup); hoka = (y) => ["冪", y, e]; }
     }
-    if (sub) gs.push(["左", shirushiKata(sub) || retsu(sub)]);
+    if (sub) gs.push(["左", shirushiKata(sub) || retsu(sub, "番")]);
     if (gs.length) { if (b[0] === "鎹") dame("纏まりに付く番號"); b = soeru(b, gs, gs.length > 1); }
     return hoka ? hoka(b) : b;
   }
@@ -214,6 +234,8 @@ function yomitoru(moto, tsukatta) {
       const b = kiyo(nakami(x.body));
       const t = b.length === 1 ? b[0].text || "" : "", shu = { mathbb: "bb", mathcal: "cal", mathscr: "scr", mathfrak: "frak", mathsf: "sf" }[x.font];
       if (shu && SHOTAI[shu][t]) return naKa(`書:${shu}:${t}`, shu + t);
+      // 獨逸字などの二字以上の名（\\mathfrak{gl}）は、一升に竝べて一つの名にする
+      { const c = b.map((y) => y.text || "?"); if (shu && c.length > 1 && c.length < 5 && c.every((y) => SHOTAI[shu][y])) return naKa(`書:${shu}:${c.join("")}`, shu + c.join("")); }
       if (shu === "bb" && t === "1") return naKa("太:一", "bb1");
       if (x.font === "mathbf" || x.font === "boldsymbol") {
         if (b.length > 1 && b.every((y) => /^[A-Za-z]$/.test(y.text || ""))) return naKa("太:" + b.map((y) => zenkaku(y.text)).join(""), "bf" + b.map((y) => y.text).join(""));
@@ -334,7 +356,7 @@ function yomitoru(moto, tsukatta) {
   /** ずらりと竝べた範圍（\substack）を、讀點で繫ぐ */
   const hodoku = (x) => { const xs = kiyomeru(nakami(x)); return xs.length === 1 && xs[0].type === "array" && xs[0].body.every((r) => r.length === 1) ? xs[0].body.flatMap((r, i) => [...(i ? [{ type: "atom", text: "," }] : []), ...kiyomeru(nakami(r[0]))]) : xs; };
 
-  /** tokoro は竝びの在る所。「｛」括弧の中、「［」角括弧の中、「名」名の直ぐ後の括弧の中、「極」極限の下 */
+  /** tokoro は竝びの在る所。「｛」括弧の中、「［」角括弧の中、「名」名の直ぐ後の括弧の中、「極」極限の下、「番」左の番號（頭に大小が來てよい。正の數の全體 ℝ_{>0}） */
   function narabi(xs, tokoro = "") {
     const tsugi = tsuzuki; tsuzuki = false;   // 揃へた式の續きの行だけ、頭に等しが來てよい
     xs = hasamu(kumikae(kiyomeru(xs).filter((x) => x.type !== "rule" && x.type !== "mathchoice")), tokoro === "｛" || tokoro === "名" ? tokoro : "");
@@ -420,7 +442,7 @@ function yomitoru(moto, tsukatta) {
         // 括弧の中の縱線は、始めの一つが「但」
         if (t === "\\mid" && tada && out.length && !mi.sub && !mi.sup) { tada = false; if (soto(i) && !(mishi(xs[i]) || {}).k) dame("仕切りの後が無い"); out.push(["漢", "但"]); atama = out.length; continue; }
         const tsugiMi = mishi(xs[i]);
-        if ((out.length === atama && !(tsugi && !out.length && !k.yori)) || (soto(i) && !Object.hasOwn(KAGEN, (xs[i] || {}).text) && !(tsugiMi && tsugiMi.shu === "前"))) dame("關係の相手が無い");
+        if ((out.length === atama && !((tsugi || tokoro === "番") && !out.length && !k.yori)) || (soto(i) && !Object.hasOwn(KAGEN, (xs[i] || {}).text) && !(tsugiMi && tsugiMi.shu === "前"))) dame("關係の相手が無い");
         let [ue, shita] = [mi.sup, mi.sub].map(fudaKa);
         if (k.fuda) ue = ue ? [...ue, ["、"], ["漢", k.fuda]] : [["漢", k.fuda]];
         if (k.v === "等" && ue && !shita && JSON.stringify(ue) === JSON.stringify([["字", "ｄｅｆ"]])) { out.push(shirushiGo(KANKEI["\\coloneqq"], "\\coloneqq")); atama = out.length; continue; }
@@ -591,10 +613,18 @@ const oku = (o, b, x, y, s = 1) => { o.d.push({ b, x, y, s }); o.h = Math.max(o.
 const sen = (o, k, a, p, w = W, nuru = false) => { o.d.push({ k, a, p, w, nuru }); return o; };
 const utsushi = (b) => B(b.h, b.l, b.r, b.d.slice());
 const ji = (c) => B(1, 0.5, 0.5, [{ t: c }]);
+/** 書體の附いた字の [幅の半分, 形]。二字以上なら一升に竝べる */
+function katasumi(shu, x) {
+  const gs = [...x].map((c) => SHOTAI[shu][c]), AKI = 40;
+  if (gs.length === 1) return gs[0];
+  const haba = gs.reduce((n, [h]) => n + h * 2 + AKI, -AKI), k = Math.min(1, 940 / haba);
+  let o = -haba / 2;
+  return [Math.round((haba * k) / 2), gs.map(([h, p]) => { const dx = o + h; o += h * 2 + AKI; return p.replace(/([MLQHV])([^MLQHVZ]*)/g, (_, m, n) => { let i = 0; return m + n.replace(/-?\d+/g, (v) => { const y = m === "V" || (m !== "H" && i++ % 2); return Math.round(y ? 500 + (+v - 500) * k : (+v + dx) * k); }); }); }).join("")];
+}
 /** 名。書體の附いた字は形で、太い字は太く */
 function naji(c) {
   if (c === TENTEN["\\ddots"]) return sen(B(1, 0.5, 0.5), c, [-0.3, 0, 0.3, 1], TENTENTEN, 0, true);
-  if (c.startsWith("書:")) { const [, shu, x] = c.split(":"), [h, p] = SHOTAI[shu][x], w = Math.max(0.3, h / 1000); return sen(B(1, 0.5, 0.5), c, [-w, 0, w, 1], p.replace(/-?\d+/g, (n) => f(+n / 1000)), 0, true); }
+  if (c.startsWith("書:")) { const [, shu, x] = c.split(":"), [h, p] = katasumi(shu, x), w = Math.max(0.3, h / 1000); return sen(B(1, 0.5, 0.5), c, [-w, 0, w, 1], p.replace(/-?\d+/g, (n) => f(+n / 1000)), 0, true); }
   const futo = c.startsWith("太:"), b = tate([...c.replace(/^太:/, "")].map((x) => (futo ? B(1, 0.5, 0.5, [{ t: x, futo }]) : ji(x))), 0);
   if (!futo && jisuu(c) > 1 && /[\u3400-\u9fffぁ-ん]/.test(c)) b.aki = /[ぁ-ん]/.test(c) ? 0.3 : 0.14;
   return b;
@@ -955,8 +985,8 @@ export function kumuWa(tex) {
   let r;
   try {
     if (/(^|[^\\])(\\\\)*%/.test(tex)) dame("% の註");
-    const tsukatta = new Map(), kumite = (xs) => tate(kumiwa(xs, tsukatta).tan), zu = tikzcd(tex, kumite);
-    const z = zu ? [] : kiyomeru(temml.__parse(tex, { throwOnError: true, displayMode: true, trust: false, maxExpand: 1000 }));
+    const tsukatta = new Map(), kumite = (xs) => tate(kumiwa(narasu(xs), tsukatta).tan), zu = tikzcd(tex, kumite);
+    const z = zu ? [] : kiyomeru(narasu(temml.__parse(tex, { throwOnError: true, displayMode: true, trust: false, maxExpand: 1000 })));
     r = zu ? { zu } : !z.length ? { mama: "式が空" } : z.length === 1 && z[0].type === "array" && (z[0].envClasses || []).includes("cd") ? { zu: zushiki(z[0], kumite) } : soroeKa(z, tex) ? { zu: soroe(z[0]) } : { wa: kumiwa(z) };
   } catch (e) {
     r = { mama: e instanceof Kumenai ? "未だ組めない: " + e.message : "TeX として讀めない: " + String(e.message).replace(/\s*at (position|end).*$/s, "").trim() };

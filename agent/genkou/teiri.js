@@ -9,10 +9,12 @@ import { betsugyou, daiDan, hyouDan } from "./katachi.js";
 /** 種類。kazu が在れば番號を振る（定理・補題・定義…は通し番號）。文獻は別に數へ、本文からは ［三］ の樣に引く */
 export const RUI = {
   teiri: { na: "定理", kazu: true }, hodai: { na: "補題", kazu: true }, meidai: { na: "命題", kazu: true }, kei: { na: "系", kazu: true },
-  teigi: { na: "定義", kazu: true }, rei: { na: "例", kazu: true }, shoumei: { na: "證明" }, bunken: { na: "文獻" },
+  teigi: { na: "定義", kazu: true }, rei: { na: "例", kazu: true }, 
+  kouri: { na: "公理", kazu: true }, yosou: { na: "豫想", kazu: true }, toi: { na: "問", kazu: true }, chuui: { na: "注意", kazu: true },
+  shoumei: { na: "證明" }, kai: { na: "解" }, bunken: { na: "文獻" },
 };
 /** 番號の付く定理の類の見出しか（「定理三（名）」。證明と文獻は違ふ） */
-export const teiriMei = (mei) => Object.values(RUI).some((r) => r.kazu && mei.startsWith(r.na) && "〇一二三四五六七八九十百千".includes(mei[r.na.length] || "無"));
+export const teiriMei = (mei) => Object.values(RUI).some((r) => r.kazu && mei.startsWith(r.na) && "附〇一二三四五六七八九十百千".includes(mei[r.na.length] || "無"));
 export const ID = /^[a-z0-9]{1,12}$/;
 export const atarashiiId = (aru = new Set()) => { let i; do i = "t" + Math.random().toString(36).slice(2, 7); while (aru.has(i) || !ID.test(i)); return i; };
 
@@ -22,13 +24,16 @@ export const SHOU = ["", "章", "節", "項"];
 /**
  * 段の竝びから { dan: [{ mei: 見出し, naka: 定理の中か, owari: 證明の終りか, ban: 式の番號 }], na: Map(id → 補題三), retsu: 參照出來る物,
  * chuu: 註 [{ p, s, ban, y, ato: 文を置く所（此の段の後） }], sakuin: 索引の印 [{ p, s, g, y }] }。註の番號は大見出しごとに一から振り直す。
+ * 定理の類・式・圖表の番號は、初めから通すか、大見出しごとに一から數へて章の數を冠する（定理二・三。han.renban）。
  * 見出しの番號は、版面（han.midashi）で振ると決めた時だけ。參照には上の見出しから續けて書く（第一章第二節）。振らなければ見出しの文で指す。
  * retsu の見出しは、まだ id が無ければ i が空（參照を入れる時に付ける）。
  */
 export function banme(dans, han) {
   const na0 = new Map(), retsu = [], out = [], chuu = [], sakuin = [];
-  const furu = !!han && han.midashi === "ban", shou = [0, 0, 0, 0];
+  const furu = !!han && han.midashi === "ban", goto = !!han && han.renban === "shou", shou = [0, 0, 0, 0];
   let n = 0, sn = 0, cn = 0, hn = 0, en = 0, bn = 0, hajime = 0, ima = "";
+  let sh = 0, fu = false;                  // 大見出しの數と、附錄に入つたか
+  const kansuu = (k) => (goto && sh ? (fu ? "附" : "") + suuji(String(sh)) + "・" : "") + suuji(String(k)), mei = (h) => (h === 1 && fu ? "附錄" + suuji(String(shou[1])) : `第${suuji(String(shou[h]))}${SHOU[h]}`);
   const shimeru = (p) => { for (; hajime < chuu.length; hajime++) chuu[hajime].ato = p; };
   dans.forEach((d, p) => {
     const x = { mei: "", naka: false, owari: false, ban: "" };
@@ -40,22 +45,24 @@ export function banme(dans, han) {
       sasu(x.mei, x.mei + (t.length > 14 ? t.slice(0, 14) + "…" : t));
     } else if (d.r) {
       ima = d.r;
-      const ban = RUI[d.r].na + (RUI[d.r].kazu ? suuji(String(++n)) : "");
+      const ban = RUI[d.r].na + (RUI[d.r].kazu ? kansuu(++n) : "");
       x.mei = ban + (d.y ? `（${d.y}）` : "");
       if (RUI[d.r].kazu) sasu(ban, x.mei);
     } else if (!d.z) ima = "";
     if (!d.r && d.h && d.m) {
       const dai = d.m.replace(/\ufffc/g, "");
+      if (d.fu && !fu) { fu = true; sh = shou[1] = 0; }
+      if (goto && d.h === 1) { sh++; n = sn = hn = en = 0; }
       if (furu) {
         shou[d.h]++; shou.fill(0, d.h + 1);
-        x.mei = `第${suuji(String(shou[d.h]))}${SHOU[d.h]}`;
-        sasu(shou.map((k, i) => (k && i <= d.h ? `第${suuji(String(k))}${SHOU[i]}` : "")).join(""), x.mei + "　" + dai);
+        x.mei = mei(d.h);
+        sasu(shou.map((k, i) => (k && i <= d.h ? mei(i) : "")).join(""), x.mei + "　" + dai);
       } else if (dai) sasu(`「${dai}」`, dai);
     } else if (!d.r && d.i && betsugyou(d)) {
-      x.ban = `（${suuji(String(++sn))}）`;
+      x.ban = `（${kansuu(++sn)}）`;
       sasu("式" + x.ban, "式" + x.ban);
     } else if (!d.r && daiDan(d)) {
-      const na = hyouDan(d) ? "表" + suuji(String(++hn)) : "圖" + suuji(String(++en));
+      const na = hyouDan(d) ? "表" + kansuu(++hn) : "圖" + kansuu(++en);
       x.mei = na + (d.y ? "　" + d.y : "");
       sasu(na, x.mei);
     }

@@ -15,7 +15,7 @@ g.dan.push(
 g.dan.push(...SHIKI42.map((x) => shiki(oginau(x))));      // 和の記法の見本四十二式も、書き出せば組める TeX である事
 g.dan.push(...[...Object.values(HON).flat(), ...HONBUN].map((x) => K.shikiji(x)));      // 數學書によく出る式
 // 見出しの番號・目次・式の番號と、其の參照
-g.han.midashi = "ban"; g.han.mokuji = "teiri";
+g.han.midashi = "ban"; g.han.mokuji = "teiri"; g.han.renban = "shou";
 g.dan.push(K.dan("核と像", [], { h: 1 }), K.dan("核", [], { h: 2, i: "setsu" }), K.dan("細目", [], { h: 3, i: "kou" }), K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: "イ=ロ" }], { i: "shikia" }),
   K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: String.raw`\begin{CD} イ @>ヘ>> ロ \end{CD}` }], { i: "shikib" }),
   K.dan(K.SHIKI.repeat(4), ["setsu", "kou", "shikia", "shikib"].map((k, s) => ({ t: "sanshou", s, k }))));
@@ -28,5 +28,9 @@ g.dan.push(K.dan(K.SHIKI, [{ t: "sashie", s: 0, w: 96, h: 64, g: 6, e: "data:ima
 g.dan.push(K.dan("證明は次に在る。"), K.sanshouji("bun2"), K.dan("岩澤健吉、代數函數論", [], { r: "bunken", i: "bun1" }), K.dan("高木貞治、代數的整數論", [], { r: "bunken", i: "bun2" }), K.dan("續きの文。"));
 g.dan.push(K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: "\\begin{aligned}(a+b)^2&=(a+b)(a+b)\\\\&=a^2+2ab+b^2\\end{aligned}" }], { i: "sorou" }));
 g.dan.push(K.dan("二段に替へる。".repeat(9), [], { dk: 2 }), K.dan("段を拔く見出し", [], { h: 1, nu: true }), K.dan("二段の續き。"), ...[K.hyouDan, K.sashieDan].map((f, i) => { const d = g.dan.find(f); return K.dan(d.m, d.s, { i: "nuki" + i, y: "段を拔く物", nu: true }); }), K.dan("浮いた物の後の文。"), K.dan("一段に戻る。", [], { dk: 1, k: true }));
+for (const [r, m] of [["kouri", "公理"], ["yosou", "豫想"], ["toi", "問"], ["chuui", "注意"], ["kai", "解"]]) g.dan.push(K.dan(m + "の文。", [], { r, i: "rui" + r.slice(0, 4), ...(r === "toi" ? { y: "名" } : {}) }));
+g.dan.push(K.sanshouji("ruitoi"));
+g.dan.push(K.dan("附錄の題", [], { h: 1, fu: true, i: "furoku" }), K.dan("附錄の定理。", [], { r: "teiri", i: "futei" }), K.dan(K.SHIKI.repeat(2), ["furoku", "futei"].map((k, s) => ({ t: "sanshou", s, k }))));
+g.oku = "二〇二七年一月二日 初版發行 100%\n發行所　矢立書房";
 g.han.dangumi = 3;       // 段組の道（multicols）も通す
 process.stdout.write(texni(g));

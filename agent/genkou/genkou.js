@@ -21,6 +21,7 @@ import { docx } from "./word.js";
 import { yomiWord } from "./yomiword.js";
 import { odt } from "./odt.js";
 import { yomiOdt } from "./yomiodt.js";
+import { yomiTex, yomiTexTaba } from "./yomitex.js";
 import { egaku, epub } from "./epub.js";
 import { kakikudashi } from "./kakikudashi.js";
 import { doko as shouDoko, kaidan, shoudate, tsunaguShou, ugokasu, wakeru as shouWakeru } from "./shou.js";
@@ -47,10 +48,10 @@ function kansuu(n) {
 const NA = {
   kei: { nashi: "無し", gyou: "界線", masu: "枡目" }, keiro: { sumi: "墨", shu: "朱", ai: "藍" },
   rubi: { nashi: "無し", eranda: "付けた語だけ", sou: "總ルビ" },
-  yoshi: Object.fromEntries(Object.entries(YOSHI).map(([k, y]) => [k, y.na])), hashira: { dai: "題", nashi: "無し" },
+  yoshi: Object.fromEntries(Object.entries(YOSHI).map(([k, y]) => [k, y.na])), hashira: { dai: "題", shou: "章と節", nashi: "無し" },
   chou: { aru: "付ける", nashi: "無し" }, tobira: { nashi: "無し", aru: "付ける" },
   taisai: { hira: "洋綴ぢ", wasou: "和裝（袋綴ぢ）" }, kyoukaku: { sohen: "雙邊", tanpen: "單邊", nashi: "無し" }, shiki: { wa: "和の記法", kaeri: "返り點" }, gyobi: { sou: "雙魚尾", tan: "單魚尾", nashi: "無し" }, hyoushi: { nashi: "無し", tomogami: "共紙", kuri: "栗皮", ni: "丹" },
-  midashi: { nashi: "無し", ban: "章・節・項" }, mokuji: { nashi: "無し", aru: "見出し", zuhyou: "見出しと圖・表", teiri: "見出しと圖・表・定理" }, gyoudori: { nashi: "無し", aru: "大は三行・中は二行" }, nyuukou: { nashi: "無し", aru: "付ける（印刷所へ渡す紙）" },
+  midashi: { nashi: "無し", ban: "章・節・項" }, renban: { tooshi: "通し", shou: "章ごと" }, mokuji: { nashi: "無し", aru: "見出し", zuhyou: "見出しと圖・表", teiri: "見出しと圖・表・定理" }, gyoudori: { nashi: "無し", aru: "大は三行・中は二行" }, nyuukou: { nashi: "無し", aru: "付ける（印刷所へ渡す紙）" },
 };
 const SUU = { dangumi: [1, 2, 3], jizume: [14, 17, 20, 23, 25, 30, 40], gyou: [7, 8, 9, 10, 11, 12, 14, 16, 18, 20], ji: [16, 18, 20, 22, 26, 32] };
 
@@ -179,6 +180,7 @@ function noseru(genkou, i, r, k = false) {
   yogore = k ? 1 : 0; nokoshita = 0; toki = 0;
   $("dai").textContent = g.dai;
   $("h-saku").textContent = g.saku;
+  $("h-oku").textContent = g.oku || "";
   hanmen();
   kami.noseru(g.dan);
   $("tsukue").scrollLeft = 0;
@@ -418,7 +420,7 @@ for (const [t, ks] of Object.entries(K.KAZARI)) for (const [k, na] of Object.ent
 $("hazusu").onclick = () => eranda(K.hazusu);
 for (const b of document.querySelectorAll("[data-dan]")) b.onclick = () => {
   const o = { sageru: (d) => ({ j: (d.j || 0) + 1 }), ageru: (d) => ({ j: Math.max(0, (d.j || 0) - 1) }), chi: (d) => ({ c: !d.c, j: 0 }),
-    midashi: (d) => ({ h: d.h ? (d.h + 1) % 4 : 1 }), kai: (d) => ({ k: !d.k }), dansuu: (d) => ({ dk: ((d.dk || 0) + 1) % 4 }), nuki: (d) => ({ nu: !d.nu, ...(K.daiDan(d) ? {} : { h: d.h || 1 }) }) }[b.dataset.dan];
+    midashi: (d) => ({ h: d.h ? (d.h + 1) % 4 : 1 }), kai: (d) => ({ k: !d.k }), dansuu: (d) => ({ dk: ((d.dk || 0) + 1) % 4 }), nuki: (d) => ({ nu: !d.nu, ...(K.daiDan(d) ? {} : { h: d.h || 1 }) }), fu: (d) => ({ fu: !d.fu, h: d.fu ? d.h : 1 }) }[b.dataset.dan];
   eranda((d) => K.dangoto(d, o(d)), true);
 };
 
@@ -705,7 +707,7 @@ function hanmen() {
   for (const na of ["kyoukaku", "gyobi", "hyoushi"]) document.querySelector(`[data-han="${na}"]`).hidden = h.taisai !== "wasou";
   document.querySelector('[data-han="nyuukou"]').hidden = h.taisai === "wasou";
   kami.mikata(h.rubi);
-  kami.shikiMuki(h.shiki, h.jizume, h.midashi, h.dangumi, danJizume());
+  kami.shikiMuki(h.shiki, h.jizume, h.midashi, h.dangumi, danJizume(), h.renban);
   if (dete === "shiki") shikiHiku();
   for (const b of document.querySelectorAll("[data-ne]")) b.setAttribute("aria-pressed", String(String(h[b.dataset.na]) === b.dataset.ne));
 }
@@ -729,7 +731,7 @@ $("kunten").onclick = () => {
 // ── 刷る ── 組みは kumi.js。下見の頁と刷る頁は同じ物
 const shitamiChu = () => !$("suri").hidden;
 function kumiageru() {
-  kami.shikiMuki(g.han.shiki, g.han.jizume, g.han.midashi, g.han.dangumi, danJizume());
+  kami.shikiMuki(g.han.shiki, g.han.jizume, g.han.midashi, g.han.dangumi, danJizume(), g.han.renban);
   const n = kumu($("suri"), $("kami").children, g, kansuu, (y, jizume) => danKaku(A.chuuBun(y), { rubi: g.han.rubi, hou: g.han.shiki, nagasa: jizume - 1, na: kami.banme.na }));
   $("suru-note").textContent = g.han.taisai === "wasou"
     ? kansuu(n) + "丁。" + YOSHI[g.han.yoshi].ori + "の紙に片面で刷り、字を外にして版心で二つに折り、折り目でない方を綴ぢる" + (g.han.hyoushi === "nashi" ? "" : "。初めと終りの一枚づつは表紙（題簽の在る方が表）")
@@ -760,7 +762,7 @@ $("suru").onclick = suru;
 // ── 筆 ── 矢立の變換と硝子の鍵盤（web 版の部品）。書記の Mac で web 版を組んで在れば載る
 let fude = null, fuderu = false;
 const HIKAE_FUDE = "yatate/genkou/fude";
-const ENTER = { dai: () => $("kami").focus(), "h-nani": () => susumu(1), "h-to": () => $("kaeru").click(), "h-saku": () => $("h-saku").blur(), "h-mei": () => $("h-mei").blur(), "h-hyou": undefined, "h-edai": () => $("h-edai").blur(), "h-hyoudai": () => $("hyou-ireru").click(), "h-goyomi": () => $("saku-ireru").click(), "h-chuu": () => $("chuu-ireru").click(), "h-go": () => $("h-goyomi").focus(),
+const ENTER = { dai: () => $("kami").focus(), "h-nani": () => susumu(1), "h-to": () => $("kaeru").click(), "h-saku": () => $("h-saku").blur(), "h-mei": () => $("h-mei").blur(), "h-hyou": undefined, "h-oku": undefined, "h-edai": () => $("h-edai").blur(), "h-hyoudai": () => $("hyou-ireru").click(), "h-goyomi": () => $("saku-ireru").click(), "h-chuu": () => $("chuu-ireru").click(), "h-go": () => $("h-goyomi").focus(),
   "h-rubi": () => document.querySelector('[data-tsuke="rubi"]').click(), "h-hidari": () => document.querySelector('[data-tsuke="hidari"]').click() };
 /** 打ちかけを確定してから、頁の働きをする（紙の打ちかけは原稿の形に入つてゐないため） */
 const kimeru = () => { if (fude && fuderu) fude.commit(); };
@@ -1125,8 +1127,12 @@ $("file").onchange = async () => {
     try { y = await (/\.odt(\.zip)?$/i.test(f.name) ? yomiOdt : yomiWord)(new Uint8Array(await f.arrayBuffer())); } catch (e) { shiraseru("讀めなかつた — " + e.message); return; }
     const n = y.nakatta;
     x = [n.e && "插繪 " + kansuu(n.e), n.shiki && "數式 " + kansuu(n.shiki), n.kajou && "箇條書きの印 " + kansuu(n.kajou)].filter(Boolean);
+  } else if (/\.(tex|ltx|zip)$/i.test(f.name)) {
+    try { const b = await f.arrayBuffer(); y = await (/\.zip$/i.test(f.name) ? yomiTexTaba(new Uint8Array(b), A.hodoku) : yomiTex(A.hodoku(b))); } catch (e) { shiraseru("讀めなかつた — " + e.message); return; }
+    const n = y.nakatta, h = n.hoka;
+    x = [n.e && "插繪 " + kansuu(n.e) + "（檔の名を文に殘した）", n.shiki && "長過ぎる式 " + kansuu(n.shiki), h.length && "知らない命令 " + h.slice(0, 12).join(" ") + (h.length > 12 ? ` 他に${kansuu(h.length - 12)}` : "") + "（中の字は殘した）"].filter(Boolean);
   } else y = A.yomu(A.hodoku(await f.arrayBuffer()));
-  noseru({ ...K.atarashii(y.dai || f.name.replace(/\.[^.]*$/, "")), saku: y.saku || "", dan: y.dan, han: g.han }, null, 0, true);
+  noseru({ ...K.atarashii(y.dai || f.name.replace(/\.[^.]*$/, "")), saku: y.saku || "", ...(y.oku ? { oku: y.oku } : {}), dan: y.dan, han: { ...g.han, ...y.han } }, null, 0, true);
   $("yonda-note").textContent = x.length ? "此の檔から入らなかつた物 — " + x.join("・") : "";
   if (!x.length) hiku("dasu");
 };
@@ -1164,6 +1170,7 @@ for (const b of document.querySelectorAll("[data-dasu]")) b.onclick = () => {
 $("dai").addEventListener("input", () => { g = { ...g, dai: $("dai").textContent.trim() }; kawatta(); });
 $("dai").addEventListener("keydown", (e) => { if (kakutei(e)) { e.preventDefault(); $("kami").focus(); } });
 $("h-saku").addEventListener("input", () => { g = { ...g, saku: $("h-saku").textContent.trim() }; kawatta(); });
+$("h-oku").addEventListener("input", () => { const { oku: _, ...o } = g, oku = $("h-oku").innerText.trim(); g = oku ? { ...o, oku } : o; kawatta(); });
 for (const b of document.querySelectorAll("[data-hiku]")) b.onclick = () => (b.dataset.hiku === "koe" && dete === "koe" && koe ? $("hanasu").click() : hiku(b.dataset.hiku));   // 話す引出しが出てゐれば、直ぐ話し始める
 for (const b of document.querySelectorAll(".tojiru")) b.onclick = () => hiku(dete);
 $("atarashii").onclick = async () => { await nokosu(); noseru({ ...K.atarashii(), han: g.han }, null, 0); hiku("tana"); $("kami").focus(); };

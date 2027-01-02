@@ -117,7 +117,8 @@ export function odt(g, o = {}) {
     }
     return r + jun(i, d.m.length);
   }
-  const kazoe = (na, n) => `<text:sequence text:name="${na}" text:formula="ooow:${na}+1" ${KAZU}>${n}</text:sequence>`;
+  // 章ごとに數へ直す番號は欄にすると通しに戻るので、字で書く
+  const kazoe = (na, n) => g.han.renban === "shou" && na !== "Bunken" ? ji(n) : `<text:sequence text:name="${na}" text:formula="ooow:${na}+1" ${KAZU}>${n}</text:sequence>`;
   const shiori = (i, t) => (i ? `<text:bookmark-start text:name="${NAMAE(i)}"/>${t}<text:bookmark-end text:name="${NAMAE(i)}"/>` : t);
   const p = (k, t) => `<text:p text:style-name="${k}">${t}</text:p>`;
   if (g.dai) out.push(p("Title", ji(g.dai)));
@@ -165,7 +166,7 @@ export function odt(g, o = {}) {
     const oya = d.r ? "Y_" + d.r : d.z ? "Y_tsuzuki" : betsugyou(d) ? "YBetsu" : "Standard";
     let mei = "";
     if (d.r) {
-      const k = /[一二三四五六七八九〇十百千]+(?=］?$)/.exec(b.na.get(d.i) || "");
+      const k = /[一二三四五六七八九〇十百千・]+(?=］?$)/.exec(b.na.get(d.i) || "");
       const t = d.r === "bunken" ? `［${kazoe("Bunken", k ? k[0] : "")}］` : RUI[d.r].na + (RUI[d.r].kazu ? kazoe("Teiri", k ? k[0] : "") : "");
       mei = span("YMei", shiori(d.i, t) + (d.y ? `（${ji(d.y)}）` : "") + "　");
     }

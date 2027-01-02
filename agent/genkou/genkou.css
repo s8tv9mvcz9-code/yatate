@@ -163,7 +163,7 @@ p.zushiki .shiki, .zu { display: block; }
 .zu { block-size: calc(min(var(--zu-gyou), var(--zu-saidai, 999)) * var(--okuri)); inline-size: min(100%, var(--zu-l) * 1em); margin-inline: auto; }
 .zu svg { display: block; width: 100%; height: 100%; font-family: var(--mincho); fill: currentColor; }
 /* 式の番號 — 行の尻に置く。式の眞中の行に。行數が偶なら界線が字を通らないやうに一行右へ寄せる */
-:is(#kami, #suri) p.betsu[data-ban] { padding-inline-end: 4em; }
+:is(#kami, #suri) p.betsu[data-ban] { padding-inline-end: var(--ban, 4em); }
 :is(#kami, #suri) p.betsu[data-ban]:not(.tsuzuki)::before { content: attr(data-ban); position: absolute; inset-inline-end: 0; inset-block-start: round(down, calc((100% - var(--okuri)) / 2), var(--okuri)); line-height: var(--okuri); }
 /* 目次 — 見出し・點線・丁付。長い見出しは折り返し、丁付は終りの行の尻に */
 #suri p.moku { display: flex; padding-inline-start: calc(var(--fukasa, 0) * 1em); }
@@ -225,6 +225,7 @@ body[data-kunten="0"] .kt.tate { background: none; padding: 0; }
 #shiki-shitami:empty { display: none; }
 #koe-tochu { margin: 0; font: 17px/1.8 var(--mincho); color: var(--usu); max-inline-size: 26em; }
 #koe-tochu:empty { display: none; }
+#h-oku { white-space: pre-wrap; overflow: auto; inline-size: 14em; max-inline-size: 100%; min-block-size: 5em; max-block-size: 12em; }
 #h-hyou { white-space: pre-wrap; overflow: auto; inline-size: 16em; max-inline-size: 100%; min-block-size: 8em; max-block-size: 16em; }
 #h-koe { white-space: pre-wrap; overflow: auto; inline-size: 16em; max-inline-size: 100%; min-block-size: 4.6em; max-block-size: 9em; }
 #hikidashi #koe-kouho button { font: 17px/1.4 var(--mincho); min-block-size: 2.4em; }
@@ -327,6 +328,10 @@ body:is([data-kei="gyou"], [data-kei="masu"]) #suri .kumi .han::after { content:
 #suri .tobira { writing-mode: vertical-rl; inline-size: 70%; display: flex; flex-direction: column; justify-content: center; gap: 12mm; font-family: var(--mincho); }
 #suri .tobira .dai { font-size: 26pt; line-height: 1.5; letter-spacing: .2em; }
 #suri .tobira .saku { font-size: 14pt; letter-spacing: .2em; text-align: end; }
+/* 奧付 — 地の方に寄せ、太い線で圍む */
+#suri .okuduke { writing-mode: vertical-rl; inline-size: 80%; align-self: center; display: flex; flex-direction: column; justify-content: center; font: 10pt/1.9 var(--mincho); }
+#suri .okuduke > div { align-self: center; box-sizing: border-box; inline-size: fit-content; min-inline-size: 45%; max-inline-size: 75%; margin-inline-start: auto; padding: 6mm 4mm; border: 1pt solid currentColor; }
+#suri .okuduke p { margin: 0; overflow-wrap: anywhere; } #suri .okuduke .dai { font-size: 15pt; line-height: 1.6; letter-spacing: .12em; margin-block-end: 3mm; }
 /* 和裝 — 紙一枚の右が表、左が裏。間の版心で折る。天を地より廣く取る */
 #suri .kyou { position: relative; top: 3mm; border: 1.5pt solid var(--keiro); padding: .7mm; }
 #suri .uchi { display: flex; flex-direction: row-reverse; align-items: stretch; border: .5pt solid var(--keiro); }

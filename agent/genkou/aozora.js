@@ -118,6 +118,7 @@ export function kakuDan(d, opt = {}) {
   if (d.c) out = "［＃地付き］" + out;
   else if (d.j) out = `［＃${zen(d.j)}字下げ］` + out;
   if (d.nu) out = "［＃段抜き］" + out;
+  if (d.fu) out = "［＃附録］" + out;
   return (d.k ? "［＃改丁］\n" : "") + (d.dk ? `［＃ここから${zen(d.dk)}段組み］\n` : "") + out;
 }
 
@@ -188,6 +189,7 @@ export function yomuDan(gyou, k = false, dk = 0) {
       if (!m && (q = RUI_RE.exec(n))) { o.r = RUI_GYAKU[q[1]]; o.y = q[2]; o.i = q[3]; toru(); continue; }
       if (!m && (q = /^[表図]題「(.+)」$/.exec(n))) { o.y = q[1]; toru(); continue; }
       if (!m && /^段[抜拔]き$/.test(n)) { o.nu = true; toru(); continue; }
+      if (!m && /^附[録錄]$/.test(n)) { o.fu = true; toru(); continue; }
       if (!m && n === "続き") { o.z = true; toru(); continue; }
       if (!m && n === "地付き") { o.c = true; toru(); continue; }
     }

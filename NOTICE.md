@@ -188,7 +188,7 @@
 
 ## 第三者ソフトウェア
 
-同梱してゐる第三者のコードは、原稿の頁の編輯の仕組み（ProseMirror の束 `agent/genkou/oss/prosemirror.js`）、式の TeX を讀む Temml（`agent/genkou/oss/temml.js`）、白拔き・筆記・獨逸字などの字形を KaTeX から寫した表（`agent/genkou/oss/shotai.js`）だけ。許諾の全文は同じ所の `LICENSES.txt`。
+同梱してゐる第三者のコードは、原稿の頁の編輯の仕組み（ProseMirror の束 `agent/genkou/oss/prosemirror.js`）、式の TeX を讀む Temml（`agent/genkou/oss/temml.js`）、白拔き・筆記・獨逸字などの字形を KaTeX から寫した表（`agent/genkou/oss/shotai.js`）、TeX の原稿を木にする unified-latex の束（`agent/genkou/oss/unified-latex.js`）だけ。許諾の全文は同じ所の `LICENSES.txt`。
 
 | 対象 | ライセンス | 扱ひ |
 |---|---|---|
@@ -201,6 +201,7 @@
 | serde_json（MCP サーバ `mcp/` のみ） | MIT / Apache-2.0 | JSON の読み書き。`yatate-mcp` の実行ファイルに組み込む（核と配布物の IME には入らない） |
 | ProseMirror 一式・orderedmap・rope-sequence・w3c-keyname（書記の原稿の頁のみ） | MIT | **同梱**（`agent/genkou/oss/`。版は package-lock.json で固定） |
 | Temml 0.14.1（書記の原稿の頁のみ。TeX を讀む所だけを使ひ、組みは自前） | MIT | **同梱**（同上） |
+| unified-latex-util-parse 1.8.4 と、其の使ふ unified・vfile・color 等（書記の原稿の頁のみ。TeX の原稿を開く時だけ讀み込む） | MIT | **同梱**（同上） |
 
 ## 商標
 

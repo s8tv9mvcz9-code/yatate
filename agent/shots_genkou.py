@@ -559,6 +559,9 @@ SUUGAKU = "async () => {\n" + (HERE / "genkou" / "test_mihon.js").read_text("utf
   const sasu = (t) => [...$('sanshou-retsu').querySelectorAll('button')].find((b) => b.textContent === t).click();
   G.kami.erabu({ p: 4, o: 2 }); sasu('第一節　核'); sasu('式（一）');
   eq('見出しと式の參照', san(), ['第二章第一節', '式（一）']);
+  osu('[data-na="renban"][data-ne="shou"]');
+  eq('章ごとの番號', [[...k.children].map((p) => p.dataset.ban || '').filter(Boolean), san()], [['（一・一）'], ['第二章第一節', '式（一・一）']]);
+  osu('[data-na="renban"][data-ne="tooshi"]');
   osu('[data-na="midashi"][data-ne="nashi"]');
   eq('番號の無い見出しの參照', [mei(), san()], [[], ['「核」', '式（一）']]);
   { const p = k.children[1], b = p.getBoundingClientRect(), s = p.querySelector('.shiki').getBoundingClientRect(), w = parseFloat(getComputedStyle(p, '::before').height);
@@ -587,6 +590,26 @@ HON = "() => {\n" + (HERE / "genkou" / "test_mihon.js").read_text("utf-8").repla
   return window.genkou.g.dan.length;
 }"""
 # 其の中から、繪で見る分
+# TeX で書いた數學書の一節。讀み込めば、命令は開き、番號と參照は結ばれ、式は縱に組まれる
+TEX = r"""\documentclass{ltjsbook}
+\usepackage{amsmath,amsthm,tikz-cd}
+\newcommand{\Z}{\mathbb{Z}} \DeclareMathOperator{\im}{im}
+\newtheorem{thm}{定理}[chapter] \newtheorem{prob}[thm]{問題}
+\title{加群の初歩} \author{矢立}
+\begin{document}
+\maketitle
+\chapter{完全列}\label{ch:kan}
+整數環 $\Z$ の上の加群を考へる。寫像 $f:A\to B$ の\emph{核}を $\ker f$、像を $\im f$ と書く。
+\begin{thm}[準同型定理]\label{thm:jun}
+\begin{equation}\label{eq:jun} A/\ker f \cong \im f \end{equation}
+\end{thm}
+\begin{proof} 剩餘類 $a+\ker f$ に $f(a)$ を對應させる。\[ \begin{tikzcd} A \arrow[r,"f"] \arrow[d] & B \\ A/\ker f \arrow[ru] & \end{tikzcd} \] \end{proof}
+\begin{prob} 式\eqref{eq:jun}と定理~\ref{thm:jun}を用ゐて、次を示せ\footnote{第\ref{ch:kan}章の初めを見よ。}。
+\begin{enumerate} \item $\Z/2\Z$ は有限。 \item $\displaystyle \sum_{k=1}^{n} k = \frac{n(n+1)}{2}$ \end{enumerate}
+\end{prob}
+\shiranu{殘る字}\includegraphics{yama}
+\end{document}
+"""
 HONE = "() => {\n" + (HERE / "genkou" / "test_mihon.js").read_text("utf-8").replace("export ", "") + r"""
   window.genkou.kaeru([`［＃数式「${HONBUN[0]}」］`, `任意の［＃数式「f \\in C_c^\\infty(\\Omega)」］に對し、［＃数式「\\hat{f}(\\xi)=\\int_{\\mathbb{R}} f(x)e^{-2\\pi i x\\xi}\\,dx」］と定める。`,
     ...[R`\mathcal{O}_{X,x}/\mathfrak{m}_x \cong k`, R`\bigcup_{\lambda\in\Lambda}U_\lambda = X`, R`M\otimes_A N \cong \bigoplus_{i\in I} N`, R`e=\lim_{n\to\infty}\left(1+\frac{1}{n}\right)^n`, R`\binom{n}{k}=\frac{n!}{k!(n-k)!}`, R`a^{p-1}\equiv 1 \pmod p`, R`\{x\in\mathbb{R}\mid 0\le x<1\}=[0,1)`, R`\underbrace{1+\dots+1}_{n}=n`].map((x) => `［＃数式「${x}」］`)].map((x) => window.genkou.yomuDan(x)), { p: 0, o: 0 });
@@ -1456,6 +1479,41 @@ def tamesu(page, base, kind, tag, out, bad):
     page.locator('[data-hiku="tana"]').click()
     page.wait_for_timeout(300)
     must(page.locator("#hikidashi section:not([hidden])").inner_text().count("五項補題") >= 2, "元の原稿が棚に無い")
+
+    # TeX の原稿を開く
+    page.locator('#hikidashi section:not([hidden]) .tojiru').click()
+    page.locator('[data-hiku="dasu"]').click()
+    page.locator("#file").set_input_files({"name": "hon.tex", "mimeType": "text/x-tex", "buffer": TEX.encode("utf-8")})
+    page.wait_for_function("() => window.genkou.g.dai === '加群の初歩'", timeout=15000)
+    t = page.evaluate("() => { const G = window.genkou, k = document.getElementById('kami'); return { mei: [...k.children].map((p) => p.dataset.mei).filter(Boolean), rui: G.g.dan.map((d) => d.r).filter(Boolean), ban: G.g.han.midashi, zu: k.querySelectorAll('p.zushiki svg').length, chuu: G.g.dan.flatMap((d) => d.s.filter((x) => x.t === 'chuu').map((x) => x.y)).join('').replace(G.g.dan[0].i, '章'), note: document.getElementById('yonda-note').textContent }; }")
+    must(t["rui"] == ["teiri", "shoumei", "toi"] and t["ban"] == "ban" and t["mei"] == ["第一章", "定理一・一（準同型定理）", "證明", "問一・二"] and t["zu"] == 2 and t["chuu"] == "［＃参照「章」］の初めを見よ。" and "\\shiranu" in t["note"] and "插繪" in t["note"], f"TeX から讀んだ原稿 {t}")
+    page.locator('#hikidashi section:not([hidden]) .tojiru').click()
+    page.evaluate("() => { document.getElementById('tsukue').scrollLeft = 0; getSelection().removeAllRanges(); }")
+    page.wait_for_timeout(300)
+    toru(page, out / f"{tag}-g30-tex.png")
+    # 柱に章と節 — 右の頁（裏）に章、左の頁（表）に節。章に入る前は題、目次の頁は目次
+    h = page.evaluate("""() => { const G = window.genkou, Y = G.yomuDan, na = '文を續ける。'.repeat(60), d = (t, n) => ({ ...Y(t), h: n });
+      const moto = [G.g.dan, { ...G.g.han }];
+      Object.assign(G.g.han, { hashira: 'shou', mokuji: 'aru', tobira: 'nashi', taisai: 'hira', yoshi: 'a5' });
+      G.kaeru([Y(na), d('群', 1), Y(na), d('部分群', 2), Y(na.repeat(4)), d('環', 1), Y(na)], { p: 0, o: 0 });
+      const yomu = () => { G.shitami(true); const r = [...document.querySelectorAll('#suri .mai')].map((m) => [m.classList.contains('ura') ? '右' : m.classList.contains('omote') ? '左' : '丁', (m.querySelector('.hashira') || {}).textContent || '', [...m.querySelectorAll('.han:not(.kyou .han) p.midashi, .kyou p.midashi')].map((p) => p.textContent)]); G.shitami(false); return r; };
+      const hira = yomu(); G.g.han.taisai = 'wasou'; const wa = yomu();
+      Object.assign(G.g.han, moto[1]); G.kaeru(moto[0], { p: 0, o: 0 });
+      return { hira, wa }; }""")
+    hira = [x for x in h["hira"] if x[1]]
+    must(hira[0][1] == "目次" and hira[1][1] == "加群の初歩" and {"第一章　群", "第一節　部分群", "第二章　環"} <= {x[1] for x in hira} and all(x[0] == "左" for x in hira if x[1].startswith("第一節")), f"柱 {h['hira']}")
+    # 奧付は終りの左の頁に、題と作者を添へて
+    o = page.evaluate("""() => { const G = window.genkou, e = document.getElementById('h-oku'), moto = { ...G.g.han }; Object.assign(G.g.han, { taisai: 'hira', tobira: 'nashi' });
+      e.textContent = '二〇二七年一月二日　初版發行\\n發行所　矢立書房'; e.dispatchEvent(new Event('input')); G.shitami(true);
+      const ms = [...document.querySelectorAll('#suri .mai')], m = ms.at(-1), b = m.getBoundingClientRect(), w = m.querySelector('.okuduke > div'), v = w && w.getBoundingClientRect();
+      const r = [ms.length % 2, m.classList.contains('omote'), w ? [...w.children].map((p) => p.textContent) : [], !!v && v.left > b.left && v.right < b.right && v.top > b.top && v.bottom < b.bottom && w.scrollWidth <= w.clientWidth + 1];
+      G.g.han.taisai = 'wasou'; G.shitami(true); r.push(document.querySelectorAll('#suri .okuduke').length); Object.assign(G.g.han, moto, { taisai: 'hira' }); G.shitami(true); m.scrollIntoView(); document.querySelector('#suri .okuduke').scrollIntoView(); return r; }""")
+    must(o == [1, True, ["加群の初歩", "著者　矢立", "二〇二七年一月二日　初版發行", "發行所　矢立書房"], True, 1], f"奧付 {o}")
+    page.wait_for_timeout(200)
+    toru(page, out / f"{tag}-g31-oku.png")
+    page.evaluate("() => { window.genkou.shitami(false); }")
+    must(h["wa"][-1][1] == "第二章　環" and not any("節" in x[1] for x in h["wa"]), f"版心の柱 {h['wa']}")
+    page.evaluate("() => window.genkou.nokosu()")
 
 
 def main(argv=None) -> int:

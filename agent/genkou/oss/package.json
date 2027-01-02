@@ -2,11 +2,12 @@
   "name": "yatate-genkou-oss",
   "private": true,
   "type": "module",
-  "description": "原稿の頁の使ふ OSS（ProseMirror と Temml）を oss/prosemirror.js と oss/temml.js にする。束ね直しは npm ci && npm run tabane",
+  "description": "原稿の頁の使ふ OSS（ProseMirror・Temml・unified-latex）を oss/prosemirror.js・oss/temml.js・oss/unified-latex.js にする。束ね直しは npm ci && npm run tabane",
   "scripts": {
-    "tabane": "esbuild prosemirror.entry.js --bundle --minify --format=esm --legal-comments=none --outfile=prosemirror.js && node kyodaku.mjs"
+    "tabane": "esbuild prosemirror.entry.js --bundle --minify --format=esm --legal-comments=none --outfile=prosemirror.js && esbuild unified-latex.entry.js --bundle --minify --format=esm --legal-comments=none --outfile=unified-latex.js && node kyodaku.mjs"
   },
   "dependencies": {
+    "@unified-latex/unified-latex-util-parse": "1.8.4",
     "katex": "0.19.6",
     "prosemirror-commands": "1.7.3",
     "prosemirror-history": "1.5.3",

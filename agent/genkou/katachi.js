@@ -1,6 +1,6 @@
 // 原稿の形 — 文と、文字に付く印（ふりがな・送り仮名・返り点…）の持ち方。畫面も通信も知らない。
 //
-// 原稿は段落（段）の並びで、一段は { m: 文, s: [印], j: 字下げ, c: 地付き, h: 見出しの段, k: 改丁, dk: 此處から幾段に組むか, nu: 段を拔く見出し・表・插繪, r・i・y・z: 定理の類 }。
+// 原稿は段落（段）の並びで、一段は { m: 文, s: [印], j: 字下げ, c: 地付き, h: 見出しの段, k: 改丁, dk: 此處から幾段に組むか, nu: 段を拔く見出し・表・插繪, fu: 此の大見出しから先は附錄, r・i・y・z: 定理の類 }。
 // 印は飾りでなく、段の中の字の位置に付く（位置は UTF-16 の單位。s は頭、e は終りの次）:
 //
 //   { t: "rubi",   s, e, y }   ふりがな（右）。書き手が付けると決めた物
@@ -31,19 +31,19 @@ export const FUSHI = new Set(["shiki", "sanshou", "chuu", "sakuin", "hyou", "sas
 /** 式・參照・註・索引の印の立つ一字。必ず FUSHI の印を一つ伴ふ */
 export const SHIKI = "\ufffc";
 export const NAGASA = 4000;                                                  // 一つの式の TeX の長さの限り
-const RUI = ["teiri", "hodai", "meidai", "kei", "teigi", "rei", "shoumei", "bunken"];
+const RUI = ["teiri", "hodai", "meidai", "kei", "teigi", "rei", "kouri", "yosou", "toi", "chuui", "shoumei", "kai", "bunken"];
 
 /** 返り點（『注記一覧』の書き方。レ點は片假名の レ） */
 export const KAERI = ["レ", "一", "二", "三", "四", "上", "中", "下", "甲", "乙", "丙", "丁", "天", "地", "人", "一レ", "上レ", "甲レ", "天レ"];
 
 /** 版面の既定 — 半丁十行二十字・界線は朱 */
 export const HANMEN = { jizume: 20, gyou: 10, kei: "gyou", keiro: "shu", rubi: "eranda", kyoukaku: "sohen", taisai: "hira", ji: 22,
-  yoshi: "a5", hashira: "dai", chou: "aru", tobira: "nashi", gyobi: "sou", shiki: "wa", midashi: "nashi", mokuji: "nashi", gyoudori: "nashi", nyuukou: "nashi", hyoushi: "nashi", dangumi: 1 };
+  yoshi: "a5", hashira: "dai", chou: "aru", tobira: "nashi", gyobi: "sou", shiki: "wa", midashi: "nashi", renban: "tooshi", mokuji: "nashi", gyoudori: "nashi", nyuukou: "nashi", hyoushi: "nashi", dangumi: 1 };
 const ERABU = {
   kei: ["nashi", "gyou", "masu"], keiro: ["sumi", "shu", "ai"], rubi: ["nashi", "eranda", "sou"],
   kyoukaku: ["nashi", "tanpen", "sohen"], taisai: ["hira", "wasou"],
-  yoshi: ["a4yoko", "a4", "b5", "a5", "b6"], hashira: ["dai", "nashi"], chou: ["aru", "nashi"], tobira: ["nashi", "aru"],
-  gyobi: ["sou", "tan", "nashi"], shiki: ["wa", "kaeri"], midashi: ["nashi", "ban"], mokuji: ["nashi", "aru", "zuhyou", "teiri"], gyoudori: ["nashi", "aru"], nyuukou: ["nashi", "aru"], hyoushi: ["nashi", "tomogami", "kuri", "ni"],
+  yoshi: ["a4yoko", "a4", "b5", "a5", "b6"], hashira: ["dai", "shou", "nashi"], chou: ["aru", "nashi"], tobira: ["nashi", "aru"],
+  gyobi: ["sou", "tan", "nashi"], shiki: ["wa", "kaeri"], midashi: ["nashi", "ban"], renban: ["tooshi", "shou"], mokuji: ["nashi", "aru", "zuhyou", "teiri"], gyoudori: ["nashi", "aru"], nyuukou: ["nashi", "aru"], hyoushi: ["nashi", "tomogami", "kuri", "ni"],
 };
 
 export const KANJI = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff々〆〇]|[\ud840-\ud8bf][\udc00-\udfff]/;
@@ -59,6 +59,7 @@ export const dan = (m = "", s = [], o = {}) => {
   if (o.k) d.k = true;
   if ([1, 2, 3].includes(o.dk)) d.dk = o.dk;
   if (o.nu && (d.h || daiDan(d))) d.nu = true;
+  if (o.fu && d.h === 1) d.fu = true;
   const id = /^[a-z0-9]{1,12}$/.test(o.i || "");
   if (RUI.includes(o.r) && id) {
     d.r = o.r; d.i = o.i;
@@ -279,6 +280,8 @@ export function kiyomeru(o) {
   const str = (x, n) => (typeof x === "string" ? x.slice(0, n) : "");
   const g = atarashii(str(o && o.dai, 200));
   g.saku = str(o && o.saku, 200);
+  const oku = str(o && o.oku, 1000).trim();          // 奧付（一行に一つ）
+  if (oku) g.oku = oku;
   const han = (o && typeof o.han === "object" && o.han) || {};
   for (const [k, vs] of Object.entries(ERABU)) if (vs.includes(han[k])) g.han[k] = han[k];
   const suu = (x, a, b, z) => (Number.isFinite(+x) && x !== null && x !== "" ? Math.min(b, Math.max(a, Math.round(+x))) : z);

@@ -31,11 +31,11 @@ const katagi = new Schema({
     doc: { content: "dan+" },
     dan: {
       content: "(text | shiki | sanshou | chuu | sakuin | hyou | sashie)*",
-      attrs: { j: { default: 0 }, c: { default: false }, h: { default: 0 }, k: { default: false }, r: { default: "" }, i: { default: "" }, y: { default: "" }, z: { default: false }, dk: { default: 0 }, nu: { default: false } },
+      attrs: { j: { default: 0 }, c: { default: false }, h: { default: 0 }, k: { default: false }, r: { default: "" }, i: { default: "" }, y: { default: "" }, z: { default: false }, dk: { default: 0 }, nu: { default: false }, fu: { default: false } },
       parseDOM: [{ tag: "p" }],
       toDOM: ({ attrs: a }) => ["p", {
         class: "d" + (a.c ? " chitsuki" : "") + (a.h ? " midashi m" + a.h : "") + (a.nu ? " nuki" : "") + (a.k ? " kaichou" : ""),
-        ...(a.k || a.dk || a.nu ? { "data-shirushi": [a.k && "改丁", a.dk && ["一", "二", "三"][a.dk - 1] + "段", a.nu && "段拔"].filter(Boolean).join("・") } : {}),
+        ...(a.k || a.dk || a.nu || a.fu ? { "data-shirushi": [a.k && "改丁", a.dk && ["一", "二", "三"][a.dk - 1] + "段", a.nu && "段拔", a.fu && "附錄"].filter(Boolean).join("・") } : {}),
         ...(a.j ? { style: `--jisage: ${a.j}` } : {}),
       }, 0],
     },
@@ -138,7 +138,7 @@ export function danNode(d, rubi) {
     i = k.e;
   }
   nagasu(i, d.m.length, null, false, false);
-  return katagi.nodes.dan.create({ j: d.j || 0, c: !!d.c, h: d.h || 0, k: !!d.k, r: d.r || "", i: d.i || "", y: d.y || "", z: !!d.z, dk: d.dk || 0, nu: !!d.nu },
+  return katagi.nodes.dan.create({ j: d.j || 0, c: !!d.c, h: d.h || 0, k: !!d.k, r: d.r || "", i: d.i || "", y: d.y || "", z: !!d.z, dk: d.dk || 0, nu: !!d.nu, fu: !!d.fu },
     out.map(([t, a, b]) => { const ms = [a, b].filter(Boolean); return typeof t === "string" ? katagi.text(t, ms) : t.mark(ms); }));
 }
 
@@ -311,7 +311,7 @@ export class Shimen {
 
   /** 定理の番號・參照の名・別行の式を、描いた要素に書く。變はつた所だけ */
   _banme() {
-    const b = banme(this.dan, { midashi: this.midashiBan }), ps = this.el.children, Ds = danSuu(this.dan.map((d) => ({ dk: d.dk })), this.dangumi);     // 段を拔く見出しは、紙の上では廻りと同じ長さに置く
+    const b = banme(this.dan, { midashi: this.midashiBan, renban: this.renban }), ps = this.el.children, Ds = danSuu(this.dan.map((d) => ({ dk: d.dk })), this.dangumi);     // 段を拔く見出しは、紙の上では廻りと同じ長さに置く
     const danJi = (D) => (D === this.dangumi ? this.jizume : this.danJizume[D] || this.jizume), naga = Math.max(...Ds.map(danJi));      // 紙は一番長い行に合はせてある
     let i = 0, cn = 0;
     this.view.state.doc.forEach((n) => {
@@ -321,6 +321,7 @@ export class Shimen {
       const betsu = n.childCount === 1 && n.firstChild.type.name === "shiki";
       oku(p, "data-mei", x.mei);
       oku(p, "data-ban", x.ban);
+      if (x.ban.length > 3) p.style.setProperty("--ban", x.ban.length + 1 + "em"); else p.style.removeProperty("--ban");
       p.classList.toggle("naka", x.naka);
       p.classList.toggle("bunken", n.attrs.r === "bunken");
       p.classList.toggle("owari", x.owari);
@@ -348,7 +349,7 @@ export class Shimen {
         }
         if (t.type.name === "sakuin") { oku(e, "data-go", t.attrs.g); oku(e, "data-yomi", t.attrs.y); oku(e, "title", `索引: ${t.attrs.g}（${t.attrs.y}）`); return; }
         if (t.type.name === "shiki") {
-          const wa = this.shikiKumi === "wa", nagasa = jizume - (n.attrs.j || (betsu ? 2 : 0)) - (x.ban ? 4 : 0);   // 番號の場所を空ける
+          const wa = this.shikiKumi === "wa", nagasa = jizume - (n.attrs.j || (betsu ? 2 : 0)) - (x.ban ? Math.max(4, x.ban.length + 1) : 0);   // 番號の場所を空ける
           const kagi = (betsu ? "別" : "文") + (wa ? nagasa : "返") + t.attrs.x;
           if (e.kagi === kagi) return;
           e.kagi = kagi;
@@ -372,9 +373,9 @@ export class Shimen {
   }
 
   /** 式の組み方・字詰・見出しの番號・段組（danJizume は { 段の數: 字詰 }）。替はれば描き直す */
-  shikiMuki(hou, jizume, midashi = "nashi", dangumi = 1, danJizume = {}) {
-    if (hou === this.shikiKumi && jizume === this.jizume && midashi === this.midashiBan && dangumi === this.dangumi && JSON.stringify(danJizume) === JSON.stringify(this.danJizume)) return;
-    this.shikiKumi = hou; this.jizume = jizume; this.midashiBan = midashi; this.dangumi = dangumi; this.danJizume = danJizume; this._banme();
+  shikiMuki(hou, jizume, midashi = "nashi", dangumi = 1, danJizume = {}, renban = "tooshi") {
+    if (hou === this.shikiKumi && jizume === this.jizume && midashi === this.midashiBan && renban === this.renban && dangumi === this.dangumi && JSON.stringify(danJizume) === JSON.stringify(this.danJizume)) return;
+    this.shikiKumi = hou; this.jizume = jizume; this.midashiBan = midashi; this.renban = renban; this.dangumi = dangumi; this.danJizume = danJizume; this._banme();
   }
 
   _hajime(dans) {

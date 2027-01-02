@@ -68,8 +68,8 @@
     <div class="gyou"><span class="mei">其の他</span><button type="button" data-in="tate">竪點</button><button type="button" data-in="tcy">縱中橫</button><button type="button" id="hazusu">印を外す</button></div>
     <div class="gyou" id="boten-retsu"><span class="mei">傍點</span></div>
     <div class="gyou" id="bousen-retsu"><span class="mei">傍線</span></div>
-    <div class="gyou"><span class="mei">段</span><button type="button" data-dan="sageru">字下げ</button><button type="button" data-dan="ageru">字上げ</button><button type="button" data-dan="chi">地付き</button><button type="button" data-dan="midashi">見出し</button><button type="button" data-dan="kai">改丁</button><button type="button" data-dan="dansuu">段の數</button><button type="button" data-dan="nuki">段拔き</button></div>
-    <p class="note">「段の數」は、此の段から先を幾段に組むか（押す度に一段・二段・三段・外す）。「段拔き」は、見出し・表・插繪を上の段から下の段まで通して置く。表と插繪は紙の端に寄り、文は飛び越して續く。どちらも刷る頁に出る。</p>
+    <div class="gyou"><span class="mei">段</span><button type="button" data-dan="sageru">字下げ</button><button type="button" data-dan="ageru">字上げ</button><button type="button" data-dan="chi">地付き</button><button type="button" data-dan="midashi">見出し</button><button type="button" data-dan="kai">改丁</button><button type="button" data-dan="dansuu">段の數</button><button type="button" data-dan="nuki">段拔き</button><button type="button" data-dan="fu">附錄</button></div>
+    <p class="note">「段の數」は、此の段から先を幾段に組むか（押す度に一段・二段・三段・外す）。「段拔き」は、見出し・表・插繪を上の段から下の段まで通して置く。表と插繪は紙の端に寄り、文は飛び越して續く。どちらも刷る頁に出る。「附錄」は、此の大見出しから先を附錄として數へ直す。</p>
   </section>
   <section data-na="shiki" hidden>
     <h2>式・定理</h2>
@@ -125,6 +125,7 @@
     <div class="gyou" data-han="rubi"><span class="mei">ふりがな</span></div>
     <div class="gyou" data-han="shiki"><span class="mei">式の組み方</span></div>
     <div class="gyou" data-han="midashi"><span class="mei">見出しの番號</span></div>
+    <div class="gyou" data-han="renban"><span class="mei">定理と圖表の番號</span></div>
     <div class="gyou" data-han="gyoudori"><span class="mei">見出しの行取り</span></div>
     <div class="gyou"><span class="mei">訓點</span><button type="button" id="kunten" aria-pressed="true">見せる</button></div>
     <p class="note">段組は刷る頁に出る。字詰と行數は一段の分で、上の段から下の段へ續く。</p>
@@ -137,12 +138,12 @@
   </section>
   <section data-na="dasu" hidden>
     <h2>開く・出す</h2>
-    <div class="gyou"><button type="button" class="omo" id="hiraku">ファイルを開く（文・ODF・Word）</button><input type="file" id="file" accept=".txt,text/plain,.odt,application/vnd.oasis.opendocument.text,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden><button type="button" class="tojiru">閉ぢる</button></div>
+    <div class="gyou"><button type="button" class="omo" id="hiraku">ファイルを開く（文・ODF・Word・TeX）</button><input type="file" id="file" accept=".txt,text/plain,.odt,application/vnd.oasis.opendocument.text,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.tex,.ltx,text/x-tex,application/x-tex,.zip,application/zip" hidden><button type="button" class="tojiru">閉ぢる</button></div>
     <p class="note" id="yonda-note"></p>
     <div class="gyou"><button type="button" data-dasu="odt">ODF（.odt）で出す</button><button type="button" data-dasu="epub">EPUB で出す</button><button type="button" data-dasu="aozora">青空文庫の注記で出す</button><button type="button" data-dasu="unicode">返り點を漢文の字で出す</button><button type="button" data-dasu="sunao">本文だけ出す</button><button type="button" data-dasu="tex">TeX で出す</button><button type="button" data-dasu="word">Word で出す</button></div>
     <div class="gyou"><button type="button" id="kakikudasu">訓點から書き下し文を作る</button></div>
     <div class="gyou"><span class="mei">作者</span><div class="hako" id="h-saku" contenteditable="plaintext-only" role="textbox" aria-label="作者" data-hint="名"></div></div>
-    <p class="note">開けるのは文（txt）・青空文庫のテキスト・ODF・Word。ふりがな・返り點・送り假名の注記も讀む。出した物は此の端末に置かれ、何處へも送らない。</p>
+    <p class="note">開けるのは文（txt）・青空文庫のテキスト・ODF・Word・TeX。插繪や章ごとの檔の在る TeX は、一つの .zip に束ねて開く。ふりがな・返り點・送り假名の注記も讀む。出した物は此の端末に置かれ、何處へも送らない。</p>
   </section>
   <section data-na="suru" hidden>
     <h2>刷る</h2>
@@ -155,6 +156,7 @@
     <div class="gyou" data-han="hashira"><span class="mei">柱</span></div>
     <div class="gyou" data-han="chou"><span class="mei">丁付</span></div>
     <div class="gyou" data-han="tobira"><span class="mei">扉</span></div>
+    <div class="gyou"><span class="mei">奧付</span><div class="hako" id="h-oku" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="奧付" data-hint="發行日・發行所など、一行に一つ"></div></div>
     <div class="gyou" data-han="nyuukou"><span class="mei">トンボと塗り足し</span></div>
     <div class="gyou" data-han="mokuji"><span class="mei">目次</span></div>
     <p class="note" id="suru-note"></p>
