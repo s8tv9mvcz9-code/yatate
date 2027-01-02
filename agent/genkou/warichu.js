@@ -34,9 +34,10 @@ export function waru(bun, saki, zen) {
 /** 段の中の割註（.wari、文は data-bun）を、今の場所に合はせて割る。kankaku は字の間（px。和裝） */
 export function wariKumu(p, kankaku = 0) {
   for (const e of p.querySelectorAll(".wari")) {
-    const kata = (m, h, w) => {
+    // 行の端まで詰まる片は、僅かに控へる。送りを丸めるブラウザでは、丁度だと註だけが次の行へ送られて、置いた字が行の頭から食み出す
+    const kata = (m, h, w, tsumaru) => {
       const t = document.createElement("span"), f = document.createElement("span");
-      t.className = "wh"; t.textContent = "註"; t.style.setProperty("--aki", String((w / 2 - 1).toFixed(2)));
+      t.className = "wh"; t.textContent = "註"; t.style.setProperty("--aki", String((w / 2 - 1 - (tsumaru ? 0.12 : 0)).toFixed(2)));
       f.className = "futa"; f.dataset.w = w; for (const x of [m, h]) { const g = document.createElement("span"); g.textContent = x; f.append(g); }
       t.append(f);
       return t;
@@ -45,7 +46,8 @@ export function wariKumu(p, kankaku = 0) {
     const s = getComputedStyle(p), ji = parseFloat(s.fontSize), r = p.getBoundingClientRect(), ue = r.top + parseFloat(s.paddingTop), take = r.height - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom);
     const at = document.createRange(); at.selectNodeContents(e.firstChild.firstChild);
     const nokori = ue + take - at.getBoundingClientRect().top, kazu = (x) => Math.floor(((x + kankaku) / ji) * 2 + 0.1);
-    e.replaceChildren(...waru(e.dataset.bun, kazu(nokori), Math.max(2, kazu(take))).map((x) => kata(...x)));
+    const saki = kazu(nokori), zen = Math.max(2, kazu(take)), xs = waru(e.dataset.bun, saki, zen);
+    e.replaceChildren(...xs.map(([m, h, w], i) => kata(m, h, w, i < xs.length - 1 || w >= (i || saki < 2 ? zen : saki))));
   }
   // 送りを點の整數に丸めるブラウザでは、置いた字が數へた幅より延びるので、幅に合はせて縮める
   const ji = parseFloat(getComputedStyle(p).fontSize), fs = [...p.querySelectorAll(".wari .futa")].map((f) => [f, f.offsetHeight, f.dataset.w * ji]);
