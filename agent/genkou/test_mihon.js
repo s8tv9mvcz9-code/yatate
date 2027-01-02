@@ -72,7 +72,7 @@ const R = String.raw;
 export const HON = {
   // 人の書いた TeX に出る書き方の違ひ（大きさを決めた縱線・文の中の式・\mathop・二字の書體）
   // 圍み・下の線・狀態の括弧・大小の略
-  圍みと括弧: [R`\boxed{E=mc^2}`, R`\boxed{\frac{a}{b}}^2`, R`\underline{M}`, R`\overline{\underline{M}}`, R`|\psi\rangle`, R`\langle\phi|`, R`|\psi\rangle\langle\phi|`, R`|\psi\rangle_A\otimes|0\rangle`, R`\langle\phi|\psi\rangle`, R`x\lesssim y`, R`x\gtrsim y`, R`f\asymp g`, R`\pi\doteq 3`, R`\lim_{x\downarrow 0}f(x)`, R`x\uparrow a`, R`A\rightrightarrows B`, R`\acute{x}+\grave{y}`],
+  圍みと括弧: [R`\boxed{E=mc^2}`, R`\boxed{\frac{a}{b}}^2`, R`\underline{M}`, R`\overline{\underline{M}}`, R`|\psi\rangle`, R`\langle\phi|`, R`|\psi\rangle\langle\phi|`, R`|\psi\rangle_A\otimes|0\rangle`, R`\langle\phi|\psi\rangle`, R`\langle\phi|A|\psi\rangle`, R`x\lesssim y`, R`x\gtrsim y`, R`f\asymp g`, R`\pi\doteq 3`, R`\lim_{x\downarrow 0}f(x)`, R`x\uparrow a`, R`A\rightrightarrows B`, R`\acute{x}+\grave{y}`],
   // 前に付く番號（{}_2F_1 は HON の終りに）
   前の番號: [R`{}_RN`, R`M_R\otimes_R{}_RN`, R`{}_nC_r`, R`\sum_{r=0}^{n}{}_nC_r x^r`, R`{}_n\mathrm{C}_r+{}_n\mathrm{C}_{r+1}`, R`{}_RM\to{}_RN`, R`2{}_nC_r`],
   書き方: [R`\bigl\| x \bigr\|_2`, R`\left\{ y \,\middle|\, y>1 \right\}`, R`\Bigl|\sum_i a_i\Bigr|`, R`\pmb{x}+\bm{y}`, R`\text{$x$ は偶數}`, R`a=b\text{（但し $x>0$）}`, R`\mathbb{R}_{>0}`, R`\mathbb{Z}_{\geq 0}`, R`\mathop{\mathrm{Res}}_{z=0}f(z)`, R`\mathop{\rm lim}_{x\to0}f(x)`, R`\mathfrak{gl}_n`, R`\mathfrak{sl}_2(\mathbb C)`, R`\complement A`, R`\tfrac12`, R`\mathbb Z/p\mathbb Z`, R`\int_0^1 f(x)\,\mathrm dx`],

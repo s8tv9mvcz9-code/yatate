@@ -396,6 +396,11 @@ function yomitoru(moto, tsukatta) {
       if (k.body.length === 1 && k.body[0].type === "array") { out.push(gyouretsu(k)); return; }
       const yt = YUKATEN[k.left + k.right];
       if (yt || (HASAMI[k.left] && HASAMI[k.left] === HASAMI[k.right])) { out.push(["挾", retsu(k.body), yt || HASAMI[k.left]]); return; }
+      // 〈φ|ψ〉・〈φ|Ａ|ψ〉 の縱線は、唯の仕切り
+      if (k.left === "\\langle" && k.right === "\\rangle" && !k.body.some((y) => y.text === ",")) {
+        const ks = [[]]; for (const y of k.body) if (["|", "\\vert", "\\mid"].includes(y.text) || (y.type === "middle" && y.delim === "|")) ks.push([]); else ks[ks.length - 1].push(y);
+        if (ks.length > 1 && ks.every((q) => q.length)) { out.push(["括", "〈"], ...ks.flatMap((q, i) => [...(i ? [["括", "｜"]] : []), ...kimeru(narabi(q))]), ["括", "〉"]); return; }
+      }
       const maeNa = out[out.length - 1], q = narabi(k.body, KAKKO[k.left] === "｛" ? "｛" : KAKKO[k.left] === "［" || k.kata ? "［" : k.left === "(" && maeNa && !shirushi(maeNa) && !maeNa.tj && maeNa[0] !== "數" ? "名" : "");
       if (!q.length) dame("空の括弧");
       const r = kimeru(q);
