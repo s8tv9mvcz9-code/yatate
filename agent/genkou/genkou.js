@@ -21,6 +21,7 @@ import { docx } from "./word.js";
 import { yomiWord } from "./yomiword.js";
 import { odt } from "./odt.js";
 import { yomiOdt } from "./yomiodt.js";
+import { yomiTex, yomiTexTaba } from "./yomitex.js";
 import { egaku, epub } from "./epub.js";
 import { kakikudashi } from "./kakikudashi.js";
 import { doko as shouDoko, kaidan, shoudate, tsunaguShou, ugokasu, wakeru as shouWakeru } from "./shou.js";
@@ -1125,8 +1126,12 @@ $("file").onchange = async () => {
     try { y = await (/\.odt(\.zip)?$/i.test(f.name) ? yomiOdt : yomiWord)(new Uint8Array(await f.arrayBuffer())); } catch (e) { shiraseru("讀めなかつた — " + e.message); return; }
     const n = y.nakatta;
     x = [n.e && "插繪 " + kansuu(n.e), n.shiki && "數式 " + kansuu(n.shiki), n.kajou && "箇條書きの印 " + kansuu(n.kajou)].filter(Boolean);
+  } else if (/\.(tex|ltx|zip)$/i.test(f.name)) {
+    try { const b = await f.arrayBuffer(); y = await (/\.zip$/i.test(f.name) ? yomiTexTaba(new Uint8Array(b), A.hodoku) : yomiTex(A.hodoku(b))); } catch (e) { shiraseru("讀めなかつた — " + e.message); return; }
+    const n = y.nakatta, h = n.hoka;
+    x = [n.e && "插繪 " + kansuu(n.e) + "（檔の名を文に殘した）", n.shiki && "長過ぎる式 " + kansuu(n.shiki), h.length && "知らない命令 " + h.slice(0, 12).join(" ") + (h.length > 12 ? ` 他に${kansuu(h.length - 12)}` : "") + "（中の字は殘した）"].filter(Boolean);
   } else y = A.yomu(A.hodoku(await f.arrayBuffer()));
-  noseru({ ...K.atarashii(y.dai || f.name.replace(/\.[^.]*$/, "")), saku: y.saku || "", dan: y.dan, han: g.han }, null, 0, true);
+  noseru({ ...K.atarashii(y.dai || f.name.replace(/\.[^.]*$/, "")), saku: y.saku || "", dan: y.dan, han: { ...g.han, ...y.han } }, null, 0, true);
   $("yonda-note").textContent = x.length ? "此の檔から入らなかつた物 — " + x.join("・") : "";
   if (!x.length) hiku("dasu");
 };

@@ -139,7 +139,7 @@ export function texni(g) {
     `\\documentclass${D === 2 && !multi ? "[twocolumn]" : ""}{ltjsarticle}`, ...(multi ? ["\\usepackage{multicol,float}"] : []), `\\usepackage{amsmath,amssymb,amsthm${kankyou("CD") ? ",amscd" : ""}}`, ...(kankyou("tikzcd") ? ["\\usepackage{tikz-cd}"] : []), ...(aru((x) => /\\mathscr/.test(x)) ? ["\\usepackage{mathrsfs}"] : []), ...(aru((x) => /\\(?:coloneqq|xhookrightarrow|xtwoheadrightarrow)(?![A-Za-z])/.test(x)) ? ["\\usepackage{mathtools}"] : []), ...(aru((x) => /\\hdashline|\\begin\{array\}\s*\{[^{}]*:/.test(x)) ? ["\\usepackage{arydshln}"] : []),
     ...Object.entries(MACRO).filter(([k]) => tsukau.has(k)).map(([, v]) => v),
     "\\setlength{\\parindent}{0pt}", "\\theoremstyle{definition}",
-    ...rui.map((r) => (r === hajime ? `\\newtheorem{${r}}{${RUI[r].na}}` : `\\newtheorem{${r}}[${hajime}]{${RUI[r].na}}`)),
+    ...rui.map((r) => (r === hajime ? `\\newtheorem{${r}}{${RUI[r].na}}` : `\\newtheorem{${r}}[${hajime}]{${RUI[r].na}}`)), ...(g.dan.some((d) => d.r === "kai") ? ["\\newtheorem*{kai}{解}"] : []),
     "\\renewcommand{\\proofname}{證明}",
     ...(mokuji.length ? ["\\renewcommand{\\contentsname}{目次}\\renewcommand{\\listfigurename}{圖の目次}\\renewcommand{\\listtablename}{表の目次}"] : []),
     // 見出しの番號。參照は上の見出しから續けて書く

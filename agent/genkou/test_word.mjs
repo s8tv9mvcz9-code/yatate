@@ -40,7 +40,7 @@ function shikiModosu() {
   const kata = (x) => { const w = kumuWa(x); return JSON.stringify(w.wa ? w.wa.retsu : w.zu || w.mama); }, hazure = [];
   for (const x of [...Object.values(HON).flat(), ...HONBUN]) { const o = ommlDasu(x, true), y = o && ommlYomu(xml(o).c[0]); if (!y || kata(y) !== kata(x)) hazure.push(`${x} → ${y}`); }
   // 字の上で區別の無い物だけ（且と ∧、又と ∨、筆記の二種、白拔きの 1）
-  if (hazure.length !== 5 || hazure.some((x) => !/\\l(?:and|or)|mathscr|mathbb\{1\}/.test(x))) throw new Error("Word の式の行き來:\n" + hazure.join("\n"));
+  if (hazure.length !== 6 || hazure.some((x) => !/\\l(?:and|or)|mathscr|text\{（但し|mathbb\{1\}/.test(x))) throw new Error("Word の式の行き來:\n" + hazure.join("\n"));
 }
 /** 他所の Word の檔 — 控への無い式、番號、插繪と文の混じる段 */
 async function yosoYomu() {

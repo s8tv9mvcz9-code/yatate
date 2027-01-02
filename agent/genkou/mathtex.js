@@ -12,7 +12,7 @@ const KIGOU = Object.fromEntries(("∑ sum ∏ prod ∐ coprod ∫ int ∬ iint 
   + "∪ cup ∩ cap ∖ setminus ∧ wedge ∨ vee ¬ neg ∀ forall ∃ exists ∄ nexists ⊕ oplus ⊗ otimes ⊙ odot ∘ circ • bullet · cdot ⋅ cdot × times ÷ div ± pm ∓ mp ∗ ast ⋆ star "
   + "→ to ⟶ longrightarrow ← leftarrow ↔ leftrightarrow ⇒ Rightarrow ⟹ implies ⇐ Leftarrow ⇔ Leftrightarrow ⟺ iff ↦ mapsto ⟼ longmapsto ↪ hookrightarrow ↠ twoheadrightarrow ↑ uparrow ↓ downarrow "
   + "∂ partial ∇ nabla ∞ infty ∅ emptyset ℓ ell ℏ hbar ℜ Re ℑ Im ℵ aleph … ldots ⋯ cdots ⋮ vdots ⋱ ddots ⊥ perp ⊤ top ∥ parallel ∣ mid ∤ nmid ∠ angle △ triangle ⊢ vdash ⊨ models "
-  + "⊔ sqcup ⨆ bigsqcup ⊖ ominus ◃ triangleleft ⊲ triangleleft ⊴ trianglelefteq ⊣ dashv ∴ therefore ∵ because □ square ◻ square ⟂ perp ⇄ rightleftarrows ↾ restriction ≺ prec ≻ succ ⪯ preceq ⪰ succeq ≔ coloneqq ⊊ subsetneq ⊋ supsetneq ⊈ nsubseteq ≢ not\\equiv ↣ rightarrowtail △ triangle ⟨ langle ⟩ rangle 〈 langle 〉 rangle ⌊ lfloor ⌋ rfloor ⌈ lceil ⌉ rceil ‖ | ′ prime").split(" ").reduce((a, x, i, z) => (i % 2 ? a : [...a, [x, "\\" + z[i + 1]]]), []));
+  + "⊔ sqcup ⨆ bigsqcup ⊖ ominus ◃ triangleleft ⊲ triangleleft ⊴ trianglelefteq ⊣ dashv ∴ therefore ∵ because □ square ◻ square ⟂ perp ⇄ rightleftarrows ∁ complement ↾ restriction ≺ prec ≻ succ ⪯ preceq ⪰ succeq ≔ coloneqq ⊊ subsetneq ⊋ supsetneq ⊈ nsubseteq ≢ not\\equiv ↣ rightarrowtail △ triangle ⟨ langle ⟩ rangle 〈 langle 〉 rangle ⌊ lfloor ⌋ rfloor ⌈ lceil ⌉ rceil ‖ | ′ prime").split(" ").reduce((a, x, i, z) => (i % 2 ? a : [...a, [x, "\\" + z[i + 1]]]), []));
 for (const [k, v] of Object.entries(GIRISHA)) KIGOU[v] ||= k;
 Object.assign(KIGOU, { "−": "-", "{": "\\{", "}": "\\}", "%": "\\%", "#": "\\#", "&": "\\&", "$": "\\$", _: "\\_", "\\": "\\backslash", "~": "\\sim" });
 const BB = { "ℂ": "C", "ℍ": "H", "ℕ": "N", "ℙ": "P", "ℚ": "Q", "ℝ": "R", "ℤ": "Z" };
@@ -95,7 +95,7 @@ export function mathTex(ki) {
   if (!m) return "";
   let t;
   try { t = kaku(m); } catch (e) { if (e === YAMI) return ""; throw e; }
-  t = t.trim().replace(/\(\\operatorname\{mod\}([^()]+)\)/g, "\\pmod{$1}").replace(/(?:\\mathbf\{[A-Za-z]\}){2,}/g, (v) => `\\mathbf{${v.replace(/\\mathbf|[{}]/g, "")}}`);
+  t = t.trim().replace(/\(\\operatorname\{mod\}([^()]+)\)/g, "\\pmod{$1}").replace(/\{((?:\\mathfrak\{[A-Za-z]\}){2,})\}/g, (_, v) => `\\mathfrak{${v.replace(/\\mathfrak|[{}]/g, "")}}`).replace(/(?:\\mathbf\{[A-Za-z]\}){2,}/g, (v) => `\\mathbf{${v.replace(/\\mathbf|[{}]/g, "")}}`);
   return t && YOMERU(t) ? t : "";
 }
 /** 式の字の竝び。他の道具が保存し直しても變はらない所だけを見て、中身が書き換へられたかを調べる */
@@ -117,7 +117,7 @@ const HASAMU = /^[=<>≤≥⩽⩾≠≡≈∼≃≅∈∉∋⊂⊃⊆⊇→←�
  *   im の樣な名は字に（虚部 ℑ と讀む）／ 矢の上下の札から、幅を取る爲の空きと飾りの屬性を除く（札ごと消える）
  */
 export function shikiOdf(tex, betsu) {
-  const ki = xml(temml.renderToString(tex, { displayMode: betsu, xml: true, annotate: true, throwOnError: false, trust: false, maxExpand: 1000 }));
+  const ki = xml(temml.renderToString(tex.replace(/\\pmb(?![A-Za-z])/g, "\\boldsymbol"), { displayMode: betsu, xml: true, annotate: true, throwOnError: false, trust: false, maxExpand: 1000 }));
   const kara = (x) => x.n === "mspace" || (x.n === "mrow" && x.c.every(kara)) || (x.n === "mo" && /^[\u2061-\u2064]?$/.test(ji(x)));
   /** 札の中の空きを除く。空きだけの札は殘す（後で札ごと外す） */
   const sukasu = (x) => { if (!x.n || kara(x)) return x; const c = x.c.map(sukasu); return { ...x, c: x.n === "mrow" || x.n === "mpadded" ? c.filter((y) => y.n !== "mspace") : c }; };

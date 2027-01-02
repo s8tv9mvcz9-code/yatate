@@ -9,7 +9,9 @@ import { betsugyou, daiDan, hyouDan } from "./katachi.js";
 /** 種類。kazu が在れば番號を振る（定理・補題・定義…は通し番號）。文獻は別に數へ、本文からは ［三］ の樣に引く */
 export const RUI = {
   teiri: { na: "定理", kazu: true }, hodai: { na: "補題", kazu: true }, meidai: { na: "命題", kazu: true }, kei: { na: "系", kazu: true },
-  teigi: { na: "定義", kazu: true }, rei: { na: "例", kazu: true }, shoumei: { na: "證明" }, bunken: { na: "文獻" },
+  teigi: { na: "定義", kazu: true }, rei: { na: "例", kazu: true }, 
+  kouri: { na: "公理", kazu: true }, yosou: { na: "豫想", kazu: true }, toi: { na: "問", kazu: true }, chuui: { na: "注意", kazu: true },
+  shoumei: { na: "證明" }, kai: { na: "解" }, bunken: { na: "文獻" },
 };
 /** 番號の付く定理の類の見出しか（「定理三（名）」。證明と文獻は違ふ） */
 export const teiriMei = (mei) => Object.values(RUI).some((r) => r.kazu && mei.startsWith(r.na) && "〇一二三四五六七八九十百千".includes(mei[r.na.length] || "無"));

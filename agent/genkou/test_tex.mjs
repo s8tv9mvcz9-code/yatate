@@ -28,5 +28,7 @@ g.dan.push(K.dan(K.SHIKI, [{ t: "sashie", s: 0, w: 96, h: 64, g: 6, e: "data:ima
 g.dan.push(K.dan("證明は次に在る。"), K.sanshouji("bun2"), K.dan("岩澤健吉、代數函數論", [], { r: "bunken", i: "bun1" }), K.dan("高木貞治、代數的整數論", [], { r: "bunken", i: "bun2" }), K.dan("續きの文。"));
 g.dan.push(K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: "\\begin{aligned}(a+b)^2&=(a+b)(a+b)\\\\&=a^2+2ab+b^2\\end{aligned}" }], { i: "sorou" }));
 g.dan.push(K.dan("二段に替へる。".repeat(9), [], { dk: 2 }), K.dan("段を拔く見出し", [], { h: 1, nu: true }), K.dan("二段の續き。"), ...[K.hyouDan, K.sashieDan].map((f, i) => { const d = g.dan.find(f); return K.dan(d.m, d.s, { i: "nuki" + i, y: "段を拔く物", nu: true }); }), K.dan("浮いた物の後の文。"), K.dan("一段に戻る。", [], { dk: 1, k: true }));
+for (const [r, m] of [["kouri", "公理"], ["yosou", "豫想"], ["toi", "問"], ["chuui", "注意"], ["kai", "解"]]) g.dan.push(K.dan(m + "の文。", [], { r, i: "rui" + r.slice(0, 4), ...(r === "toi" ? { y: "名" } : {}) }));
+g.dan.push(K.sanshouji("ruitoi"));
 g.han.dangumi = 3;       // 段組の道（multicols）も通す
 process.stdout.write(texni(g));

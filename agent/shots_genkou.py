@@ -587,6 +587,26 @@ HON = "() => {\n" + (HERE / "genkou" / "test_mihon.js").read_text("utf-8").repla
   return window.genkou.g.dan.length;
 }"""
 # 其の中から、繪で見る分
+# TeX で書いた數學書の一節。讀み込めば、命令は開き、番號と參照は結ばれ、式は縱に組まれる
+TEX = r"""\documentclass{ltjsbook}
+\usepackage{amsmath,amsthm,tikz-cd}
+\newcommand{\Z}{\mathbb{Z}} \DeclareMathOperator{\im}{im}
+\newtheorem{thm}{定理}[chapter] \newtheorem{prob}[thm]{問題}
+\title{加群の初歩} \author{矢立}
+\begin{document}
+\maketitle
+\chapter{完全列}\label{ch:kan}
+整數環 $\Z$ の上の加群を考へる。寫像 $f:A\to B$ の\emph{核}を $\ker f$、像を $\im f$ と書く。
+\begin{thm}[準同型定理]\label{thm:jun}
+\begin{equation}\label{eq:jun} A/\ker f \cong \im f \end{equation}
+\end{thm}
+\begin{proof} 剩餘類 $a+\ker f$ に $f(a)$ を對應させる。\[ \begin{tikzcd} A \arrow[r,"f"] \arrow[d] & B \\ A/\ker f \arrow[ru] & \end{tikzcd} \] \end{proof}
+\begin{prob} 式\eqref{eq:jun}と定理~\ref{thm:jun}を用ゐて、次を示せ\footnote{第\ref{ch:kan}章の初めを見よ。}。
+\begin{enumerate} \item $\Z/2\Z$ は有限。 \item $\displaystyle \sum_{k=1}^{n} k = \frac{n(n+1)}{2}$ \end{enumerate}
+\end{prob}
+\shiranu{殘る字}\includegraphics{yama}
+\end{document}
+"""
 HONE = "() => {\n" + (HERE / "genkou" / "test_mihon.js").read_text("utf-8").replace("export ", "") + r"""
   window.genkou.kaeru([`［＃数式「${HONBUN[0]}」］`, `任意の［＃数式「f \\in C_c^\\infty(\\Omega)」］に對し、［＃数式「\\hat{f}(\\xi)=\\int_{\\mathbb{R}} f(x)e^{-2\\pi i x\\xi}\\,dx」］と定める。`,
     ...[R`\mathcal{O}_{X,x}/\mathfrak{m}_x \cong k`, R`\bigcup_{\lambda\in\Lambda}U_\lambda = X`, R`M\otimes_A N \cong \bigoplus_{i\in I} N`, R`e=\lim_{n\to\infty}\left(1+\frac{1}{n}\right)^n`, R`\binom{n}{k}=\frac{n!}{k!(n-k)!}`, R`a^{p-1}\equiv 1 \pmod p`, R`\{x\in\mathbb{R}\mid 0\le x<1\}=[0,1)`, R`\underbrace{1+\dots+1}_{n}=n`].map((x) => `［＃数式「${x}」］`)].map((x) => window.genkou.yomuDan(x)), { p: 0, o: 0 });
@@ -1456,6 +1476,19 @@ def tamesu(page, base, kind, tag, out, bad):
     page.locator('[data-hiku="tana"]').click()
     page.wait_for_timeout(300)
     must(page.locator("#hikidashi section:not([hidden])").inner_text().count("五項補題") >= 2, "元の原稿が棚に無い")
+
+    # TeX の原稿を開く
+    page.locator('#hikidashi section:not([hidden]) .tojiru').click()
+    page.locator('[data-hiku="dasu"]').click()
+    page.locator("#file").set_input_files({"name": "hon.tex", "mimeType": "text/x-tex", "buffer": TEX.encode("utf-8")})
+    page.wait_for_function("() => window.genkou.g.dai === '加群の初歩'", timeout=15000)
+    t = page.evaluate("() => { const G = window.genkou, k = document.getElementById('kami'); return { rui: G.g.dan.map((d) => d.r).filter(Boolean), ban: G.g.han.midashi, san: [...k.querySelectorAll('.sanshou')].map((e) => e.textContent), moji: [...k.querySelectorAll('.nama, .kizu')].length, zu: k.querySelectorAll('p.zushiki svg').length, note: document.getElementById('yonda-note').textContent }; }")
+    must(t["rui"] == ["teiri", "shoumei", "toi"] and t["ban"] == "ban" and t["zu"] == 1 and "\\shiranu" in t["note"] and "插繪" in t["note"], f"TeX から讀んだ原稿 {t}")
+    page.locator('#hikidashi section:not([hidden]) .tojiru').click()
+    page.evaluate("() => { document.getElementById('tsukue').scrollLeft = 0; getSelection().removeAllRanges(); }")
+    page.wait_for_timeout(300)
+    toru(page, out / f"{tag}-g30-tex.png")
+    page.evaluate("() => window.genkou.nokosu()")
 
 
 def main(argv=None) -> int:
