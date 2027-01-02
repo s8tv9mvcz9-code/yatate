@@ -332,8 +332,8 @@ function hashiraRetsu(g, mais, hajime) {
 
 /** 傍註の段の寸法。丈は、段組に拘らず一段の丈 */
 function chuuKata(han, s) {
-  const T = danKata(han, 1).jizume * (s.ji + s.jikan) + BURASAGE * s.ji, ji = s.ji * CHUUJI, jizume = Math.max(4, Math.floor(T / ji - BURASAGE));
-  return { jizume, okuri: s.okuri * CHUUOKURI, style: { "--ji": ji + "px", "--okuri": s.okuri * CHUUOKURI + "px", "--jikan": "0px", "--jizume": String(jizume) } };
+  const d1 = danKata(han, 1), T = d1.jizume * (s.ji + s.jikan) + BURASAGE * s.ji + (d1.amari || 0), ji = s.ji * CHUUJI, jizume = Math.max(4, Math.floor(T / ji - BURASAGE));
+  return { jizume, okuri: s.okuri * CHUUOKURI, amari: T - jizume * ji, style: { "--ji": ji + "px", "--okuri": s.okuri * CHUUOKURI + "px", "--jikan": "0px", "--jizume": String(jizume) } };
 }
 
 /** 頁割りの頁 → 頁の要素の並び。白い頁には罫を引かない（和裝と、字の在る頁の空いた段には引く） */
@@ -348,8 +348,9 @@ const menRetsu = (wari, irete, g, s) => wari.map((men) => {
       if (k.c) {
         const c = chuuKata(g.han, s);
         h.classList.add("bouchuu"); for (const [na, v] of Object.entries(c.style)) h.style.setProperty(na, v);
-        h.style.blockSize = (k.gyou * s.okuri).toFixed(3) + "px";
-        h.style.paddingBlockStart = Math.max(0, (k.gyou - xs.reduce((n, x) => n + x.b - x.a, 0) * CHUUOKURI) * s.okuri).toFixed(3) + "px";
+        // 左の端に寄せ、文との間を空ける。地の線は文の組と揃へる
+        const haba = xs.reduce((n, x) => n + x.b - x.a, 0) * CHUUOKURI * s.okuri;
+        h.style.blockSize = haba.toFixed(3) + "px"; h.style.paddingBlockStart = Math.max(0, k.gyou * s.okuri - haba).toFixed(3) + "px"; h.style.paddingInlineEnd = c.amari.toFixed(3) + "px";
         return h;
       }
       if (amari) h.style.paddingInlineEnd = `calc(var(--ji) * ${BURASAGE} - var(--jikan) / 2 + ${amari.toFixed(2)}px)`;      // 隣の組と、地の線を揃へる

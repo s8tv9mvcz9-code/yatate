@@ -1517,7 +1517,7 @@ def tamesu(page, base, kind, tag, out, bad):
 
     # 割註 — 行の殘りで割り、右の行・左の行の順に讀める。紙でも刷る頁でも、字が段から餘らず、地の文と重ならない
     w = page.evaluate("""async () => { const G = window.genkou, $ = (i) => document.getElementById(i), moto = [G.g.dan, { ...G.g.han }], neru = (ms) => new Promise((r) => setTimeout(r, ms));
-      const bun = '魯の人、孔子と其の弟子との問答を記した書。全て二十篇から成る。四書の一つで、漢の世から讀み繼がれて來た。';
+      const bun = '魯の人、孔子と其の弟子との問答を記した書。全て二十篇から成る。四書の一つで、漢の世から讀み繼がれて來た。朱子は之を集註に纏め、本邦では仁齋と徂徠が古義と徵を著して、其の讀み方を改めた。';
       G.kaeru([G.yomuDan('學而時習之、不亦說乎'), G.yomuDan('論語は朱子の註を以て世に行はれ、本邦でも久しく讀まれて來た。')], { p: 0, o: 0 });
       document.querySelector('[data-hiku="chuu"]').click(); G.kami.erabu({ p: 1, o: 2 }); await neru(60);
       $('h-chuu').textContent = bun; $('wari-ireru').click(); await neru(60);
@@ -1541,7 +1541,8 @@ def tamesu(page, base, kind, tag, out, bad):
         for (const [i, m] of [...document.querySelectorAll('#suri .mai')].entries()) { const h = m.querySelector('.bouchuu'), hans = [...m.querySelectorAll('.han:not(.bouchuu)')];
           out.ban.push(...[...m.querySelectorAll('.chuu')].map((x) => x.textContent)); if (!h) continue;
           out.chuu.push(...[...m.querySelectorAll('.bouchuu p:not(.tsuzuki)')].map((x) => x.textContent.slice(0, 4)));
-          for (const c of m.querySelectorAll('.bouchuu')) { const r = c.getBoundingClientRect(); for (const p of c.children) { const q = p.getBoundingClientRect(); if (q.left < r.left - 1 || q.right > r.right + 1 || p.scrollHeight > r.height + 2) out.warui.push([i, '餘る']); }
+          for (const c of m.querySelectorAll('.bouchuu')) { const r = c.getBoundingClientRect(); for (const p of c.children) { const q = p.getBoundingClientRect(); if (q.left < r.left - 1 || q.right > r.right + 1 || q.bottom > r.bottom + 1 || q.top < r.top - 1) out.warui.push([i, '餘る']); }
+            if (hans.some((x) => { const q = x.getBoundingClientRect(); return Math.abs(q.bottom - r.bottom) > 1.5 || Math.abs(q.top - r.top) > 1.5; })) out.warui.push([i, '天地']);
             if (hans.some((x) => { const q = x.getBoundingClientRect(); return q.left + 1 < r.right && r.left + 1 < q.right; })) out.warui.push([i, '重なる']);
             if (t === 'hira' && !m.classList.contains('omote') && m !== document.querySelector('#suri').lastElementChild) out.warui.push([i, '右の頁']); } }
         return out; };
