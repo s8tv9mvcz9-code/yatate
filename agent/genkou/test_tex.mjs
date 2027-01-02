@@ -1,7 +1,7 @@
 // TeX の書き出しを本物の LuaLaTeX で組む爲の原稿を出す（組むのは CI。mcp-ci.yml の tex）。五項補題の見本に、書き出しの使ふ命令を一通り足す。
 import { yomu } from "./aozora.js";
 import * as K from "./katachi.js";
-import { MIHON, SHIKI42, oginau } from "./test_mihon.js";
+import { MIHON, SHIKI42, HON, HONBUN, oginau } from "./test_mihon.js";
 import { texni } from "./tex.js";
 
 const g = yomu(MIHON.bun);
@@ -13,6 +13,7 @@ g.dan.push(
   K.dan("字下げ \\ { } $ & # % _ ^ ~ \" - ' ` < >", [], { j: 2 }), K.dan("地付き", [], { c: true }), K.dan("", []), K.dan("小見出し", [], { h: 3 }), K.dan("改丁の後", [], { k: true }),
 );
 g.dan.push(...SHIKI42.map((x) => shiki(oginau(x))));      // 和の記法の見本四十二式も、書き出せば組める TeX である事
+g.dan.push(...[...Object.values(HON).flat(), ...HONBUN].map((x) => K.shikiji(x)));      // 數學書によく出る式
 // 見出しの番號・目次・式の番號と、其の參照
 g.han.midashi = "ban"; g.han.mokuji = "teiri";
 g.dan.push(K.dan("核と像", [], { h: 1 }), K.dan("核", [], { h: 2, i: "setsu" }), K.dan("細目", [], { h: 3, i: "kou" }), K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: "イ=ロ" }], { i: "shikia" }),

@@ -7,6 +7,7 @@
     "tabane": "esbuild prosemirror.entry.js --bundle --minify --format=esm --legal-comments=none --outfile=prosemirror.js && node kyodaku.mjs"
   },
   "dependencies": {
+    "katex": "0.19.6",
     "prosemirror-commands": "1.7.3",
     "prosemirror-history": "1.5.3",
     "prosemirror-keymap": "1.2.3",

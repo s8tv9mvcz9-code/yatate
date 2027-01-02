@@ -516,6 +516,10 @@ SUUGAKU = "async () => {\n" + (HERE / "genkou" / "test_mihon.js").read_text("utf
   osu('[data-hina="圖式"]'); $('shiki-betsu').click();
   eq('圖式は獨りの段', G.g.dan.map((d) => d.m), ['甲は\ufffc', '\ufffc', '乙']);
   if (!k.querySelector('p.zushiki svg')) o.push('圖式が描かれない');
+  // 雛形は、字を入れてゐた所に差す
+  osu('#hikidashi section:not([hidden]) .tojiru'); G.kami.erabu({ p: 2, o: 1 }); osu('[data-hiku="shiki"]');
+  { const h = $('h-shiki'); h.textContent = 'イ=ハ'; h.focus(); const r = document.createRange(); r.setStart(h.firstChild, 2); r.collapse(true); getSelection().removeAllRanges(); getSelection().addRange(r); await neru(60);
+    osu('[data-hina="分數"]'); eq('雛形の入る所', h.textContent, 'イ=\\frac{イ}{ロ}ハ'); h.textContent = ''; }
   // 定理の類・參照・番號
   nose(['甲', '乙', '丙']);
   G.kami.erabu({ p: 0, o: 0 }, { p: 1, o: 1 }); $('h-mei').textContent = '名'; osu('[data-rui="hodai"]');
@@ -575,6 +579,17 @@ SHIKI42 = "() => {\n" + (HERE / "genkou" / "test_mihon.js").read_text("utf-8").r
   window.genkou.kaeru(SHIKI42.map(oginau).flatMap((x) => [`文の中の［＃数式「${x}」］、又（［＃数式「${x}」］）。`, `［＃数式「${x}」］`])
     .concat([7, 16, 40].flatMap((i) => [`［＃４字下げ］字下げの段の［＃数式「${oginau(SHIKI42[i])}」］、續き。`, `［＃４字下げ］［＃数式「${oginau(SHIKI42[i])}」］`]))
     .map((x) => window.genkou.yomuDan(x)), { p: 0, o: 0 });
+}"""
+# 數學書によく出る式を皆。文の中に置けない物（圖式と揃へた式）は別行だけ
+HON = "() => {\n" + (HERE / "genkou" / "test_mihon.js").read_text("utf-8").replace("export ", "") + r"""
+  const xs = [...Object.values(HON).flat(), ...HONBUN].filter((x) => x !== R`{}_2F_1(a,b;c;z)`);
+  window.genkou.kaeru(xs.flatMap((x) => [...(/begin\{aligned/.test(x) ? [] : [`文の中の［＃数式「${x}」］、續き。`]), `［＃数式「${x}」］`]).map((x) => window.genkou.yomuDan(x)), { p: 0, o: 0 });
+  return window.genkou.g.dan.length;
+}"""
+# 其の中から、繪で見る分
+HONE = "() => {\n" + (HERE / "genkou" / "test_mihon.js").read_text("utf-8").replace("export ", "") + r"""
+  window.genkou.kaeru([`［＃数式「${HONBUN[0]}」］`, `任意の［＃数式「f \\in C_c^\\infty(\\Omega)」］に對し、［＃数式「\\hat{f}(\\xi)=\\int_{\\mathbb{R}} f(x)e^{-2\\pi i x\\xi}\\,dx」］と定める。`,
+    ...[R`\mathcal{O}_{X,x}/\mathfrak{m}_x \cong k`, R`\bigcup_{\lambda\in\Lambda}U_\lambda = X`, R`M\otimes_A N \cong \bigoplus_{i\in I} N`, R`e=\lim_{n\to\infty}\left(1+\frac{1}{n}\right)^n`, R`\binom{n}{k}=\frac{n!}{k!(n-k)!}`, R`a^{p-1}\equiv 1 \pmod p`, R`\{x\in\mathbb{R}\mid 0\le x<1\}=[0,1)`, R`\underbrace{1+\dots+1}_{n}=n`].map((x) => `［＃数式「${x}」］`)].map((x) => window.genkou.yomuDan(x)), { p: 0, o: 0 });
 }"""
 # 形は、段の幅を行の送りの整數倍の儘にし、紙からも自分の枠からも出ない
 KATACHI = r"""() => {
@@ -1233,6 +1248,17 @@ def tamesu(page, base, kind, tag, out, bad):
     bad += [f"{tag} 四十二式: {b}" for b in m["bad"] + page.evaluate(KATACHI)]
     page.evaluate("() => { document.getElementById('tsukue').scrollLeft = 0; getSelection().removeAllRanges(); }")
     toru(page, out / f"{tag}-g10-wa.png")
+    # 數學書によく出る式 — 皆組めて、行の幅を變へず、紙から出ない
+    page.evaluate(HON)
+    page.wait_for_timeout(200)
+    bad += [f"{tag} 數學書の式: {b}" for b in sorted(set(page.evaluate(KATACHI.replace('if (k.querySelectorAll(".shiki").length !== 132) o.push("式の數");', "").replace("z += 0.5", "z += 2.5"))))[:8]]
+    page.evaluate(HONE)
+    page.wait_for_timeout(150)
+    page.evaluate("() => { document.getElementById('tsukue').scrollLeft = 0; getSelection().removeAllRanges(); }")
+    toru(page, out / f"{tag}-g28-hon.png")
+    page.evaluate("() => { document.getElementById('tsukue').scrollLeft = -window.innerWidth * 0.8; }")
+    toru(page, out / f"{tag}-g29-hon.png")
+    page.evaluate(SHIKI42)
     for ji, gyou in ((20, 10), (14, 8)):
         page.evaluate("([jizume, gyou]) => { Object.assign(window.genkou.g.han, { jizume, gyou }); window.genkou.shitami(true); }", [ji, gyou])
         bad += [f"{tag} 四十二式を刷る {ji}×{gyou}: {b}" for b in page.evaluate(SURI)["bad"]]
@@ -1392,6 +1418,24 @@ def tamesu(page, base, kind, tag, out, bad):
     page.wait_for_function("() => !!window.genkou")
     page.evaluate("() => window.genkou.hajimatta")
     must(page.evaluate(GENKOU) == mae, "開き直すと違ふ")
+    # 棚には殘つたが、答へだけが屆かない — 自分の直しを「別の端末」の物と見誤つて、控への原稿を殖やさない
+    n, kazu0 = len(bad), page.evaluate("async () => (await (await fetch('/genkou/tana')).json()).genkou.length")
+    for tojiru in (False, True):
+        okutta = []
+        page.route("**/genkou/nokosu", lambda r: (okutta.append(r.fetch().status), r.abort()), times=1)
+        page.evaluate("async () => { const G = window.genkou; G.kaeru([...G.g.dan, G.yomuDan('答へが屆かない。')], { p: 0, o: 0 }); await G.nokosu(); G.kaeru([...G.g.dan, G.yomuDan('其の後の直し。')], { p: 0, o: 0 }); }")
+        mae2 = page.evaluate(GENKOU)
+        if tojiru:
+            page.goto(base + "/genkou")
+            page.wait_for_function("() => !!window.genkou")
+            page.evaluate("() => window.genkou.hajimatta")
+        page.evaluate("async () => { const neru = (ms) => new Promise((r) => setTimeout(r, ms)); for (let i = 0; i < 20; i++) { await window.genkou.nokosu(); await neru(100); if (!window.genkou.jotai) break; } }")
+        must(okutta == [200], f"答へを落とす試驗が效かない {okutta}")
+        must(page.evaluate(GENKOU) == mae2 and "食ひ違" not in page.evaluate("() => window.genkou.g.dai + window.genkou.jotai"), "屆かなかつた答へを、別の端末の直しと見誤る")
+    must(page.evaluate("async () => (await (await fetch('/genkou/tana')).json()).genkou.length") == kazu0, "控への原稿が殖える")
+    bad[n:] = [b for b in bad[n:] if ": console" not in b]      # 落とした答への分の console は數へない
+    page.evaluate("() => window.genkou.kaeru(window.genkou.g.dan.slice(0, -4), { p: 0, o: 0 })")
+    page.evaluate("() => window.genkou.nokosu()")
     page.locator('[data-hiku="tana"]').click()
     page.wait_for_timeout(300)
     toru(page, out / f"{tag}-g5-tana.png")

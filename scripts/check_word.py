@@ -25,6 +25,11 @@ def main(michi: str) -> None:
     assert {x.get(W + "id") for x in bun.iter(W + "footnoteReference")} <= ari, "註の行き先が無い"
     kata = {x.get(W + "styleId") for x in ki["word/styles.xml"].iter(W + "style")}
     assert {x.get(W + "val") for t in ki.values() for x in t.iter(W + "pStyle")} <= kata, "書式の行き先が無い"
+    # 式の栞と、控への TeX は一つづつ
+    shiori = {x.get(W + "name")[1:] for t in (bun, ki["word/footnotes.xml"]) for x in t.iter(W + "bookmarkStart") if (x.get(W + "name") or "").startswith("_yatate")}
+    assert shiori == {x.get(W + "name") for x in ki["word/settings.xml"].iter(W + "docVar")}, "式の栞と控へが合はない"
+    M = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
+    assert len(shiori) == sum(len(list(t.iter(M + "oMath"))) for t in (bun, ki["word/footnotes.xml"])), "式の數が合はない"
     zentai = "".join(x.text or "" for x in bun.iter(W + "t"))
     for go in sys.argv[2:]:
         assert go in zentai, f"「{go}」が無い"

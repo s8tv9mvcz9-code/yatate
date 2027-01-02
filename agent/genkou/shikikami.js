@@ -59,7 +59,7 @@ function hako(g, b, x, y, o = 1) {
     const X = (x + p.x * o) * U, Y = (y + p.y * o) * U, s = p.s * o * U;
     if (p.t) {
       const ten = p.t === "、" ? 0.62 : 0;       // 讀點は枡の右上
-      const t = svg("text", { x: X + ten * s, y: Y + (0.88 - ten) * s, "font-size": s, "text-anchor": "middle" });
+      const t = svg("text", { x: X + ten * s, y: Y + (0.88 - ten) * s, "font-size": s, "text-anchor": "middle", ...(p.futo ? { "font-weight": "700" } : {}) });
       if (nekasu(p.t)) t.setAttribute("transform", `rotate(90 ${X.toFixed(2)} ${(Y + s / 2).toFixed(2)})`);
       t.textContent = p.t;
       g.append(t);

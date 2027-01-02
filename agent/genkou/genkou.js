@@ -101,7 +101,11 @@ function eranda(f, danGoto = false) {
 }
 
 // ── 殘す — 書く手が止まつたら Mac の棚へ。屆かなければ端末に控へて、又試す ──
-let machi = 0, nokoshichu = false;
+let machi = 0, nokoshichu = null;
+/** 出したが、殘つたとの答へを未だ聞いてゐない姿の印。答へだけが失はれた時に「別の端末で書き換へられた」と見誤らない */
+let okutta = [];
+const sugatajirushi = (x) => { const s = JSON.stringify(x); let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } return s.length + ":" + (a >>> 0) + ":" + (b >>> 0); };
+const hikaeru = () => O.hikae.oku(id || "atarashii", { rev, toki: Date.now(), genkou: g, okutta });
 function kawatta() {
   yogore++;
   $("kami").classList.toggle("kara", g.dan.length === 1 && !g.dan[0].m);
@@ -119,15 +123,25 @@ function kawatta() {
 const kara = () => !g.dai && !g.saku && g.dan.every((d) => !d.m);
 async function nokosu() {
   clearTimeout(machi);
-  if (nokoshichu || yogore === nokoshita || (!id && kara())) return;
-  nokoshichu = true;
+  // 出してゐる最中なら、其れを待つてから。待たずに別の原稿へ移ると、古い版の番號を摑む
+  while (nokoshichu) await nokoshichu;
+  if (yogore === nokoshita || (!id && kara())) return;
+  await (nokoshichu = nokosu1().finally(() => { nokoshichu = null; }));
+}
+async function nokosu1() {
   const made = yogore, kore = id, sugata = g;
   try {
+    okutta.push(sugatajirushi(sugata));
     const r = await O.nokosu(kore, rev, sugata);
-    if (id === kore) { id = r.id; rev = r.rev; nokoshita = made; toki = Date.now(); jotai = ""; O.saigo.set(id); }
+    if (id === kore) { id = r.id; rev = r.rev; nokoshita = made; toki = Date.now(); jotai = ""; okutta = []; O.saigo.set(id); }
     O.hikae.sute(kore || "atarashii");
   } catch (e) {
-    const oketa = O.hikae.oku(kore || "atarashii", { rev, toki: Date.now(), genkou: sugata });
+    // 棚に在るのが自分の出した姿なら、答へが屆かなかつただけ。版を合はせて續ける
+    if (e instanceof O.Kuichigai && kore && id === kore) {
+      const r = await O.yomu(kore).catch(() => null);
+      if (r && okutta.includes(sugatajirushi(r.genkou))) { rev = r.rev; okutta = []; machi = setTimeout(nokosu, 50); return; }
+    }
+    const oketa = O.hikae.oku(kore || "atarashii", { rev, toki: Date.now(), genkou: sugata, okutta });
     if (e instanceof O.Yurusarenai) { jotai = "Mac に殘せてゐない（書記の頁で合言葉を入れる）"; }
     else if (e instanceof O.Kuichigai) {
       // 別の端末の直しを消さない — 今の姿は別の原稿として殘す
@@ -137,13 +151,12 @@ async function nokosu() {
     } else jotai = oketa ? "Mac に屆かない。此の端末に控へた" : "Mac に屆かず、端末にも控へられない。「開く・出す」で書き出して下さい";
     machi = setTimeout(nokosu, e instanceof O.Kuichigai ? 50 : 8000);
   } finally {
-    nokoshichu = false;
     if (yogore !== nokoshita && !jotai) machi = setTimeout(nokosu, 900);
     miseruShirase();
   }
 }
 addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") nokosu(); });
-addEventListener("pagehide", () => { if (yogore !== nokoshita && !kara()) O.hikae.oku(id || "atarashii", { rev, toki: Date.now(), genkou: g }); });
+addEventListener("pagehide", () => { if (yogore !== nokoshita && !kara()) hikaeru(); });
 
 function miseruShirase() {
   const { ji, mai } = K.kazu(g.dan);
@@ -162,7 +175,7 @@ function noseru(genkou, i, r, k = false) {
   moto = null;                         // 直した跡の元の姿は、原稿ごとに持つ
   if (koe && sama !== "tomari") { koeSute = true; koe.yameru(); }
   g = K.kiyomeru(genkou);
-  id = i; rev = r;
+  id = i; rev = r; okutta = [];
   yogore = k ? 1 : 0; nokoshita = 0; toki = 0;
   $("dai").textContent = g.dai;
   $("h-saku").textContent = g.saku;
@@ -181,7 +194,7 @@ async function hiraku(i) {
   const h = O.hikae.toru(i);
   O.saigo.set(i);
   // 前に Mac へ屆かなかつた控へが在れば、其の方を載せる（版が違へば別の原稿として殘る）
-  if (h && h.genkou) noseru(h.genkou, i, h.rev, true); else noseru(r.genkou, i, r.rev);
+  if (h && h.genkou) noseru(h.genkou, i, h.okutta && h.okutta.includes(sugatajirushi(r.genkou)) ? r.rev : h.rev, true); else noseru(r.genkou, i, r.rev);
 }
 async function hajime() {
   const h = O.hikae.toru("atarashii");
@@ -410,11 +423,16 @@ for (const b of document.querySelectorAll("[data-dan]")) b.onclick = () => {
 };
 
 // ── 式・定理 ── 式は TeX の儘。組み方は shiki.js、番號は teiri.js
-const HINAGATA = [["等しい", "イ=ロ"], ["添字", "イ_ヌ"], ["分數", "\\frac{イ}{ロ}"], ["總和", "\\sum_{ヌ=1}^{ル}イ_ヌ"], ["寫し", "ヘ\\colon イ\\to ロ"], ["核", "\\ker ヘ"],
-  ["像", "\\operatorname{im}ヘ"], ["絶對値", "|イ|"], ["何乘根", "\\sqrt[3]{イ}"], ["行列", "\\begin{pmatrix} イ & ロ \\\\ ハ & ニ \\end{pmatrix}"], ["枠の無い行列", "\\begin{matrix} イ & ロ \\\\ ハ & ニ \\end{matrix}"], ["仕切りの在る行列", "\\left(\\begin{array}{c|c} イ & ロ \\\\ \\hline ハ & ニ \\end{array}\\right)"],
-  ["行列式", "\\begin{vmatrix} イ & ロ \\\\ ハ & ニ \\end{vmatrix}"], ["場合分け", "\\begin{cases} イ & イ\\ge 0 \\\\ -イ & イ<0 \\end{cases}"], ["圖式", "\\begin{CD} イ @>ヘ>> ロ \\\\ @VトVV @VVチV \\\\ ハ @>>リ> ニ \\end{CD}"],
-  ["斜めの矢の圖式", "\\begin{tikzcd} イ \\arrow[r,\"ヘ\"] \\arrow[rd,\"チ\"'] & ロ \\arrow[d,\"ト\"] \\\\ & ハ \\end{tikzcd}"],
-  ["曲げた矢の圖式", "\\begin{tikzcd} イ \\arrow[r,bend left,\"ヘ\"] \\arrow[r,bend right,\"ト\"'] & ロ \\end{tikzcd}"], ["己へ返る矢", "\\begin{tikzcd} イ \\arrow[loop above,\"ヘ\"] \\end{tikzcd}"]];
+const HINAGATA = {
+  雛形: [["等しい", "イ=ロ"], ["添字", "イ_ヌ"], ["分數", "\\frac{イ}{ロ}"], ["何乘根", "\\sqrt[3]{イ}"], ["絶對値", "|イ|"], ["二項係數", "\\binom{ル}{ヌ}"], ["場合分け", "\\begin{cases} イ & イ\\ge 0 \\\\ -イ & イ<0 \\end{cases}"]],
+  集合と論理: [["屬す", "イ\\in ロ"], ["含まれる", "イ\\subset ロ"], ["交はり", "イ\\cap ロ"], ["倂せ", "イ\\cup ロ"], ["集める", "\\{ウ\\in イ\\mid ウ>0\\}"], ["任意の", "\\forall ウ\\in イ"], ["在る", "\\exists ウ\\in イ"], ["ならば", "イ\\Rightarrow ロ"], ["同値", "イ\\Leftrightarrow ロ"]],
+  解析: [["極限", "\\lim_{ウ\\to 0} ヘ(ウ)"], ["總和", "\\sum_{ヌ=1}^{ル}イ_ヌ"], ["積分", "\\int_{イ}^{ロ} ヘ(ウ)\\,dウ"], ["微分", "\\frac{d}{dウ} ヘ"], ["偏微分", "\\frac{\\partial}{\\partial ウ} ヘ"], ["上限", "\\sup_{ウ\\in イ} ヘ(ウ)"], ["ノルム", "\\|イ\\|"]],
+  代數: [["寫し", "ヘ\\colon イ\\to ロ"], ["核", "\\ker ヘ"], ["像", "\\operatorname{im}ヘ"], ["直和", "イ\\oplus ロ"], ["テンソル積", "イ\\otimes ロ"], ["合同", "イ\\equiv ロ \\pmod{ル}"], ["行列", "\\begin{pmatrix} イ & ロ \\\\ ハ & ニ \\end{pmatrix}"], ["行列式", "\\begin{vmatrix} イ & ロ \\\\ ハ & ニ \\end{vmatrix}"],
+    ["枠の無い行列", "\\begin{matrix} イ & ロ \\\\ ハ & ニ \\end{matrix}"], ["仕切りの在る行列", "\\left(\\begin{array}{c|c} イ & ロ \\\\ \\hline ハ & ニ \\end{array}\\right)"]],
+  圖: [["圖式", "\\begin{CD} イ @>ヘ>> ロ \\\\ @VトVV @VVチV \\\\ ハ @>>リ> ニ \\end{CD}"],
+    ["斜めの矢の圖式", "\\begin{tikzcd} イ \\arrow[r,\"ヘ\"] \\arrow[rd,\"チ\"'] & ロ \\arrow[d,\"ト\"] \\\\ & ハ \\end{tikzcd}"],
+    ["曲げた矢の圖式", "\\begin{tikzcd} イ \\arrow[r,bend left,\"ヘ\"] \\arrow[r,bend right,\"ト\"'] & ロ \\end{tikzcd}"], ["己へ返る矢", "\\begin{tikzcd} イ \\arrow[loop above,\"ヘ\"] \\end{tikzcd}"]],
+};
 let shikiEra = null;                  // 直してゐる紙の式 { p, o }
 /** 欄の TeX。一行だけの註と、廻りの \[ \] は落とす（圖を描く道具 quiver の書き出しを其の儘貼れるやうに） */
 const shikiBun = () => $("h-shiki").innerText.replace(/^[^\S\n]*%.*$/gm, "").replace(/\s*\n\s*/g, " ").trim().replace(/^\\\[\s*([^]*?)\s*\\\]$/, "$1");
@@ -584,12 +602,32 @@ function shikiIreru(betsu) {
   kami.view.focus();
   shikiErabi();
 }
-for (const [na, x] of HINAGATA) {
-  const b = el("button", "", na);
-  b.type = "button";
-  b.dataset.hina = na;
-  b.onclick = () => { $("h-shiki").textContent = shikiBun() + (na === "圖式" || !shikiBun() ? "" : " ") + x; shikiMiru(); };
-  $("shiki-hinagata").append(b);
+/** 式の欄で、終ひに字を入れてゐた所 */
+let shikiSaki = null;
+document.addEventListener("selectionchange", () => { const r = getSelection().rangeCount && getSelection().getRangeAt(0); if (r && $("h-shiki").contains(r.commonAncestorContainer)) shikiSaki = r.cloneRange(); });
+/** 雛形を、字を入れてゐた所に差す。前後の命令と繫がらないやうに空ける */
+function hinaIreru(x) {
+  const h = $("h-shiki"), ari = shikiSaki && h.contains(shikiSaki.commonAncestorContainer) && shikiBun();
+  const r = ari ? shikiSaki : document.createRange();
+  if (!ari) { r.selectNodeContents(h); r.collapse(false); }
+  r.deleteContents();
+  const mae = document.createRange(); mae.selectNodeContents(h); mae.setEnd(r.startContainer, r.startOffset);
+  const ato = document.createRange(); ato.selectNodeContents(h); ato.setStart(r.endContainer, r.endOffset);
+  r.insertNode(document.createTextNode((/\\[A-Za-z]+$/.test(mae.toString()) ? " " : "") + x + (/\\[A-Za-z]+$/.test(x) && /^[A-Za-z\u3040-\u30ff\u3400-\u9fff]/.test(ato.toString()) ? " " : "")));
+  h.normalize(); shikiSaki = null;
+  shikiMiru();
+}
+for (const [kumi, xs] of Object.entries(HINAGATA)) {
+  const g = el("div", "gyou hinagata");
+  g.append(el("span", "mei", kumi));
+  for (const [na, x] of xs) {
+    const b = el("button", "", na);
+    b.type = "button";
+    b.dataset.hina = na;
+    b.onclick = () => hinaIreru(x);
+    g.append(b);
+  }
+  $("rui-retsu").before(g);
 }
 for (const [r, na] of [...Object.entries(T.RUI).map(([k, v]) => [k, v.na]), ["tsuzuki", "續き"], ["", "外す"]]) {
   const b = el("button", "", na);
@@ -1023,7 +1061,7 @@ function koeErabi() {
 $("hanasu").onclick = () => {
   if (sama !== "tomari") { koe.yameru(); return; }
   // 初めて許すと頁が開き直る所が在るので、書きかけを先に控へる
-  if (yogore !== nokoshita && !kara()) O.hikae.oku(id || "atarashii", { rev, toki: Date.now(), genkou: g });
+  if (yogore !== nokoshita && !kara()) hikaeru();
   koeGuchi = kami.sel; koeSute = false;
   koe.hajime();
 };

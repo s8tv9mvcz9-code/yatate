@@ -5,7 +5,7 @@
 import * as K from "./katachi.js";
 import { kakuDan } from "./aozora.js";
 import { RUI, atarashiiId } from "./teiri.js";
-import { unzip, xml } from "./yomiword.js";
+import { eji, sunpou, unzip, xml } from "./yomiword.js";
 import { jiNarabi, mathTex } from "./mathtex.js";
 import { temml } from "./shiki.js";
 
@@ -14,13 +14,6 @@ function* subete(x, ...n) { for (const y of x.c) if (y.n) { if (n.includes(y.n))
 const ji = (x) => x.c.map((y) => (y.n ? ji(y) : y)).join("");
 const pt = (v) => { const m = /^(-?[\d.]+)(pt|mm|cm|in|pc|px)$/.exec(v || ""); return m ? +m[1] * { pt: 1, mm: 72 / 25.4, cm: 72 / 2.54, in: 72, pc: 12, px: 0.75 }[m[2]] : 0; };
 
-/** 繪の幅と高さ（畫素） */
-function sunpou(b) {
-  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  if (b.length > 24 && v.getUint32(0) === 0x89504e47) return ["png", v.getUint32(16), v.getUint32(20)];
-  if (b.length > 4 && v.getUint16(0) === 0xffd8) for (let i = 2; i + 9 < b.length && b[i] === 0xff; i += 2 + v.getUint16(i + 2)) if (b[i + 1] >= 0xc0 && b[i + 1] <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(b[i + 1])) return ["jpeg", v.getUint16(i + 7), v.getUint16(i + 5)];
-  return null;
-}
 
 /** .odt の中身 → { dai, saku, dan, nakatta: { e, shiki, kajou } } */
 export async function yomiOdt(b) {
@@ -114,9 +107,7 @@ export async function yomiOdt(b) {
       if (!im) { const h = ko(y, "draw:text-box"); if (h) for (const v of h.c) if (v.n === "text:p") aruku(v); return; }
       const d = im.a["xlink:href"] && toru(im.a["xlink:href"]), q = d && sunpou(d);
       if (!q || uchi) { nakatta.e++; return; }
-      let t = "";
-      for (let i = 0; i < d.length; i += 8190) t += btoa(String.fromCharCode(...d.subarray(i, i + 8190)));
-      const e = `data:image/${q[0]};base64,${t}`;
+      const e = eji(d, q[0]);
       if (e.length > K.SASHIE.nagasa) nakatta.e++; else f({ t: "sashie", e, w: q[1], h: q[2], g: Math.min(K.SASHIE.gyou, Math.max(1, Math.round(pt(y.a["svg:width"]) / gyouO) || 8)) });
     };
     aruku(p);
