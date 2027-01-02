@@ -12,12 +12,14 @@ const KIGOU = Object.fromEntries(("∑ sum ∏ prod ∐ coprod ∫ int ∬ iint 
   + "∪ cup ∩ cap ∖ setminus ∧ wedge ∨ vee ¬ neg ∀ forall ∃ exists ∄ nexists ⊕ oplus ⊗ otimes ⊙ odot ∘ circ • bullet · cdot ⋅ cdot × times ÷ div ± pm ∓ mp ∗ ast ⋆ star "
   + "→ to ⟶ longrightarrow ← leftarrow ↔ leftrightarrow ⇒ Rightarrow ⟹ implies ⇐ Leftarrow ⇔ Leftrightarrow ⟺ iff ↦ mapsto ⟼ longmapsto ↪ hookrightarrow ↠ twoheadrightarrow ↑ uparrow ↓ downarrow "
   + "∂ partial ∇ nabla ∞ infty ∅ emptyset ℓ ell ℏ hbar ℜ Re ℑ Im ℵ aleph … ldots ⋯ cdots ⋮ vdots ⋱ ddots ⊥ perp ⊤ top ∥ parallel ∣ mid ∤ nmid ∠ angle △ triangle ⊢ vdash ⊨ models "
-  + "⊔ sqcup ⨆ bigsqcup ⊖ ominus ◃ triangleleft ⊲ triangleleft ⊴ trianglelefteq ⊣ dashv ∴ therefore ∵ because □ square ◻ square ⟂ perp ⇄ rightleftarrows ∁ complement ↾ restriction ≺ prec ≻ succ ⪯ preceq ⪰ succeq ≔ coloneqq ⊊ subsetneq ⊋ supsetneq ⊈ nsubseteq ≢ not\\equiv ↣ rightarrowtail △ triangle ⟨ langle ⟩ rangle 〈 langle 〉 rangle ⌊ lfloor ⌋ rfloor ⌈ lceil ⌉ rceil ‖ | ′ prime").split(" ").reduce((a, x, i, z) => (i % 2 ? a : [...a, [x, "\\" + z[i + 1]]]), []));
+  + "⊔ sqcup ⨆ bigsqcup ⊖ ominus ◃ triangleleft ⊲ triangleleft ⊴ trianglelefteq ⊣ dashv ∴ therefore ∵ because □ square ◻ square ⟂ perp ⇄ rightleftarrows ∁ complement ↾ restriction ≺ prec ≻ succ ⪯ preceq ⪰ succeq ≔ coloneqq ⊊ subsetneq ⊋ supsetneq ⊈ nsubseteq ≢ not\\equiv ↣ rightarrowtail △ triangle ⟨ langle ≲ lesssim ≳ gtrsim ≐ doteq ≒ fallingdotseq ≍ asymp ⇉ rightrightarrows ⇌ rightleftharpoons ⟩ rangle 〈 langle 〉 rangle ⌊ lfloor ⌋ rfloor ⌈ lceil ⌉ rceil ‖ | ′ prime").split(" ").reduce((a, x, i, z) => (i % 2 ? a : [...a, [x, "\\" + z[i + 1]]]), []));
 for (const [k, v] of Object.entries(GIRISHA)) KIGOU[v] ||= k;
 Object.assign(KIGOU, { "−": "-", "{": "\\{", "}": "\\}", "%": "\\%", "#": "\\#", "&": "\\&", "$": "\\$", _: "\\_", "\\": "\\backslash", "~": "\\sim" });
 const BB = { "ℂ": "C", "ℍ": "H", "ℕ": "N", "ℙ": "P", "ℚ": "Q", "ℝ": "R", "ℤ": "Z" };
 const KANSUU = new Set("sin cos tan cot sec csc sinh cosh tanh arcsin arccos arctan log ln lg exp lim limsup liminf max min sup inf det dim ker deg gcd hom arg Pr".split(" "));
-const KASA = { "¯": "bar", "‾": "overline", "_": "underline", "^": "hat", "ˆ": "hat", "~": "tilde", "˜": "tilde", "→": "vec", "⃗": "vec", "˙": "dot", "¨": "ddot", "ˇ": "check", "˘": "breve", "⏞": "overbrace", "⏟": "underbrace" };
+/** 四角の圍み（\boxed）。Temml は枠の附いた mrow、他は menclose */
+export const kakomi = (x) => (x.n === "menclose" ? /\bbox\b/.test(x.a.notation || "") : x.n === "mrow" && /border:\s*1px solid/.test(x.a.style || ""));
+const KASA = { "¯": "bar", "‾": "overline", "_": "underline", "^": "hat", "ˆ": "hat", "~": "tilde", "˜": "tilde", "→": "vec", "⃗": "vec", "˙": "dot", "¨": "ddot", "ˇ": "check", "˘": "breve", "´": "acute", "`": "grave", "⏞": "overbrace", "⏟": "underbrace" };
 const YA = { "→": "\\xrightarrow", "⟶": "\\xrightarrow", "←": "\\xleftarrow", "⟵": "\\xleftarrow" };
 const YAMI = {};                          // 讀めない要素の印
 /** 命令の後に字が續けば空ける */
@@ -35,7 +37,8 @@ function kaku(x) {
   /** 添字の土臺。字が續く時は括る */
   const dai = (s) => (/^(?:\\[A-Za-z]+|\\mathbb\{.\}|\\operatorname\*?\{[^{}]*\}|[^\\])$/u.test(s) ? s : w(s));
   switch (na(x)) {
-    case "math": case "mrow": case "mstyle": case "mpadded": case "mtd": case "menclose": case "merror": return nakami();
+    case "mrow": case "menclose": if (kakomi(x)) return `\\boxed{${nakami()}}`; return nakami();
+    case "math": case "mstyle": case "mpadded": case "mtd": case "merror": return nakami();
     case "semantics": return at(0);
     case "mphantom": case "maligngroup": case "malignmark": case "none": return "";
     case "mspace": return parseFloat(x.a.width) >= 0.9 && /em$/.test(x.a.width) ? "\\quad" : "";

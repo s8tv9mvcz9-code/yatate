@@ -16,7 +16,7 @@ const IROHA = "イロハニホヘトチリヌルヲワカヨタレソツネナ�
 /** 函數と見る名。直ぐ後の括弧は積でなく引數 */
 const KANSUU = new Set([..."fghFGHヘトチ"].concat(["ϕ", "φ", "ψ", "Φ", "Ψ"]));
 const SUUJI = "〇一二三四五六七八九";
-const NEKASU = /[…ー［］｛｝（）〈〉]/;        // 縱では寢かせる字
+const NEKASU = /[…ー｜［］｛｝（）〈〉]/;        // 縱では寢かせる字
 
 // ── 語の表 ── 言葉に成る物は、本邦の數學で使ひ慣れた語で置く。言葉の定まらない記號は形か字の儘
 /** 同じ意味の別の書き方 */
@@ -25,7 +25,7 @@ const ONAJI = Object.fromEntries(Object.entries({
   "\\Rightarrow": "\\Longrightarrow", "\\Leftarrow": "\\Longleftarrow", "\\Leftrightarrow": "\\Longleftrightarrow", "\\lnot": "\\neg", "\\land": "", "\\setminus": "\\smallsetminus \\backslash",
   "\\subseteq": "\\subseteqq", "\\supseteq": "\\supseteqq", "\\subsetneq": "\\subsetneqq \\varsubsetneq", "\\supsetneq": "\\supsetneqq \\varsupsetneq", "\\nsubseteq": "⊈", "\\nsubset": "⊄", "\\nsupseteq": "⊉",
   "\\triangleleft": "\\lhd \\vartriangleleft", "\\trianglelefteq": "\\unlhd", "\\coloneqq": "\\triangleq", "\\nequiv": "≢", "\\nsim": "≁", "\\napprox": "≉", "\\nsimeq": "≄", "\\ncong": "≇", "\\nmid": "∤ |̸", "\\owns": "\\ni",
-  "*": "\\ast", "\\times": "", "\\mid": "\\vert",
+  "*": "\\ast", "\\times": "", "\\mid": "\\vert", "\\lesssim": "\\lessapprox", "\\gtrsim": "\\gtrapprox", "\\doteq": "\\fallingdotseq \\risingdotseq \\doteqdot",
 }).flatMap(([k, v]) => v.split(" ").filter(Boolean).map((x) => [x, k])));
 /** 關係。KANKEI0 の外に、語（v）か形（in）で置く物 */
 const KANKEI = { ...KANKEI0, ...Object.fromEntries(Object.entries({
@@ -33,6 +33,7 @@ const KANKEI = { ...KANKEI0, ...Object.fromEntries(Object.entries({
   "\\ll": "甚小", "\\gg": "甚大", "\\propto": "比例", "\\perp": "直交", "\\parallel": "平行", "\\mid": "整除", "\\nmid": "不整除", "\\ncong": "不同型", "\\coloneqq": "定爲",
   "\\triangleleft": "正規於", "\\trianglelefteq": "正規於", "\\prec": "先於", "\\succ": "後於", "\\preceq": "不後於", "\\succeq": "不先於", "\\models": "充足", "\\vdash": "證",
   "\\Rightarrow": "則", "\\Leftarrow": "因", "\\Leftrightarrow": "同値", "\\gets": "來自", "\\leftrightarrow": "互至", "\\rightleftarrows": "互至", "\\dashv": "左隨伴",
+  "\\lesssim": "略不超", "\\gtrsim": "略不下", "\\doteq": "略等", "\\asymp": "同位", "\\uparrow": "增至", "\\downarrow": "減至", "\\rightrightarrows": "竝至",
 }).map(([k, v]) => [k, { v }])), ...Object.fromEntries(Object.entries({
   "\\equiv": "三引", "\\sim": "波", "\\approx": "二波", "\\simeq": "波引", "\\nequiv": "三引否", "\\nsim": "波否", "\\napprox": "二波否", "\\nsimeq": "波引否",
 }).map(([k, v]) => [k, { in: v }])), "\\hookrightarrow": { v: "至", yori: true, fuda: "單射" }, "\\rightarrowtail": { v: "至", yori: true, fuda: "單射" }, "\\twoheadrightarrow": { v: "至", yori: true, fuda: "全射" } };
@@ -61,7 +62,7 @@ const KIGOU = { "\\nabla": "∇", "\\aleph": "ℵ", "\\hbar": "ℏ", "\\square":
 /** 右肩に小さく置く印 */
 const KATASOE = { "\\prime": "′", "\\dprime": "′′", "\\trprime": "′′′", "\\qprime": "′′′′", "*": "＊", "\\ast": "＊", "\\times": "×", "\\dagger": "†", "\\vee": "∨", "\\wedge": "∧", "\\perp": "⊥", "\\bot": "⊥", "\\circ": "○", "\\bullet": "●", "+": "＋", "-": "－", "\\sharp": "♯", "\\flat": "♭", "\\natural": "♮", "!": "！" };
 /** 上に載せる印 */
-const KASA = { "\\bar": "平", "\\overline": "平", "\\hat": "笠", "\\widehat": "笠", "\\tilde": "波笠", "\\widetilde": "波笠", "\\vec": "矢笠", "\\overrightarrow": "矢笠", "\\dot": "星笠", "\\ddot": "二星笠", "\\check": "逆笠", "\\widecheck": "逆笠", "\\breve": "椀笠", "\\mathring": "輪笠" };
+const KASA = { "\\bar": "平", "\\overline": "平", "\\hat": "笠", "\\widehat": "笠", "\\tilde": "波笠", "\\widetilde": "波笠", "\\vec": "矢笠", "\\overrightarrow": "矢笠", "\\dot": "星笠", "\\ddot": "二星笠", "\\check": "逆笠", "\\widecheck": "逆笠", "\\breve": "椀笠", "\\mathring": "輪笠", "\\acute": "右笠", "\\grave": "左笠", "\\underline": "底" };
 /** 左下りの三つの點（字に持たない端末が多いので、形で置く） */
 const TENTENTEN = "M.16 .24a.055 .055 0 1 0 .11 0a.055 .055 0 1 0 -.11 0ZM-.055 .5a.055 .055 0 1 0 .11 0a.055 .055 0 1 0 -.11 0ZM-.27 .76a.055 .055 0 1 0 .11 0a.055 .055 0 1 0 -.11 0Z";
 const KASANA = new Set(Object.values(KASA));
@@ -110,7 +111,7 @@ const maeoki = (x) => !!x && (YAMANA.has(x[0]) || x[0] === "谷");
 /** 對數・正弦の樣な二字以上の名。後の括弧は、續きが在れば外さない */
 const kanjiNa = (x) => (x[0] === "字" ? /^[\u3400-\u9fff]/.test(x[1]) : Array.isArray(x[1]) && kanjiNa(x[1]));
 const kansuuNa = (x) => !!x && (x[0] === "字" ? jisuu(x[1]) > 1 : ["冪", "添"].includes(x[0]) && (x[1][0] === "括" || kansuuNa(x[1])));
-const TANDOKU = new Set(["字", "角", "數", "菱", "添", "順", "挾", "枡", ...KASANA]);
+const TANDOKU = new Set(["字", "角", "數", "菱", "添", "順", "挾", "枡", "圍", ...KASANA]);
 /** 枠の無い行列は、番號や菱の付く所が目に見えないので、一つの物とは扱はない（付けるなら鎹で留める） */
 const wakunashi = (x) => !!x && x[0] === "枡" && x[1] === "無";
 const tandoku = (x) => TANDOKU.has(x[0]) && !wakunashi(x);
@@ -253,6 +254,7 @@ function yomitoru(moto, tsukatta) {
     if (x.type === "genfrac" && !x.hasBarLine && x.leftDelim === "(" && x.rightDelim === ")") return ["枡", "組", [[retsu(x.numer)], [retsu(x.denom)]]];
     if (x.type === "genfrac") return x.hasBarLine && !x.leftDelim && !x.rightDelim ? ["割", retsu(x.numer), retsu(x.denom)] : dame("分數の變はり種");
     if (x.type === "horizBracket") return tomeru(x);
+    if (x.type === "enclose" && ["\\boxed", "\\fbox"].includes(x.label)) return ["圍", retsu(x.base || x.body)];
     if ((x.type === "accent" || x.type === "enclose" || x.type === "overline") && (x.type === "overline" || KASA[x.label])) {
       const q = retsu(x.base || x.body);
       return [x.type === "overline" ? "平" : KASA[x.label], q.length === 1 && ["字", "角"].includes(q[0][0]) ? q[0] : ["鎹", q]];
@@ -316,7 +318,17 @@ function yomitoru(moto, tsukatta) {
     }
     while (aki.length) { const q = tumi.pop(); tumi[tumi.length - 1].push(ji(aki.pop(), "open"), ...q); }
     // 餘つた ］ と ［ は、開いた區間（］イ、ロ［）
-    const out = tumi[0], p = out.findIndex((y) => y.type === "atom" && y.family === "close" && y.text === "]"), q = p < 0 ? -1 : out.findIndex((y, n) => n > p && y.type === "atom" && y.family === "open" && y.text === "[");
+    const out = tumi[0];
+    // 狀態の括弧（|ψ〉・〈φ|）。相手の無い縱線と〈〉を組にする
+    const t1 = (y) => { const z = y && y.type === "supsub" ? kiyo(nakami(y.base)) : [y]; return z.length === 1 && z[0] ? z[0].text || "" : ""; }, sen = (y) => ["|", "\\vert", "\\lvert", "\\rvert"].includes(t1(y));
+    for (let i = 0; i < out.length; i++) {
+      const ket = sen(out[i]) && out[i].type !== "supsub", bra = out[i].text === "\\langle";
+      const j = ket || bra ? out.findIndex((y, n) => n > i && (sen(y) || t1(y) === "\\rangle")) : -1;
+      if (j < i + 2 || (ket ? t1(out[j]) !== "\\rangle" : !sen(out[j]))) continue;
+      const b = { type: "delimiter", kata: ket ? ["｜", "〉"] : ["〈", "｜"], left: "", right: "", body: out.slice(i + 1, j) };
+      out.splice(i, j - i + 1, out[j].type === "supsub" ? { ...out[j], base: b } : b);
+    }
+    const p = out.findIndex((y) => y.type === "atom" && y.family === "close" && y.text === "]"), q = p < 0 ? -1 : out.findIndex((y, n) => n > p && y.type === "atom" && y.family === "open" && y.text === "[");
     return q < 0 ? out : [...out.slice(0, p), { type: "delimiter", kata: ["］", "［"], left: "", right: "", body: out.slice(p + 1, q) }, ...kumikae(out.slice(q + 1))];
   }
   /** 行列・行列式・場合分け。k.left が無ければ枠の無い行列 */
@@ -391,7 +403,7 @@ function yomitoru(moto, tsukatta) {
         out.push({ tj: r });
         return;
       }
-      const [a, z] = k.kata || [KAKKO[k.left], KAKKO[k.right]];
+      const [a, z] = k.kata || { "|\\rangle": ["｜", "〉"], "\\langle|": ["〈", "｜"], "\\vert\\rangle": ["｜", "〉"], "\\langle\\vert": ["〈", "｜"] }[k.left + k.right] || [KAKKO[k.left], KAKKO[k.right]];
       if (!a || !z) dame("括弧 " + k.left + k.right);
       out.push(["括", a], ...r, ["括", z]);
     };
@@ -752,10 +764,16 @@ export function haku(retsu, tsume = false) {
       case "角": return kaku(x[1]);
       case "數": return tate([...x[1]].map((c) => ji(c === "." ? "・" : SUUJI[+c])), 0);
       case "菱": return hishi(x[1], x[2]);
-      case "平": case "笠": case "波笠": case "矢笠": case "星笠": case "二星笠": case "逆笠": case "椀笠": case "輪笠": {
+      case "平": case "笠": case "波笠": case "矢笠": case "星笠": case "二星笠": case "逆笠": case "椀笠": case "輪笠": case "右笠": case "左笠": {
         const hira = x[0] === "平", b = katachi(x[1]), h = hira ? 0.16 : 0.26, ten = (v) => `M${f(v - 0.06)} .14a.06 .06 0 1 0 .12 0a.06 .06 0 1 0 -.12 0Z`, o = oku(B(b.h + h, b.l, b.r), b, 0, h);
         if (hira) return sen(o, x[0], [-0.42, 0.05, 0.42, 0.24], "M-.42 .24V.05H.42V.24", 0.065);
-        return sen(o, x[0], [-0.36, 0.04, 0.36, h - 0.01], { 笠: "M-.3 .24L0 .06L.3 .24", 逆笠: "M-.3 .06L0 .24L.3 .06", 波笠: "M-.32 .2C-.2 0 -.08 .04 0 .14S.2 .28 .32 .08", 矢笠: "M-.36 .15H.34M.2 .04L.35 .15L.2 .26", 椀笠: "M-.28 .05C-.2 .28 .2 .28 .28 .05", 輪笠: "M-.1 .14a.1 .1 0 1 0 .2 0a.1 .1 0 1 0 -.2 0Z", 星笠: ten(0), 二星笠: ten(-0.16) + ten(0.16) }[x[0]], 0.06);
+        return sen(o, x[0], [-0.36, 0.04, 0.36, h - 0.01], { 笠: "M-.3 .24L0 .06L.3 .24", 逆笠: "M-.3 .06L0 .24L.3 .06", 右笠: "M-.16 .24L.16 .05", 左笠: "M.16 .24L-.16 .05", 波笠: "M-.32 .2C-.2 0 -.08 .04 0 .14S.2 .28 .32 .08", 矢笠: "M-.36 .15H.34M.2 .04L.35 .15L.2 .26", 椀笠: "M-.28 .05C-.2 .28 .2 .28 .28 .05", 輪笠: "M-.1 .14a.1 .1 0 1 0 .2 0a.1 .1 0 1 0 -.2 0Z", 星笠: ten(0), 二星笠: ten(-0.16) + ten(0.16) }[x[0]], 0.06);
+      }
+      case "底": { const b = katachi(x[1]), h = b.h + 0.16; return sen(oku(B(h, b.l, b.r), b, 0, 0), "底", [-0.42, h - 0.24, 0.42, h - 0.05], `M-.42 ${f(h - 0.24)}V${f(h - 0.05)}H.42V${f(h - 0.24)}`, 0.065); }
+      case "圍": {
+        const b = R(x[1]), w = Math.max(b.l, b.r, 0.5) + 0.26, h = b.h + 0.52, o = oku(B(h, w, w), b, 0, 0.26), waku = (d) => `M${f(-w + d)} ${f(d)}H${f(w - d)}V${f(h - d)}H${f(-w + d)}Z`;
+        o.aki = 0.1;
+        return sen(o, "圍", [-w, 0, w, h], waku(0.03) + waku(0.13), 0.045);
       }
       case "留": {
         const b = R(x[1]), o = utsushi(b), hi = x[2] === "左", m = hi ? -1 : 1, g = (hi ? b.l : b.r) + 0.1, h = b.h, c = h / 2, r = Math.min(0.14, h / 4);
@@ -858,7 +876,7 @@ export function yomimodosu(ps) {
     if (cs.some((p) => shotaiKa(p))) return cs.length === 1 ? ["字", cs[0].k] : chigau();
     const t = cs.map((p) => p.t).join("");
     if (t === "、") return ["、"];
-    if (/^[［］｛｝（）〈〉]$/.test(t)) return ["括", t];
+    if (/^[［］｛｝（）〈〉｜]$/.test(t)) return ["括", t];
     if ([...t].every((c) => SUUJI.includes(c) || c === "・")) return ["數", [...t].map((c) => (c === "・" ? "." : SUUJI.indexOf(c))).join("")];
     return KOTOBA.has(t) ? ["漢", t] : ["字", t];
   };
@@ -867,14 +885,18 @@ export function yomimodosu(ps) {
     if (Math.abs(s - S) > E) chigau();              // 本字より小さい物だけの塊は、付く相手を失つた番號
     const hon = qs.filter((p) => p.s > s - E), takai = (k) => hon.filter((p) => k.includes(p.k)).toSorted((a, b) => { const t = b.a[3] - b.a[1] - (a.a[3] - a.a[1]); return Math.abs(t) > E ? t : Math.abs(mannaka(b)) - Math.abs(mannaka(a)); })[0];
     const nuki = (...xs) => qs.filter((p) => !xs.includes(p));
-    const soto = takai(["鎹", "曲尺", "一引", "挾", "二挾", "床", "天", "左留", "右留"]);
-    const hira = hon.find((p) => KASANA.has(p.k) && !hon.some((q) => q !== p && q.a[1] < p.a[1] - E));
+    const soto = takai(["鎹", "曲尺", "一引", "挾", "二挾", "床", "天", "圍", "左留", "右留"]);
+    const hira = hon.find((p) => KASANA.has(p.k) && p.k !== "底" && !hon.some((q) => q !== p && q.a[1] < p.a[1] - E)) || hon.find((p) => p.k === "底" && !hon.some((q) => q !== p && q.a[3] > p.a[3] + E));
     if (hira) return ushiro(hira.k, qs, hira, s);
     if (soto && /留$/.test(soto.k)) { const hi = soto.k === "左留", m = mannaka(soto), x = nuki(soto), soto2 = x.filter((p) => (hi ? mannaka(p) < m : mannaka(p) > m)), uchi = x.filter((p) => !soto2.includes(p)); if (uchi.some((p) => (hi ? p.a[0] < soto.a[2] - E : p.a[2] > soto.a[0] + E))) chigau(); return ["留", retsu(uchi, s), hi ? "左" : "右", ...(soto2.length ? [retsu(soto2)] : [])]; }
     if (soto && soto.k === "曲尺") { if (qs.some((p) => p.a[2] > soto.a[2] + E)) chigau(); const n = qs.filter((p) => p.a[2] < soto.a[0] + E), x = nuki(soto, ...n); return n.length ? ["根", retsu(x, s), retsu(n)] : ["根", retsu(x, s)]; }
     if (soto && ["挾", "二挾", "床", "天"].includes(soto.k)) {
       const x = nuki(soto), hidari = x.filter((p) => mannaka(p) < soto.a[0]), migi = x.filter((p) => mannaka(p) > soto.a[2]);
       return waki(["挾", retsu(nuki(soto, ...hidari, ...migi), s), ({ 挾: 1, 二挾: 2 })[soto.k] || soto.k], hidari, migi, s);
+    }
+    if (soto && soto.k === "圍") {
+      const x = nuki(soto), hidari = x.filter((p) => mannaka(p) < soto.a[0]), migi = x.filter((p) => mannaka(p) > soto.a[2]);
+      return waki(["圍", retsu(nuki(soto, ...hidari, ...migi), s)], hidari, migi, s);
     }
     if (soto && soto.k === "一引") { const m = mannaka(soto), x = nuki(soto); return ["割", ...[x.filter((p) => mannaka(p) > m), x.filter((p) => mannaka(p) < m)].map((q) => retsu(q, s * MASUJI))]; }
     if (soto) { const m = soto.a[2], x = nuki(soto); return waki(["鎹", retsu(x.filter((p) => mannaka(p) < m), s)], [], x.filter((p) => mannaka(p) > m), s); }
