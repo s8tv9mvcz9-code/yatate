@@ -1486,7 +1486,7 @@ def tamesu(page, base, kind, tag, out, bad):
     page.locator("#file").set_input_files({"name": "hon.tex", "mimeType": "text/x-tex", "buffer": TEX.encode("utf-8")})
     page.wait_for_function("() => window.genkou.g.dai === '加群の初歩'", timeout=15000)
     t = page.evaluate("() => { const G = window.genkou, k = document.getElementById('kami'); return { mei: [...k.children].map((p) => p.dataset.mei).filter(Boolean), rui: G.g.dan.map((d) => d.r).filter(Boolean), ban: G.g.han.midashi, zu: k.querySelectorAll('p.zushiki svg').length, note: document.getElementById('yonda-note').textContent }; }")
-    must(t["rui"] == ["teiri", "shoumei", "toi"] and t["ban"] == "ban" and t["mei"] == ["第一章", "定理一・一（準同型定理）", "證明", "問一・二"] and t["zu"] == 1 and "\\shiranu" in t["note"] and "插繪" in t["note"], f"TeX から讀んだ原稿 {t}")
+    must(t["rui"] == ["teiri", "shoumei", "toi"] and t["ban"] == "ban" and t["mei"] == ["第一章", "定理一・一（準同型定理）", "證明", "問一・二"] and t["zu"] == 2 and "\\shiranu" in t["note"] and "插繪" in t["note"], f"TeX から讀んだ原稿 {t}")
     page.locator('#hikidashi section:not([hidden]) .tojiru').click()
     page.evaluate("() => { document.getElementById('tsukue').scrollLeft = 0; getSelection().removeAllRanges(); }")
     page.wait_for_timeout(300)
