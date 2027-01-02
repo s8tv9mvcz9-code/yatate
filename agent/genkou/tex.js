@@ -66,7 +66,7 @@ const MACRO = {
   sakuin: "\\usepackage{makeidx}\\makeindex % 索引は upmendex（無ければ makeindex）を挾んで、もう一度組む",
 };
 export function texni(g) {
-  const b = banme(g.dan, g.han), na = new Map(), tsukau = new Set(), out = [], furu = g.han.midashi === "ban";
+  const b = banme(g.dan, g.han), na = new Map(), tsukau = new Set(), out = [], furu = g.han.midashi === "ban", goto = g.han.renban === "shou";
   // 二段は文書の twocolumn。段を拔く表と圖は、段を閉ぢずに figure*・table* で浮かべる。三段と、途中で段の數の替はる物は multicols（中では浮かぶ表と圖を置けないので、其の場に据ゑる）
   const D = g.han.dangumi || 1, Ds = danSuu(g.dan.map((d) => (d.h ? d : { ...d, nu: false })), D), multi = D > 2 || Ds.some((n) => n !== D), oku = multi ? "H" : "ht";
   let dansuu = 1;                         // 今開いてゐる multicols の段の數
@@ -123,6 +123,7 @@ export function texni(g) {
     }
     const t = bun(d, na, g.han.rubi === "sou", tsukau);
     const soe = d.h && d.s.some((x) => x.t === "chuu" || x.t === "sakuin") ? `[{${bun(d, na, g.han.rubi === "sou", tsukau, true)}}]` : "";
+    if (d.h === 1 && goto && !furu) out.push("\\stepcounter{section}");
     if (d.h) out.push(`\\${["", "section", "subsection", "subsubsection"][d.h]}${soe}{${t}}${d.i && furu ? `\\label{${d.i}}` : ""}`, "");
     else if (d.c) out.push(`\\begin{flushright}${t}\\end{flushright}`, "");
     else if (d.j) out.push(`{\\leftskip=${d.j}\\zw ${t}\\par}`, "");
@@ -136,11 +137,14 @@ export function texni(g) {
   const rui = Object.keys(RUI).filter((r) => RUI[r].kazu && g.dan.some((d) => d.r === r)), hajime = rui[0];
   const aru = (f) => g.dan.some((d) => d.s.some((x) => (x.t === "shiki" ? [x] : x.t === "chuu" ? chuuBun(x.y).s.filter((y) => y.t === "shiki") : x.t === "hyou" ? x.x.flat().flatMap((c) => chuuBun(c).s.filter((y) => y.t === "shiki")) : []).some((y) => f(y.x)))), kankyou = (na) => aru((x) => x.includes(`\\begin{${na}}`));
   return ["% 矢立の書き出し。lualatex で組む（番號と參照が落ち着くまで二度）",
-    `\\documentclass${D === 2 && !multi ? "[twocolumn]" : ""}{ltjsarticle}`, ...(multi ? ["\\usepackage{multicol,float}"] : []), `\\usepackage{amsmath,amssymb,amsthm${kankyou("CD") ? ",amscd" : ""}}`, ...(kankyou("tikzcd") ? ["\\usepackage{tikz-cd}"] : []), ...(aru((x) => /\\mathscr/.test(x)) ? ["\\usepackage{mathrsfs}"] : []), ...(aru((x) => /\\(?:coloneqq|xhookrightarrow|xtwoheadrightarrow)(?![A-Za-z])/.test(x)) ? ["\\usepackage{mathtools}"] : []), ...(aru((x) => /\\hdashline|\\begin\{array\}\s*\{[^{}]*:/.test(x)) ? ["\\usepackage{arydshln}"] : []),
+    `\\documentclass${D === 2 && !multi ? "[twocolumn]" : ""}{ltjsarticle}`, ...(multi ? ["\\usepackage{multicol,float}"] : []), `\\usepackage{amsmath,amssymb,amsthm${kankyou("CD") ? ",amscd" : ""}}`, ...(kankyou("tikzcd") ? ["\\usepackage{tikz-cd}"] : []), ...(aru((x) => /\\mathscr/.test(x)) ? ["\\usepackage{mathrsfs}"] : []), ...(aru((x) => /\\bm(?![A-Za-z])/.test(x)) ? ["\\usepackage{bm}"] : []), ...(aru((x) => /\\(?:text)?color(?:box)?(?![A-Za-z])/.test(x)) ? ["\\usepackage{xcolor}"] : []), ...(aru((x) => /\\(?:coloneqq|xhookrightarrow|xtwoheadrightarrow)(?![A-Za-z])/.test(x)) ? ["\\usepackage{mathtools}"] : []), ...(aru((x) => /\\hdashline|\\begin\{array\}\s*\{[^{}]*:/.test(x)) ? ["\\usepackage{arydshln}"] : []),
     ...Object.entries(MACRO).filter(([k]) => tsukau.has(k)).map(([, v]) => v),
     "\\setlength{\\parindent}{0pt}", "\\theoremstyle{definition}",
-    ...rui.map((r) => (r === hajime ? `\\newtheorem{${r}}{${RUI[r].na}}` : `\\newtheorem{${r}}[${hajime}]{${RUI[r].na}}`)), ...(g.dan.some((d) => d.r === "kai") ? ["\\newtheorem*{kai}{解}"] : []),
+    ...rui.map((r) => (r === hajime ? `\\newtheorem{${r}}{${RUI[r].na}}${goto ? "[section]" : ""}` : `\\newtheorem{${r}}[${hajime}]{${RUI[r].na}}`)), ...(g.dan.some((d) => d.r === "kai") ? ["\\newtheorem*{kai}{解}"] : []),
     "\\renewcommand{\\proofname}{證明}",
+    // 章ごとの番號。見出しに番號を振らない時は、章の數だけを進める（下の \\stepcounter）。章に入る前の物には冠さない
+    ...(goto ? ["\\newcommand{\\shouban}{\\ifnum\\value{section}>0 \\arabic{section}.\\fi}", "\\numberwithin{equation}{section}\\renewcommand{\\theequation}{\\shouban\\arabic{equation}}",
+      ...["figure", "table", ...(hajime ? [hajime] : [])].map((c) => `${c === hajime ? "" : `\\numberwithin{${c}}{section}`}\\renewcommand{\\the${c}}{\\shouban\\arabic{${c}}}`)] : []),
     ...(mokuji.length ? ["\\renewcommand{\\contentsname}{目次}\\renewcommand{\\listfigurename}{圖の目次}\\renewcommand{\\listtablename}{表の目次}"] : []),
     // 見出しの番號。參照は上の見出しから續けて書く
     ...(furu ? ["\\renewcommand{\\thesection}{第\\arabic{section}章}", "\\renewcommand{\\thesubsection}{第\\arabic{subsection}節}", "\\renewcommand{\\thesubsubsection}{第\\arabic{subsubsection}項}",

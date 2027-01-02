@@ -48,10 +48,10 @@ function kansuu(n) {
 const NA = {
   kei: { nashi: "無し", gyou: "界線", masu: "枡目" }, keiro: { sumi: "墨", shu: "朱", ai: "藍" },
   rubi: { nashi: "無し", eranda: "付けた語だけ", sou: "總ルビ" },
-  yoshi: Object.fromEntries(Object.entries(YOSHI).map(([k, y]) => [k, y.na])), hashira: { dai: "題", nashi: "無し" },
+  yoshi: Object.fromEntries(Object.entries(YOSHI).map(([k, y]) => [k, y.na])), hashira: { dai: "題", shou: "章と節", nashi: "無し" },
   chou: { aru: "付ける", nashi: "無し" }, tobira: { nashi: "無し", aru: "付ける" },
   taisai: { hira: "洋綴ぢ", wasou: "和裝（袋綴ぢ）" }, kyoukaku: { sohen: "雙邊", tanpen: "單邊", nashi: "無し" }, shiki: { wa: "和の記法", kaeri: "返り點" }, gyobi: { sou: "雙魚尾", tan: "單魚尾", nashi: "無し" }, hyoushi: { nashi: "無し", tomogami: "共紙", kuri: "栗皮", ni: "丹" },
-  midashi: { nashi: "無し", ban: "章・節・項" }, mokuji: { nashi: "無し", aru: "見出し", zuhyou: "見出しと圖・表", teiri: "見出しと圖・表・定理" }, gyoudori: { nashi: "無し", aru: "大は三行・中は二行" }, nyuukou: { nashi: "無し", aru: "付ける（印刷所へ渡す紙）" },
+  midashi: { nashi: "無し", ban: "章・節・項" }, renban: { tooshi: "通し", shou: "章ごと" }, mokuji: { nashi: "無し", aru: "見出し", zuhyou: "見出しと圖・表", teiri: "見出しと圖・表・定理" }, gyoudori: { nashi: "無し", aru: "大は三行・中は二行" }, nyuukou: { nashi: "無し", aru: "付ける（印刷所へ渡す紙）" },
 };
 const SUU = { dangumi: [1, 2, 3], jizume: [14, 17, 20, 23, 25, 30, 40], gyou: [7, 8, 9, 10, 11, 12, 14, 16, 18, 20], ji: [16, 18, 20, 22, 26, 32] };
 
@@ -706,7 +706,7 @@ function hanmen() {
   for (const na of ["kyoukaku", "gyobi", "hyoushi"]) document.querySelector(`[data-han="${na}"]`).hidden = h.taisai !== "wasou";
   document.querySelector('[data-han="nyuukou"]').hidden = h.taisai === "wasou";
   kami.mikata(h.rubi);
-  kami.shikiMuki(h.shiki, h.jizume, h.midashi, h.dangumi, danJizume());
+  kami.shikiMuki(h.shiki, h.jizume, h.midashi, h.dangumi, danJizume(), h.renban);
   if (dete === "shiki") shikiHiku();
   for (const b of document.querySelectorAll("[data-ne]")) b.setAttribute("aria-pressed", String(String(h[b.dataset.na]) === b.dataset.ne));
 }
@@ -730,7 +730,7 @@ $("kunten").onclick = () => {
 // ── 刷る ── 組みは kumi.js。下見の頁と刷る頁は同じ物
 const shitamiChu = () => !$("suri").hidden;
 function kumiageru() {
-  kami.shikiMuki(g.han.shiki, g.han.jizume, g.han.midashi, g.han.dangumi, danJizume());
+  kami.shikiMuki(g.han.shiki, g.han.jizume, g.han.midashi, g.han.dangumi, danJizume(), g.han.renban);
   const n = kumu($("suri"), $("kami").children, g, kansuu, (y, jizume) => danKaku(A.chuuBun(y), { rubi: g.han.rubi, hou: g.han.shiki, nagasa: jizume - 1, na: kami.banme.na }));
   $("suru-note").textContent = g.han.taisai === "wasou"
     ? kansuu(n) + "丁。" + YOSHI[g.han.yoshi].ori + "の紙に片面で刷り、字を外にして版心で二つに折り、折り目でない方を綴ぢる" + (g.han.hyoushi === "nashi" ? "" : "。初めと終りの一枚づつは表紙（題簽の在る方が表）")

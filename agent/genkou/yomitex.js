@@ -52,10 +52,10 @@ const SHITTERU = new Set(("ruby kana furigana okurigana kaeriten hidarigana bout
   + "thesection thesubsection thesubsubsection theequation thefootnote arraystretch baselinestretch baselineskip").split(" "));
 const KIRINUKI = 2_000_000;                // 開いた文の長さの限り（己を呼ぶ命令で止まらなくなるのを防ぐ）
 
-/** 命令を拾つて開く。{ bun, rui: Map(環境の名 → 題) } */
+/** 命令を拾つて開く。{ bun, rui: Map(環境の名 → 題), goto: 章ごとの番號か } */
 function hirogeru(s) {
   const meirei = new Map(), kankyou = new Map(), rui = new Map();
-  let nagasa = 0;
+  let nagasa = 0, goto = false;          // goto は、定理の番號を章ごとに數へるか
   const tsunagu = (out, x) => (/\\[A-Za-z@]+$/.test(out.slice(-60)) && /^[A-Za-z]/.test(x) ? " " : "") + x;
   const ateru = (body, hs) => { let r = ""; for (let i = 0; i < body.length; i++) { if (body[i] === "#" && /[1-9]/.test(body[i + 1] || "")) { r += tsunagu(r, hs[+body[++i] - 1] || ""); } else if (body[i] === "\\") r += body[i] + (body[++i] || ""); else r += body[i]; } return r; };
   /** 引數を取つて中身に當てる。{ x, i } */
@@ -116,7 +116,7 @@ function hirogeru(s) {
         h = hikisuu(s, hoshi); i = h.i;
         if ((g = hikisuu(s, i, true))) i = g.i;
         g = hikisuu(s, i); i = g.i;
-        if ((h.o = hikisuu(s, i, true))) i = h.o.i;
+        if ((h.o = hikisuu(s, i, true))) { i = h.o.i; if (/^(?:chapter|section)$/.test(h.o.x.trim())) goto = true; }
         rui.set(h.x.trim(), g.x.trim());
       } else if ((n === "begin" || n === "end") && (h = hikisuu(s, ato)) && kankyou.has(h.x)) {
         const m = kankyou.get(h.x);
@@ -133,7 +133,8 @@ function hirogeru(s) {
     }
     return r;
   }
-  return { bun: aruku(s, 0), rui };
+  const bun = aruku(s, 0);
+  return { bun, rui, goto };
 }
 
 // ── 二 木を段に ──
@@ -503,7 +504,7 @@ export async function yomiTex(moto, { e = () => null, yomikomu = () => null } = 
   let s = moto.replace(/^\ufeff/, "").replace(/\\yatatezu\{([^{}]*)\}\{([A-Za-z0-9+/=%\s]*)\}/g, (_, na, b) => { const v = eByte(Uint8Array.from(atob(b.replace(/[%\s]/g, "")), (c) => c.charCodeAt(0))); if (v) jibunE.set(na, v); return ""; });
   s = chuuNuki(s).replace(/\\math(?:bbm|ds|bbold)(?![A-Za-z])/g, "\\mathbb");
   for (let i = 0; i < 8 && /\\(?:input|include|subfile)\s*\{/.test(s); i++) s = s.replace(/\\(?:input|include|subfile)\s*\{([^{}]*)\}/g, (m, f) => { const t = yomikomu(f.trim(), ".tex"); return t === null ? `\\yominai{${f}}` : "\n" + chuuNuki(t) + "\n"; });
-  const { bun, rui } = hirogeru(s), h = bun.indexOf("\\begin{document}"), o = bun.lastIndexOf("\\end{document}"), mae = h < 0 ? "" : bun.slice(0, h);
+  const { bun, rui, goto } = hirogeru(s), h = bun.indexOf("\\begin{document}"), o = bun.lastIndexOf("\\end{document}"), mae = h < 0 ? "" : bun.slice(0, h);
   const honbun = h < 0 ? bun : bun.slice(h + 16, o < h ? undefined : o);
   const env = Object.fromEntries([...rui.keys(), "proof"].filter((k) => /^[A-Za-z]+\*?$/.test(k)).map((k) => [k, { signature: "o" }]));
   const ki = getParser({ macros: Object.fromEntries(Object.entries(SHIRUSHI).map(([k, v]) => [k, { signature: v }])), environments: env });
@@ -522,7 +523,8 @@ export async function yomiTex(moto, { e = () => null, yomikomu = () => null } = 
   const r = ayumu(honki, honbun, suji(), shirushi), dan = musubu(r.dan, shirushi);
   while (dan.length > 1 && !dan[dan.length - 1].m && !dan[dan.length - 1].r) dan.pop();
   const midashi = new RegExp(`\\\\(?:${KUBUN.join("|")})\\s*[\\[{]`).test(honbun) && !/\\setcounter\s*\{secnumdepth\}\s*\{(?:0|-\d+)\}/.test(mae);
-  const han = { midashi: midashi ? "ban" : "nashi", mokuji: /\\listof(?:figures|tables)/.test(honbun) ? "zuhyou" : /\\tableofcontents/.test(honbun) ? "aru" : "nashi", dangumi: /\\documentclass\s*\[[^\]]*twocolumn/.test(bun) ? 2 : 1 };
+  const shouGoto = goto || /\\numberwithin/.test(mae) || /\\chapter\s*\{/.test(honbun);
+  const han = { renban: shouGoto ? "shou" : "tooshi", midashi: midashi ? "ban" : "nashi", mokuji: /\\listof(?:figures|tables)/.test(honbun) ? "zuhyou" : /\\tableofcontents/.test(honbun) ? "aru" : "nashi", dangumi: /\\documentclass\s*\[[^\]]*twocolumn/.test(bun) ? 2 : 1 };
   return { dai: dai("title").slice(0, 200), saku: dai("author").slice(0, 200), han, dan: dan.length ? dan : [K.dan("")], nakatta: { ...r.nakatta, hoka: [...r.nakatta.hoka.keys()] } };
 }
 const eByte = (d) => { const s = sunpou(d); if (!s) return null; const e = eji(d, s[0]); return e.length <= K.SASHIE.nagasa ? { e, w: s[1], h: s[2] } : null; };

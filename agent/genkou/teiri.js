@@ -24,13 +24,16 @@ export const SHOU = ["", "章", "節", "項"];
 /**
  * 段の竝びから { dan: [{ mei: 見出し, naka: 定理の中か, owari: 證明の終りか, ban: 式の番號 }], na: Map(id → 補題三), retsu: 參照出來る物,
  * chuu: 註 [{ p, s, ban, y, ato: 文を置く所（此の段の後） }], sakuin: 索引の印 [{ p, s, g, y }] }。註の番號は大見出しごとに一から振り直す。
+ * 定理の類・式・圖表の番號は、初めから通すか、大見出しごとに一から數へて章の數を冠する（定理二・三。han.renban）。
  * 見出しの番號は、版面（han.midashi）で振ると決めた時だけ。參照には上の見出しから續けて書く（第一章第二節）。振らなければ見出しの文で指す。
  * retsu の見出しは、まだ id が無ければ i が空（參照を入れる時に付ける）。
  */
 export function banme(dans, han) {
   const na0 = new Map(), retsu = [], out = [], chuu = [], sakuin = [];
-  const furu = !!han && han.midashi === "ban", shou = [0, 0, 0, 0];
+  const furu = !!han && han.midashi === "ban", goto = !!han && han.renban === "shou", shou = [0, 0, 0, 0];
   let n = 0, sn = 0, cn = 0, hn = 0, en = 0, bn = 0, hajime = 0, ima = "";
+  let sh = 0;                              // 大見出しの數
+  const kansuu = (k) => (goto && sh ? suuji(String(sh)) + "・" : "") + suuji(String(k));
   const shimeru = (p) => { for (; hajime < chuu.length; hajime++) chuu[hajime].ato = p; };
   dans.forEach((d, p) => {
     const x = { mei: "", naka: false, owari: false, ban: "" };
@@ -42,22 +45,23 @@ export function banme(dans, han) {
       sasu(x.mei, x.mei + (t.length > 14 ? t.slice(0, 14) + "…" : t));
     } else if (d.r) {
       ima = d.r;
-      const ban = RUI[d.r].na + (RUI[d.r].kazu ? suuji(String(++n)) : "");
+      const ban = RUI[d.r].na + (RUI[d.r].kazu ? kansuu(++n) : "");
       x.mei = ban + (d.y ? `（${d.y}）` : "");
       if (RUI[d.r].kazu) sasu(ban, x.mei);
     } else if (!d.z) ima = "";
     if (!d.r && d.h && d.m) {
       const dai = d.m.replace(/\ufffc/g, "");
+      if (goto && d.h === 1) { sh++; n = sn = hn = en = 0; }
       if (furu) {
         shou[d.h]++; shou.fill(0, d.h + 1);
         x.mei = `第${suuji(String(shou[d.h]))}${SHOU[d.h]}`;
         sasu(shou.map((k, i) => (k && i <= d.h ? `第${suuji(String(k))}${SHOU[i]}` : "")).join(""), x.mei + "　" + dai);
       } else if (dai) sasu(`「${dai}」`, dai);
     } else if (!d.r && d.i && betsugyou(d)) {
-      x.ban = `（${suuji(String(++sn))}）`;
+      x.ban = `（${kansuu(++sn)}）`;
       sasu("式" + x.ban, "式" + x.ban);
     } else if (!d.r && daiDan(d)) {
-      const na = hyouDan(d) ? "表" + suuji(String(++hn)) : "圖" + suuji(String(++en));
+      const na = hyouDan(d) ? "表" + kansuu(++hn) : "圖" + kansuu(++en);
       x.mei = na + (d.y ? "　" + d.y : "");
       sasu(na, x.mei);
     }

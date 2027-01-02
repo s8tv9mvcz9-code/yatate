@@ -126,6 +126,10 @@ assert.equal(b.dan.filter((x) => x.owari).length, 1);
 const mae = T.banme(T.tsukeruRui([K.dan("新"), ...g.dan], 0, 0, "teiri"));
 assert.equal(mae.na.get("gokou"), "補題四", "前に挾めば參照も替はる");
 assert.equal(T.banme(g.dan.filter((x) => x.i !== "gokou")).na.has("gokou"), false, "指す段が消えれば切れる");
+// 章ごとの番號 — 大見出しで數へ直し、章の數を冠する。章に入る前の物には冠さない
+b = T.banme([K.dan("前", [], { r: "teigi", i: "a0" }), ...[1, 2].flatMap((n) => [K.dan("章", [], { h: 1 }), K.dan("甲", [], { r: "teiri", i: "a" + n }), K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: "a" }], { i: "e" + n }), K.dan(K.hyouji([["い"]]).m, K.hyouji([["い"]]).s, { i: "h" + n })])], { ...K.HANMEN, renban: "shou" });
+assert.deepEqual([...b.na.values()], ["定義一", "定理一・一", "式（一・一）", "表一・一", "定理二・一", "式（二・一）", "表二・一"]);
+b = T.banme(g.dan);
 const hari = T.kasanaranai([K.dan("寫し" + K.SHIKI, [{ t: "sanshou", s: 2, k: "gokou" }], { r: "hodai", i: "gokou" })], g.dan);
 assert.ok(hari[0].i !== "gokou" && hari[0].s[0].k === hari[0].i, "貼つた補題は別の id になり、中の參照も追ふ");
 

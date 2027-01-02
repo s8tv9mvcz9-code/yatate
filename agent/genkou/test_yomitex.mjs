@@ -68,17 +68,17 @@ $\norm{f}<1$ とする。
 onaji([a.dai, a.saku, a.han.midashi, a.nakatta.hoka], ["加群の理論", "甲野、乙野", "ban", []]);
 onaji(sugata(a), [
   "【第一章】序論",
-  R`　本稿では$x\in\mathbb{R}$と寫像$\varphi:\mathbb{R}\to\mathbb{R}$を考へる。加群（module）は〔第一章〕と〔定理一〕、〔式（一）〕、〔式（一）〕、〔［一］〕（三頁）に在る（註 脚註の［＃数式「a^2」］。）。`,
+  R`　本稿では$x\in\mathbb{R}$と寫像$\varphi:\mathbb{R}\to\mathbb{R}$を考へる。加群（module）は〔第一章〕と〔定理一・一〕、〔式（一・一）〕、〔式（一・一）〕、〔［一］〕（三頁）に在る（註 脚註の［＃数式「a^2」］。）。`,
   "　次の段。naïve, Erdős — 50%漢字（索 加群・かぐん）。",
-  R`【定理一（中間値の定理）】$\left\lVert f\right\rVert<1$とする。`,
-  R`＋$\int_0^1 f\,dx = \frac{\partial^{2} f}{\partial x^{2}}$（一）`,
+  R`【定理一・一（中間値の定理）】$\left\lVert f\right\rVert<1$とする。`,
+  R`＋$\int_0^1 f\,dx = \frac{\partial^{2} f}{\partial x^{2}}$（一・一）`,
   "＋が成り立つ。",
   R`【證明】$\begin{aligned}a &= \left\lvert b \right\rvert \\ &= \operatorname{Hom}(A,B)\end{aligned}$`,
   "＋故に明らか。",
   "　主張　之も。",
-  "【問二】示せ。", "＋　一　甲", "＋　二　乙", "＋　　・內",
-  "【注意三】一を使ふ。",
-  "$a=b$（二）", "$c=d$",
+  "【問一・二】示せ。", "＋　一　甲", "＋　二　乙", "＋　　・內",
+  "【注意一・三】一を使ふ。",
+  "$a=b$（一・二）", "$c=d$",
   "【［一］】M. Atiyah, Intro.",
 ]);
 onaji(a.dan[2].s.filter((x) => x.t === "rubi").map((x) => x.y), ["かん", "じ"]);
@@ -102,19 +102,19 @@ const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAIAAABqVuVZAA
 const c = await yomiTexTaba(zip([["hon/main.tex", "\\documentclass{book}\n\\graphicspath{{zu/}}\n\\begin{document}\n\\input{shou/ichi}\n\\include{shou/ni}\\bibliography{x}\\end{document}"],
   ["hon/shou/ichi.tex", "\\chapter{一の章}\n\\begin{figure}\\includegraphics{yama}\\caption{山}\\end{figure}"], ["hon/shou/ni.tex", "\\chapter{二の章}\\section{節}文\\cite{k}。"],
   ["hon/zu/yama.png", png], ["hon/main.bbl", "\\begin{thebibliography}{1}\\bibitem{k} 書\\end{thebibliography}"]]), (x) => new TextDecoder().decode(x));
-onaji(sugata(c), ["【第一章】一の章", "【圖一　山】繪", "【第二章】二の章", "【第一節】節", "　文〔［一］〕。", "【［一］】書"]);
+onaji(sugata(c), ["【第一章】一の章", "【圖一・一　山】繪", "【第二章】二の章", "【第一節】節", "　文〔［一］〕。", "【［一］】書"]);
 
 // 己を呼ぶ命令や、閉ぢない括弧でも止まる
 await naka("\\newcommand{\\aa}{\\bb x}\\newcommand{\\bb}{\\aa\\aa}\\aa と {閉ぢない $a");
 
 // 書記の出した TeX は、元の原稿に戻る
 const g = yomu(MIHON.bun);
-g.dai = "五項補題の見本"; g.saku = "矢立"; g.han = { ...K.HANMEN, midashi: "ban" };
+g.dai = "五項補題の見本"; g.saku = "矢立"; g.han = { ...K.HANMEN, midashi: "ban", renban: "shou" };
 g.dan.push(K.dan("核と像", [], { h: 1, i: "kaku" }), ...[...Object.values(HON).flat(), ...HONBUN].map((x) => K.shikiji(x)), K.dan("公理の文。", [], { r: "kouri", i: "ko1", y: "選擇" }), K.dan("解く。", [], { r: "kai", i: "ka1" }),
   K.dan("字下げ", [], { j: 2 }), K.dan("地付き", [], { c: true }), K.dan("改丁の後", [], { k: true }),
   K.dan("金剛石、學而時習之。", [{ t: "rubi", s: 0, e: 2, y: "こむがう" }, { t: "boten", s: 0, e: 3 }, { t: "okuri", s: 4, y: "ビテ" }, { t: "kaeri", s: 7, k: "レ" }, { t: "hidari", s: 8, e: 9, y: "コレ" }]));
 const nara = (ds) => ds.map((d) => kakuDan(d).replace(/(\\[A-Za-z]+) (?=[^\x00-\x7f])/g, "$1").replace(/［＃(證明|解)((?:「.*?」)?)（[a-z0-9]+）］/g, "［＃$1$2］"));
 const y = await yomiTex(texni(g));
 onaji(nara(y.dan), nara(g.dan));
-onaji([y.nakatta, y.han.midashi, y.dai], [{ e: 0, shiki: 0, kajou: 0, hoka: [] }, "ban", "五項補題の見本"]);
+onaji([y.nakatta, y.han.midashi, y.han.renban, y.dai], [{ e: 0, shiki: 0, kajou: 0, hoka: [] }, "ban", "shou", "五項補題の見本"]);
 console.log("yomitex ok");

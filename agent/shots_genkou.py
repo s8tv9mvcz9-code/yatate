@@ -559,6 +559,9 @@ SUUGAKU = "async () => {\n" + (HERE / "genkou" / "test_mihon.js").read_text("utf
   const sasu = (t) => [...$('sanshou-retsu').querySelectorAll('button')].find((b) => b.textContent === t).click();
   G.kami.erabu({ p: 4, o: 2 }); sasu('第一節　核'); sasu('式（一）');
   eq('見出しと式の參照', san(), ['第二章第一節', '式（一）']);
+  osu('[data-na="renban"][data-ne="shou"]');
+  eq('章ごとの番號', [[...k.children].map((p) => p.dataset.ban || '').filter(Boolean), san()], [['（一・一）'], ['第二章第一節', '式（一・一）']]);
+  osu('[data-na="renban"][data-ne="tooshi"]');
   osu('[data-na="midashi"][data-ne="nashi"]');
   eq('番號の無い見出しの參照', [mei(), san()], [[], ['「核」', '式（一）']]);
   { const p = k.children[1], b = p.getBoundingClientRect(), s = p.querySelector('.shiki').getBoundingClientRect(), w = parseFloat(getComputedStyle(p, '::before').height);
@@ -1482,12 +1485,24 @@ def tamesu(page, base, kind, tag, out, bad):
     page.locator('[data-hiku="dasu"]').click()
     page.locator("#file").set_input_files({"name": "hon.tex", "mimeType": "text/x-tex", "buffer": TEX.encode("utf-8")})
     page.wait_for_function("() => window.genkou.g.dai === '加群の初歩'", timeout=15000)
-    t = page.evaluate("() => { const G = window.genkou, k = document.getElementById('kami'); return { rui: G.g.dan.map((d) => d.r).filter(Boolean), ban: G.g.han.midashi, san: [...k.querySelectorAll('.sanshou')].map((e) => e.textContent), moji: [...k.querySelectorAll('.nama, .kizu')].length, zu: k.querySelectorAll('p.zushiki svg').length, note: document.getElementById('yonda-note').textContent }; }")
-    must(t["rui"] == ["teiri", "shoumei", "toi"] and t["ban"] == "ban" and t["zu"] == 1 and "\\shiranu" in t["note"] and "插繪" in t["note"], f"TeX から讀んだ原稿 {t}")
+    t = page.evaluate("() => { const G = window.genkou, k = document.getElementById('kami'); return { mei: [...k.children].map((p) => p.dataset.mei).filter(Boolean), rui: G.g.dan.map((d) => d.r).filter(Boolean), ban: G.g.han.midashi, zu: k.querySelectorAll('p.zushiki svg').length, note: document.getElementById('yonda-note').textContent }; }")
+    must(t["rui"] == ["teiri", "shoumei", "toi"] and t["ban"] == "ban" and t["mei"] == ["第一章", "定理一・一（準同型定理）", "證明", "問一・二"] and t["zu"] == 1 and "\\shiranu" in t["note"] and "插繪" in t["note"], f"TeX から讀んだ原稿 {t}")
     page.locator('#hikidashi section:not([hidden]) .tojiru').click()
     page.evaluate("() => { document.getElementById('tsukue').scrollLeft = 0; getSelection().removeAllRanges(); }")
     page.wait_for_timeout(300)
     toru(page, out / f"{tag}-g30-tex.png")
+    # 柱に章と節 — 右の頁（裏）に章、左の頁（表）に節。章に入る前は題、目次の頁は目次
+    h = page.evaluate("""() => { const G = window.genkou, Y = G.yomuDan, na = '文を續ける。'.repeat(60), d = (t, n) => ({ ...Y(t), h: n });
+      const moto = [G.g.dan, { ...G.g.han }];
+      Object.assign(G.g.han, { hashira: 'shou', mokuji: 'aru', tobira: 'nashi', taisai: 'hira', yoshi: 'a5' });
+      G.kaeru([Y(na), d('群', 1), Y(na), d('部分群', 2), Y(na.repeat(4)), d('環', 1), Y(na)], { p: 0, o: 0 });
+      const yomu = () => { G.shitami(true); const r = [...document.querySelectorAll('#suri .mai')].map((m) => [m.classList.contains('ura') ? '右' : m.classList.contains('omote') ? '左' : '丁', (m.querySelector('.hashira') || {}).textContent || '', [...m.querySelectorAll('.han:not(.kyou .han) p.midashi, .kyou p.midashi')].map((p) => p.textContent)]); G.shitami(false); return r; };
+      const hira = yomu(); G.g.han.taisai = 'wasou'; const wa = yomu();
+      Object.assign(G.g.han, moto[1]); G.kaeru(moto[0], { p: 0, o: 0 });
+      return { hira, wa }; }""")
+    hira = [x for x in h["hira"] if x[1]]
+    must(hira[0][1] == "目次" and hira[1][1] == "加群の初歩" and {"第一章　群", "第一節　部分群", "第二章　環"} <= {x[1] for x in hira} and all(x[0] == "左" for x in hira if x[1].startswith("第一節")), f"柱 {h['hira']}")
+    must(h["wa"][-1][1] == "第二章　環" and not any("節" in x[1] for x in h["wa"]), f"版心の柱 {h['wa']}")
     page.evaluate("() => window.genkou.nokosu()")
 
 

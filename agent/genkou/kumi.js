@@ -267,14 +267,36 @@ function kei(han, s) {
 }
 
 /** 版心 — 折り目に當たる柱。魚尾の刻みが折る目印になり、題と丁付は折れて半分づつ表と裏に出る */
-function hanshin(g, chou, kansuu) {
-  const h = el("hanshin"), { gyobi, hashira, chou: tsukeru } = g.han;
+function hanshin(g, chou, kansuu, hashira) {
+  const h = el("hanshin"), { gyobi, chou: tsukeru } = g.han;
   // 背景は刷る窓の設定で落ちるので、魚尾は SVG の塗りで描く（形は index.html の template）
   const uo = (na) => { const x = el("gyobi " + na); x.append(document.getElementById("gyobi").content.cloneNode(true)); return x; };
   h.append(gyobi === "nashi" ? el("gyobi") : uo("ue"));
-  h.append(el("hashira", hashira === "dai" ? g.dai : ""), el("chou", tsukeru === "aru" ? kansuu(chou) : ""));
+  h.append(hashira || el("hashira"), el("chou", tsukeru === "aru" ? kansuu(chou) : ""));
   h.append(gyobi === "sou" ? uo("shita") : el("gyobi"));
   return h;
+}
+
+/**
+ * 頁ごとの柱。題か、章と節（右の頁に章、左の頁に節。節が無ければ章）。和裝は丁の版心に一つで、章を載せる。
+ * 頁の中で章が始まれば其の章、節は其の頁で初めに始まる物。章に入る前は題
+ */
+function hashiraRetsu(g, mais, hajime) {
+  const dai = () => el("hashira", g.dai), { hashira, taisai } = g.han;
+  if (hashira !== "shou") return mais.map(() => (hashira === "dai" && g.dai ? dai() : null));
+  let shou = null, setsu = null;
+  return mais.map((h, i) => {
+    if (i === hajime) shou = setsu = null;      // 目次が終つて、本文に入る
+    const hs = [...h.querySelectorAll("p.midashi:not(.tsuzuki)")], s1 = hs.findLast((p) => p.classList.contains("m1"));
+    if (s1) { shou = s1; setsu = null; }
+    setsu = hs.slice(s1 ? hs.indexOf(s1) + 1 : 0).find((p) => p.classList.contains("m2")) || setsu;
+    const p = taisai !== "wasou" && i % 2 === 0 && setsu ? setsu : shou;
+    if (!p) return g.dai ? dai() : null;
+    const x = el("hashira", p.dataset.mei ? p.dataset.mei + "　" : "");
+    x.append(...[...p.childNodes].map((n) => n.cloneNode(true)));
+    for (const y of x.querySelectorAll(".chuu, .sakuin")) y.remove();
+    return x;
+  });
 }
 
 /** 頁割りの頁 → 頁の要素の並び。白い頁には罫を引かない（和裝と、字の在る頁の空いた段には引く） */
@@ -304,9 +326,9 @@ const menRetsu = (wari, irete, g, s) => wari.map((men) => {
 });
 
 /** 和裝の一丁（紙一枚の片面）。右が表、左が裏 */
-function icchou(g, omote, ura, chou, kansuu) {
+function icchou(g, omote, ura, chou, kansuu, hashira) {
   const kyou = el("kyou"), uchi = el("uchi");
-  uchi.append(omote, hanshin(g, chou, kansuu), ura);
+  uchi.append(omote, hanshin(g, chou, kansuu, hashira), ura);
   kyou.append(uchi);
   return kyou;
 }
@@ -490,22 +512,24 @@ export function kumu(su, moto, g, kansuu, chuuKaku) {
   }
 
   const mais = menRetsu(wari, (xs) => xs.map((x) => hen[x.p].shift()), g, s);
-  if (g.han.mokuji !== "nashi") mais.unshift(...mokuji(su, mais, g, s, kansuu));
+  const moku = g.han.mokuji !== "nashi" ? mokuji(su, mais, g, s, kansuu) : [];
+  mais.unshift(...moku);
   mais.push(...sakuin(su, mais, g, s, kansuu, g.han.tobira === "aru" && !wasou ? 2 : 0));
+  const hashiras = hashiraRetsu(g, mais, moku.length);
   let tobira = null, kazu = mais.length;
   if (g.han.tobira === "aru") {
     tobira = el("tobira");
     tobira.append(el("dai", g.dai || "無題"));
     if (g.saku) tobira.append(el("saku", g.saku));
   }
-  if (tobira && !wasou) mais.unshift(tobira, el("han"));   // 扉の裏は白く、本文は次の丁の表から
+  if (tobira && !wasou) { mais.unshift(tobira, el("han")); hashiras.unshift(null, null); }   // 扉の裏は白く、本文は次の丁の表から
   if (wasou) {
     const tsutsumu = (x) => { const m = el("mai"), men = el("men wasou"); men.append(x); m.append(men); return m; };
     const chou = [];
     if (tobira) { const o = el("omotemen"); o.append(tobira); chou.push(tsutsumu(o)); }
     for (let i = 0; i < mais.length; i += 2) {
       const ura = mais[i + 1] || menRetsu([[]], (x) => x, g, s)[0];
-      chou.push(tsutsumu(icchou(g, mais[i], ura, i / 2 + 1, kansuu)));
+      chou.push(tsutsumu(icchou(g, mais[i], ura, i / 2 + 1, kansuu, hashiras[i])));
     }
     kazu = chou.length;                     // 返す數は丁の數。表紙は數へない
     const [omote, ura] = g.han.hyoushi === "nashi" ? [] : hyoushi(g, s);
@@ -515,7 +539,7 @@ export function kumu(su, moto, g, kansuu, chuuKaku) {
     men.append(h);
     if (h.matches(".han, .dangumi, .kumi") && h.querySelector(".kei")) {
       const w = el("waki");
-      if (g.han.hashira === "dai" && g.dai) w.append(el("hashira", g.dai));
+      if (hashiras[i]) w.append(hashiras[i]);
       if (g.han.chou === "aru") w.append(el("chou", kansuu(i + 1)));
       men.append(w);
     } else if (h.matches(".han, .dangumi, .kumi")) men.classList.add("shiro");

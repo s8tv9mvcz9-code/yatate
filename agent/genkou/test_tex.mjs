@@ -15,7 +15,7 @@ g.dan.push(
 g.dan.push(...SHIKI42.map((x) => shiki(oginau(x))));      // 和の記法の見本四十二式も、書き出せば組める TeX である事
 g.dan.push(...[...Object.values(HON).flat(), ...HONBUN].map((x) => K.shikiji(x)));      // 數學書によく出る式
 // 見出しの番號・目次・式の番號と、其の參照
-g.han.midashi = "ban"; g.han.mokuji = "teiri";
+g.han.midashi = "ban"; g.han.mokuji = "teiri"; g.han.renban = "shou";
 g.dan.push(K.dan("核と像", [], { h: 1 }), K.dan("核", [], { h: 2, i: "setsu" }), K.dan("細目", [], { h: 3, i: "kou" }), K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: "イ=ロ" }], { i: "shikia" }),
   K.dan(K.SHIKI, [{ t: "shiki", s: 0, x: String.raw`\begin{CD} イ @>ヘ>> ロ \end{CD}` }], { i: "shikib" }),
   K.dan(K.SHIKI.repeat(4), ["setsu", "kou", "shikia", "shikib"].map((k, s) => ({ t: "sanshou", s, k }))));

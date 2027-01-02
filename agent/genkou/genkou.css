@@ -163,7 +163,7 @@ p.zushiki .shiki, .zu { display: block; }
 .zu { block-size: calc(min(var(--zu-gyou), var(--zu-saidai, 999)) * var(--okuri)); inline-size: min(100%, var(--zu-l) * 1em); margin-inline: auto; }
 .zu svg { display: block; width: 100%; height: 100%; font-family: var(--mincho); fill: currentColor; }
 /* 式の番號 — 行の尻に置く。式の眞中の行に。行數が偶なら界線が字を通らないやうに一行右へ寄せる */
-:is(#kami, #suri) p.betsu[data-ban] { padding-inline-end: 4em; }
+:is(#kami, #suri) p.betsu[data-ban] { padding-inline-end: var(--ban, 4em); }
 :is(#kami, #suri) p.betsu[data-ban]:not(.tsuzuki)::before { content: attr(data-ban); position: absolute; inset-inline-end: 0; inset-block-start: round(down, calc((100% - var(--okuri)) / 2), var(--okuri)); line-height: var(--okuri); }
 /* 目次 — 見出し・點線・丁付。長い見出しは折り返し、丁付は終りの行の尻に */
 #suri p.moku { display: flex; padding-inline-start: calc(var(--fukasa, 0) * 1em); }
