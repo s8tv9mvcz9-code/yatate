@@ -316,7 +316,51 @@ fn kanyou_erabi(segs: &mut [Bunsetsu]) -> std::collections::HashSet<usize> {
             kimari.extend([i - 1, i]);
         }
     }
+    kata_erabi(segs, &mut kimari);
     kimari
+}
+
+/// 片假名の語で始まる句（ネクタイを｜締める・タイヤを｜替へる）で、次の語を選ぶ。片假名の小書きの有無は問はない。
+fn kata_erabi(segs: &mut [Bunsetsu], kimari: &mut std::collections::HashSet<usize>) {
+    use crate::generated::rensetsu_table::KANYOU_KATA;
+    let nami = |s: &str| -> String { s.chars().map(crate::jisho::narabi_katakana).collect() };
+    for i in 1..segs.len() {
+        if kimari.contains(&i) {
+            continue;
+        }
+        let atama: String = segs[i - 1]
+            .surface()
+            .chars()
+            .take_while(|c| matches!(c, 'ァ'..='ヺ' | 'ー'))
+            .collect();
+        if atama.chars().count() < 2 {
+            continue;
+        }
+        let atama = nami(&atama);
+        let tsugi: Vec<&str> = KANYOU_KATA
+            .iter()
+            .filter(|(a, _)| nami(a) == atama)
+            .map(|&(_, b)| b)
+            .collect();
+        if tsugi.is_empty() {
+            continue;
+        }
+        let au = |s: &str| {
+            let k = crate::kyuji::to_kyuji(&kashira(s));
+            tsugi.contains(&k.as_str())
+        };
+        let seg = &mut segs[i];
+        if au(seg.surface()) {
+            kimari.insert(i);
+        } else if let Some(k) = seg
+            .candidates
+            .iter()
+            .position(|c| c.in_jisho && au(&c.surface))
+        {
+            seg.chosen = k;
+            kimari.insert(i);
+        }
+    }
 }
 
 #[cfg(test)]

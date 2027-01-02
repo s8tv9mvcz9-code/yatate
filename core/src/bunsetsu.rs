@@ -2611,8 +2611,15 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
         &mut ten,
     );
 
-    if let ([seg], Some((w, y))) = (&mut out[..], &atama) {
+    if out.len() > 1 {
+        if let Some(seg) = ichi_meishi(yomi) {
+            out = vec![seg];
+        }
+    } else if let ([seg], Some((w, y))) = (&mut out[..], &atama) {
         meishi_joshi(seg, w, y, hitotsu);
+    }
+    if let [seg] = &mut out[..] {
+        fudan_no_go(seg);
     }
     kanagaki(&mut out);
     keishiki_meishi(&mut out);
@@ -2622,6 +2629,7 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
     shuujoshi(&mut out);
     han(&mut out);
     ishi_shuushi(&mut out);
+    gitai_fukushi(&mut out);
     ishi_imayou_kana(&mut out);
     de_setsuzoku(&mut out);
     // 同じ読みの語を、係り先・係り元の語で選ぶ規則（國語の規則表の「語の組」）
@@ -2632,7 +2640,8 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
     // 一番目が決まつた後に、文節の中を組み直した形を足して竝べる
     naka::tasu(yomi, &mut out, false, &mut hiki, &mut ten);
     out.iter_mut().for_each(ishi_imayou_otosu);
-    // 足した形（やうな｜気が）にも、前の形で決まる語の決まりを掛ける
+    // 足した形（やうな｜気が・もうすぐ｜着くよ）にも、前の形で決まる語の決まりを掛ける
+    gitai_fukushi(&mut out);
     mae_de_kimaru(&mut out);
     for s in &mut out {
         let c = s.candidates.remove(s.chosen);
@@ -2640,6 +2649,158 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
         s.chosen = 0;
     }
     out
+}
+
+/// 短く打つた「名詞＋助詞」の助詞。長い物から見る。
+const TAN_JOSHI: [&str; 20] = [
+    "からは",
+    "までは",
+    "までに",
+    "には",
+    "とは",
+    "では",
+    "へは",
+    "にも",
+    "だけ",
+    "など",
+    "から",
+    "まで",
+    "より",
+    "に",
+    "を",
+    "は",
+    "が",
+    "の",
+    "も",
+    "で",
+];
+
+/// 讀み `yomi` を名詞として引いた、普段の言葉の辭書の費用（字體の違ひは問はない）。人の名か否かも返す。
+fn fudan_hiyou(yomi: &str) -> Vec<(String, i32, bool)> {
+    let mut v: Vec<(String, i32, bool)> = Vec::new();
+    for m in jisho::to_modern(yomi, true) {
+        for w in gendai::lookup(&m) {
+            if w.pos != jisho::Pos::Jiritsu
+                || (w.lcid as usize) < NOUN_CID_MIN
+                || !w.surface.starts_with(is_kanji_char)
+            {
+                continue;
+            }
+            let hito = (1289..=1291).contains(&w.lcid);
+            // 送り假名は歴史的假名遣と違ふ事が在る（觸り さわり・さはり）ので、漢字の所だけを比べる
+            let k = to_kyuji(w.surface);
+            match v.iter_mut().find(|x| x.0 == k) {
+                Some(x) => {
+                    x.1 = x.1.min(w.cost());
+                    x.2 &= hito;
+                }
+                None => v.push((k, w.cost(), hito)),
+            }
+        }
+    }
+    v
+}
+
+/// 「机が・世紀が・鳥取が」の樣に、名詞一つに助詞を附けただけの讀みは、一文節にする。
+///
+/// 文の續きが無いと、一字の語を竝べた道（つ｜怪我・と｜性・そ｜しが）が三つ組の表で勝つ事が在る。
+fn ichi_meishi(yomi: &str) -> Option<Bunsetsu> {
+    /// 名詞と見る語の費用の上限（普段の言葉の辭書）。稀な語の爲に、文節を竝べた讀みを潰さない
+    const TSUNE: i32 = 7000;
+    TAN_JOSHI.iter().find_map(|j| {
+        let n = yomi.strip_suffix(j).filter(|n| n.chars().count() >= 2)?;
+        let fudan = fudan_hiyou(n);
+        let (_, hiyou, _) = fudan.iter().filter(|x| !x.2).min_by_key(|x| x.1)?;
+        if *hiyou > TSUNE {
+            return None;
+        }
+        let moto = segment_plain(n);
+        let [moto] = &moto[..] else {
+            return None;
+        };
+        let k = to_kyuji(moto.surface());
+        if !fudan.iter().any(|x| x.0 == k) {
+            return None;
+        }
+        let mut seg = one_ura(yomi)?;
+        let sf = format!("{}{j}", moto.surface());
+        seg.candidates.retain(|c| c.surface != sf);
+        let cost = seg.candidates.first().map_or(0, |c| c.cost);
+        seg.candidates.insert(
+            0,
+            Cand {
+                surface: sf,
+                cost,
+                in_jisho: true,
+            },
+        );
+        seg.chosen = 0;
+        Some(seg)
+    })
+}
+
+/// 一語だけ（助詞が附いても）を打つた時、戰前の本文の數へ方で勝つた稀な書き方（相手を 對手・車を 俥・普段を 不斷）より、
+/// 普段の言葉の辭書でずつと軽い書き方を先に立てる。假名で書く習ひの語は動かさない。
+fn fudan_no_go(seg: &mut Bunsetsu) {
+    /// 普段の言葉の辭書の費用が、此れだけ軽ければ替へる
+    const SA: i32 = 700;
+    /// 今の書き方が、普段の言葉の辭書で此れより稀な時だけ。記者と汽車の樣に、どちらも普通の語の順は動かさない
+    const MARE: i32 = 6800;
+    let meishi = TAN_JOSHI.iter().find_map(|j| {
+        let n = seg
+            .yomi
+            .strip_suffix(j)
+            .filter(|n| n.chars().count() >= 2)?;
+        Some((n, *j, seg.surface().strip_suffix(j)?))
+    });
+    let kanji = |s: &str| s.chars().all(is_kanji_char);
+    // 辭書が其の儘の讀みで知つてゐる形（行くが の 行く・使用 に對する しよう）か。促音便の切れ端（食つが）は知らない
+    let shitteru = |n: &str, s: &str| -> Option<i32> {
+        gendai::lookup(n)
+            .iter()
+            .filter(|w| w.surface == s)
+            .map(|w| w.cost())
+            .min()
+    };
+    let (n, j) = match meishi {
+        Some((n, j, s)) if kanji(s) || s == n || s.ends_with('つ') && shitteru(n, s).is_none() => {
+            (n, j)
+        }
+        None if kanji(seg.surface()) || seg.surface() == seg.yomi => (seg.yomi.as_str(), ""),
+        _ => return,
+    };
+    let fudan = fudan_hiyou(n);
+    // 今の形が人の名（伊藤・遠藤）なら其の重さで比べ、替へる先は人の名にしない
+    let hiyou = |c: &Cand, hito: bool| -> Option<i32> {
+        let k = to_kyuji(c.surface.strip_suffix(j)?);
+        fudan
+            .iter()
+            .find(|x| x.0 == k && (hito || !x.2))
+            .map(|x| x.1)
+    };
+    let ima = match seg.surface().strip_suffix(j) {
+        Some(s) if s == n => jisho::to_modern(n, true)
+            .iter()
+            .filter_map(|m| shitteru(m, m))
+            .min(),
+        _ => hiyou(&seg.candidates[seg.chosen], true),
+    }
+    .unwrap_or(i32::MAX - SA);
+    if ima < MARE {
+        return;
+    }
+    let best = seg
+        .candidates
+        .iter()
+        .enumerate()
+        .take(12)
+        .filter_map(|(i, c)| Some((hiyou(c, false)?, i)))
+        .min();
+    if let Some((h, i)) = best {
+        if h + SA <= ima {
+            seg.chosen = i;
+        }
+    }
 }
 
 /// 名詞と助詞だけを打つたとき（朝から・空から）— 文の続きが無いと、助詞の前に立てない語や、助詞を呑んだ
@@ -3170,7 +3331,28 @@ fn mae_de_kimaru(segs: &mut [Bunsetsu]) {
             s.ends_with(|c| HITO.contains(c)) || s.ends_with("さん") || s.ends_with("ぶり")
         })
     }
-    const KIMARI: [Kimari; 12] = [
+    // 切る道具（鋸｜できる → 鋸｜で切る）
+    fn hamono(s: &str) -> bool {
+        [
+            "鋸",
+            "鋏",
+            "庖丁",
+            "刀",
+            "ナイフ",
+            "カッター",
+            "のこぎり",
+            "はさみ",
+            "挾み",
+        ]
+        .iter()
+        .any(|h| s.ends_with(h))
+    }
+    fn sugu(s: &str) -> bool {
+        s.ends_with("すぐ") || s.ends_with("直ぐ")
+    }
+    const KIMARI: [Kimari; 14] = [
+        (hamono, "でき", "でき", "で切"),
+        (sugu, "つく", "付く", "着く"),
         // 部長に怒られた・酒の匂ひがする
         (|s| s.ends_with('に'), "おこられ", "興", "怒"),
         (|_| true, "にほひ", "香", "匂ひ"),
@@ -3256,6 +3438,7 @@ fn mae_de_kimaru(segs: &mut [Bunsetsu]) {
 ///
 /// - 資料を｜基に｜判斷する（元に戾す・元に直す は其の儘）
 /// - 出產を｜機に｜やめる（気にする・気に入る・気に病む は其の儘）
+/// - 蚊に｜刺される・鋏｜で切る・詩を｜讀む
 /// - お越し｜下さい・お越し｜頂く（起こし｜下さい と云ふ言ひ方は無い。お起こし下さい は お が二つ要る）
 fn ato_de_kimaru(segs: &[Bunsetsu], i: usize) -> Option<&'static str> {
     const MODOSU: [&str; 4] = ["もど", "なほ", "をさ", "かへ"];
@@ -3278,6 +3461,9 @@ fn ato_de_kimaru(segs: &[Bunsetsu], i: usize) -> Option<&'static str> {
             Some("機に")
         }
         "おこし" if hajime(&["くださ", "いただ"]) => Some("お越し"),
+        "かに" if hajime(&["ささ", "くは"]) => Some("蚊に"),
+        "はさみ" if hajime(&["で切", "でき"]) => Some("鋏"),
+        "しを" if hajime(&["よむ", "よみ", "よん", "つく"]) => Some("詩を"),
         _ => None,
     }
 }
@@ -3303,6 +3489,90 @@ fn kandoushi(segs: &mut [Bunsetsu]) {
             if let Some(j) = seg.candidates.iter().position(|c| c.surface == seg.yomi) {
                 seg.chosen = j;
             }
+        }
+    }
+}
+
+/// 擬態の副詞（はつと・かつと・ぱつと）は假名で書き、其の後で文を終へる語は用言にする（ずつと｜待つ・そつと｜置く）。
+/// 副詞は用言に係るので、體言（松・奧）では文が終はらない。
+fn gitai_fukushi(segs: &mut [Bunsetsu]) {
+    /// 何處でも假名の物
+    const KANA: [&str; 8] = [
+        "はつと",
+        "ぱつと",
+        "ぽつと",
+        "そつと",
+        "ふつと",
+        "ぐつと",
+        "ぞつと",
+        "ほつと",
+    ];
+    /// 直ぐ後に用言が續く時だけ假名の物（カット・ドット・勝つと と同じ綴り）と、其の用言の頭
+    const ATO: [(&str, [&str; 6]); 2] = [
+        ("かつと", ["なる", "なつ", "なり", "なら", "来", "燃"]),
+        ("どつと", ["笑", "押し寄", "疲れ", "沸", "湧", "出"]),
+    ];
+    /// 用言にだけ係る副詞
+    const KAKARU: [&str; 12] = [
+        "ずつと",
+        "じつと",
+        "もつと",
+        "さつと",
+        "ざつと",
+        "きつと",
+        "やつと",
+        "しばらく",
+        "ゆつくり",
+        "しつかり",
+        "じつくり",
+        "こつそり",
+    ];
+    for i in 0..segs.len() {
+        let y = segs[i].yomi.as_str();
+        let ato = segs.get(i + 1).map_or("", |s| s.surface());
+        let kana = KANA.contains(&y)
+            || ATO
+                .iter()
+                .any(|(a, t)| *a == y && t.iter().any(|t| ato.starts_with(t)));
+        if kana && (i == 0 || !segs[i - 1].surface().ends_with('を')) {
+            if let Some(k) = segs[i].candidates.iter().position(|c| c.surface == y) {
+                segs[i].chosen = k;
+            }
+        }
+    }
+    for i in 1..segs.len() {
+        let end = segs.get(i + 1).map_or(true, |s| {
+            s.surface()
+                .starts_with(['。', '！', '？', '!', '?', '」', '』'])
+        });
+        let mae = &segs[i - 1];
+        // もうすぐ｜月詠 → もうすぐ｜着くよ（「もうすぐ春」と言ひ切る事は在るので、終助詞が附く時だけ）
+        let joshi = segs[i].yomi.ends_with(['よ', 'ね', 'ぞ', 'な', 'わ']);
+        let sugu = joshi && ["もうすぐ", "すぐ", "もう"].contains(&mae.yomi.as_str());
+        if !end
+            || mae.surface() != mae.yomi
+            || !(KANA.contains(&mae.yomi.as_str()) || KAKARU.contains(&mae.yomi.as_str()) || sugu)
+        {
+            continue;
+        }
+        let seg = &mut segs[i];
+        let shiri: String = match seg.yomi.char_indices().rev().nth(1) {
+            Some((k, _)) if joshi => seg.yomi[k..].to_string(),
+            _ => seg.yomi.chars().last().into_iter().collect(),
+        };
+        if !shiri.starts_with(|c| "うくぐすつぬふぶむる".contains(c)) {
+            continue;
+        }
+        if !seg.surface().chars().all(is_kanji_char) {
+            continue;
+        }
+        let yougen = seg.candidates.iter().position(|c| {
+            (c.in_jisho || sugu)
+                && c.surface.starts_with(is_kanji_char)
+                && c.surface.ends_with(shiri.as_str())
+        });
+        if let Some(k) = yougen {
+            seg.chosen = k;
         }
     }
 }
@@ -4495,6 +4765,45 @@ mod tests {
             compose(&segment("きのふともだちとあそんだ")),
             "昨日友達と遊んだ"
         );
+    }
+
+    /// 擬態の副詞は假名で書き、其の後は用言で結ぶ。片假名の語で始まる句・切る道具も、後ろの語を選ぶ。
+    #[test]
+    #[cfg(feature = "gendai")]
+    fn 副詞と片假名の句() {
+        for (y, want) in [
+            ("はつとする", "はつとする"),
+            ("そつとおく", "そつと置く"),
+            ("ずつとまつ", "ずつと待つ"),
+            ("もうすぐつくよ", "もうすぐ着くよ"),
+            ("もうすぐはるだね", "もうすぐ春だね"),
+            ("のこぎりできる", "鋸で切る"),
+            ("かにさされる", "蚊に刺される"),
+            ("ねくたいをしめる", "ネクタイを締める"),
+            ("くつしよんをおく", "クッションを置く"),
+        ] {
+            assert_eq!(commit(&segment(y)), want, "{y}");
+        }
+    }
+
+    /// 名詞に助詞を附けただけの短い讀みは、一字の語の竝びに崩れない。稀な書き方より普段の書き方が先に立つ。
+    #[test]
+    #[cfg(feature = "gendai")]
+    fn 短く打つた名詞() {
+        for (y, want) in [
+            ("つくゑが", "机が"),
+            ("いちやが", "一夜が"),
+            ("とさが", "土佐が"),
+            ("あふみが", "近江が"),
+            ("くるま", "車"),
+            ("あひて", "相手"),
+            ("あひてが", "相手が"),
+            ("ふだん", "普段"),
+            // どちらも普通の語の順は動かさない
+            ("きしや", "汽車"),
+        ] {
+            assert_eq!(commit(&segment(y)), want, "{y}");
+        }
     }
 
     /// 竝の字で打つた和語・漢語は、片假名の語（キャッ・シャレ・ビックリ・ジユー）に食はれない。

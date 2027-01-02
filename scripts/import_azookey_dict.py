@@ -119,6 +119,9 @@ STEM_CIDS = {11, 12, 39, 45, 53, 54, 55, 92, 98, 105, 106, 133}
 KANA_SURFACE_PENALTY = round(NAT_TO_UNIT * 1.0)
 
 
+WO_GO = {"ヲタ", "ヲタク", "ヲイラ"}
+
+
 def is_fuzoku(cid: int) -> bool:
     return 147 <= cid <= 520 or 868 <= cid <= 940 or 1297 <= cid <= 1305
 
@@ -203,6 +206,10 @@ def collect(src: str, min_value: float):
             continue
         # 「辛い」の讀みの一字目だけを採つた誤りの見出し（つく・かく・つかった）。正しいのは つらい・からい・がらい
         if surface.startswith("辛") and yomi[0] in "つか" and surface[1:] == yomi[1:]:
+            continue
+        # ヒエログリフを泡の繪に使つた見出し（しゃぼんだま）と、助詞の「を」で始まる「ヲタク」の類
+        # （線香をたく が 線香ヲタク に化ける。片假名の形は打つた綴りからいつでも候補に出る）
+        if any("\U00013000" <= c <= "\U0001345f" for c in surface) or (ruby == surface and surface in WO_GO):
             continue
         if NO_PHRASE.search(surface):
             continue
