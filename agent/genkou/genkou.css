@@ -119,8 +119,8 @@ body[data-gyoudori="aru"]:is([data-kei="gyou"], [data-kei="masu"]) :is(#kami, #s
 .wh svg { position: absolute; pointer-events: none; overflow: visible; margin-block-start: calc((var(--okuri) - var(--wh-w) * 1em) / 2); margin-inline-start: calc(var(--wh-y) * 1em); }
 .wh svg, .zu svg { -webkit-text-fill-color: currentColor; font-family: var(--mincho); fill: currentColor; font-weight: 400; }
 .wh svg *, .zu svg * { writing-mode: horizontal-tb; text-orientation: mixed; }      /* 字は一つづつ場所を決めて置く。縱書きを繼ぐと WebKit では半字下がる */
-/* 割註 — 透明な一字の脇に、半分の字を二行 */
-.wari .futa { position: absolute; pointer-events: none; font-size: .5em; line-height: 1.16; white-space: nowrap; -webkit-text-fill-color: currentColor; margin-block-start: calc((var(--okuri) - 2.32em) / 2); margin-inline-start: -2em; }
+/* 割註 — 透明な一字の脇に、半分の字を二行。半分の級數で組むと、送りを點の整數に丸めるブラウザで行に餘るので、同じ級數で組んでから縮める */
+.wari .futa { position: absolute; pointer-events: none; line-height: 1.16; white-space: nowrap; -webkit-text-fill-color: currentColor; transform: scale(.5); transform-origin: 100% 0; margin-block-start: calc((var(--okuri) - 1.16em) / 2); margin-inline-start: -1em; }
 .wari .futa span { display: block; min-block-size: 1.16em; }
 .zu { position: relative; z-index: 1; }     /* 刷る頁の界線は後から重ねるので、其の上に */
 .zu .shiro { fill: var(--kami); }
