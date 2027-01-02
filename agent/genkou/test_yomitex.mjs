@@ -40,7 +40,7 @@ const naka = (t) => yomiTex(H + t + "\n\\end{document}");
 const a = await naka(R`\section{序論}\label{sec:intro}
 本稿では $x\in\R$ と
 寫像 $\phi:\R\to\R$ を考へる。% ここは註
-\emph{加群}（module）は第\ref{sec:intro}章と定理~\ref{thm:main}、式\eqref{eq:a}、(\ref{eq:a})、\cite[三頁]{Ati}に在る\footnote{脚註の$a^2$。}。
+\emph{加群}（module）は第\ref{sec:intro}章と定理~\ref{thm:main}、式\eqref{eq:a}、(\ref{eq:a})、\cite[三頁]{Ati}に在る\footnote{脚註の$a^2$。第\ref{sec:intro}章と(\ref{eq:a})。}。
 
 次の段。na\"{\i}ve, Erd\H{o}s --- 50\% \ruby{漢|字}{かん|じ}\index{かぐん@加群}。
 \begin{thm}[中間値の定理]\label{thm:main}
@@ -66,9 +66,9 @@ $\norm{f}<1$ とする。
 \bibitem{Ati} M. Atiyah, \textit{Intro}.
 \end{thebibliography}`);
 onaji([a.dai, a.saku, a.han.midashi, a.nakatta.hoka], ["加群の理論", "甲野、乙野", "ban", []]);
-onaji(sugata(a), [
+onaji(sugata(a).map((x) => x.replace(`「${a.dan[0].i}」`, "「ID1」").replace(`「${a.dan[4].i}」`, "「ID2」")), [
   "【第一章】序論",
-  R`　本稿では$x\in\mathbb{R}$と寫像$\varphi:\mathbb{R}\to\mathbb{R}$を考へる。加群（module）は〔第一章〕と〔定理一・一〕、〔式（一・一）〕、〔式（一・一）〕、〔［一］〕（三頁）に在る（註 脚註の［＃数式「a^2」］。）。`,
+  R`　本稿では$x\in\mathbb{R}$と寫像$\varphi:\mathbb{R}\to\mathbb{R}$を考へる。加群（module）は〔第一章〕と〔定理一・一〕、〔式（一・一）〕、〔式（一・一）〕、〔［一］〕（三頁）に在る（註 脚註の［＃数式「a^2」］。［＃参照「ID1」］と［＃参照「ID2」］。）。`,
   "　次の段。naïve, Erdős — 50%漢字（索 加群・かぐん）。",
   R`【定理一・一（中間値の定理）】$\left\lVert f\right\rVert<1$とする。`,
   R`＋$\int_0^1 f\,dx = \frac{\partial^{2} f}{\partial x^{2}}$（一・一）`,
@@ -86,14 +86,14 @@ onaji(a.dan[1].s.find((x) => x.t === "boten"), { t: "boten", s: a.dan[1].m.index
 
 // 圖表。插繪が傍に無ければ、檔の名と題を文に殘す。知らない命令は名を返し、中の字は殘す
 const b = await naka(R`\begin{table}[h]\centering\caption{數の表}\label{t1}
-\begin{tabular}{lc}\hline 名 & 式 \\ \hline 核 & $\im f$ \\ 像 & \\ \hline\end{tabular}\end{table}
+\begin{tabular}{lc}\hline 名 & 式 \\ \hline 核 & $\im f$ \\ 像 & 表\ref{t1} \\ \hline\end{tabular}\end{table}
 表\ref{t1}と圖\ref{f1}。
 \begin{figure}\includegraphics[width=.5\linewidth]{fig/a.pdf}\caption{山の姿}\label{f1}\end{figure}
 \foo{知らない}\vspace{3mm}と{\bf 太字}。
 \begin{align} a&=b\label{p}\\ \intertext{且つ} c&=d\label{q} \end{align}
 \[ \]
 \begin{tikzpicture} \draw (0,0)--(1,1); \end{tikzpicture}`);
-onaji(sugata(b), ['【表一　數の表】表[["名","式"],["核","［＃数式「\\\\operatorname{im} f」］"],["像",""]]', "　〔表一〕と圖「山の姿」。", "（插繪 fig/a.pdf）", "圖　山の姿", "　知らないと太字。",
+onaji(sugata(b), ['【表一　數の表】表[["名","式"],["核","［＃数式「\\\\operatorname{im} f」］"],["像","［＃参照「t1」］"]]', "　〔表一〕と圖「山の姿」。", "（插繪 fig/a.pdf）", "圖　山の姿", "　知らないと太字。",
   R`$\begin{aligned}a&=b\end{aligned}$（一）`, "且つ", R`$\begin{aligned}c&=d\end{aligned}$（二）`, R`$\begin{tikzpicture} \draw (0,0)--(1,1); \end{tikzpicture}$`]);
 onaji([b.nakatta.e, b.nakatta.hoka], [1, ["\\foo", "tikzpicture"]]);
 

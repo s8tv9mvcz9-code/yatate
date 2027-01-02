@@ -7,7 +7,7 @@
 // 讀めない物は默つて落とさない。插繪は檔の名と題を文に殘し、知らない命令は名を返す（中の字は殘す）。
 import * as K from "./katachi.js";
 import { eji, sunpou, unzip } from "./yomiword.js";
-import { kakuDan } from "./aozora.js";
+import { chuuBun, kakuDan } from "./aozora.js";
 import { RUI, atarashiiId } from "./teiri.js";
 
 // ── 一 註と、書き手の決めた命令 ──
@@ -180,6 +180,8 @@ function ayumu(root, bun, { rui, e, jibunE, biblio, jisage = true }, shirushi) {
     if (!shirushi.id.has(f)) { const i = /^[a-z0-9]{1,12}$/.test(f) && !tsukatta.has(f) ? f : atarashiiId(tsukatta); tsukatta.add(i); shirushi.id.set(f, i); }
     return shirushi.id.get(f);
   };
+  /** 參照の假の id。指す先は終りに決まるので、註や升の中（注記の字）にも、此れを書いておく */
+  const kari = (f) => { let k = [...shirushi.kari].find(([, v]) => v === f)?.[0]; if (!k) { k = atarashiiId(tsukatta); tsukatta.add(k); shirushi.kari.set(k, f); } return k; };
   const atarashii = () => { const i = atarashiiId(tsukatta); tsukatta.add(i); return i; };
 
   // 書いてゐる段。uchi なら註・升・題の中（段を分けない）
@@ -364,7 +366,7 @@ function ayumu(root, bun, { rui, e, jibunE, biblio, jisage = true }, shirushi) {
     }
     if (n === "paragraph" || n === "subparagraph") { toji(); sumi = false; kazari("boten", arg(x, -1)); moji("　"); return; }
     if (n === "label") { if (x.sumi) return; const f = nama(arg(x, -1)).trim(); if (kyou.ri) { shirushi.id.set(f, kyou.ri); shirushi.rui.set(f, kyou.rr); } else if (!shirushi.ji.has(f)) shirushi.ji.set(f, ""); return; }
-    if (SASU.has(n)) { nama(arg(x, -1)).split(",").forEach((f, i) => { if (i) moji("、"); fushi({ t: "sanshou", k: "\0" + f.trim() }); }); return; }
+    if (SASU.has(n)) { nama(arg(x, -1)).split(",").forEach((f, i) => { if (i) moji("、"); fushi({ t: "sanshou", k: kari(f.trim()) }); }); return; }
     if (/^(?:no)?cite|^(?:text|paren|foot|auto)cite/.test(n)) { if (n === "nocite") return; nama(arg(x, -1)).split(",").forEach((f) => { shirushi.rui.set(f.trim(), "bunken"); fushi({ t: "sanshou", k: idOf(f) }); }); const o = kakko(x); if (o && o.length) { moji("（"); aruku(o); moji("）"); } return; }
     if (n === "footnote") { const y = uchiChuu(arg(x, -1)); if (y) { if (kyou.uchi && !kyou.midashi) moji("（" + y + "）"); else { const h = hirakeru(); h.aki = false; fushi({ t: "chuu", y }); } } return; }
     if (n === "index") {
@@ -482,11 +484,13 @@ function ayumu(root, bun, { rui, e, jibunE, biblio, jisage = true }, shirushi) {
 }
 
 /** 參照を結ぶ。札の先が見出し・定理・式・圖表なら印に、箇條なら其の番號の字に */
-function musubu(dans, { id, rui, ji }) {
+function musubu(dans, shirushi) {
+  const { id, rui, ji, kari } = shirushi, naka = (y) => (y.includes("［＃参照「") ? kakuDan(musubu([chuuBun(y)], shirushi)[0]) : y);
+  dans = dans.map((d) => (d.s.some((x) => x.t === "chuu" || x.t === "hyou") ? { ...d, s: d.s.map((x) => (x.t === "chuu" ? { ...x, y: naka(x.y) } : x.t === "hyou" ? { ...x, x: x.x.map((r) => r.map(naka)) } : x)) } : d));
   return dans.map((d0) => {
     let d = d0;
-    for (let q; (q = d.s.find((x) => x.t === "sanshou" && x.k[0] === "\0"));) {
-      const f = q.k.slice(1), s = q.s, i = id.get(f);
+    for (let q; (q = d.s.find((x) => x.t === "sanshou" && kari.has(x.k)));) {
+      const f = kari.get(q.k), s = q.s, i = id.get(f);
       if (!i && ji.has(f) && ji.get(f)) { d = K.kaeru(d, s, s + 1, ji.get(f)); continue; }
       const k = i || "nashi", r = rui.get(f), na = SAKI_NA[r];
       d = { ...d, s: d.s.map((x) => (x === q ? { ...x, k } : x)) };
@@ -513,14 +517,14 @@ export async function yomiTex(moto, { e = () => null, yomikomu = () => null } = 
   const env = Object.fromEntries([...rui.keys(), "proof"].filter((k) => /^[A-Za-z]+\*?$/.test(k)).map((k) => [k, { signature: "o" }]));
   const ki = getParser({ macros: Object.fromEntries(Object.entries(SHIRUSHI).map(([k, v]) => [k, { signature: v }])), environments: env });
   const ko = (t) => ki.parse(t);
-  const shirushi = { id: new Map(), rui: new Map(), ji: new Map(), tsukatta: new Set() };
+  const shirushi = { id: new Map(), rui: new Map(), ji: new Map(), kari: new Map(), tsukatta: new Set() };
   let bbl = yomikomu("", ".bbl");
   /** 題と作者（前書きに在る事が多い） */
   const dai = (k) => {
     const h = bun.search(new RegExp(`\\\\${k}\\s*[{\\[]`));
     if (h < 0) return "";
     const o = hikisuu(bun, h + k.length + 1, true), a = hikisuu(bun, o ? o.i : h + k.length + 1).x.replace(/\\thanks\s*\{[^{}]*\}/g, "").replace(/\\and(?![A-Za-z])/g, "、").replace(/\\\\/g, " ");
-    return ayumu({ content: [] }, a, { rui, e, jibunE }, { id: new Map(), rui: new Map(), ji: new Map(), tsukatta: new Set() }).inline(ko(a).content);
+    return ayumu({ content: [] }, a, { rui, e, jibunE }, { id: new Map(), rui: new Map(), ji: new Map(), kari: new Map(), tsukatta: new Set() }).inline(ko(a).content);
   };
   const honki = ko(honbun);
   const suji = () => { const bblBun = bbl === null ? "" : chuuNuki(bbl); return { rui, e, jibunE, jisage: !/\\parindent\s*(?:\}\s*\{|=)?\s*0/.test(mae), biblio: bbl === null ? null : () => { bbl = null; return ko(bblBun).content; } }; };
