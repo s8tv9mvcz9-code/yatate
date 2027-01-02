@@ -152,6 +152,7 @@ p.sashiedan .sashie { display: block; position: relative; z-index: 1; block-size
 :is(#kami, #suri) p.sashiedan[data-mei]::after { content: attr(data-mei); display: block; font-size: 1em; font-weight: 600; text-align: center; margin: 0; color: inherit; }
 :is(#kami, #suri) p.sashiedan.owari[data-mei]::after { content: attr(data-mei) "　證畢"; }
 :is(#kami, #suri) p.hyoudan[data-mei]:not(.tsuzuki)::before { display: block; text-align: center; margin-inline-end: 0; }
+#suri .bouchuu p.chuudan { padding-inline-start: 0; }
 #suri p.chuumei, #suri p.sakuingyou { font-weight: 600; } #suri p.chuudan, #suri p.sakuingo { padding-inline-start: 1em; }
 .ProseMirror-selectednode { background: light-dark(rgba(22, 94, 131, .22), rgba(127, 178, 214, .3)); }
 img.ProseMirror-separator { display: inline !important; border: none !important; margin: 0 !important; width: 0 !important; height: 0 !important; }

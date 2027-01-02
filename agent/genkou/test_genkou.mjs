@@ -146,6 +146,11 @@ assert.equal(K.kiyomeru(null).dan.length, 1);
   assert.deepEqual(wk([[5, 2], [3, 2, F], [2, 1, { h: true }], [2, 2]], 10), [[[2, 3, [[0, 0, 3]], [[0, 3, 5]]], [1, 3, [[1, 0, 3]]], [1, 2, [[2, 0, 2]]], [2, 2, [[3, 0, 2]], []]]], "次の組が續けば、其の前");
   assert.deepEqual(wk([[5, 2], [8, 2, F], [1, 2, { k: true }]], 10).map((m) => m.map((k) => k[1])), [[10], [10], [10]], "改丁の前に出し切る");
   assert.deepEqual(wk([[8, 2, F], [5, 2]], 10).map((m) => m.map((k) => k[0])), [[1], [2]], "狹い所へは文を流さない");
+  // 傍註 — 見開きの註を左の頁の左の端に。文の行は註の分だけ減り、入らない註は次の見開きへ續く
+  const wc = (ns, gyou) => kumiwari(ns.map(([n, D, o]) => ({ n, D, ...o })), gyou).map((m) => m.map((k) => [k.c ? "註" : k.D, k.gyou, ...k.dan.map(hiraku)]));
+  assert.deepEqual(wc([[25, 1, { c: [[0, 9, 2], [8, 10, 3], [15, 11, 1]] }]], 10), [[[1, 8, [[0, 0, 8]]], ["註", 2, [[9, 0, 2]]]], [[1, 10, [[0, 8, 18]]]], [[1, 6, [[0, 18, 24]]], ["註", 4, [[10, 0, 3], [11, 0, 1]]]], [[1, 10, [[0, 24, 25]]]]], "右の頁の註は、左の頁へ");
+  assert.deepEqual(wc([[13, 1, { c: [[12, 9, 2]] }]], 10)[1], [[1, 8, [[0, 10, 13]]], ["註", 2, [[9, 0, 2]]]], "文が終れば、餘つてゐる右の頁にも");
+  assert.deepEqual(wc([[5, 1, { c: [[4, 9, 30]] }]], 10), [[[1, 5, [[0, 0, 5]]], ["註", 5, [[9, 0, 6]]]], [["註", 10, [[9, 6, 20]]]], [["註", 10, [[9, 20, 30]]]]], "長い註は次へ續く");
   for (const yoshi of Object.keys(YOSHI)) for (const dangumi of [1, 2, 3]) for (const jizume of [14, 20, 40]) for (const D of [1, 2, 3]) {
     const han = { yoshi, jizume, gyou: 14, dangumi }, s = sunpou(han), k = danKata(han, D), take = (n, m, kan) => n * (m * s.ji + 0.62 * s.ji + 6) + (n - 1) * kan;
     if (k.jizume > 4) assert.ok(k.kan >= (D > 1 ? 2 * s.ji - 0.01 : 0) && Math.abs(take(D, k.jizume, k.kan) - take(dangumi, jizume, 2 * s.ji)) < (D > 1 ? 0.01 : s.ji), `${yoshi} ${dangumi}段の紙の ${D}段の丈`);

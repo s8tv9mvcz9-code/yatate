@@ -51,7 +51,7 @@ const NA = {
   yoshi: Object.fromEntries(Object.entries(YOSHI).map(([k, y]) => [k, y.na])), hashira: { dai: "題", shou: "章と節", nashi: "無し" },
   chou: { aru: "付ける", nashi: "無し" }, tobira: { nashi: "無し", aru: "付ける" },
   taisai: { hira: "洋綴ぢ", wasou: "和裝（袋綴ぢ）" }, kyoukaku: { sohen: "雙邊", tanpen: "單邊", nashi: "無し" }, shiki: { wa: "和の記法", kaeri: "返り點" }, gyobi: { sou: "雙魚尾", tan: "單魚尾", nashi: "無し" }, hyoushi: { nashi: "無し", tomogami: "共紙", kuri: "栗皮", ni: "丹" },
-  midashi: { nashi: "無し", ban: "章・節・項" }, renban: { tooshi: "通し", shou: "章ごと" }, mokuji: { nashi: "無し", aru: "見出し", zuhyou: "見出しと圖・表", teiri: "見出しと圖・表・定理" }, gyoudori: { nashi: "無し", aru: "大は三行・中は二行" }, nyuukou: { nashi: "無し", aru: "付ける（印刷所へ渡す紙）" },
+  midashi: { nashi: "無し", ban: "章・節・項" }, renban: { tooshi: "通し", shou: "章ごと" }, chuu: { shou: "章の終り", hashi: "見開きの左の端" }, mokuji: { nashi: "無し", aru: "見出し", zuhyou: "見出しと圖・表", teiri: "見出しと圖・表・定理" }, gyoudori: { nashi: "無し", aru: "大は三行・中は二行" }, nyuukou: { nashi: "無し", aru: "付ける（印刷所へ渡す紙）" },
 };
 const SUU = { dangumi: [1, 2, 3], jizume: [14, 17, 20, 23, 25, 30, 40], gyou: [7, 8, 9, 10, 11, 12, 14, 16, 18, 20], ji: [16, 18, 20, 22, 26, 32] };
 

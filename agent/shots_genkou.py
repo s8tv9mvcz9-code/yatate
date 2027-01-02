@@ -1533,9 +1533,22 @@ def tamesu(page, base, kind, tag, out, bad):
     must(w["e"] == [{"t": "chuu", "s": 2, "y": w["bun"], "w": True}] and all(w[k]["bun"] == w["bun"] and w[k]["kazu"] >= 2 and not w[k]["deru"] and not w[k]["kasanaru"] and not w[k]["gyaku"] for k in ("kami", "hira", "wa")), f"割註 {w}")
     page.wait_for_timeout(200)
     toru(page, out / f"{tag}-g32-wari.png")
-    page.evaluate("() => { window.genkou.g.han.taisai = 'wasou'; window.genkou.shitami(true); }")
+    # 傍註 — 見開きの左の頁の左の端に、本文より小さい字で。番號と文が揃ひ、本文とも匡郭とも重ならない
+    b = page.evaluate("""() => { const G = window.genkou, moto = [G.g.dan, { ...G.g.han }], na = '文を續ける。'.repeat(20);
+      Object.assign(G.g.han, { chuu: 'hashi', mokuji: 'nashi', tobira: 'nashi', hashira: 'dai', yoshi: 'a5', gyou: 12, jizume: 30, dangumi: 1 });
+      G.kaeru([...Array(9)].map((_, i) => G.yomuDan(na + '語［＃註「第' + i + 'の註。' + '小さい字で續ける。'.repeat(1 + i % 3 * 3) + '」］の後。')), { p: 0, o: 0 });
+      const yomu = (t) => { G.g.han.taisai = t; G.shitami(true); const out = { ban: [], chuu: [], warui: [] };
+        for (const [i, m] of [...document.querySelectorAll('#suri .mai')].entries()) { const h = m.querySelector('.bouchuu'), hans = [...m.querySelectorAll('.han:not(.bouchuu)')];
+          out.ban.push(...[...m.querySelectorAll('.chuu')].map((x) => x.textContent)); if (!h) continue;
+          out.chuu.push(...[...m.querySelectorAll('.bouchuu p:not(.tsuzuki)')].map((x) => x.textContent.slice(0, 4)));
+          for (const c of m.querySelectorAll('.bouchuu')) { const r = c.getBoundingClientRect(); for (const p of c.children) { const q = p.getBoundingClientRect(); if (q.left < r.left - 1 || q.right > r.right + 1 || p.scrollHeight > r.height + 2) out.warui.push([i, '餘る']); }
+            if (hans.some((x) => { const q = x.getBoundingClientRect(); return q.left + 1 < r.right && r.left + 1 < q.right; })) out.warui.push([i, '重なる']);
+            if (t === 'hira' && !m.classList.contains('omote') && m !== document.querySelector('#suri').lastElementChild) out.warui.push([i, '右の頁']); } }
+        return out; };
+      const wa = yomu('wasou'), hira = yomu('hira'); return { hira, wa }; }""")
+    must(all(len(b[k]["ban"]) == 9 and [x[:4] for x in b[k]["ban"]] == b[k]["chuu"] and not b[k]["warui"] for k in ("hira", "wa")), f"傍註 {b}")
     page.wait_for_timeout(200)
-    toru(page, out / f"{tag}-g33-wari.png")
+    toru(page, out / f"{tag}-g33-bouchuu.png")
     page.evaluate("() => { window.genkou.shitami(false); window.genkou.nokosu(); }")
 
 

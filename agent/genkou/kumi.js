@@ -85,6 +85,10 @@ function nagasu(xs, gyou, D, nakaba = false) {
   }
   return { dan: out, nokori: i < xs.length ? [{ ...xs[i], a }, ...xs.slice(i + 1)] : [] };
 }
+// 傍註 — 見開きの註を、左の頁の左の端に纏める（JLREQ 4.2「傍注」）。字は本文の四分の三、行の送りは三分の二
+const CHUUJI = 3 / 4, CHUUOKURI = 2 / 3, CHUUMA = 0.5;
+/** 註の幾行かに要る、本文の行數。文との間も空ける */
+const chuuGyou = (xs) => (xs.length ? Math.ceil(xs.reduce((n, x) => n + x.n - x.a, 0) * CHUUOKURI + CHUUMA - 1e-9) : 0);
 const SEMAI = 3;                          // 段を拔く物の脇に、此の行數より狹い文の組は作らない（前の文の終りは別）
 /**
  * 頁割り — 畫面を知らない。gyou は一頁の行數、dans は [{ n: 行數, h: 見出しか, k: 改丁か, w: 割らないか, D: 幾段に組むか, f: 段を拔く表や插繪か }]。
@@ -92,6 +96,7 @@ const SEMAI = 3;                          // 段を拔く物の脇に、此の�
  * 後に別の組が續く組は、各段の行數を揃へて閉ぢる（JLREQ「段抜き見出し」）。終りの組は揃へず、なりゆき。
  * 段を拔く表や插繪は一段の組にして版面の左か右の端へ寄せ、文は其れを飛び越して流す（JLREQ 2.2.5、JIS X 4051 9.7.3）。
  * 前の文が皆載る頁の左の端に置き、入らなければ次の頁の右の端に置く。
+ * 段の c は傍註 [[付く行, 註の段, 註の行數]]。見開きの左の頁（偶の番）の終りに { c: true, 組の形 } で置く。右の頁の註は左へ送り、入らない分は次の見開きへ。
  */
 export function kumiwari(dans, gyou) {
   const kumi = [], out = [];
@@ -99,26 +104,50 @@ export function kumiwari(dans, gyou) {
     const m = kumi[kumi.length - 1], x = { p, a: 0, n: d.f ? Math.min(d.n, gyou) : d.n, h: d.h, w: d.w, f: !!d.f }, D = d.D || 1;
     if (!m || (d.k && p) || m.D !== D) kumi.push({ D, k: !!d.k && p > 0, xs: [x] }); else m.xs.push(x);
   });
-  let men = [], tsukatta = 0;
+  let men = [], tsukatta = 0, chu = [];    // chu は、未だ置いてゐない註
+  const hidari = () => out.length % 2 === 0, aki = () => gyou - tsukatta, aku = () => aki() - (hidari() ? Math.min(chuuGyou(chu), gyou - SEMAI) : 0);
+  const chuuNo = (v) => v.dan.flat().flatMap(({ p, a, b }) => (dans[p].c || []).filter(([l]) => l >= a && l < b).map(([, q, n]) => ({ p: q, a: 0, n })));
+  /** 頁の終りに註を置く。hate は後に文が續かない所で、餘つてゐれば右の頁にも置く */
+  const chuuOku = (hate) => {
+    if (!chu.length) return;
+    // 終りの組は頁の終りまで取つてあるので、字の無い行を返す
+    const saigo = hate && men.at(-1); if (saigo && !saigo.f) { const n = Math.max(1, ...saigo.dan.map((d) => d.reduce((n, x) => n + x.b - x.a, 0))); tsukatta -= saigo.gyou - n; saigo.gyou = n; }
+    const g = Math.min(chuuGyou(chu), aki());
+    if (!hidari() && !(hate && (!men.length || g === chuuGyou(chu)))) return;
+    let n = Math.floor((g - CHUUMA) / CHUUOKURI + 1e-9);
+    const xs = [], ato = [];
+    for (const x of chu) { const b = Math.min(x.n, x.a + Math.max(0, n)); if (b > x.a) xs.push({ p: x.p, a: x.a, b }); n -= b - x.a; if (b < x.n) ato.push({ ...x, a: b }); }
+    if (!xs.length) return;
+    // 空いた行は文の側に殘し、註は左の端へ寄せる
+    const m = men.findLast((k) => !k.f) || men.at(-1); if (m) { m.gyou += aki() - g; tsukatta = gyou - g; }
+    men.push({ D: 1, gyou: m ? g : gyou, dan: [xs], f: true, c: true }); tsukatta = gyou; chu = ato;
+  };
   const yari = [];                         // 次の頁へ送る、段を拔く物
   const hashi = (x) => { men.push({ D: 1, gyou: x.n, dan: [[{ p: x.p, a: 0, b: x.n }]], f: true }); tsukatta += x.n; };
-  const susumu = () => {
+  const susumu = (hate = false) => {
+    chuuOku(hate);
     // 次の組を送つて空いた行も、罫は引く。段を拔く物は端の儘に
     if (men.length) (men.findLast((k) => !k.f) || men[men.length - 1]).gyou += gyou - tsukatta;
     out.push(men); men = []; tsukatta = 0;
-    while (yari.length && yari[0].n <= gyou - tsukatta) hashi(yari.shift());
+    while (yari.length && yari[0].n <= aku()) hashi(yari.shift());
   };
+  const tojiru = () => { while (yari.length) susumu(); if (men.length) susumu(true); while (chu.length) susumu(true); };
   kumi.forEach(({ D, k, xs }, i) => {
-    if (k) { while (yari.length) susumu(); if (men.length) susumu(); while (out.length % 2) out.push([]); }     // 丁の裏なら白く殘して、次の丁の表へ
+    if (k) { tojiru(); while (out.length % 2) out.push([]); }     // 丁の裏なら白く殘して、次の丁の表へ
     const tsugi = kumi[i + 1], tsuzuku = tsugi && !tsugi.k, t = tsuzuku && tsugi.xs[0], iru = t && !t.f ? Math.min(gyou, t.h ? t.n + 1 : t.w ? t.n : 1) : 0;
     while (xs.length) {
       const bun = xs.filter((x) => !x.f), oita = [], mae = (x) => xs.slice(0, xs.indexOf(x)).filter((y) => !y.f), nokoruKa = (v, x) => mae(x).some((y) => !v || v.nokori.some((q) => q.p === y.p));
-      let r = gyou - tsukatta;
+      let r = aku();
       if (r < SEMAI && men.length && men.every((k) => k.f)) { susumu(); continue; }
-      const nagashi = (g, uku) => (g > 0 && bun.length ? nagasu(bun, g, D, tsukatta > 0 || uku) : null);
+      const nagashi = (g, uku) => (g > 0 && bun.length ? nagasu(bun, g, D, tsukatta > 0 || uku || g < gyou) : null);
       // 段を拔く物は、前の文が殘らず載る限り、此の頁の左の端に
       for (const x of xs) if (x.f) { if (yari.length || x.n > r || nokoruKa(nagashi(r - x.n, true), x)) break; oita.push(x); r -= x.n; }
-      const z = r < SEMAI && oita.length && !mae(oita[oita.length - 1]).length ? null : nagashi(r, oita.length > 0);
+      let z = r < SEMAI && oita.length && !mae(oita[oita.length - 1]).length ? null : nagashi(r, oita.length > 0);
+      // 文を詰めれば、其の頁に付く註も減る。註と合はせて收まる一番多い行數に。半分まで詰めても餘る長い註は、次の見開きへ續ける
+      if (z && hidari() && z.dan[0].length && chuuNo(z).length) {
+        const zen = aki() - oita.reduce((n, x) => n + x.n, 0);
+        for (let y = r, hanbun = r / 2; y >= hanbun; y--) { const v = nagashi(y, oita.length > 0); if (!v.dan[0].length) break; z = v; r = y; if (y + chuuGyou([...chu, ...chuuNo(v)]) <= zen) break; }
+      }
       if (!z || !z.dan[0].length) {
         oita.forEach(hashi);
         xs = xs.filter((x) => !oita.includes(x));
@@ -137,6 +166,7 @@ export function kumiwari(dans, gyou) {
       }
       while (dan.length < D) dan.push([]);
       men.push({ D, gyou: g, dan });
+      chu.push(...chuuNo({ dan }));
       tsukatta += g;
       oita.forEach(hashi);
       // 前の文は載つたのに置けなかつた物は、次の頁の右の端へ
@@ -146,8 +176,8 @@ export function kumiwari(dans, gyou) {
       if (xs.length) susumu();
     }
   });
-  while (yari.length) susumu();
-  if (men.length || !out.length) susumu();
+  tojiru();
+  if (!out.length) susumu();
   return out;
 }
 
@@ -300,6 +330,12 @@ function hashiraRetsu(g, mais, hajime) {
   });
 }
 
+/** 傍註の段の寸法。丈は、段組に拘らず一段の丈 */
+function chuuKata(han, s) {
+  const T = danKata(han, 1).jizume * (s.ji + s.jikan) + BURASAGE * s.ji, ji = s.ji * CHUUJI, jizume = Math.max(4, Math.floor(T / ji - BURASAGE));
+  return { jizume, okuri: s.okuri * CHUUOKURI, style: { "--ji": ji + "px", "--okuri": s.okuri * CHUUOKURI + "px", "--jikan": "0px", "--jizume": String(jizume) } };
+}
+
 /** 頁割りの頁 → 頁の要素の並び。白い頁には罫を引かない（和裝と、字の在る頁の空いた段には引く） */
 const menRetsu = (wari, irete, g, s) => wari.map((men) => {
   const D0 = g.han.dangumi || 1, shiro = !men.length && g.han.taisai !== "wasou";
@@ -309,6 +345,13 @@ const menRetsu = (wari, irete, g, s) => wari.map((men) => {
       h.append(...irete(xs));
       if (k.gyou !== g.han.gyou) h.style.setProperty("--gyou", String(k.gyou));
       if (jizume !== g.han.jizume) h.style.setProperty("--jizume", String(jizume));
+      if (k.c) {
+        const c = chuuKata(g.han, s);
+        h.classList.add("bouchuu"); for (const [na, v] of Object.entries(c.style)) h.style.setProperty(na, v);
+        h.style.blockSize = (k.gyou * s.okuri).toFixed(3) + "px";
+        h.style.paddingBlockStart = Math.max(0, (k.gyou - xs.reduce((n, x) => n + x.b - x.a, 0) * CHUUOKURI) * s.okuri).toFixed(3) + "px";
+        return h;
+      }
       if (amari) h.style.paddingInlineEnd = `calc(var(--ji) * ${BURASAGE} - var(--jikan) / 2 + ${amari.toFixed(2)}px)`;      // 隣の組と、地の線を揃へる
       if (!shiro) h.append(kei({ ...g.han, gyou: k.gyou, jizume }, s));
       return h;
@@ -465,7 +508,8 @@ export function kumu(su, moto, g, kansuu, chuuKaku) {
   const Ds = danSuu(g.dan, D), kata = Object.fromEntries([1, 2, 3].map((n) => [n, danKata(g.han, n)]));
   const nagare2 = danSuu(g.dan.map((d) => ({ ...d, nu: false })), D);      // 註は、段を拔く見出しの直ぐ後でも元の段の數に組む
   const moto2 = [...nagare.children].map((p, i) => { const d = g.dan[i] || {}, f = !!d.nu && !d.h && nagare2[i] > 1; return { p, d: { ...d, f, D: (f ? nagare2 : Ds)[i] || D } }; });
-  for (const x of chuuDan(banme(g.dan, g.han).chuu, chuuKaku, nagare2.map((n) => kata[n].jizume)).toReversed()) {
+  const bouchuu = g.han.chuu === "hashi" ? banme(g.dan, g.han).chuu : [];
+  for (const x of chuuDan(bouchuu.length ? [] : banme(g.dan, g.han).chuu, chuuKaku, nagare2.map((n) => kata[n].jizume)).toReversed()) {
     moto2[x.ato].p.after(...x.ps);
     moto2.splice(x.ato + 1, 0, ...x.ps.map((p, i) => ({ p, d: { h: !i, D: nagare2[x.ato] } })));
   }
@@ -476,14 +520,25 @@ export function kumu(su, moto, g, kansuu, chuuKaku) {
   const ps = [...nagare.children];
   ps.forEach((p, i) => p.classList.toggle("uku", !!dans[i].f));
   for (const p of ps) if (p.querySelector(".wari")) wariKumu(p, s.jikan);
-  const hakaru = (p, i) => ({ n: Math.max(1, Math.round(p.getBoundingClientRect().width / s.okuri)), h: !!dans[i].h, k: !!dans[i].k, w: p.classList.contains("zushiki") || p.classList.contains("hyoudan") || (!!dans[i].h && g.han.gyoudori === "aru"), D: dans[i].D, f: !!dans[i].f });
+  const hakaru = (p, i) => ({ c: chuuC(p), n: Math.max(1, Math.round(p.getBoundingClientRect().width / s.okuri)), h: !!dans[i].h, k: !!dans[i].k, w: p.classList.contains("zushiki") || p.classList.contains("hyoudan") || (!!dans[i].h && g.han.gyoudori === "aru"), D: dans[i].D, f: !!dans[i].f });
+  // 傍註は別に流して、行を數へる。付く行は、註の番號の在る所
+  const chuuP = new Map(), ck = chuuKata(g.han, s), shirushi = [...nagare.querySelectorAll(".chuu")];
+  if (bouchuu.length) {
+    const n2 = el("han nagare bouchuu"); for (const [na, v] of Object.entries(ck.style)) n2.style.setProperty(na, v);
+    const cs = bouchuu.map((x) => { const p = chuuKaku(x.y, ck.jizume); p.className = "d soe chuudan"; p.prepend(x.ban + "　"); return p; });
+    n2.append(...cs); su.append(n2);
+    cs.forEach((p, i) => { wariKumu(p); if (shirushi[i]) chuuP.set(shirushi[i], { p, n: Math.max(1, Math.round(p.getBoundingClientRect().width / ck.okuri)) }); });
+  }
+  const chuuC = (p) => [...p.querySelectorAll(".chuu")].filter((e) => chuuP.has(e)).map((e) => { const r = e.getBoundingClientRect(), x = chuuP.get(e); return [Math.max(0, Math.floor((p.getBoundingClientRect().right - (r.left + r.right) / 2) / s.okuri)), x.p, x.n]; });
   for (let i = 0; i < ps.length; i++) if (ps[i].classList.contains("hyoudan") && !ps[i].classList.contains("tsuzuki")) {
     // 表の始まる所の、段の殘りの行
     const k = !dans[i].f && kumiwari([...ps.slice(0, i).map(hakaru), { ...hakaru(ps[i], i), n: 1, w: false }], gyou).at(-1).findLast((x) => !x.f), mae = k && k.dan.findLast((x) => x.length).slice(0, -1).reduce((n, x) => n + x.b - x.a, 0);
     const xs = hyouWake(ps[i], gyou, s.okuri, k ? k.gyou - mae : gyou);
     if (xs.length > 1) { ps.splice(i, 1, ...xs); dans.splice(i, 1, ...xs.map((_, k) => (k ? { ...dans[i], h: false, k: false } : dans[i]))); }
   }
-  const wari = kumiwari(ps.map(hakaru), gyou);
+  const hon = ps.length, xs = ps.map(hakaru);
+  for (const { c } of xs) for (const x of c) { ps.push(x[1]); x[1] = ps.length - 1; }
+  const wari = kumiwari(xs, gyou);
 
   // 頁を跨ぐ段の切れ目を、動かす前に全て量る
   const kire = new Map();
@@ -491,7 +546,7 @@ export function kumu(su, moto, g, kansuu, chuuKaku) {
     if (!x.a) continue;
     if (!kire.has(x.p)) kire.set(x.p, { ...fushi(ps[x.p]), at: [] });
     const k = kire.get(x.p);
-    k.at.push(atama(ps[x.p], k.fs, k.naga, x.a, s.okuri));
+    k.at.push(atama(ps[x.p], k.fs, k.naga, x.a, x.p < hon ? s.okuri : ck.okuri));
   }
   // 後ろから切り離す。ふりがなや訓點の span はブラウザが包み直す
   const hen = ps.map((p) => [p]);
