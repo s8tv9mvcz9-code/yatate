@@ -2632,6 +2632,13 @@ fn segment_plain(yomi: &str) -> Vec<Bunsetsu> {
     // 一番目が決まつた後に、文節の中を組み直した形を足して竝べる
     naka::tasu(yomi, &mut out, false, &mut hiki, &mut ten);
     out.iter_mut().for_each(ishi_imayou_otosu);
+    // 足した形（やうな｜気が）にも、前の形で決まる語の決まりを掛ける
+    mae_de_kimaru(&mut out);
+    for s in &mut out {
+        let c = s.candidates.remove(s.chosen);
+        s.candidates.insert(0, c);
+        s.chosen = 0;
+    }
     out
 }
 
@@ -3163,12 +3170,19 @@ fn mae_de_kimaru(segs: &mut [Bunsetsu]) {
             s.ends_with(|c| HITO.contains(c)) || s.ends_with("さん") || s.ends_with("ぶり")
         })
     }
-    const KIMARI: [Kimari; 7] = [
+    const KIMARI: [Kimari; 12] = [
+        // 部長に怒られた・酒の匂ひがする
+        (|s| s.ends_with('に'), "おこられ", "興", "怒"),
+        (|_| true, "にほひ", "香", "匂ひ"),
+        // 名詞に「たら」は附かない（行く｜年たら → 行く｜としたら）
+        (|_| true, "としたら", "年たら", "としたら"),
         (|s| !s.ends_with('を'), "もとの", "基の", "元の"),
         (|s| !s.ends_with('を'), "もとは", "基は", "元は"),
         (meishi, "つき", "月", "付き"),
         (|s| s.ends_with('を'), "しよう", "称", "使用"),
         (|s| s.ends_with('な'), "きが", "飢餓", "気が"),
+        (|s| s.ends_with('な'), "きも", "肝", "気も"),
+        (|s| s.ends_with('な'), "きは", "極", "気は"),
         (hito, "あつ", "あつ", "会つ"),
         (hito, "あひ", "あひ", "会ひ"),
     ];
@@ -3185,17 +3199,32 @@ fn mae_de_kimaru(segs: &mut [Bunsetsu]) {
             }
         }
     }
-    // 資料を基に（判斷する）。元に戾す・元に直す は其の儘
+    // 道を｜行かう（「以降」は「を」の後に立たないので、道雄｜以降 と讀んでしまふ）
     for i in 1..segs.len() {
-        const MODOSU: [&str; 4] = ["もど", "なほ", "をさ", "かへ"];
-        let ato = segs
-            .get(i + 1)
-            .is_some_and(|s| !MODOSU.iter().any(|m| s.yomi.starts_with(m)));
-        if segs[i].yomi != "もとに" || !segs[i - 1].surface().ends_with('を') || !ato {
+        if !segs[i - 1].yomi.ends_with('を')
+            || segs[i].yomi != "いかう"
+            || segs[i].surface() != "以降"
+        {
             continue;
         }
-        if let Some(k) = segs[i].candidates.iter().position(|c| c.surface == "基に") {
-            segs[i].chosen = k;
+        let wo = segs[i - 1]
+            .candidates
+            .iter()
+            .position(|c| c.surface.ends_with('を') && c.surface.chars().any(is_kanji_char));
+        let iku = segs[i]
+            .candidates
+            .iter()
+            .position(|c| c.surface == "行かう");
+        if let (Some(a), Some(b)) = (wo, iku) {
+            segs[i - 1].chosen = a;
+            segs[i].chosen = b;
+        }
+    }
+    for i in 0..segs.len() {
+        if let Some(erabu) = ato_de_kimaru(segs, i) {
+            if let Some(k) = segs[i].candidates.iter().position(|c| c.surface == erabu) {
+                segs[i].chosen = k;
+            }
         }
     }
     for i in 1..segs.len() {
@@ -3220,6 +3249,36 @@ fn mae_de_kimaru(segs: &mut [Bunsetsu]) {
                 seg.chosen = k;
             }
         }
+    }
+}
+
+/// 前と後の文節で決まる形。
+///
+/// - 資料を｜基に｜判斷する（元に戾す・元に直す は其の儘）
+/// - 出產を｜機に｜やめる（気にする・気に入る・気に病む は其の儘）
+/// - お越し｜下さい・お越し｜頂く（起こし｜下さい と云ふ言ひ方は無い。お起こし下さい は お が二つ要る）
+fn ato_de_kimaru(segs: &[Bunsetsu], i: usize) -> Option<&'static str> {
+    const MODOSU: [&str; 4] = ["もど", "なほ", "をさ", "かへ"];
+    const KI: [&str; 18] = [
+        "いら", "いり", "いる", "いれ", "いつ", "なら", "なり", "なる", "なつ", "なれ", "かけ",
+        "かか", "とめ", "くは", "くふ", "やみ", "やむ", "さは",
+    ];
+    let seg = &segs[i];
+    let ato = segs.get(i + 1)?;
+    let hajime = |v: &[&str]| v.iter().any(|m| ato.yomi.starts_with(m));
+    let wo = i > 0 && segs[i - 1].surface().ends_with('を');
+    match seg.yomi.as_str() {
+        "もとに" if wo && !hajime(&MODOSU) => Some("基に"),
+        "きに"
+            if wo
+                && !["木に", "樹に", "城に", "黄に"].contains(&seg.surface())
+                && !hajime(&KI)
+                && !ato.surface().starts_with(['す', 'し', 'せ', 'さ']) =>
+        {
+            Some("機に")
+        }
+        "おこし" if hajime(&["くださ", "いただ"]) => Some("お越し"),
+        _ => None,
     }
 }
 
@@ -4438,6 +4497,32 @@ mod tests {
         );
     }
 
+    /// 竝の字で打つた和語・漢語は、片假名の語（キャッ・シャレ・ビックリ・ジユー）に食はれない。
+    #[test]
+    #[cfg(feature = "gendai")]
+    fn 和語は片假名の語に食はれない() {
+        for (y, want) in [
+            ("きやつはだれだ", "彼奴は誰だ"),
+            ("しやれをいふ", "洒落を言ふ"),
+            ("しやべる", "喋る"),
+            ("きつとくる", "きつと来る"),
+            ("さつぱりした", "さつぱりした"),
+            ("ゆつくりあるく", "ゆつくり歩く"),
+            ("しつとりする", "しつとりする"),
+            ("もつとほしい", "もつと欲しい"),
+            ("きつぱりことわる", "きつぱり断る"),
+            ("じつとみる", "じつと見る"),
+            ("まつたくだ", "全くだ"),
+            ("ふえをふく", "笛を吹く"),
+            ("りようしやのこゑ", "利用者の声"),
+            ("はつきりいふ", "はつきり言ふ"),
+            ("つつみをひらく", "包みを開く"),
+        ] {
+            let got: String = segment(y).iter().map(|s| to_kyuji(s.surface())).collect();
+            assert_eq!(got, to_kyuji(want), "{y}");
+        }
+    }
+
     /// 「もとの・もとは」は、「を」の後でなければ 元の・元は（基の・基は は候補に殘る）。
     #[test]
     #[cfg(feature = "gendai")]
@@ -4446,6 +4531,18 @@ mod tests {
             ("しかももとのみづに", "しかも元の水に"),
             ("しれうをもとにはんだんする", "資料を基に判断する"),
             ("いすをもとにもどす", "椅子を元に戻す"),
+            ("しゆつさんをきにたいしよくする", "出産を機に退職する"),
+            ("ねだんをきにする", "値段を気にする"),
+            ("おこしください", "お越しください"),
+            ("いくとしたら", "行くとしたら"),
+            ("みちをいかう", "道を行かう"),
+            ("ぶちやうにおこられた", "部長に怒られた"),
+            ("はなのにほひがする", "花の匂ひがする"),
+            ("しろいしやつをきてゐる", "白いシャツを着てゐる"),
+            (
+                "さういふわけでもないやうなきが",
+                "さういふわけでもないやうな気が",
+            ),
         ] {
             let got: String = segment(y).iter().map(|s| to_kyuji(s.surface())).collect();
             assert_eq!(got, to_kyuji(want), "{y}");

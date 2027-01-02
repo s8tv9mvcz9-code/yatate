@@ -194,6 +194,11 @@ pub fn lookup(yomi: &str) -> Vec<Word> {
             .filter(|w| rekishi_ok(w, yomi)),
     );
     extra.extend(narabiji_words(yomi));
+    katakana_narabi(yomi, &mut |end, w| {
+        if end == yomi.len() {
+            extra.push(w);
+        }
+    });
     extra.extend(gokan_words(yomi));
     // 字音の -m を「む」と書いた綴り（さむかしよ）で、文語の辞書（ルビ）が撥音で知る漢語（三箇所 さんかしよ）を引く。
     // 字音の表にちやうど適ふ語だけ（-m は「む」だけで書く・2026-12-27）
@@ -1903,6 +1908,7 @@ pub fn prefix_matches(rest: &str) -> Vec<(usize, Word)> {
             out.push((end, w));
         }
     }
+    katakana_narabi(rest, &mut |end, w| out.push((end, w)));
     chouon_katakana(rest, &mut out);
     for (end, w) in &mut out {
         ishi_kana(w, &rest[..*end]);
@@ -2052,6 +2058,115 @@ fn narabiji_words(yomi: &str) -> Vec<Word> {
             w
         })
         .collect()
+}
+
+/// 片假名の語の小書きを並の字で打つた讀み（きやべつ・しやつ・ばつぐ・ちよこれーと）で、片假名の語を引く。
+///
+/// 矢立は小書きを常には使はないので（本人・2026-12-23）、外來語も並の字で打つ。`rest` の頭から、小書きに成り得る字を
+/// 小書きへ替へながら普段の言葉の辭書を辿り、屆いた語を切れ目と共に `f` へ渡す。表記の小書き（ャ・ュ・ョ・ッ・ィ・ェ）は
+/// 辭書の儘（キャベツ）、ァ・ォ は並の字（フアイル）。
+fn katakana_narabi(rest: &str, f: &mut dyn FnMut(usize, Word)) {
+    const NAGASA: usize = 12;
+    if !gendai::enabled() {
+        return;
+    }
+    let cs: Vec<(usize, char)> = rest.char_indices().take(NAGASA).collect();
+    if !cs
+        .iter()
+        .skip(1)
+        .any(|&(_, c)| "やゆよつあいえお".contains(c))
+    {
+        return;
+    }
+    let chiisaku = |mae: char, c: char| -> Option<char> {
+        Some(match c {
+            'つ' => 'っ',
+            'や' | 'ゆ' | 'よ' if "きぎしじちにひびぴみりふゔてで".contains(mae) => {
+                small(c)?
+            }
+            'あ' if "ふうつぐくゔ".contains(mae) => 'ぁ',
+            'い' if "ふうつてでゔ".contains(mae) => 'ぃ',
+            'え' if "ふうつしじちゔ".contains(mae) => 'ぇ',
+            'う' if "とど".contains(mae) => 'ぅ',
+            'お' if "ふうつぐくゔ".contains(mae) => 'ぉ',
+            _ => return None,
+        })
+    };
+    // (次の字の番, 綴り, 小書きへ替へたか)
+    let mut stack = vec![(1usize, cs[0].1.to_string(), false)];
+    while let Some((i, y, kaheta)) = stack.pop() {
+        if kaheta && gendai::contains(&y) {
+            let end = cs
+                .get(i)
+                .map_or(rest.len().min(cs[i - 1].0 + cs[i - 1].1.len_utf8()), |c| {
+                    c.0
+                });
+            for mut w in gendai::lookup(&y) {
+                // 掛け聲（キャッ 彼奴）と、漢字音の片假名書き（ショウ 使用・リュウ 理由）は除く
+                if !w.surface.chars().all(|c| matches!(c, 'ァ'..='ヺ' | 'ー'))
+                    || ["ッ", "ョウ", "ュウ"]
+                        .iter()
+                        .any(|o| w.surface.ends_with(o))
+                    || w.surface.chars().count() < 3
+                {
+                    continue;
+                }
+                let s: String = w
+                    .surface
+                    .chars()
+                    .map(|c| match c {
+                        'ァ' => 'ア',
+                        'ォ' => 'オ',
+                        _ => c,
+                    })
+                    .collect();
+                // 打つた儘の竝の字の形（キヤベツ）も候補に殘す
+                let narabi_ji: String = s.chars().map(narabi_katakana).collect();
+                w.yomi = intern(rest[..end].to_string());
+                w.cost += crate::naoshi::tei!(KATAKANA_NARABI);
+                if narabi_ji != s {
+                    let mut n = w;
+                    n.surface = intern(narabi_ji);
+                    n.cost += KATAKANA_NARABIJI;
+                    f(end, n);
+                }
+                w.surface = intern(s);
+                f(end, w);
+            }
+        }
+        let Some(&(_, c)) = cs.get(i) else {
+            continue;
+        };
+        for (d, k) in std::iter::once((c, false)).chain(chiisaku(cs[i - 1].1, c).map(|d| (d, true)))
+        {
+            let mut z = y.clone();
+            z.push(d);
+            if gendai::any_with_prefix(&z) {
+                stack.push((i + 1, z, kaheta || k && !matches!(d, 'ぁ' | 'ぉ')));
+            }
+        }
+    }
+}
+
+/// 並の字で打つた片假名の語に足す費用。打つた綴り其の儘の和語・漢語と竝べば、其方を先に。
+const KATAKANA_NARABI: i32 = 300;
+/// 小書きを竝の字で書いた形（キヤベツ）に、更に足す費用。小書きの形（キャベツ）の次に竝ぶ。
+const KATAKANA_NARABIJI: i32 = 600;
+
+/// 片假名の小書きを竝の字へ（ャ → ヤ）。
+fn narabi_katakana(c: char) -> char {
+    match c {
+        'ァ' => 'ア',
+        'ィ' => 'イ',
+        'ゥ' => 'ウ',
+        'ェ' => 'エ',
+        'ォ' => 'オ',
+        'ッ' => 'ツ',
+        'ャ' => 'ヤ',
+        'ュ' => 'ユ',
+        'ョ' => 'ヨ',
+        _ => c,
+    }
 }
 
 /// 推量・意志の「う」の前の、歴史的仮名遣ひのア段と、現代の綴りのオ段。同じ場所が組になる。
@@ -4435,6 +4550,37 @@ mod tests {
                 hyouki != "中央",
                 "{y} {hyouki}"
             );
+        }
+    }
+
+    /// 小書きを使はずに打つた外來語（きやべつ・しやつ）が、片假名の語に屆く。掛け聲と字音の片假名書きは出さない。
+    #[test]
+    #[cfg(feature = "gendai")]
+    fn 並の字で打つた片假名の語() {
+        let hiku = |y: &str| -> Vec<String> {
+            lookup(y)
+                .into_iter()
+                .map(|w| w.surface.to_string())
+                .collect()
+        };
+        for (y, want) in [
+            ("きやべつ", "キャベツ"),
+            ("しやつ", "シャツ"),
+            ("ばつぐ", "バッグ"),
+            ("ちよこれーと", "チョコレート"),
+            ("ちけつと", "チケット"),
+            ("ぱーていー", "パーティー"),
+            ("ちえつく", "チェック"),
+            ("ふあいる", "フアイル"),
+        ] {
+            assert!(hiku(y).iter().any(|s| s == want), "{y}: {:?}", hiku(y));
+        }
+        for (y, sute) in [
+            ("きやつ", "キャッ"),
+            ("しよう", "ショウ"),
+            ("りゆう", "リュウ"),
+        ] {
+            assert!(!hiku(y).iter().any(|s| s == sute), "{y}: {:?}", hiku(y));
         }
     }
 
