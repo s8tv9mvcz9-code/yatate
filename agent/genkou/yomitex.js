@@ -170,7 +170,7 @@ const SAKI_NA = { teiri: "定理|[Tt]heorem|[Tt]hm\\.", hodai: "補題|[Ll]emma|
   shiki: "式|等式|不等式|[Ee]quation|[Ee]qs?\\.", zu: "圖|図|[Ff]igure|[Ff]ig\\.", hyou: "表|[Tt]able", h: "第|[Ss]ection|[Ss]ec\\.|[Cc]hapter|[Cc]hap\\.|§" };
 
 /** bun: 開いた文、rui: 定理の類、e: 插繪を名から取る手（無ければ null を返す） */
-function ayumu(root, bun, { rui, e, jibunE, biblio, jisage = true }, shirushi) {
+function ayumu(root, bun, { rui, e, jibunE, jisage = true }, shirushi) {
   const out = [], tsukatta = shirushi.tsukatta, nakatta = { e: 0, shiki: 0, kajou: 0, hoka: new Map() };
   const shiranai = (n) => nakatta.hoka.set(n, (nakatta.hoka.get(n) || 0) + 1);
   const kai = KUBUN.filter((k) => new RegExp(`\\\\${k}(?![A-Za-z])`).test(bun));
@@ -397,7 +397,7 @@ function ayumu(root, bun, { rui, e, jibunE, biblio, jisage = true }, shirushi) {
     if (n === "href") return aruku(arg(x, 1));
     if (n === "textcolor" || n === "colorbox" || n === "resizebox" || n === "scalebox" || n === "multirow") return aruku(arg(x, -1));
     if (n === "verb" || n === "ensuremath") { if (n === "ensuremath") fushi({ t: "shiki", x: nama(arg(x, -1)).replace(/\s*\n\s*/g, " ") }); return; }
-    if (n === "bibliography" || n === "printbibliography") { toji(); if (biblio) aruku(biblio()); else if (n === "bibliography") shiranai(n); return; }
+    if (n === "bibliography" || n === "printbibliography") { shiranai("\\" + n); return; }
     if (Object.hasOwn(AKUSENTO, n)) {
       let t = x.args?.length ? uchiJi(arg(x, 0)) : "";
       if (!t) { const y = ns[at + 1]; if (y && !y.sumi && (y.type === "string" || y.type === "group")) { const v = y.type === "group" ? uchiJi(y.content) : y.content; t = v[0] || ""; if (y.type === "group") y.sumi = true; else ns[at + 1] = { ...y, content: v.slice(1) }; } }
@@ -483,6 +483,53 @@ function ayumu(root, bun, { rui, e, jibunE, biblio, jisage = true }, shirushi) {
   return { dan: out, nakatta, inline: (ns) => uchiJi(ns) };
 }
 
+// ── BibTeX（.bib）── 引いた文獻だけを、引いた順に文にする。書式は一つだけ（和書は『題』「題」、洋書は讀點でなく , で繫ぐ）
+/** .bib → Map(鍵 → { shu: 種類, 欄… }) */
+export function yomiBib(s) {
+  const out = new Map(), ryaku = new Map();
+  const atai = (i) => {      // = の後の値。{…}・"…"・數・略した名を # で繫ぐ
+    let r = "";
+    for (;;) {
+      while (/\s/.test(s[i] || "")) i++;
+      if (s[i] === "{") { const e = toji(s, i); if (e < 0) return { r, i: s.length }; r += s.slice(i + 1, e - 1); i = e; }
+      else if (s[i] === '"') { let n = 0, j = i + 1; for (; j < s.length; j++) { if (s[j] === "\\") j++; else if (s[j] === "{") n++; else if (s[j] === "}") n--; else if (s[j] === '"' && !n) break; } r += s.slice(i + 1, j); i = j + 1; }
+      else { const m = /^[^\s,#{}"]+/.exec(s.slice(i, i + 200)); if (!m) return { r, i }; r += /^\d+$/.test(m[0]) ? m[0] : ryaku.get(m[0].toLowerCase()) ?? ""; i += m[0].length; }
+      while (/\s/.test(s[i] || "")) i++;
+      if (s[i] !== "#") return { r: r.replace(/\s+/g, " ").trim(), i };
+      i++;
+    }
+  };
+  for (const m of s.matchAll(/@([A-Za-z]+)\s*[{(]/g)) {
+    const shu = m[1].toLowerCase(); let i = m.index + m[0].length;
+    if (shu === "comment" || shu === "preamble") continue;
+    const k = shu === "string" ? null : /^\s*([^\s,{}]+)\s*,/.exec(s.slice(i, i + 300)), o = { shu };
+    if (shu !== "string") { if (!k) continue; i += k[0].length; }
+    for (;;) {
+      const f = /^[\s,]*([A-Za-z][\w-]*)\s*=/.exec(s.slice(i, i + 300));
+      if (!f) break;
+      const v = atai(i + f[0].length); i = v.i;
+      if (shu === "string") ryaku.set(f[1].toLowerCase(), v.r); else o[f[1].toLowerCase()] ??= v.r;
+    }
+    if (k && !out.has(k[1])) out.set(k[1], o);
+  }
+  return out;
+}
+/** 文獻の一件を、TeX の一行に */
+function bibBun(o) {
+  const dai = (o.title || o.booktitle || "").replace(/[{}]/g, (c, i, t) => (/\\[A-Za-z'"^~`=.]*$/.test(t.slice(0, i)) || t.includes("$") || t.includes("\\") ? c : "")), wa = WAJI.test(dai);
+  const hito = (t) => (t || "").split(/\s+and\s+/).filter(Boolean).map((x) => { if (x === "others") return wa ? "他" : "et al."; const p = x.split(/\s*,\s*/); return p.length > 1 ? (WAJI.test(x) ? p.join("") : `${p[p.length - 1]} ${p.slice(0, -1).join(" ")}`) : WAJI.test(x) ? x.replace(/\s+/g, "") : x; });
+  const saku = hito(o.author || o.editor), toshi = o.year || (o.date || "").slice(0, 4), peji = (o.pages || "").replace(/-+/g, "--"), shi = o.journal || o.journaltitle || (o.title ? o.booktitle : "") || "", sha = o.publisher || o.institution || o.school || o.organization || "";
+  const kan = [o.volume && (wa ? `${o.volume}卷` : o.volume), o.number && (wa ? `${o.number}號` : `(${o.number})`)].filter(Boolean).join(wa ? "" : " ");
+  if (wa) return saku.join("・") + (shi ? `「${dai}」『${shi}』${kan}` : `『${dai}』${kan}`) + [sha, toshi && `${toshi}年`, peji && `${peji}頁`].filter(Boolean).map((x) => "、" + x).join("") + "。";
+  return [saku.join(", "), dai, [shi, kan].filter(Boolean).join(" "), sha, toshi, peji && "pp. " + peji].filter(Boolean).join(", ") + ".";
+}
+/** 引いた文獻の竝び（thebibliography の形）。\nocite{*} なら皆 */
+function bibRetsu(bun, bib) {
+  const ks = [...bun.matchAll(/\\(?:no|text|paren|foot|auto)?cite[a-z]*\*?\s*(?:\[[^\]]*\]\s*)*\{([^{}]*)\}/gi)].flatMap((m) => m[1].split(",")).map((k) => k.trim());
+  const xs = [...new Set(ks.includes("*") ? [...ks, ...bib.keys()] : ks)].filter((k) => bib.has(k));
+  return xs.length ? `\\begin{thebibliography}{9}\n${xs.map((k) => `\\bibitem{${k}} ${bibBun(bib.get(k))}`).join("\n")}\n\\end{thebibliography}` : null;
+}
+
 /** 參照を結ぶ。札の先が見出し・定理・式・圖表なら印に、箇條なら其の番號の字に */
 function musubu(dans, shirushi) {
   const { id, rui, ji, kari } = shirushi, naka = (y) => (y.includes("［＃参照「") ? kakuDan(musubu([chuuBun(y)], shirushi)[0]) : y);
@@ -512,13 +559,16 @@ export async function yomiTex(moto, { e = () => null, yomikomu = () => null } = 
   let s = moto.replace(/^\ufeff/, "").replace(/\\yatatezu\{([^{}]*)\}\{([A-Za-z0-9+/=%\s]*)\}/g, (_, na, b) => { const v = eByte(Uint8Array.from(atob(b.replace(/[%\s]/g, "")), (c) => c.charCodeAt(0))); if (v) jibunE.set(na, v); return ""; });
   s = chuuNuki(s).replace(/\\math(?:bbm|ds|bbold)(?![A-Za-z])/g, "\\mathbb");
   for (let i = 0; i < 8 && /\\(?:input|include|subfile)\s*\{/.test(s); i++) s = s.replace(/\\(?:input|include|subfile)\s*\{([^{}]*)\}/g, (m, f) => { const t = yomikomu(f.trim(), ".tex"); return t === null ? `\\yominai{${f}}` : "\n" + chuuNuki(t) + "\n"; });
+  // 文獻は .bbl か、無ければ .bib から起こして、置く所に差す（biblatex の .bbl は TeX の文でないので使はない）
+  const sagasu = /\\(?:bibliography|addbibresource)\s*(?:\[[^\]]*\]\s*)?\{([^{}]*)\}/g, bbl = yomikomu("", ".bbl"), bib = [...s.matchAll(sagasu)].flatMap((m) => m[1].split(",")).map((f) => yomikomu(f.trim(), ".bib")).filter((x) => x !== null);
+  const bunkenTex = bbl !== null && bbl.includes("\\begin{thebibliography}") ? chuuNuki(bbl) : bib.length ? bibRetsu(s, yomiBib(bib.join("\n"))) : null;
+  if (bunkenTex !== null) s = s.replace(/\\bibliography\s*\{[^{}]*\}|\\printbibliography(?![A-Za-z])(?:\s*\[[^\]]*\])?/, () => bunkenTex);
   const { bun, rui, goto } = hirogeru(s), h = bun.indexOf("\\begin{document}"), o = bun.lastIndexOf("\\end{document}"), mae = h < 0 ? "" : bun.slice(0, h);
   const honbun = h < 0 ? bun : bun.slice(h + 16, o < h ? undefined : o);
   const env = Object.fromEntries([...rui.keys(), "proof"].filter((k) => /^[A-Za-z]+\*?$/.test(k)).map((k) => [k, { signature: "o" }]));
   const ki = getParser({ macros: Object.fromEntries(Object.entries(SHIRUSHI).map(([k, v]) => [k, { signature: v }])), environments: env });
   const ko = (t) => ki.parse(t);
   const shirushi = { id: new Map(), rui: new Map(), ji: new Map(), kari: new Map(), tsukatta: new Set() };
-  let bbl = yomikomu("", ".bbl");
   /** 題と作者（前書きに在る事が多い） */
   const dai = (k) => {
     const h = bun.search(new RegExp(`\\\\${k}\\s*[{\\[]`));
@@ -527,8 +577,8 @@ export async function yomiTex(moto, { e = () => null, yomikomu = () => null } = 
     return ayumu({ content: [] }, a, { rui, e, jibunE }, { id: new Map(), rui: new Map(), ji: new Map(), kari: new Map(), tsukatta: new Set() }).inline(ko(a).content);
   };
   const honki = ko(honbun);
-  const suji = () => { const bblBun = bbl === null ? "" : chuuNuki(bbl); return { rui, e, jibunE, jisage: !/\\parindent\s*(?:\}\s*\{|=)?\s*0/.test(mae), biblio: bbl === null ? null : () => { bbl = null; return ko(bblBun).content; } }; };
-  const r = ayumu(honki, honbun, suji(), shirushi), dan = musubu(r.dan, shirushi);
+  const suji = { rui, e, jibunE, jisage: !/\\parindent\s*(?:\}\s*\{|=)?\s*0/.test(mae) };
+  const r = ayumu(honki, honbun, suji, shirushi), dan = musubu(r.dan, shirushi);
   while (dan.length > 1 && !dan[dan.length - 1].m && !dan[dan.length - 1].r) dan.pop();
   const midashi = new RegExp(`\\\\(?:${KUBUN.join("|")})\\s*[\\[{]`).test(honbun) && !/\\setcounter\s*\{secnumdepth\}\s*\{(?:0|-\d+)\}/.test(mae);
   const shouGoto = goto || /\\numberwithin/.test(mae) || /\\chapter\s*\{/.test(honbun);
@@ -540,13 +590,13 @@ const eByte = (d) => { const s = sunpou(d); if (!s) return null; const e = eji(d
 
 /** TeX の束（.zip）。主な檔は \documentclass の在る物。插繪と \input の先と .bbl は束の中から取る */
 export async function yomiTexTaba(b, hodoku) {
-  const z = await unzip(b, (n) => /\.(?:tex|bbl|png|jpe?g)$/i.test(n) && !/(?:^|\/)(?:__MACOSX|\.)/.test(n)), tex = [...z.keys()].filter((n) => /\.tex$/i.test(n)).sort((a, b) => a.split("/").length - b.split("/").length || (/main|paper|book/i.test(b) ? 1 : 0) - (/main|paper|book/i.test(a) ? 1 : 0));
+  const z = await unzip(b, (n) => /\.(?:tex|bbl|bib|png|jpe?g)$/i.test(n) && !/(?:^|\/)(?:__MACOSX|\.)/.test(n)), tex = [...z.keys()].filter((n) => /\.tex$/i.test(n)).sort((a, b) => a.split("/").length - b.split("/").length || (/main|paper|book/i.test(b) ? 1 : 0) - (/main|paper|book/i.test(a) ? 1 : 0));
   const bun = new Map(tex.map((n) => [n, hodoku(z.get(n))])), shu = tex.find((n) => /^[^%\n]*\\documentclass/m.test(bun.get(n)) && /\\begin\{document\}/.test(bun.get(n))) || tex[0];
   if (!shu) throw new Error("束の中に .tex が無い");
   const oya = shu.includes("/") ? shu.slice(0, shu.lastIndexOf("/") + 1) : "", michi = (f) => { const r = []; for (const p of (oya + f).split("/")) if (p === "..") r.pop(); else if (p && p !== ".") r.push(p); return r.join("/"); };
   const esaki = [...bun.get(shu).matchAll(/\\graphicspath\s*\{((?:\{[^{}]*\}\s*)+)\}/g)].flatMap((m) => [...m[1].matchAll(/\{([^{}]*)\}/g)].map((x) => x[1]));
   return yomiTex(bun.get(shu), {
     e: (f) => { for (const o of ["", ...esaki]) for (const k of ["", ".png", ".jpg", ".jpeg", ".PNG", ".JPG"]) { const d = z.get(michi(o + f + k)); if (d && /\.(?:png|jpe?g)$/i.test(f + k)) return eByte(d); } return null; },
-    yomikomu: (f, k) => { if (k === ".bbl") { const n = [...z.keys()].find((x) => x === shu.replace(/\.tex$/i, ".bbl")) || [...z.keys()].find((x) => /\.bbl$/i.test(x)); return n ? hodoku(z.get(n)) : null; } const n = michi(f); return bun.get(n) ?? bun.get(n + ".tex") ?? null; },
+    yomikomu: (f, k) => { if (k === ".bbl") { const n = [...z.keys()].find((x) => x === shu.replace(/\.tex$/i, ".bbl")) || [...z.keys()].find((x) => /\.bbl$/i.test(x)); return n ? hodoku(z.get(n)) : null; } if (k === ".bib") { const n = [f, f + ".bib"].map(michi).find((x) => z.has(x)); return n ? hodoku(z.get(n)) : null; } const n = michi(f); return bun.get(n) ?? bun.get(n + ".tex") ?? null; },
   });
 }

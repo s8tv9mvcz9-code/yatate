@@ -235,7 +235,7 @@ CI の `scripts/check_word.py` が、zip・XML・繋がりの行き先・縱書�
 
 ## TeX の原稿を讀む（`yomitex.js`）
 
-「ファイルを開く」で .tex を選ぶと、新しい原稿として讀み込む。章ごとの檔（`\input`）・插繪・`.bbl` の在る物は、一つの .zip に束ねて開く。
+「ファイルを開く」で .tex を選ぶと、新しい原稿として讀み込む。章ごとの檔（`\input`）・插繪・`.bbl` か `.bib` の在る物は、一つの .zip に束ねて開く。
 
 - 書き手の決めた命令（`\newcommand`・`\def`・`\let`・`\DeclareMathOperator`・`\DeclarePairedDelimiter`・`\newenvironment`）は、使つた所を皆開いてから讀む。式は開いた TeX の儘持つ。
 - 木にするのは [unified-latex](https://github.com/siefkenj/unified-latex)（MIT。大きいので、TeX を開く時だけ讀み込む）、命令を開く所と、木を段にする所は自前。
@@ -243,7 +243,7 @@ CI の `scripts/check_word.py` が、zip・XML・繋がりの行き先・縱書�
 - 參照は番號と名が一緖に出るので、「定理~\ref{…}」の前の名は除く。箇條を指す參照は、其の番號の字に成る。
 - `align` は揃へた一つの式にする（番號も一つ）。`gather` は一行づつに分ける。
 - 行の變はり目の空白と、和文に接する空白は除く。段の頭は一字下げる（`\parindent` が零なら下げない）。
-- 入らない物は引出しに出す: PNG と JPEG でない插繪（檔の名と題を文に殘す）、知らない命令（名を竝べ、中の字は殘す）、`.bbl` の無い `\bibliography`。`tikzpicture` は組めないが、TeX の字の儘殘す。
+- 入らない物は引出しに出す: PNG と JPEG でない插繪（檔の名と題を文に殘す）、知らない命令（名を竝べ、中の字は殘す）、`.bbl` も `.bib` も無い `\bibliography`。`tikzpicture` は組めないが、TeX の字の儘殘す。
 - 書記の出した TeX は、段の id の外は元の原稿に戻る（見本の三百六十二式と印を試驗で見る）。
 
 ## 參考文献

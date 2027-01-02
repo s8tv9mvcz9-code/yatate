@@ -104,6 +104,11 @@ const c = await yomiTexTaba(zip([["hon/main.tex", "\\documentclass{book}\n\\grap
   ["hon/zu/yama.png", png], ["hon/main.bbl", "\\begin{thebibliography}{1}\\bibitem{k} 書\\end{thebibliography}"]]), (x) => new TextDecoder().decode(x));
 onaji(sugata(c), ["【第一章】一の章", "【圖一・一　山】繪", "【第二章】二の章", "【第一節】節", "　文〔［一］〕。", "【［一］】書"]);
 
+// .bbl が無ければ .bib から、引いた物だけを引いた順に
+const bib = '@string{ams = "Amer. Math. Soc."}\n@comment{x}\n@book{takagi, author = {高木, 貞治}, title = {{代數的整數論}}, publisher = {岩波書店}, year = 1948}\n@article{wi, author="Wiles, Andrew and Taylor, R.", title={Modular {E}lliptic curves, $p>2$}, journal = "Ann. " # "Math.", volume=141, number={3}, pages={443-551}, year="1995"}\n@book{no, title={引かない本}, publisher=ams}\n@article{iwa, author={岩澤健吉 and 甲野 太郎}, title={代數函數論}, journal={數學}, volume={3}, year=1951}';
+const e = await yomiTexTaba(zip([["a.tex", "\\documentclass{article}\\begin{document}文\\cite{wi}と\\cite[二章]{takagi,iwa}。\\bibliographystyle{plain}\\bibliography{ref}\\end{document}"], ["ref.bib", bib]]), (x) => new TextDecoder().decode(x));
+onaji(sugata(e), ["　文〔［一］〕と〔［二］〕〔［三］〕（二章）。", "【［一］】Andrew Wiles, R. Taylor, Modular Elliptic curves, $p>2$, Ann. Math. 141 (3), 1995, pp. 443–551.", "【［二］】高木貞治『代數的整數論』、岩波書店、1948年。", "【［三］】岩澤健吉・甲野太郎「代數函數論」『數學』3卷、1951年。"]);
+
 // 己を呼ぶ命令や、閉ぢない括弧でも止まる
 await naka("\\newcommand{\\aa}{\\bb x}\\newcommand{\\bb}{\\aa\\aa}\\aa と {閉ぢない $a");
 
